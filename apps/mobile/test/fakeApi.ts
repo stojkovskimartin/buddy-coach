@@ -3,6 +3,8 @@ import {
   type ChatReply,
   type Checkin,
   type CheckinIn,
+  type ConsentPurpose,
+  type Consents,
   type Goal,
   type Profile,
   type TrainingLoad,
@@ -80,6 +82,22 @@ export function trainingLoad(days: TrainingLoad["days"]): TrainingLoad {
   } satisfies TrainingLoad;
 }
 
+/** Consents as the server lists them; both given unless overridden. */
+export function consents(ai = true, recipient = "Anthropic (USA)"): Consents {
+  const given = (granted: boolean) => ({
+    granted,
+    current: granted,
+    changed_at: granted ? "2026-11-18T10:00:00Z" : null,
+  });
+  return {
+    consents: [
+      { purpose: "health_data", ...given(true) },
+      { purpose: "ai_coach", ...given(ai) },
+    ],
+    ai_recipient: recipient,
+  };
+}
+
 export function fakeApi(overrides: Partial<Record<keyof CoachApi, jest.Mock>> = {}) {
   const api = {
     register: jest.fn().mockResolvedValue({}),
@@ -118,6 +136,13 @@ export function fakeApi(overrides: Partial<Record<keyof CoachApi, jest.Mock>> = 
     integrations: jest.fn().mockResolvedValue([]),
     syncIntegration: jest.fn().mockResolvedValue({ synced: true, last_sync_at: null, created: 0, updated: 0, skipped: 0 }),
     disconnectIntegration: jest.fn().mockResolvedValue(undefined),
+    getConsents: jest.fn().mockResolvedValue(consents()),
+    setConsent: jest.fn(async (purpose: ConsentPurpose, granted: boolean) => ({
+      purpose,
+      granted,
+      current: granted,
+      changed_at: "2026-11-24T09:00:00Z",
+    })),
     ...overrides,
   };
   return api satisfies Record<keyof CoachApi, jest.Mock>;

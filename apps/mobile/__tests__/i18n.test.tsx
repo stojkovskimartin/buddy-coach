@@ -6,7 +6,7 @@ import { getLocales } from "expo-localization";
 import App from "../App";
 import { MESSAGES } from "../src/i18n/messages";
 import { errorMessage } from "../src/lib/session";
-import { appProps, fakeApi, goal, weight } from "../test/fakeApi";
+import { appProps, consents, fakeApi, goal, weight } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
 
@@ -91,6 +91,18 @@ describe("Macedonian", () => {
       "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
     );
     expect(screen.queryByText(/incorrect/)).toBeNull();
+  });
+
+  it("asks for the AI coach consent in Macedonian", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const api = fakeApi({ getConsents: jest.fn().mockResolvedValue(consents(false)) });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Тренер" }));
+    expect(await screen.findByRole("header", { name: "Да го вклучиш AI-тренерот?" })).toBeTruthy();
+    expect(screen.getByText(/до: Anthropic \(САД\)\./)).toBeTruthy();
+    expect(errorMessage(new ApiError(403, "consent_required", "Needs consent."), "mk")).toBe(
+      "За ова е потребна твоја согласност.",
+    );
   });
 
   it("translates network and unknown failures, and keeps English server texts in English", () => {

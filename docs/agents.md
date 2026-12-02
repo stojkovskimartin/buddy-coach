@@ -9,13 +9,18 @@ Code: `services/api/src/buddy_coach/coach/`.
    English, German and Macedonian (Cyrillic and Latin letters) return a fixed, reviewed message.
    No LLM is called. The message's language follows what the athlete wrote (Macedonian for
    Macedonian or Serbian Cyrillic), then the profile's language.
-2. **Router** – keyword scoring (English and German) picks a specialist; ties go to the Head Coach,
+2. **Consent** – without the user's current `health_data` and `ai_coach` consents (checked in
+   that order) the Head Coach raises `ConsentRequiredError` (403 `consent_required` with the
+   missing `purpose`): no routing, no tool and no model call, for every provider including `dev`. It runs after the input guard, so red flags are always
+   answered. The coach checks it through its own `ConsentCheck` protocol (`coach/deps.py` wires
+   the consent service).
+3. **Router** – keyword scoring (English and German) picks a specialist; ties go to the Head Coach,
    so Macedonian questions go to the Head Coach for now.
-3. **Specialist agent** – loops model → tools → model within its contract limits.
-4. **Safety Guard (output)** – blocks diagnoses, dangerously low daily calories, harmful
+4. **Specialist agent** – loops model → tools → model within its contract limits.
+5. **Safety Guard (output)** – blocks diagnoses, dangerously low daily calories, harmful
    training advice and supplement overdoses, in English, German and Macedonian. Negated
    Macedonian advice ("не ја игнорирај болката") and religious fasting are not blocked.
-5. **Audit log** – agent, tools used, limits hit and tokens (never message content).
+6. **Audit log** – agent, tools used, limits hit and tokens (never message content).
 
 ## Agents and their tools
 

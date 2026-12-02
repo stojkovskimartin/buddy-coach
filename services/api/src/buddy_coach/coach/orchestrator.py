@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from buddy_coach.coach.agent import Agent
 from buddy_coach.coach.contracts import CONTRACTS, AgentName, system_prompt
@@ -12,12 +14,24 @@ from buddy_coach.coach.llm import LLMError, LLMProvider, Message
 from buddy_coach.coach.routing import IntentRouter
 from buddy_coach.coach.safety import SafetyCategory, SafetyGuard, safety_language
 from buddy_coach.coach.tools import ToolContext, ToolRegistry
+from buddy_coach.consent.domain import ConsentPurpose
+from buddy_coach.core.errors import ConsentRequiredError
 
 logger = logging.getLogger(__name__)
 
 UNAVAILABLE_MESSAGE = (
     "I cannot reach my coaching brain right now. Your data is safe; please try again in a minute."
 )
+
+
+COACH_PURPOSES = (ConsentPurpose.HEALTH_DATA, ConsentPurpose.AI_COACH)
+"""What the coach needs: health data processed at all, and sent to the AI provider."""
+
+
+class ConsentCheck(Protocol):
+    """Whether the user allowed a purpose (implemented by the consent module)."""
+
+    async def has_consent(self, user_id: uuid.UUID, purpose: ConsentPurpose) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +52,7 @@ class CoachReply:
 
 
 class HeadCoach:
-    """Guard input → route → run the specialist → guard output."""
+    """Guard input → check consent → route → run the specialist → guard output."""
 
     def __init__(
         self,
@@ -53,9 +67,18 @@ class HeadCoach:
         self._router = router or IntentRouter()
 
     async def reply(
-        self, message: str, ctx: ToolContext, history: Sequence[Message] = ()
+        self,
+        message: str,
+        ctx: ToolContext,
+        consents: ConsentCheck,
+        history: Sequence[Message] = (),
     ) -> CoachReply:
-        """Answer one user message."""
+        """Answer one user message.
+
+        Raises ConsentRequiredError before any routing or model call when the user has not
+        given the health-data or the AI coach consent; crisis messages still get the Safety
+        Guard's fixed reply.
+        """
         profile = await ctx.profiles.find_profile(ctx.user_id)
         language = safety_language(profile.locale if profile else None, message)
         verdict = self._guard.check_input(message, language)
@@ -66,6 +89,10 @@ class HeadCoach:
                 agent=AgentName.HEAD_COACH,
                 safety_category=verdict.category,
             )
+
+        for purpose in COACH_PURPOSES:
+            if not await consents.has_consent(ctx.user_id, purpose):
+                raise ConsentRequiredError(purpose.value)
 
         agent_name = self._router.route(message)
         contract = CONTRACTS[agent_name]

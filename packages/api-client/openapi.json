@@ -450,6 +450,120 @@
         "title": "ConnectionRecord",
         "type": "object"
       },
+      "ConsentIn": {
+        "description": "Give or withdraw consent for one purpose.",
+        "properties": {
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted"
+        ],
+        "title": "ConsentIn",
+        "type": "object"
+      },
+      "ConsentOut": {
+        "description": "The state of one purpose.",
+        "properties": {
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the latest decision was made",
+            "title": "Changed At"
+          },
+          "current": {
+            "description": "Granted for the purpose's current version",
+            "title": "Current",
+            "type": "boolean"
+          },
+          "granted": {
+            "description": "The latest decision (false when never asked)",
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ConsentPurpose"
+          }
+        },
+        "required": [
+          "purpose",
+          "granted",
+          "current",
+          "changed_at"
+        ],
+        "title": "ConsentOut",
+        "type": "object"
+      },
+      "ConsentPurpose": {
+        "description": "What the user consents to. Each purpose is asked for and withdrawn on its own.",
+        "enum": [
+          "health_data",
+          "ai_coach"
+        ],
+        "title": "ConsentPurpose",
+        "type": "string"
+      },
+      "ConsentRecordOut": {
+        "description": "One consent decision, for the data export.",
+        "properties": {
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ConsentPurpose"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purpose",
+          "granted",
+          "version",
+          "changed_at"
+        ],
+        "title": "ConsentRecordOut",
+        "type": "object"
+      },
+      "ConsentsOut": {
+        "description": "Every purpose, and who receives the coach's task context.",
+        "properties": {
+          "ai_recipient": {
+            "description": "Who the AI coach sends task context to, e.g. 'Anthropic (USA)'; 'none: \u2026' when nothing leaves the server",
+            "title": "Ai Recipient",
+            "type": "string"
+          },
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentOut"
+            },
+            "title": "Consents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents",
+          "ai_recipient"
+        ],
+        "title": "ConsentsOut",
+        "type": "object"
+      },
       "DailyTotalsOut": {
         "description": "Totals of one day that has entries.",
         "properties": {
@@ -503,6 +617,13 @@
               "$ref": "#/components/schemas/ConnectionRecord"
             },
             "title": "Connections",
+            "type": "array"
+          },
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecordOut"
+            },
+            "title": "Consents",
             "type": "array"
           },
           "exported_at": {
@@ -566,7 +687,8 @@
           "weights",
           "meals",
           "photos",
-          "connections"
+          "connections",
+          "consents"
         ],
         "title": "DataExport",
         "type": "object"
@@ -1810,6 +1932,11 @@
             "title": "Email",
             "type": "string"
           },
+          "health_data_consent": {
+            "description": "Explicit consent to processing health data; must be true",
+            "title": "Health Data Consent",
+            "type": "boolean"
+          },
           "password": {
             "maxLength": 128,
             "minLength": 10,
@@ -1819,7 +1946,8 @@
         },
         "required": [
           "email",
-          "password"
+          "password",
+          "health_data_consent"
         ],
         "title": "RegisterRequest",
         "type": "object"
@@ -2750,7 +2878,7 @@
     },
     "/api/v1/auth/register": {
       "post": {
-        "description": "Create an account.",
+        "description": "Create an account. Needs explicit consent to processing health data, which is stored\nwith the account in one transaction.",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -2774,14 +2902,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "Invalid input, or health_data_consent missing or false"
           }
         },
         "summary": "Register",
@@ -3314,7 +3435,7 @@
     },
     "/api/v1/coach/chat": {
       "post": {
-        "description": "Send a message to the coach and get its answer.\n\nSingle-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).",
+        "description": "Send a message to the coach and get its answer. Needs the ai_coach consent.\n\nSingle-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).",
         "operationId": "chat_api_v1_coach_chat_post",
         "requestBody": {
           "content": {
@@ -3336,6 +3457,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "The AI coach is not allowed yet (consent_required, purpose ai_coach)"
           },
           "422": {
             "content": {
@@ -4273,6 +4397,83 @@
         "summary": "Photo Image",
         "tags": [
           "photos"
+        ]
+      }
+    },
+    "/api/v1/privacy/consents": {
+      "get": {
+        "description": "The state of every consent, and who receives the AI coach's task context.",
+        "operationId": "list_consents_api_v1_privacy_consents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Consents",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/consents/{purpose}": {
+      "put": {
+        "description": "Give or withdraw consent for one purpose (for its current version).",
+        "operationId": "set_consent_api_v1_privacy_consents__purpose__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purpose",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConsentPurpose"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Health-data consent is withdrawn only by deleting the account"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Consent",
+        "tags": [
+          "privacy"
         ]
       }
     },

@@ -116,7 +116,8 @@ class Demo:
         """Register and log in; False when the account exists already."""
         self._clock(_at(self._today, 8))
         registered = await self._client.post(
-            f"{API_PREFIX}/auth/register", json={"email": email, "password": password}
+            f"{API_PREFIX}/auth/register",
+            json={"email": email, "password": password, "health_data_consent": True},
         )
         if registered.status_code == httpx.codes.CONFLICT:
             return False
@@ -127,6 +128,7 @@ class Demo:
             await self._call("POST", "/auth/login", json={"email": email, "password": password})
         ).json()
         self._headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+        await self._call("PUT", "/privacy/consents/ai_coach", json={"granted": True})
         return True
 
     async def profile_and_goals(self) -> None:

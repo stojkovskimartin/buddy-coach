@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -28,6 +29,15 @@ class LLMProviderName(StrEnum):
     DEV = "dev"  # deterministic stand-in, no API key, never in production
     ANTHROPIC = "anthropic"
     OPENAI_COMPATIBLE = "openai_compatible"  # Ollama, LM Studio, Groq, Gemini, OpenRouter
+
+
+def _is_http_url(value: str | None) -> bool:
+    """True for an http(s) URL with a host name."""
+    try:
+        parts = urlsplit(value or "")
+        return parts.scheme in {"http", "https"} and bool(parts.hostname)
+    except ValueError:
+        return False
 
 
 class Settings(BaseSettings):
@@ -133,6 +143,11 @@ class Settings(BaseSettings):
             or not self.llm_model.strip()
         ):
             msg = "llm_base_url and llm_model are required when llm_provider is 'openai_compatible'"
+            raise ValueError(msg)
+        if self.llm_provider is LLMProviderName.OPENAI_COMPATIBLE and not _is_http_url(
+            self.llm_base_url
+        ):
+            msg = "llm_base_url must be an http(s) URL with a host"
             raise ValueError(msg)
         if self.is_production and self.llm_provider is LLMProviderName.DEV:
             msg = "the dev LLM provider must not run in production"

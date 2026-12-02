@@ -1,4 +1,8 @@
-"""HTTP endpoints for authentication and the current account."""
+"""HTTP endpoints for authentication and the current account.
+
+``POST /auth/register`` lives in the consent router: it records the health-data consent given
+at sign-up in the same transaction, and identity stays unaware of the consent module.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,6 @@ from buddy_coach.identity.deps import CurrentUserDep, get_identity_service
 from buddy_coach.identity.schemas import (
     LoginRequest,
     RefreshRequest,
-    RegisterRequest,
     TokenPair,
     UserOut,
 )
@@ -18,13 +21,6 @@ from buddy_coach.identity.service import IdentityService
 
 router = APIRouter(tags=["auth"])
 ServiceDep = Annotated[IdentityService, Depends(get_identity_service)]
-
-
-@router.post("/auth/register", status_code=status.HTTP_201_CREATED, response_model=UserOut)
-async def register(body: RegisterRequest, service: ServiceDep) -> UserOut:
-    """Create an account."""
-    user = await service.register(body.email, body.password)
-    return UserOut.model_validate(user)
 
 
 @router.post("/auth/login", response_model=TokenPair)

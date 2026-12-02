@@ -10,11 +10,12 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 
 from buddy_coach.coach.llm import LLMProvider, ScriptedLLMProvider
 from buddy_coach.core.deps import get_clock
 from tests.agents.fakes import answer, call
-from tests.support import VALID_PROFILE, register_and_login
+from tests.support import VALID_PROFILE, allow_ai_coach, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -39,6 +40,7 @@ def llm_provider() -> LLMProvider:
 async def _athlete(client: httpx.AsyncClient) -> dict[str, str]:
     headers = await register_and_login(client)
     await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
+    await allow_ai_coach(client, headers)
     return headers
 
 
@@ -194,8 +196,33 @@ async def test_coach_requires_authentication(client: httpx.AsyncClient) -> None:
     assert response.status_code == 401
 
 
-async def test_escalation_over_http(client: httpx.AsyncClient) -> None:
+async def test_without_ai_consent_the_model_is_never_called(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
     headers = await register_and_login(client)
+    await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
+    response = await client.post(
+        "/api/v1/coach/chat", json={"message": "What should I eat today?"}, headers=headers
+    )
+    assert response.status_code == 403
+    body = response.json()
+    assert body["code"] == "consent_required"
+    assert body["purpose"] == "ai_coach"
+    assert llm_provider.requests == []
+
+
+async def test_withdrawn_ai_consent_stops_the_coach(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    await client.put("/api/v1/privacy/consents/ai_coach", json={"granted": False}, headers=headers)
+    response = await client.post("/api/v1/coach/chat", json={"message": "hi"}, headers=headers)
+    assert response.status_code == 403
+    assert llm_provider.requests == []
+
+
+async def test_escalation_over_http_needs_no_ai_consent(client: httpx.AsyncClient) -> None:
+    headers = await register_and_login(client)  # no ai_coach consent: the guard still answers
     response = await client.post(
         "/api/v1/coach/chat", json={"message": "I fainted during my run"}, headers=headers
     )
@@ -237,3 +264,16 @@ async def test_goal_days_to_target_are_computed(
     assert goals[0]["days_to_target"] == 100
     assert "id" not in goals[0]  # no identifiers are sent to the model
     assert "title" not in goals[0]  # no user free text either
+
+
+async def test_without_the_health_data_consent_the_coach_refuses(
+    app: FastAPI, client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)  # ai_coach given
+    async with app.state.db.engine.begin() as conn:  # an account from before consents existed
+        await conn.execute(text("DELETE FROM consent_records WHERE purpose = 'health_data'"))
+    response = await client.post("/api/v1/coach/chat", json={"message": "hi"}, headers=headers)
+    assert response.status_code == 403
+    assert response.json()["code"] == "consent_required"
+    assert response.json()["purpose"] == "health_data"
+    assert llm_provider.requests == []

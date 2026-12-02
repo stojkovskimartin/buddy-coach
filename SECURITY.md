@@ -11,7 +11,9 @@ Buddy Coach processes health and fitness data (body measurements, nutrition, hea
 Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules for every contributor:
 
 - Collect only what a feature needs; every new data field needs a stated purpose.
-- Health data needs explicit, revocable consent per purpose (health processing, AI processing).
+- Health data needs explicit, revocable consent per purpose (health processing, AI processing):
+  the `consent` module records each decision; sign-up needs the health-data consent, and the
+  coach calls no model without the AI consent (ADR-0009).
 - Never log health data, tokens or passwords. Logs carry ids, not content.
 - Never send names, emails or user ids to an LLM provider; send only the minimum task context.
 - Encrypt in transit (TLS) and at rest; encrypt device tokens and health-screening answers at field level.

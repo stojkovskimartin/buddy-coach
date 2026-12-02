@@ -18,12 +18,14 @@ import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
 import { errorMessage, SessionProvider, useSession, type CoachApi } from "./lib/session";
 import { ThemeSwitcher } from "./lib/ThemeSwitcher";
 import { CoachPage } from "./pages/CoachPage";
+import { ConsentGate } from "./pages/Consent";
 import { ConnectionCallback, ConnectionsPage } from "./pages/ConnectionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FoodPage } from "./pages/FoodPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { PhotoStrip } from "./pages/Photos";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import { ProgressPage } from "./pages/ProgressPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -157,60 +159,63 @@ export function AppRoutes() {
       </a>
       {loggedIn && <Sidebar />}
       <div id="content" className="content" tabIndex={-1}>
-        <Routes>
-          <Route path="/login" element={loggedIn ? <Navigate to="/" replace /> : <LoginPage />} />
-          <Route path="/onboarding" element={<ProfileEditor />} />
-          <Route
-            path="/"
-            element={
-              <RequireProfile>
-                <DashboardPage />
-              </RequireProfile>
-            }
-          />
-          <Route
-            path="/coach"
-            element={
-              <RequireProfile>
-                <CoachPage />
-              </RequireProfile>
-            }
-          />
-          <Route
-            path="/food"
-            element={
-              <RequireProfile>
-                <FoodPage />
-              </RequireProfile>
-            }
-          />
-          <Route
-            path="/progress"
-            element={
-              <RequireProfile>
-                <ProgressPage />
-              </RequireProfile>
-            }
-          />
-          <Route
-            path="/connections"
-            element={
-              <RequireProfile>
-                <ConnectionsPage />
-              </RequireProfile>
-            }
-          />
-          <Route
-            path="/connections/callback"
-            element={
-              <RequireProfile>
-                <ConnectionCallback />
-              </RequireProfile>
-            }
-          />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <ConsentGate>
+          <Routes>
+            <Route path="/login" element={loggedIn ? <Navigate to="/" replace /> : <LoginPage />} />
+            <Route path="/onboarding" element={<ProfileEditor />} />
+            <Route
+              path="/"
+              element={
+                <RequireProfile>
+                  <DashboardPage />
+                </RequireProfile>
+              }
+            />
+            <Route
+              path="/coach"
+              element={
+                <RequireProfile>
+                  <CoachPage />
+                </RequireProfile>
+              }
+            />
+            <Route
+              path="/food"
+              element={
+                <RequireProfile>
+                  <FoodPage />
+                </RequireProfile>
+              }
+            />
+            <Route
+              path="/progress"
+              element={
+                <RequireProfile>
+                  <ProgressPage />
+                </RequireProfile>
+              }
+            />
+            <Route
+              path="/connections"
+              element={
+                <RequireProfile>
+                  <ConnectionsPage />
+                </RequireProfile>
+              }
+            />
+            <Route
+              path="/connections/callback"
+              element={
+                <RequireProfile>
+                  <ConnectionCallback />
+                </RequireProfile>
+              }
+            />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ConsentGate>
       </div>
     </div>
   );

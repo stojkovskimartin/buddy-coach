@@ -11,6 +11,8 @@ from buddy_coach.body.deps import get_body_service
 from buddy_coach.body.service import BodyService
 from buddy_coach.checkin.deps import get_checkin_service
 from buddy_coach.checkin.service import CheckinService
+from buddy_coach.consent.deps import get_consent_service
+from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.db import get_session
 from buddy_coach.identity.deps import get_identity_service
 from buddy_coach.identity.service import IdentityService
@@ -37,6 +39,7 @@ def get_privacy_service(  # one argument per module with user data
     meals: Annotated[MealService, Depends(get_meal_service)],
     photos: Annotated[PhotoService, Depends(get_photo_service)],
     connections: Annotated[IntegrationsService, Depends(get_integrations_service)],
+    consents: Annotated[ConsentService, Depends(get_consent_service)],
 ) -> PrivacyService:
     """Build the privacy service for one request."""
     return PrivacyService(
@@ -49,6 +52,7 @@ def get_privacy_service(  # one argument per module with user data
         meals=meals,
         photos=photos,
         connections=connections,
+        consents=consents,
     )
 
 

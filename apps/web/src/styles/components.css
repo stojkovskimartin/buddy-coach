@@ -564,3 +564,25 @@ button.danger:hover:not(:disabled) {
     transform: translateY(-4px);
   }
 }
+
+/* Consent: the AI coach card in place of the message box, the sign-up agreement */
+.consent-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.consent-card h2 {
+  margin: 0;
+}
+.consent-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.consent-field .checkbox {
+  align-items: flex-start;
+}

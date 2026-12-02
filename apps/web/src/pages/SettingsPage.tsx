@@ -1,11 +1,12 @@
 import { localToday } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { errorMessage, useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
+import { findConsent, recipientLabel, useConsents } from "./Consent";
 
 /** Saves a downloaded file under its name (the browser asks where, or uses Downloads). */
 function saveFile(file: Blob, name: string): void {
@@ -45,9 +46,67 @@ export function SettingsPage() {
         </div>
       </section>
 
+      <PrivacyCard />
       <ExportCard />
       <DeleteCard />
     </main>
+  );
+}
+
+/** The AI coach consent (a switch), the health-data consent and the privacy notice. */
+function PrivacyCard() {
+  const { t } = useI18n();
+  const { consents, error, set } = useConsents();
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const ai = findConsent(consents, "ai_coach");
+  const allowed = ai?.current === true;
+
+  async function toggle(granted: boolean) {
+    setBusy(true);
+    setSaveError(null);
+    try {
+      await set("ai_coach", granted);
+    } catch (e) {
+      setSaveError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="s-privacy">
+      <h2 id="s-privacy">{t.settings.privacyTitle}</h2>
+      {(error ?? saveError) && (
+        <p role="alert" className="error">
+          {error ?? saveError}
+        </p>
+      )}
+      {consents && (
+        <>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={allowed}
+              disabled={busy}
+              onChange={(e) => void toggle(e.target.checked)}
+            />
+            {t.settings.aiLabel}
+          </label>
+          <p className="muted">
+            {allowed && ai?.changed_at
+              ? t.settings.aiGiven(new Date(ai.changed_at).toLocaleDateString(t.dateLocale))
+              : t.settings.aiOff}{" "}
+            {t.settings.aiRecipient(recipientLabel(consents.ai_recipient, t))}
+          </p>
+        </>
+      )}
+      <p>{t.settings.healthLine}</p>
+      <p>
+        <Link to="/privacy">{t.settings.noticeLink}</Link>
+      </p>
+    </section>
   );
 }
 

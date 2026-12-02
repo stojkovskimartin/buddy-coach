@@ -6,7 +6,9 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 
 ## Authentication
 
-1. `POST /auth/register` `{email, password}` → the account (password 10–128 characters).
+1. `POST /auth/register` `{email, password, health_data_consent: true}` → the account (password
+   10–128 characters). Without `health_data_consent: true` it is 422 and no account is created;
+   the consent is stored with the account in one transaction.
 2. `POST /auth/login` `{email, password}` → `{access_token, refresh_token, expires_in}`.
 3. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
 4. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
@@ -20,7 +22,7 @@ The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automaticall
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/auth/register` | Create an account |
+| POST | `/auth/register` | Create an account; needs `health_data_consent: true` |
 | POST | `/auth/login` | Get tokens |
 | POST | `/auth/refresh` | Rotate tokens |
 | POST | `/auth/logout` | Revoke a refresh token |
@@ -61,8 +63,10 @@ The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automaticall
 | GET | `/photos?kind=&from=&to=` | Photos, newest first (default 90 days, max 366); `kind=avatar` without dates gives the current profile picture |
 | GET | `/photos/{id}/image?size=full\|thumb` | The JPEG (never cached) |
 | DELETE | `/photos/{id}` | Delete a photo and its files (204) |
-| POST | `/coach/chat` | Ask the coach (single message, max 2000 characters) |
-| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at), `profile` (with `locale`), `goals`, `checkins`, `workouts`, `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
+| POST | `/coach/chat` | Ask the coach (single message, max 2000 characters). Without the current `health_data` or `ai_coach` consent: 403 `consent_required` with the missing `purpose` (`health_data` first), and no model is called; red-flag messages still get the Safety Guard's fixed reply |
+| GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
+| PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Withdrawing `health_data` is 422 `validation_failed` (delete the account instead); giving it is allowed (accounts from before consents existed) |
+| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at), `profile` (with `locale`), `goals`, `checkins`, `workouts`, `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
 | POST | `/account/delete` | `{password}` → 204: the account and all its rows, photo files and connections are deleted for good. A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing |
 | GET | `/health/live`, `/health/ready` | Probes for load balancers (no `/api/v1` prefix) |
 
@@ -83,6 +87,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
 | `invalid_password` | 403 | The password confirming a sensitive action (account deletion) is wrong |
+| `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (e.g. `ai_coach`) |
 | `not_found` | 404 | Missing, or not yours |
 | `payload_too_large` | 413 | Upload larger than the endpoint accepts (photos and FIT files: 10 MB) |
 | `conflict` | 409 | Duplicate (e.g. email already registered) |

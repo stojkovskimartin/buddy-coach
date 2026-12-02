@@ -8,6 +8,9 @@ import {
   BuddyClient,
   type ChatReply,
   type Checkin,
+  type Consent,
+  type ConsentPurpose,
+  type Consents,
   type CheckinIn,
   type DailyTotals,
   type Goal,
@@ -51,7 +54,7 @@ import { restoreSession, secureTokenStore } from "./tokenStore";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
-  register(email: string, password: string): Promise<unknown>;
+  register(email: string, password: string, healthDataConsent: boolean): Promise<unknown>;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
@@ -83,6 +86,8 @@ export interface CoachApi {
   integrations(): Promise<ProviderStatus[]>;
   syncIntegration(provider: IntegrationProvider): Promise<SyncResult>;
   disconnectIntegration(provider: IntegrationProvider): Promise<void>;
+  getConsents(): Promise<Consents>;
+  setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent>;
 }
 
 /** "loading" while the stored session is checked on start. */
@@ -96,7 +101,7 @@ interface SessionValue {
   /** True after the server ended the session (refresh token expired or revoked). */
   expired: boolean;
   login(email: string, password: string): Promise<void>;
-  register(email: string, password: string): Promise<void>;
+  register(email: string, password: string, healthDataConsent: boolean): Promise<void>;
   logout(): Promise<void>;
 }
 
@@ -164,8 +169,8 @@ export function SessionProvider({
     [client],
   );
   const register = useCallback(
-    async (email: string, password: string) => {
-      await client.register(email, password);
+    async (email: string, password: string, healthDataConsent: boolean) => {
+      await client.register(email, password, healthDataConsent);
       await login(email, password);
     },
     [client, login],

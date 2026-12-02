@@ -42,6 +42,16 @@ def test_openai_compatible_needs_a_base_url_and_a_model(overrides: dict[str, str
         make_settings(llm_provider=LLMProviderName.OPENAI_COMPATIBLE, **overrides)
 
 
+@pytest.mark.parametrize(
+    "base_url", ["api.x.com/v1", "ftp://api.x.com/v1", "https://", "http:///v1", "http://[::1/v1"]
+)
+def test_openai_compatible_needs_an_http_url(base_url: str) -> None:
+    with pytest.raises(ValidationError, match="must be an http"):
+        make_settings(
+            llm_provider=LLMProviderName.OPENAI_COMPATIBLE, llm_base_url=base_url, llm_model="m"
+        )
+
+
 def test_openai_compatible_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BUDDY_LLM_PROVIDER", "openai_compatible")
     monkeypatch.setenv("BUDDY_LLM_BASE_URL", "http://localhost:11434/v1")

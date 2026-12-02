@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.schemas import WeightOut
 from buddy_coach.checkin.schemas import CheckinRecord
+from buddy_coach.consent.schemas import ConsentRecordOut
 from buddy_coach.identity.schemas import AccountRecord
 from buddy_coach.integrations.schemas import ConnectionRecord
 from buddy_coach.meals.schemas import MealEntryOut
@@ -81,6 +82,7 @@ class PrivacyService:
         meals: Records[MealEntryOut],
         photos: Photos,
         connections: Records[ConnectionRecord],
+        consents: Records[ConsentRecordOut],
     ) -> None:
         self._session = session
         self._accounts = accounts
@@ -91,6 +93,7 @@ class PrivacyService:
         self._meals = meals
         self._photos = photos
         self._connections = connections
+        self._consents = consents
 
     async def export(self, user_id: uuid.UUID, now: datetime) -> DataExport:
         """Everything stored about the user."""
@@ -106,6 +109,7 @@ class PrivacyService:
             meals=await self._meals.export_user(user_id),
             photos=await self._photos.export_user(user_id),
             connections=await self._connections.export_user(user_id),
+            consents=await self._consents.export_user(user_id),
         )
 
     async def delete_account(self, user_id: uuid.UUID, password: str) -> None:
@@ -121,6 +125,7 @@ class PrivacyService:
             self._meals,
             self._photos,
             self._connections,
+            self._consents,
             self._accounts,  # last: the account goes only with everything else
         ]
         try:

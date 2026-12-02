@@ -34,6 +34,7 @@ describe("LoginScreen", () => {
   it("asks for 10 characters when creating an account, like the API", async () => {
     const api = await renderLoggedOut();
     await fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: /processes my health data/ }));
     await fill("ana@example.com", "123456789");
 
     expect(screen.getByText("At least 10 characters.")).toBeTruthy();
@@ -42,7 +43,21 @@ describe("LoginScreen", () => {
     await fireEvent.changeText(screen.getByLabelText("Password"), "1234567890");
     await fireEvent.press(screen.getByRole("button", { name: "Create account" }));
     await waitFor(() => expect(api.login).toHaveBeenCalledWith("ana@example.com", "1234567890"));
-    expect(api.register).toHaveBeenCalledWith("ana@example.com", "1234567890");
+    expect(api.register).toHaveBeenCalledWith("ana@example.com", "1234567890", true);
+  });
+
+  it("needs the health-data consent to create an account", async () => {
+    const api = await renderLoggedOut();
+    await fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
+    await fill("ana@example.com", "1234567890");
+    const consent = screen.getByRole("checkbox", { name: /processes my health data/ });
+    expect(consent).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
+
+    await fireEvent.press(consent);
+    expect(consent).toBeChecked();
+    expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
+    expect(api.register).not.toHaveBeenCalled();
   });
 
   it("limits the password to 128 characters", async () => {

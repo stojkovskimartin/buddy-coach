@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
@@ -18,6 +18,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const registering = mode === "register";
@@ -32,7 +33,7 @@ export function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      if (registering) await register(email, password);
+      if (registering) await register(email, password, consent);
       else await login(email, password);
       navigate("/");
     } catch (e) {
@@ -103,6 +104,22 @@ export function LoginPage() {
             <p id="password-hint" className="muted small">
               {t.login.passwordHint(MIN_PASSWORD)}
             </p>
+          )}
+          {registering && (
+            <div className="consent-field">
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  required
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                {t.login.consent}
+              </label>
+              <Link to="/privacy" target="_blank" rel="noopener" className="small">
+                {t.login.noticeLink}
+              </Link>
+            </div>
           )}
           {error && (
             <p role="alert" className="error">

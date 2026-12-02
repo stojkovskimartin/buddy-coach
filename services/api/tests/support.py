@@ -59,14 +59,23 @@ class RecordingEventBus(InProcessEventBus):
 async def register_and_login(
     client: httpx.AsyncClient, email: str = "athlete@example.com", password: str = DEFAULT_PASSWORD
 ) -> dict[str, str]:
-    """Create an account and return auth headers for it."""
+    """Create an account (with the health-data consent) and return auth headers for it."""
     response = await client.post(
-        "/api/v1/auth/register", json={"email": email, "password": password}
+        "/api/v1/auth/register",
+        json={"email": email, "password": password, "health_data_consent": True},
     )
     assert response.status_code == 201, response.text
     tokens = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
     assert tokens.status_code == 200, tokens.text
     return {"Authorization": f"Bearer {tokens.json()['access_token']}"}
+
+
+async def allow_ai_coach(client: httpx.AsyncClient, headers: dict[str, str]) -> None:
+    """Give the consent the coach needs."""
+    response = await client.put(
+        "/api/v1/privacy/consents/ai_coach", json={"granted": True}, headers=headers
+    )
+    assert response.status_code == 200, response.text
 
 
 VALID_PROFILE: dict[str, Any] = {

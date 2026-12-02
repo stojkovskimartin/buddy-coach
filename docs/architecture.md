@@ -24,7 +24,7 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
 2. **API** – FastAPI app in `services/api`, versioned under `/api/v1`, JWT auth, RFC 9457 errors.
-3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `meals` (food diary), `media` (photos), `integrations` (directly connected accounts), `coach`, `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
+3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `meals` (food diary), `media` (photos), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
 4. **Engines** – pure, deterministic science code in `science/`: nutrition targets, micronutrients, recovery nutrition, supplements, training load, readiness.
 5. **Coach agent network** – Head Coach + specialists + Safety Guard, acting only through tools (ADR-0003).
 6. **Infrastructure** – PostgreSQL (TimescaleDB and pgvector later), Redis, an event bus (in-process now, broker later).
@@ -80,6 +80,23 @@ weight, so targets and the coach always use it.
 Imports are idempotent by (source, external_id); the athlete's own rating is never overwritten
 by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) bring data in.
 
+## Consent
+
+The `consent` module keeps every decision in an append-only table, `consent_records` (user,
+purpose, granted, purpose version, time); the newest row per purpose is the state (ADR-0009).
+Purposes are `health_data` and `ai_coach`; their current versions live in `consent/domain.py`,
+and a consent counts only for the current version, so raising one asks everyone again.
+
+- Sign-up (`POST /auth/register`, served by the consent router so `identity` never imports
+  `consent`) needs `health_data_consent: true` and stores that consent in the account's
+  transaction. It is withdrawn only by deleting the account; users without it (accounts from
+  before consents existed) see a blocking screen in the web app: agree, or delete the account.
+- The Head Coach checks `health_data` and `ai_coach` after the input Safety Guard and before routing or any model
+  call (`docs/agents.md`).
+- `GET /privacy/consents` also names who receives the coach's task context (`ai_recipient`,
+  from the LLM settings), which the apps show before asking.
+- The privacy notice is a public page of the web app (`/privacy`).
+
 ## Data export and account deletion
 
 The `privacy` module owns no tables and nothing imports it (an architecture test checks this).
@@ -91,8 +108,8 @@ commit. The coach stores nothing.
 
 1. Check the password, mark the account inactive, revoke every refresh token; commit. From now on
    access tokens are refused (`authenticate_access_token` checks `is_active`) and no refresh works.
-2. `erase_user` of profile, check-in, workouts, body, meals, media, integrations and identity, in
-   that order (the account last); commit. Then the user's photo folder is removed
+2. `erase_user` of profile, check-in, workouts, body, meals, media, integrations, consent and
+   identity, in that order (the account last); commit. Then the user's photo folder is removed
    (`PhotoStorage.delete_user`; a failure is logged with the user id only).
 
 A request authenticated just before step 1 committed can still write after step 2 (for example a

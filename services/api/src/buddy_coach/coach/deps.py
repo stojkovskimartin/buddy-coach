@@ -15,8 +15,9 @@ from buddy_coach.coach.llm import (
     LLMProvider,
     OpenAICompatibleProvider,
 )
-from buddy_coach.coach.orchestrator import HeadCoach
+from buddy_coach.coach.orchestrator import ConsentCheck, HeadCoach
 from buddy_coach.coach.tools import ToolContext
+from buddy_coach.consent.deps import ConsentServiceDep
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.config import LLMProviderName, Settings
 from buddy_coach.core.deps import Clock, get_clock
@@ -82,5 +83,11 @@ async def get_tool_context(
     )
 
 
+def get_consent_check(consents: ConsentServiceDep) -> ConsentCheck:
+    """The consent module's check, behind the coach's own protocol."""
+    return consents
+
+
 HeadCoachDep = Annotated[HeadCoach, Depends(get_head_coach)]
 ToolContextDep = Annotated[ToolContext, Depends(get_tool_context)]
+ConsentCheckDep = Annotated[ConsentCheck, Depends(get_consent_check)]

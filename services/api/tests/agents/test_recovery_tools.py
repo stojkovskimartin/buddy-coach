@@ -9,7 +9,7 @@ import pytest
 
 from buddy_coach.coach.llm import LLMProvider, ScriptedLLMProvider
 from tests.agents.fakes import answer, call
-from tests.support import VALID_PROFILE, register_and_login
+from tests.support import VALID_PROFILE, allow_ai_coach, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -25,6 +25,7 @@ async def _ask(
     llm.responses.extend([call(tool, **args), answer("Here you go.")])
     headers = await register_and_login(client)
     await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
+    await allow_ai_coach(client, headers)
     response = await client.post("/api/v1/coach/chat", json={"message": message}, headers=headers)
     assert response.status_code == 200
     assert response.json()["agent"] == "nutrition"
