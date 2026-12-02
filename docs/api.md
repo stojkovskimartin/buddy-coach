@@ -37,13 +37,13 @@ The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automaticall
 | GET | `/checkins/today`, `/checkins/{day}` | One check-in with its readiness (404 until entered) |
 | GET | `/checkins?from=&to=` | Check-ins, newest first (default 14 days, max 92) |
 | GET | `/nutrition/targets/today` | Today's calories and macros from profile and main goal; training energy estimated from available time (404 before onboarding) |
-| POST | `/workouts/import` | Sync up to 500 workouts from a device or app; idempotent by (source, external_id); returns created / updated |
-| POST | `/workouts/fit` | Import a FIT activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, uploading it again updates it |
+| POST | `/workouts/import` | Sync up to 500 workouts from a device or app; idempotent by (source, external_id); a workout the athlete deleted is skipped, never brought back; returns created / updated / skipped |
+| POST | `/workouts/fit` | Import a FIT activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, uploading it again updates it; a workout deleted earlier is restored (an upload is on purpose, unlike a background sync) and counted as created |
 | GET | `/workouts/sources` | Where workouts come from: per source the count and the latest start |
 | POST | `/workouts` | Log a workout by hand (201) |
 | GET | `/workouts?from=&to=` | Workouts, newest first (default 28 days, max 366) |
 | PATCH | `/workouts/{id}/feedback` | Effort (RPE 1-10), feeling (1-5), pain; recomputes the load |
-| DELETE | `/workouts/{id}` | Delete a workout (204) |
+| DELETE | `/workouts/{id}` | Delete a workout (204; 404 if already deleted). Soft delete: the row keeps `deleted_at`, so a later `/workouts/import` of the same (source, external_id) skips it (a FIT upload restores it); it is left out of lists, `/workouts/sources`, the training load and feedback, appears in the data export with `deleted_at`, and is erased with the account |
 | GET | `/training/load?days=42` | Fitness, fatigue, form per day, acute:chronic ratio, weekly ramp check (7-366 days) |
 | POST | `/body/weights` | Log a weight by hand (201); the newest weight becomes the profile's weight |
 | POST | `/body/weights/import` | Sync up to 500 smart-scale weights from Apple Health or Health Connect; idempotent by (source, external_id); readings outside 30-300 kg are skipped; returns created / updated / skipped |
@@ -66,7 +66,7 @@ The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automaticall
 | POST | `/coach/chat` | Ask the coach (single message, max 2000 characters). Without the current `health_data` or `ai_coach` consent: 403 `consent_required` with the missing `purpose` (`health_data` first), and no model is called; red-flag messages still get the Safety Guard's fixed reply |
 | GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
 | PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Withdrawing `health_data` is 422 `validation_failed` (delete the account instead); giving it is allowed (accounts from before consents existed) |
-| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at), `profile` (with `locale`), `goals`, `checkins`, `workouts`, `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
+| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
 | POST | `/account/delete` | `{password}` → 204: the account and all its rows, photo files and connections are deleted for good. A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing |
 | GET | `/health/live`, `/health/ready` | Probes for load balancers (no `/api/v1` prefix) |
 

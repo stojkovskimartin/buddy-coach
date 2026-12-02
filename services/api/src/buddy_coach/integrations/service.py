@@ -197,7 +197,7 @@ class IntegrationsService:
         for start in range(0, len(pulled.workouts), MAX_WORKOUTS):
             workouts = pulled.workouts[start : start + MAX_WORKOUTS]
             done = await self._workouts.import_workouts(user_id, workouts)
-            counts = counts.add(done.created, done.updated, 0)
+            counts = counts.add(done.created, done.updated, done.skipped)
         return counts, pulled.cursor
 
     async def _drop(self, user_id: uuid.UUID, provider: Provider) -> None:

@@ -77,6 +77,16 @@ describe("HealthSync", () => {
     expect(api.importWorkouts.mock.calls[0][0].map((w: { external_id: string }) => w.external_id)).toEqual(["ok"]);
   });
 
+  it("counts workouts the server skipped because they were deleted earlier", async () => {
+    const src = source(async () => ({ workouts: [run("1"), run("2")], nextCursor: "t" }));
+    const api = {
+      importWorkouts: jest.fn().mockResolvedValue({ created: 1, updated: 0, skipped: 1 }),
+      importWeights: jest.fn(),
+    };
+    const outcome = await new HealthSync(src, api, memoryState(), () => NOW).sync();
+    expect(outcome).toMatchObject({ created: 1, skipped: 0, deleted: 1 });
+  });
+
   it("sends nothing when there is nothing new", async () => {
     const api = { importWorkouts: jest.fn(), importWeights: jest.fn() };
     await new HealthSync(source(async () => ({ workouts: [], nextCursor: "t" })), api, memoryState(), () => NOW).sync();

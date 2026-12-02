@@ -12,6 +12,7 @@ import {
   ProfileIcon,
   ProgressIcon,
   SettingsIcon,
+  TrainingIcon,
 } from "./lib/icons";
 import { I18nProvider, useI18n, type Locale } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
@@ -28,6 +29,7 @@ import { PhotoStrip } from "./pages/Photos";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { ProgressPage } from "./pages/ProgressPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TrainingPage } from "./pages/TrainingPage";
 
 /** Logged-in users without a profile go to onboarding first. */
 function RequireProfile({ children }: { children: ReactNode }) {
@@ -73,6 +75,7 @@ function Loading() {
 const SECTIONS = [
   { to: "/", key: "dashboard", icon: <HomeIcon /> },
   { to: "/food", key: "food", icon: <FoodIcon /> },
+  { to: "/training", key: "training", icon: <TrainingIcon /> },
   { to: "/progress", key: "progress", icon: <ProgressIcon /> },
   { to: "/coach", key: "coach", icon: <CoachIcon /> },
   { to: "/connections", key: "connections", icon: <ConnectIcon /> },
@@ -184,6 +187,14 @@ export function AppRoutes() {
               element={
                 <RequireProfile>
                   <FoodPage />
+                </RequireProfile>
+              }
+            />
+            <Route
+              path="/training"
+              element={
+                <RequireProfile>
+                  <TrainingPage />
                 </RequireProfile>
               }
             />

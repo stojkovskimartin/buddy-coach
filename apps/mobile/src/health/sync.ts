@@ -30,7 +30,10 @@ export interface SyncState {
 export interface SyncOutcome {
   created: number;
   updated: number;
+  /** Not sent: incomplete data in the phone's store. */
   skipped: number;
+  /** Sent but skipped by the server: the athlete deleted them earlier (e.g. on the web). */
+  deleted: number;
   /** New weights from a smart scale. */
   weights: number;
   syncedAt: string;
@@ -109,10 +112,12 @@ export class HealthSync {
       .filter((w): w is ImportedWorkout => w !== null);
     let created = 0;
     let updated = 0;
+    let deleted = 0;
     for (const batch of chunk(ready)) {
       const result = await this.api.importWorkouts(batch);
       created += result.created;
       updated += result.updated;
+      deleted += result.skipped ?? 0; // an older server does not send it
     }
     if (nextCursor) await this.state.set(key(platform, "cursor"), nextCursor);
 
@@ -127,6 +132,6 @@ export class HealthSync {
 
     const syncedAt = this.now().toISOString();
     await this.state.set(key(platform, "last_sync"), syncedAt);
-    return { created, updated, skipped: workouts.length - ready.length, weights, syncedAt };
+    return { created, updated, skipped: workouts.length - ready.length, deleted, weights, syncedAt };
   }
 }

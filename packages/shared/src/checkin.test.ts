@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { limitingText, parseSleepHours, scaleOptionLabel } from "./checkin";
+import { MAX_LATE_DAYS, checkinEditable, limitingText, parseSleepHours, scaleOptionLabel } from "./checkin";
 
 describe("parseSleepHours", () => {
   it.each([
@@ -33,5 +33,15 @@ describe("labels", () => {
     expect(limitingText(["sleep", "hrv", "new_factor"])).toBe(
       "Held back by: sleep, heart rate variability, new_factor.",
     );
+  });
+});
+
+describe("checkinEditable", () => {
+  it("allows today and the 7 days before, nothing older or ahead", () => {
+    expect(MAX_LATE_DAYS).toBe(7);
+    expect(checkinEditable("2026-12-02", "2026-12-02")).toBe(true);
+    expect(checkinEditable("2026-11-25", "2026-12-02")).toBe(true);
+    expect(checkinEditable("2026-11-24", "2026-12-02")).toBe(false);
+    expect(checkinEditable("2026-12-03", "2026-12-02")).toBe(false);
   });
 });

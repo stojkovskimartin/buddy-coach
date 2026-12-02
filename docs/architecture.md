@@ -102,7 +102,8 @@ and a consent counts only for the current version, so raising one asks everyone 
 The `privacy` module owns no tables and nothing imports it (an architecture test checks this).
 Every module with user data offers `export_user(user_id)` (its own rows as plain data) and
 `erase_user(user_id)` (one bulk delete per table); both use the request's session and never
-commit. The coach stores nothing.
+commit. The coach stores nothing. Workouts the athlete deleted stay as rows with `deleted_at` (so
+a device sync cannot bring them back) until the account is erased; the export includes them.
 
 `POST /account/delete` runs in two transactions:
 

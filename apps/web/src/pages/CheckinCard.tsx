@@ -154,14 +154,21 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
   );
 }
 
-function CheckinForm({
+/**
+ * The three questions, sleep hours and pain. Saves the loaded check-in's day when editing, `day`
+ * for a missed day, else today (the server picks it).
+ */
+export function CheckinForm({
   initial,
+  day,
   onSaving,
   onSaved,
   onError,
   onSkip,
 }: {
   initial: Checkin | null;
+  /** A missed day to fill in (ISO date); ignored when editing `initial`. */
+  day?: string;
   onSaving: () => void;
   onSaved: (checkin: Checkin) => void;
   onError: (message: string) => void;
@@ -197,9 +204,8 @@ function CheckinForm({
     setBusy(true);
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
-      const saved = initial
-        ? await api.saveCheckin(initial.day, body)
-        : await api.saveTodayCheckin(body);
+      const target = initial?.day ?? day;
+      const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
       onSaved(saved);
     } catch (e) {
       onError(errorMessage(e));

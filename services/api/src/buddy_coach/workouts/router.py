@@ -67,11 +67,12 @@ async def upload_fit(
     service: WorkoutServiceDep,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ImportResult:
-    """Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it."""
+    """Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it; a
+    workout deleted earlier is restored, because the athlete uploads the file on purpose."""
     await session.commit()  # no database connection waits while the file streams in
     data = await read_capped(request, MAX_FIT_BYTES)
     workouts = await to_thread.run_sync(workouts_from_fit, data, limiter=FIT_DECODING)
-    return await service.import_workouts(current.id, workouts)
+    return await service.import_workouts(current.id, workouts, restore_deleted=True)
 
 
 @router.get("/workouts/sources", response_model=list[WorkoutSourceOut])

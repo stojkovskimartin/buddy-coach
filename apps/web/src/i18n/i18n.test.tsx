@@ -202,6 +202,67 @@ describe("Macedonian details", () => {
   });
 });
 
+describe("Macedonian training", () => {
+  it("logs a workout and names activities, sources and the ramp in Macedonian", async () => {
+    const workout = {
+      id: "r1",
+      source: "fit_file" as const,
+      activity: "trail_running" as const,
+      started_at: "2026-11-18T06:30:00Z",
+      day: "2026-11-18",
+      duration_min: 75,
+      distance_km: 12.5,
+      elevation_gain_m: null,
+      avg_hr: null,
+      max_hr: null,
+      kcal: null,
+      rpe: 6,
+      feeling: null,
+      pain: false,
+      load: 450,
+      load_source: "rpe" as const,
+    };
+    const load = {
+      today: { day: "2026-11-20", load: 0, fitness: 30, fatigue: 50, form: -20 },
+      acute_chronic_ratio: 1.7,
+      ramp: { last_week_load: 1000, this_week_load: 1600, max_allowed_load: 1300, verdict: "too_steep" as const },
+      days: [],
+      excluded_activities: [],
+    };
+    renderIn(
+      "/training",
+      api({ listWorkouts: vi.fn(async () => [workout]), getTrainingLoad: vi.fn(async () => load) }),
+      true,
+      "mk",
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Тренинг" })).toBeInTheDocument();
+    expect(await screen.findByText(/расте побрзо од безбедното \(до 1300\)/)).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Внеси тренинг" });
+    expect(within(form).getByRole("radio", { name: "Нордиско скијање" })).toBeInTheDocument();
+    expect(within(form).getByRole("radio", { name: "Напор 10 од 10 (максимум)" })).toBeInTheDocument();
+    expect(await screen.findByText("Датотека од часовник (FIT) · 75 мин · 12,5 км · оптоварување 450")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Избриши Планинско трчање на / })).toBeInTheDocument();
+  });
+
+  it("offers the goal tabs and actions in Macedonian", async () => {
+    const goal = {
+      id: "g1",
+      goal_type: "strength" as const,
+      title: "Склек",
+      sport: null,
+      target_weight_kg: null,
+      event_distance_km: null,
+      target_date: null,
+      priority: "primary" as const,
+      status: "active" as const,
+      created_at: "2026-11-18T10:00:00Z",
+    };
+    renderIn("/", api({ listGoals: vi.fn(async () => [goal]) }), true, "mk");
+    expect(await screen.findByRole("button", { name: "Означи ја „Склек“ како постигната" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Кои цели" })).toHaveTextContent("АктивниЗавршени");
+  });
+});
+
 describe("error texts", () => {
   it("keep the server's English text in English", () => {
     expect(errorText(new ApiError(409, "conflict", "An account with this email already exists."), "en")).toBe(

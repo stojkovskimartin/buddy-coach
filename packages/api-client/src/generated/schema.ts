@@ -737,7 +737,8 @@ export interface paths {
         put?: never;
         /**
          * Upload Fit
-         * @description Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it.
+         * @description Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it; a
+         *     workout deleted earlier is restored, because the athlete uploads the file on purpose.
          */
         post: operations["upload_fit_api_v1_workouts_fit_post"];
         delete?: never;
@@ -1203,7 +1204,7 @@ export interface components {
             /** Weights */
             weights: components["schemas"]["WeightOut"][];
             /** Workouts */
-            workouts: components["schemas"]["WorkoutOut"][];
+            workouts: components["schemas"]["WorkoutRecord"][];
         };
         /**
          * DayLoadOut
@@ -1348,11 +1349,13 @@ export interface components {
         };
         /**
          * ImportResult
-         * @description How many workouts were new and how many were updated.
+         * @description How many workouts were new, updated, and skipped because the athlete deleted them.
          */
         ImportResult: {
             /** Created */
             created: number;
+            /** Skipped */
+            skipped: number;
             /** Updated */
             updated: number;
         };
@@ -2038,6 +2041,53 @@ export interface components {
              * Format: date
              */
             day: string;
+            /** Distance Km */
+            distance_km: number | null;
+            /** Duration Min */
+            duration_min: number;
+            /** Elevation Gain M */
+            elevation_gain_m: number | null;
+            /** Feeling */
+            feeling: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kcal */
+            kcal: number | null;
+            /** Load */
+            load: number;
+            load_source: components["schemas"]["LoadSource"];
+            /** Max Hr */
+            max_hr: number | null;
+            /** Pain */
+            pain: boolean;
+            /** Rpe */
+            rpe: number | null;
+            source: components["schemas"]["WorkoutSource"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
+        /**
+         * WorkoutRecord
+         * @description A stored workout for the data export; ``deleted_at`` is set on one the athlete deleted
+         *     (kept so a re-sync skips it, erased with the account).
+         */
+        WorkoutRecord: {
+            activity: components["schemas"]["ActivityType"];
+            /** Avg Hr */
+            avg_hr: number | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Deleted At */
+            deleted_at: string | null;
             /** Distance Km */
             distance_km: number | null;
             /** Duration Min */

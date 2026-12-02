@@ -4,7 +4,7 @@
  * English shape, so a missing Macedonian text fails the typecheck.
  */
 import type { ChatReply, Goal, GoalIn } from "@buddy/api-client";
-import { mkCount } from "@buddy/shared";
+import { mkCount, mkPlural } from "@buddy/shared";
 
 const en = {
   loading: "Loading…",
@@ -133,6 +133,7 @@ const en = {
     title: "Watch and scale",
     yourApp: "your health app",
     skipped: (n: number) => `${n} skipped (incomplete data)`,
+    deleted: (n: number) => `${n} not brought back (deleted earlier)`,
     newWeights: (n: number) => (n === 1 ? "1 new weight" : `${n} new weights`),
     unavailable: (store: string) => `Syncing needs the installed Buddy Coach app (not Expo Go) on a phone with ${store}.`,
     updateRequired: "Update Health Connect in Google Play, then come back.",
@@ -470,6 +471,8 @@ const mk: Messages = {
     title: "Часовник и вага",
     yourApp: "твојата здравствена апликација",
     skipped: (n) => `${mkCount(n, "прескокнат", "прескокнати")} (нецелосни податоци)`,
+    deleted: (n) =>
+      mkPlural(n) === "one" ? `${n} не е вратен (претходно избришан)` : `${n} не се вратени (претходно избришани)`,
     newWeights: (n) => mkCount(n, "ново мерење", "нови мерења"),
     unavailable: (store) =>
       `За синхронизација е потребна инсталираната апликација Buddy Coach (не Expo Go) на телефон со ${store}.`,

@@ -75,7 +75,7 @@ export interface SharedText {
   energyGoalText: Record<EnergyGoal, string>;
   macroLabels: Record<"protein_g" | "carbs_g" | "fat_g", string>;
   noTargets: string;
-  importText: (result: { created: number; updated: number }) => string;
+  importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
     result: { synced: boolean; created: number; updated: number },
     what: "weight" | "workout",
@@ -170,7 +170,15 @@ const mk: SharedText = {
       mkPlural(result.created) === "one"
         ? `${result.created} нов тренинг`
         : `${result.created} нови тренинзи`;
-    return result.updated ? `${added}, ${mkCount(result.updated, "ажуриран", "ажурирани")}` : added;
+    const parts = [added];
+    if (result.updated) parts.push(mkCount(result.updated, "ажуриран", "ажурирани"));
+    if (result.skipped)
+      parts.push(
+        mkPlural(result.skipped) === "one"
+          ? `${result.skipped} прескокнат (претходно избришан)`
+          : `${result.skipped} прескокнати (претходно избришани)`,
+      );
+    return parts.join(", ");
   },
   syncText: (result, what) => {
     if (!result.synced) return "Синхронизирано пред помалку од 10 минути, обиди се подоцна";

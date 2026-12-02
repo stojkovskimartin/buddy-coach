@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { BarChart, LineChart } from "./Charts";
+import { CheckinHistory } from "./CheckinHistory";
 import { PhotoStrip } from "./Photos";
 
 interface Data {
@@ -26,6 +27,9 @@ export function ProgressPage() {
   const [days, setDays] = useState<number>(PROGRESS_RANGES[0].days);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The history goes under the readiness chart once the page has loaded, and stays (keeping its
+  // paging) while another period loads.
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const request = useRef(0);
 
   const load = useCallback(async () => {
@@ -53,6 +57,7 @@ export function ProgressPage() {
         range: [from, to],
         checkinRange: [checkinFrom, to],
       });
+      setLoadedOnce(true);
       setError(null);
     } catch (e) {
       if (id === request.current) setError(errorMessage(e));
@@ -62,6 +67,19 @@ export function ProgressPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** After a check-in was changed below, the readiness chart shows the new scores. */
+  async function refreshCheckins() {
+    const id = request.current;
+    const range = data?.checkinRange;
+    if (!range) return;
+    try {
+      const checkins = await api.listCheckins({ from: range[0], to: range[1] });
+      if (id === request.current) setData((d) => d && { ...d, checkins });
+    } catch (e) {
+      if (id === request.current) setError(errorMessage(e));
+    }
+  }
 
   return (
     <main className="stack">
@@ -82,6 +100,7 @@ export function ProgressPage() {
         {!data && !error && <p className="muted">{t.loading}</p>}
       </section>
       {data && <Sections data={data} />}
+      {loadedOnce && <CheckinHistory onSaved={() => void refreshCheckins()} />}
     </main>
   );
 }

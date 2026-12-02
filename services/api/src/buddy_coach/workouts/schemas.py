@@ -49,10 +49,11 @@ class ImportIn(BaseModel):
 
 
 class ImportResult(BaseModel):
-    """How many workouts were new and how many were updated."""
+    """How many workouts were new, updated, and skipped because the athlete deleted them."""
 
     created: int
     updated: int
+    skipped: int
 
 
 class WorkoutSourceOut(BaseModel):
@@ -92,6 +93,13 @@ class WorkoutOut(BaseModel):
     pain: bool
     load: float
     load_source: LoadSource
+
+
+class WorkoutRecord(WorkoutOut):
+    """A stored workout for the data export; ``deleted_at`` is set on one the athlete deleted
+    (kept so a re-sync skips it, erased with the account)."""
+
+    deleted_at: datetime | None
 
 
 class DayLoadOut(BaseModel):

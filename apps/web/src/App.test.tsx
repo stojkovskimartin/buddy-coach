@@ -19,6 +19,8 @@ import type {
   WeightHistory,
   WeightIn,
   WeightSourceSummary,
+  Workout,
+  WorkoutIn,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
 import { ApiError } from "@buddy/api-client";
@@ -95,6 +97,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     saveProfile: vi.fn(async (p: ProfileIn) => ({ ...PROFILE, ...p })),
     listGoals: vi.fn(async () => [GOAL]),
     createGoal: vi.fn(async () => GOAL),
+    updateGoalStatus: vi.fn(async (id: string, status: Goal["status"]) => ({ ...GOAL, id, status })),
     chat: vi.fn(
       async (): Promise<ChatReply> => ({
         reply: "Aim for 2450 kcal today.",
@@ -115,12 +118,16 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     deleteMeal: vi.fn(async () => undefined),
     listDailyTotals: vi.fn(async (): Promise<DailyTotals[]> => []),
     getTrainingLoad: vi.fn(async (): Promise<TrainingLoad> => LOAD),
+    logWorkout: vi.fn(async (w: WorkoutIn) => workoutOf({ activity: w.activity, started_at: w.started_at })),
+    listWorkouts: vi.fn(async (): Promise<Workout[]> => []),
+    workoutFeedback: vi.fn(async (id: string) => workoutOf({ id })),
+    deleteWorkout: vi.fn(async () => undefined),
     listCheckins: vi.fn(async (): Promise<Checkin[]> => []),
     uploadPhoto: vi.fn(async (kind: PhotoKind): Promise<Photo> => photoOf("new", kind)),
     listPhotos: vi.fn(async (): Promise<Photo[]> => []),
     photoImage: vi.fn(async () => new Blob(["jpeg"], { type: "image/jpeg" })),
     deletePhoto: vi.fn(async () => undefined),
-    uploadFit: vi.fn(async () => ({ created: 1, updated: 0 })),
+    uploadFit: vi.fn(async () => ({ created: 1, updated: 0, skipped: 0 })),
     workoutSources: vi.fn(async (): Promise<WorkoutSourceSummary[]> => []),
     weightSources: vi.fn(async (): Promise<WeightSourceSummary[]> => []),
     integrations: vi.fn(async (): Promise<ProviderStatus[]> => [
@@ -155,6 +162,28 @@ const LOAD: TrainingLoad = {
   ],
   excluded_activities: [],
 };
+
+function workoutOf(overrides: Partial<Workout> = {}): Workout {
+  return {
+    id: "r1",
+    source: "garmin",
+    activity: "running",
+    started_at: "2026-11-18T06:30:00Z",
+    day: "2026-11-18",
+    duration_min: 50,
+    distance_km: 10.2,
+    elevation_gain_m: null,
+    avg_hr: 150,
+    max_hr: 172,
+    kcal: 700,
+    rpe: null,
+    feeling: 3,
+    pain: false,
+    load: 312.4,
+    load_source: "heart_rate",
+    ...overrides,
+  };
+}
 
 function photoOf(id: string, kind: PhotoKind = "meal"): Photo {
   return { id, kind, day: "2026-11-19", width: 1280, height: 960, created_at: "2026-11-19T07:00:00Z" };
@@ -1047,6 +1076,352 @@ describe("web app", () => {
     });
   });
 
+  describe("goals", () => {
+    const OLD: Goal = {
+      ...GOAL,
+      id: "00000000-0000-0000-0000-000000000003",
+      title: "Spring marathon",
+      goal_type: "endurance_event",
+      priority: "primary",
+      status: "achieved",
+    };
+    const TEN_K: Goal = { ...OLD, id: "00000000-0000-0000-0000-000000000004", title: "10 km", priority: "secondary", status: "abandoned" };
+
+    it("marks an active goal achieved or abandoned and reloads", async () => {
+      const api = fakeApi();
+      renderAt("/", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Mark Half Ironman as achieved" }));
+      expect(api.updateGoalStatus).toHaveBeenCalledWith(GOAL.id, "achieved");
+      await waitFor(() => expect(api.listGoals).toHaveBeenCalledTimes(2));
+      await userEvent.click(screen.getByRole("button", { name: "Abandon Half Ironman" }));
+      expect(api.updateGoalStatus).toHaveBeenLastCalledWith(GOAL.id, "abandoned");
+    });
+
+    it("lists done goals and asks before a reactivated main goal replaces the current one", async () => {
+      const api = fakeApi({ listGoals: vi.fn(async () => [GOAL, OLD, TEN_K]) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      expect(await within(card).findByText("Half Ironman")).toBeInTheDocument();
+      expect(within(card).queryByText("Spring marathon")).not.toBeInTheDocument();
+
+      await userEvent.click(within(card).getByRole("button", { name: "Done" }));
+      expect(within(card).getByText(/· achieved/)).toBeInTheDocument();
+      expect(within(card).queryByText("Half Ironman")).not.toBeInTheDocument();
+
+      await userEvent.click(within(card).getByRole("button", { name: "Reactivate Spring marathon" }));
+      expect(within(card).getByText(/Your current main goal becomes secondary/)).toBeInTheDocument();
+      expect(api.updateGoalStatus).not.toHaveBeenCalled();
+      await userEvent.click(within(card).getByRole("button", { name: "Cancel" }));
+      expect(api.updateGoalStatus).not.toHaveBeenCalled();
+
+      await userEvent.click(within(card).getByRole("button", { name: "Reactivate Spring marathon" }));
+      await userEvent.click(within(card).getByRole("button", { name: "Make it the main goal" }));
+      expect(api.updateGoalStatus).toHaveBeenCalledWith(OLD.id, "active");
+    });
+
+    it("reactivates a secondary goal without asking", async () => {
+      const api = fakeApi({ listGoals: vi.fn(async () => [GOAL, TEN_K]) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Done" }));
+      await userEvent.click(within(card).getByRole("button", { name: "Reactivate 10 km" }));
+      expect(api.updateGoalStatus).toHaveBeenCalledWith(TEN_K.id, "active");
+    });
+
+    it("says when nothing is done yet", async () => {
+      renderAt("/", fakeApi(), true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await within(card).findByText("Half Ironman");
+      await userEvent.click(within(card).getByRole("button", { name: "Done" }));
+      expect(within(card).getByText("No achieved or abandoned goals yet.")).toBeInTheDocument();
+    });
+  });
+
+  describe("training", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 19, 9, 30));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("is in the navigation and shows this week's ramp with a link to the chart", async () => {
+      renderAt("/training", fakeApi(), true);
+      const nav = await screen.findByRole("navigation", { name: "Main" });
+      expect(within(nav).getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
+      expect(await screen.findByText(/This week's load is 1700, within a safe step up/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Fitness and fatigue chart on Progress" })).toHaveAttribute(
+        "href",
+        "/progress",
+      );
+    });
+
+    it("logs a workout in a few taps, with feeling and pain folded away", async () => {
+      const api = fakeApi();
+      renderAt("/training", api, true);
+      const form = await screen.findByRole("form", { name: "Log a workout" });
+      const activities = within(form).getByRole("group", { name: "Activity" });
+      expect(within(activities).getAllByRole("radio")).toHaveLength(17);
+      await userEvent.click(within(activities).getByRole("radio", { name: "Cycling" }));
+      await userEvent.type(within(form).getByLabelText("Minutes"), "45");
+      await userEvent.click(within(form).getByRole("radio", { name: "Effort 7 of 10" }));
+      await userEvent.type(within(form).getByLabelText("Distance (km) – optional"), "20.5");
+      expect(within(form).getByLabelText("Date")).toHaveValue("2026-11-19");
+      expect(within(form).getByLabelText("Time")).toHaveValue("09:30");
+
+      const feeling = within(form).getByRole("group", { name: "How did it feel?" });
+      expect(feeling).not.toBeVisible();
+      await userEvent.click(within(form).getByText("Feeling and pain"));
+      expect(feeling).toBeVisible();
+      await userEvent.click(within(feeling).getByRole("radio", { name: "4 of 5" }));
+      await userEvent.click(within(form).getByRole("checkbox", { name: /Pain during or after it/ }));
+
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+
+      await waitFor(() => expect(api.logWorkout).toHaveBeenCalled());
+      const sent = vi.mocked(api.logWorkout).mock.calls[0]![0];
+      expect(sent).toEqual({
+        activity: "cycling",
+        started_at: expect.stringMatching(/^2026-11-19T09:30:00[+-]\d\d:\d\d$/),
+        duration_min: 45,
+        rpe: 7,
+        distance_km: 20.5,
+        feeling: 4,
+        pain: true,
+      });
+      expect(Date.parse(sent.started_at)).toBe(new Date(2026, 10, 19, 9, 30).getTime());
+      expect(await screen.findByText("Workout saved.")).toBeInTheDocument();
+      expect(within(form).getByLabelText("Minutes")).toHaveValue("");
+      await waitFor(() => expect(api.listWorkouts).toHaveBeenCalledTimes(2));
+    });
+
+    it("refuses a start in the future and missing minutes without calling the server", async () => {
+      const api = fakeApi();
+      renderAt("/training", api, true);
+      const form = await screen.findByRole("form", { name: "Log a workout" });
+      await userEvent.type(within(form).getByLabelText("Minutes"), "0");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (1–1440).");
+
+      await userEvent.clear(within(form).getByLabelText("Minutes"));
+      await userEvent.type(within(form).getByLabelText("Minutes"), "0.5");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (1–1440).");
+
+      await userEvent.clear(within(form).getByLabelText("Minutes"));
+      await userEvent.type(within(form).getByLabelText("Minutes"), "30");
+      fireEvent.change(within(form).getByLabelText("Time"), { target: { value: "10:15" } });
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(within(form).getByRole("alert")).toHaveTextContent("A workout cannot start in the future.");
+      expect(api.logWorkout).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's refusal", async () => {
+      const api = fakeApi({
+        logWorkout: vi.fn(async () => {
+          throw new ApiError(422, "validation_error", "A workout cannot start in the future.");
+        }),
+      });
+      renderAt("/training", api, true);
+      const form = await screen.findByRole("form", { name: "Log a workout" });
+      await userEvent.type(within(form).getByLabelText("Minutes"), "30");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(await within(form).findByRole("alert")).toHaveTextContent("cannot start in the future");
+    });
+
+    it("lists workouts by calendar month and pages back and forward", async () => {
+      const api = fakeApi({ listWorkouts: vi.fn(async () => [workoutOf()]) });
+      renderAt("/training", api, true);
+      const list = await screen.findByRole("list", { name: "Workouts in November 2026" });
+      expect(within(list).getByText("Running")).toBeInTheDocument();
+      expect(within(list).getByText("Garmin · 50 min · 10.2 km · load 312")).toBeInTheDocument();
+      expect(api.listWorkouts).toHaveBeenLastCalledWith({ from: "2026-11-01", to: "2026-11-30" });
+      const month = screen.getByRole("group", { name: "Month" });
+      expect(within(month).getByRole("button", { name: "Next month" })).toBeDisabled();
+
+      await userEvent.click(within(month).getByRole("button", { name: "Previous month" }));
+      expect(api.listWorkouts).toHaveBeenLastCalledWith({ from: "2026-10-01", to: "2026-10-31" });
+      expect(await screen.findByRole("list", { name: "Workouts in October 2026" })).toBeInTheDocument();
+      await userEvent.click(within(month).getByRole("button", { name: "Next month" }));
+      expect(api.listWorkouts).toHaveBeenLastCalledWith({ from: "2026-11-01", to: "2026-11-30" });
+    });
+
+    it("says when a month has no workouts", async () => {
+      renderAt("/training", fakeApi(), true);
+      expect(await screen.findByText("No workouts in this month.")).toBeInTheDocument();
+    });
+
+    it("saves feedback with only the answers changed", async () => {
+      const api = fakeApi({ listWorkouts: vi.fn(async () => [workoutOf({ rpe: 6.5 })]) });
+      renderAt("/training", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" }));
+      const form = screen.getByRole("form", { name: "Feedback for Running on Wed 18 Nov" });
+      expect(within(form).getByRole("radio", { name: "3 of 5" })).toBeChecked();
+      await userEvent.click(within(form).getByRole("radio", { name: "4 of 5" }));
+      await userEvent.click(within(form).getByRole("checkbox", { name: /Pain during or after it/ }));
+      await userEvent.click(within(form).getByRole("button", { name: "Save feedback" }));
+      // The device's 6.5 shows as 7 but is not sent back rounded.
+      expect(api.workoutFeedback).toHaveBeenCalledWith("r1", { feeling: 4, pain: true });
+      await waitFor(() => expect(api.listWorkouts).toHaveBeenCalledTimes(2));
+      expect(screen.queryByRole("form", { name: /Feedback for/ })).not.toBeInTheDocument();
+
+      await userEvent.click(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" }));
+      const again = screen.getByRole("form", { name: "Feedback for Running on Wed 18 Nov" });
+      await userEvent.click(within(again).getByRole("radio", { name: "Effort 8 of 10" }));
+      await userEvent.click(within(again).getByRole("button", { name: "Save feedback" }));
+      expect(api.workoutFeedback).toHaveBeenLastCalledWith("r1", { rpe: 8 });
+    });
+
+    it("closes feedback without a request when nothing changed", async () => {
+      const api = fakeApi({ listWorkouts: vi.fn(async () => [workoutOf()]) });
+      renderAt("/training", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save feedback" }));
+      expect(screen.queryByRole("form", { name: /Feedback for/ })).not.toBeInTheDocument();
+      expect(api.workoutFeedback).not.toHaveBeenCalled();
+    });
+
+    it("keeps the list when only the weekly load fails, and says which part failed", async () => {
+      const api = fakeApi({
+        listWorkouts: vi.fn(async () => [workoutOf()]),
+        getTrainingLoad: vi.fn(async () => {
+          throw new ApiError(500, "internal_error", "Load is down.");
+        }),
+      });
+      renderAt("/training", api, true);
+      const week = await screen.findByRole("region", { name: "This week" });
+      expect(await within(week).findByRole("alert")).toHaveTextContent("Load is down.");
+      const list = await screen.findByRole("list", { name: "Workouts in November 2026" });
+      expect(within(list).getByText("Running")).toBeInTheDocument();
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+    });
+
+    it("deletes a workout only after confirming", async () => {
+      const api = fakeApi({ listWorkouts: vi.fn(async () => [workoutOf()]) });
+      renderAt("/training", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Delete Running on Wed 18 Nov" }));
+      const confirm = screen.getByRole("group", { name: "Delete Running on Wed 18 Nov" });
+      expect(confirm).toHaveTextContent("will not bring it back");
+      await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+      expect(api.deleteWorkout).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Delete Running on Wed 18 Nov" }));
+      await userEvent.click(
+        within(screen.getByRole("group", { name: "Delete Running on Wed 18 Nov" })).getByRole("button", {
+          name: "Delete",
+        }),
+      );
+      expect(api.deleteWorkout).toHaveBeenCalledWith("r1");
+      await waitFor(() => expect(api.listWorkouts).toHaveBeenCalledTimes(2));
+    });
+  });
+
+  describe("check-in history", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 20, 10, 0));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const DAYS = [
+      checkinFor("2026-11-20", { sleep_quality: 4, soreness: 4, mood: 5, sleep_hours: 7.5 }),
+      checkinFor(
+        "2026-11-13",
+        { sleep_quality: 2, soreness: 3, mood: 3 },
+        { score: 55, level: "amber", limiting_factors: ["sleep"] },
+      ),
+      checkinFor("2026-11-12", { sleep_quality: 3, soreness: 3, mood: 3 }),
+    ];
+
+    it("lists each day with its answers and lets only the last 8 days be edited", async () => {
+      renderAt("/progress", fakeApi({ listCheckins: vi.fn(async () => DAYS) }), true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      const list = await within(history).findByRole("list", {
+        name: "Check-ins from Fri 21 Aug to Fri 20 Nov, newest first",
+      });
+      expect(within(list).getByText("Sleep 4/5, 7.5 h · Muscles 4/5 · Mood 5/5")).toBeInTheDocument();
+      expect(within(list).getByText(/Held back by: sleep/)).toBeInTheDocument();
+      expect(within(list).getByRole("button", { name: "Edit the check-in of Fri 20 Nov" })).toBeInTheDocument();
+      expect(within(list).getByRole("button", { name: "Edit the check-in of Fri 13 Nov" })).toBeInTheDocument();
+      expect(within(list).queryByRole("button", { name: "Edit the check-in of Thu 12 Nov" })).not.toBeInTheDocument();
+    });
+
+    it("edits a late check-in with the dashboard's form and refreshes the chart", async () => {
+      const api = fakeApi({ listCheckins: vi.fn(async () => DAYS) });
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      await userEvent.click(await within(history).findByRole("button", { name: "Edit the check-in of Fri 13 Nov" }));
+      const form = within(history).getByRole("form", { name: "Daily check-in" });
+      const sleep = within(form).getByRole("group", { name: "How did you sleep?" });
+      expect(within(sleep).getByRole("radio", { name: "2 of 5" })).toBeChecked();
+      await userEvent.click(within(sleep).getByRole("radio", { name: "4 of 5" }));
+      const calls = vi.mocked(api.listCheckins).mock.calls.length;
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-13", expect.objectContaining({ sleep_quality: 4 }));
+      await waitFor(() => expect(vi.mocked(api.listCheckins).mock.calls.length).toBe(calls + 2)); // list and chart
+      expect(within(history).queryByRole("form")).not.toBeInTheDocument();
+    });
+
+    it("fills in a missed day within the last 8 days, not before", async () => {
+      const api = fakeApi({ listCheckins: vi.fn(async () => DAYS) });
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      expect(await within(history).findByRole("button", { name: "Add a check-in for Sat 14 Nov" })).toBeInTheDocument();
+      expect(within(history).queryByRole("button", { name: "Add a check-in for Wed 11 Nov" })).not.toBeInTheDocument();
+      expect(within(history).queryByText("Wed 11 Nov")).not.toBeInTheDocument();
+
+      await userEvent.click(within(history).getByRole("button", { name: "Add a check-in for Wed 18 Nov" }));
+      const form = within(history).getByRole("form", { name: "Daily check-in" });
+      for (const group of within(form).getAllByRole("group")) {
+        await userEvent.click(within(group).getByRole("radio", { name: /^3 of 5/ }));
+      }
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-18", expect.objectContaining({ sleep_quality: 3 }));
+      expect(api.saveTodayCheckin).not.toHaveBeenCalled();
+    });
+
+    it("counts today in the profile's time zone", async () => {
+      vi.setSystemTime(new Date("2026-11-20T23:30:00Z")); // already 21 Nov in Zurich
+      const api = fakeApi();
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      expect(await within(history).findByRole("button", { name: "Add a check-in for Sat 21 Nov" })).toBeInTheDocument();
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-08-22", to: "2026-11-21" });
+    });
+
+    it("shows the server's refusal when the 8-day edge is missed", async () => {
+      const api = fakeApi({
+        listCheckins: vi.fn(async () => DAYS),
+        saveCheckin: vi.fn(async () => {
+          throw new ApiError(422, "validation_error", "A check-in can be entered at most 7 days late.");
+        }),
+      });
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      await userEvent.click(await within(history).findByRole("button", { name: "Edit the check-in of Fri 13 Nov" }));
+      await userEvent.click(within(history).getByRole("button", { name: "Save check-in" }));
+      expect(await within(history).findByRole("alert")).toHaveTextContent("at most 7 days late");
+    });
+
+    it("pages back 92 days at a time", async () => {
+      const api = fakeApi();
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      expect(await within(history).findAllByRole("button", { name: /^Add a check-in for/ })).toHaveLength(8);
+      expect(within(history).getByRole("button", { name: "Newer check-ins" })).toBeDisabled();
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-08-21", to: "2026-11-20" });
+
+      await userEvent.click(within(history).getByRole("button", { name: "Older check-ins" }));
+      await waitFor(() => expect(api.listCheckins).toHaveBeenLastCalledWith({ from: "2026-05-21", to: "2026-08-20" }));
+      expect(await within(history).findByText("No check-ins in these days.")).toBeInTheDocument();
+      await userEvent.click(within(history).getByRole("button", { name: "Newer check-ins" }));
+      await waitFor(() => expect(api.listCheckins).toHaveBeenLastCalledWith({ from: "2026-08-21", to: "2026-11-20" }));
+    });
+  });
+
   describe("photos", () => {
     // jsdom has no object URLs; the mocks stay for later tests, which unmount these photos.
     beforeEach(() => {
@@ -1107,6 +1482,9 @@ describe("web app", () => {
       await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["fit"], "run.fit"));
       expect(api.uploadFit).toHaveBeenCalledWith(expect.any(File));
       expect(await within(fit).findByText("1 new workout.")).toBeInTheDocument();
+      vi.mocked(api.uploadFit).mockResolvedValueOnce({ created: 0, updated: 1, skipped: 1 });
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["fit"], "two.fit"));
+      expect(await within(fit).findByText("0 new workouts, 1 updated, 1 skipped (deleted earlier).")).toBeInTheDocument();
 
       vi.mocked(api.uploadFit).mockRejectedValueOnce(new Error("The FIT file is damaged."));
       await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["x"], "bad.FIT"));

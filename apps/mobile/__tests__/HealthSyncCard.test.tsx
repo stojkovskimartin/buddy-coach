@@ -93,6 +93,13 @@ describe("HealthSyncCard", () => {
     expect(screen.getByRole("button", { name: "Sync now" })).toBeTruthy();
   });
 
+  it("says how many workouts stay deleted", async () => {
+    const api = fakeApi({ importWorkouts: jest.fn().mockResolvedValue({ created: 0, updated: 1, skipped: 1 }) });
+    await renderCard(fakeSource(), memoryState(), api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Connect Apple Health" }));
+    expect(await screen.findByText("0 new workouts, 1 updated, 1 not brought back (deleted earlier).")).toBeTruthy();
+  });
+
   it("says so when access is not granted", async () => {
     await renderCard(fakeSource(false));
     await fireEvent.press(await screen.findByRole("button", { name: "Connect Apple Health" }));

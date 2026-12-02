@@ -48,7 +48,7 @@ class ReconnectRequiredError(DomainError):
 
 @dataclass(frozen=True, slots=True)
 class SyncCounts:
-    """New, updated and skipped (implausible) records of one sync."""
+    """New, updated and skipped (implausible, or deleted by the athlete) records of one sync."""
 
     created: int = 0
     updated: int = 0

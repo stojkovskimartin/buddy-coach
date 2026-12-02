@@ -26,7 +26,7 @@ from buddy_coach.meals.schemas import MealEntryOut
 from buddy_coach.media.schemas import PhotoRecord
 from buddy_coach.privacy.schemas import DataExport
 from buddy_coach.profile.schemas import ProfileExport
-from buddy_coach.workouts.schemas import WorkoutOut
+from buddy_coach.workouts.schemas import WorkoutRecord
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ class PrivacyService:
         accounts: Accounts,
         profiles: Profiles,
         checkins: Records[CheckinRecord],
-        workouts: Records[WorkoutOut],
+        workouts: Records[WorkoutRecord],
         weights: Records[WeightOut],
         meals: Records[MealEntryOut],
         photos: Photos,

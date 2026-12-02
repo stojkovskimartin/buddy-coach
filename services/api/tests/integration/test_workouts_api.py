@@ -58,7 +58,7 @@ async def test_import_is_idempotent_and_keeps_the_athletes_feedback(
     first = await client.post(
         "/api/v1/workouts/import", json={"workouts": [_garmin_run()]}, headers=headers
     )
-    assert first.json() == {"created": 1, "updated": 0}
+    assert first.json() == {"created": 1, "updated": 0, "skipped": 0}
 
     [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
     assert run["day"] == "2026-11-19"  # the athlete's day, not UTC
@@ -75,7 +75,7 @@ async def test_import_is_idempotent_and_keeps_the_athletes_feedback(
         json={"workouts": [_garmin_run(distance_km=10.4)]},
         headers=headers,
     )
-    assert again.json() == {"created": 0, "updated": 1}
+    assert again.json() == {"created": 0, "updated": 1, "skipped": 0}
     [synced] = (await client.get("/api/v1/workouts", headers=headers)).json()
     assert (synced["distance_km"], synced["rpe"], synced["feeling"], synced["load"]) == (
         10.4,
@@ -154,6 +154,7 @@ async def test_the_same_id_from_two_sources_is_two_workouts(client: httpx.AsyncC
     assert (await client.post("/api/v1/workouts/import", json=body, headers=headers)).json() == {
         "created": 2,
         "updated": 0,
+        "skipped": 0,
     }
 
 
@@ -185,6 +186,69 @@ async def test_manual_workout_and_delete(client: httpx.AsyncClient) -> None:
     assert again.status_code == 404
 
 
+async def test_a_deleted_workout_stays_gone_after_a_resync(
+    client: httpx.AsyncClient, event_bus: RecordingEventBus
+) -> None:
+    headers = await _athlete(client)
+    await client.post(
+        "/api/v1/workouts/import",
+        json={"workouts": [_garmin_run(), _garmin_run("garmin-2", rpe=5)]},
+        headers=headers,
+    )
+    runs = (await client.get("/api/v1/workouts", headers=headers)).json()
+    gone = next(r for r in runs if r["rpe"] is None)
+    load_before = (await client.get("/api/v1/training/load", headers=headers)).json()
+    assert load_before["today"]["load"] == 250 + gone["load"]
+
+    event_bus.published.clear()
+    assert (
+        await client.delete(f"/api/v1/workouts/{gone['id']}", headers=headers)
+    ).status_code == 204
+    assert [
+        e.first_day.isoformat() for e in event_bus.published if isinstance(e, WorkoutsChanged)
+    ] == ["2026-11-19"]
+
+    again = await client.post(
+        "/api/v1/workouts/import",
+        json={"workouts": [_garmin_run(distance_km=11), _garmin_run("garmin-2", rpe=5)]},
+        headers=headers,
+    )
+    assert again.json() == {"created": 0, "updated": 1, "skipped": 1}
+    left = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert [r["id"] for r in left] == [r["id"] for r in runs if r["id"] != gone["id"]]
+    load = (await client.get("/api/v1/training/load", headers=headers)).json()
+    assert load["today"]["load"] == 250
+    [source] = (await client.get("/api/v1/workouts/sources", headers=headers)).json()
+    assert source["workouts"] == 1
+    feedback = await client.patch(
+        f"/api/v1/workouts/{gone['id']}/feedback", json={"rpe": 3}, headers=headers
+    )
+    assert feedback.status_code == 404
+    assert (
+        await client.delete(f"/api/v1/workouts/{gone['id']}", headers=headers)
+    ).status_code == 404
+
+
+async def test_a_sync_of_only_deleted_workouts_changes_nothing(
+    client: httpx.AsyncClient, event_bus: RecordingEventBus
+) -> None:
+    headers = await _athlete(client)
+    await client.post(
+        "/api/v1/workouts/import", json={"workouts": [_garmin_run()]}, headers=headers
+    )
+    [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    await client.delete(f"/api/v1/workouts/{run['id']}", headers=headers)
+    event_bus.published.clear()
+
+    again = await client.post(
+        "/api/v1/workouts/import", json={"workouts": [_garmin_run()]}, headers=headers
+    )
+
+    assert again.json() == {"created": 0, "updated": 0, "skipped": 1}
+    assert not [e for e in event_bus.published if isinstance(e, WorkoutsChanged)]
+    assert (await client.get("/api/v1/workouts", headers=headers)).json() == []
+
+
 async def test_training_load_summary(client: httpx.AsyncClient) -> None:
     headers = await _athlete(client)
     # A 50-minute run at RPE 5 every morning from 1 to 18 Nov ("now" is 00:30 on 19 Nov).
@@ -195,7 +259,7 @@ async def test_training_load_summary(client: httpx.AsyncClient) -> None:
     imported = await client.post(
         "/api/v1/workouts/import", json={"workouts": workouts}, headers=headers
     )
-    assert imported.json() == {"created": 18, "updated": 0}
+    assert imported.json() == {"created": 18, "updated": 0, "skipped": 0}
 
     load = (await client.get("/api/v1/training/load", params={"days": 14}, headers=headers)).json()
     assert len(load["days"]) == 14
@@ -251,7 +315,7 @@ async def test_users_only_see_and_change_their_own_workouts(client: httpx.AsyncC
     mine = await client.post(
         "/api/v1/workouts/import", json={"workouts": [_garmin_run()]}, headers=ben
     )
-    assert mine.json() == {"created": 1, "updated": 0}
+    assert mine.json() == {"created": 1, "updated": 0, "skipped": 0}
 
 
 @pytest.mark.parametrize(
@@ -274,9 +338,9 @@ async def test_a_fit_file_from_a_watch_is_imported_once(client: httpx.AsyncClien
     data = fit_file({**RUN_SESSION})
     upload = {**headers, "Content-Type": "application/octet-stream"}
     first = await client.post("/api/v1/workouts/fit", content=data, headers=upload)
-    assert first.json() == {"created": 1, "updated": 0}
+    assert first.json() == {"created": 1, "updated": 0, "skipped": 0}
     again = await client.post("/api/v1/workouts/fit", content=data, headers=upload)
-    assert again.json() == {"created": 0, "updated": 1}
+    assert again.json() == {"created": 0, "updated": 1, "skipped": 0}
     [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
     assert (run["source"], run["activity"], run["day"]) == (
         "fit_file",
@@ -285,6 +349,24 @@ async def test_a_fit_file_from_a_watch_is_imported_once(client: httpx.AsyncClien
     )
     bad = await client.post("/api/v1/workouts/fit", content=b"not fit", headers=upload)
     assert bad.status_code == 422
+
+
+async def test_uploading_a_deleted_workouts_fit_file_again_restores_it(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    data = fit_file({**RUN_SESSION})
+    upload = {**headers, "Content-Type": "application/octet-stream"}
+    await client.post("/api/v1/workouts/fit", content=data, headers=upload)
+    [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    await client.patch(f"/api/v1/workouts/{run['id']}/feedback", json={"rpe": 6}, headers=headers)
+    await client.delete(f"/api/v1/workouts/{run['id']}", headers=headers)
+
+    again = await client.post("/api/v1/workouts/fit", content=data, headers=upload)
+
+    assert again.json() == {"created": 1, "updated": 0, "skipped": 0}
+    [restored] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert (restored["id"], restored["rpe"]) == (run["id"], 6)  # the same row, rating kept
 
 
 async def test_the_connections_overview_lists_sources_latest_first(
