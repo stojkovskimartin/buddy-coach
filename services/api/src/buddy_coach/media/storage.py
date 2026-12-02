@@ -29,6 +29,10 @@ class PhotoStorage(Protocol):
         """Remove every file of the user; nothing happens if there are none."""
         ...
 
+    async def owners(self) -> list[uuid.UUID]:
+        """Ids of every user that has files stored."""
+        ...
+
 
 class LocalPhotoStorage:
     """Files under ``root/<user_id>/<photo_id>[_thumb].jpg``. Paths are built from UUIDs only, so
@@ -65,6 +69,24 @@ class LocalPhotoStorage:
 
     async def delete_user(self, user_id: uuid.UUID) -> None:
         await to_thread.run_sync(self._delete_user, user_id)
+
+    async def owners(self) -> list[uuid.UUID]:
+        return await to_thread.run_sync(self._owners)
+
+    def _owners(self) -> list[uuid.UUID]:
+        if not self._root.is_dir():
+            return []
+        owners = []
+        for entry in self._root.iterdir():
+            if entry.is_symlink() or not entry.is_dir():
+                continue  # the app writes neither; left alone
+            try:
+                owner = uuid.UUID(entry.name)
+            except ValueError:
+                continue  # not a user's folder; left alone
+            if str(owner) == entry.name:
+                owners.append(owner)
+        return owners
 
     def _delete_user(self, user_id: uuid.UUID) -> None:
         folder = self._root / str(user_id)

@@ -1,0 +1,13 @@
+# Only what the web build needs (BuildKit reads <Dockerfile>.dockerignore).
+**/node_modules
+**/dist
+.git
+.env
+**/.env
+**/.env.*
+docs
+e2e
+services
+infra/production/backups
+apps/mobile/*
+!apps/mobile/package.json

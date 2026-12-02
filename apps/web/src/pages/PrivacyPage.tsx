@@ -59,6 +59,7 @@ export function PrivacyPage() {
 
       <h2>{p.retentionTitle}</h2>
       <p>{p.retention}</p>
+      <p>{p.logs}</p>
 
       <h2>{p.rightsTitle}</h2>
       <p>{p.rights}</p>

@@ -109,3 +109,38 @@ def test_fake_providers_need_an_integrations_key() -> None:
     assert make_settings(
         environment=Environment.DEVELOPMENT, fake_providers=True, integrations_key=key
     ).fake_providers
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://buddy:buddy@db:5432/buddy",  # the local Docker stack's
+        "postgresql+asyncpg://buddy@db:5432/buddy",
+    ],
+)
+def test_production_refuses_the_development_database_password(url: str) -> None:
+    with pytest.raises(ValidationError, match="own password"):
+        production_settings(database_url=url)
+
+
+def test_production_accepts_its_own_database_password() -> None:
+    url = "postgresql+asyncpg://buddy:Zx81-long-random@db:5432/buddy"
+    assert production_settings(database_url=url).database_url == url
+
+
+@pytest.mark.parametrize(
+    "origins", [["http://app.example.ch"], ["https://app.example.ch", "http://localhost:5173"]]
+)
+def test_production_refuses_plain_http_cors_origins(origins: list[str]) -> None:
+    with pytest.raises(ValidationError, match="https"):
+        production_settings(cors_origins=origins)
+
+
+def test_plain_http_cors_origins_are_fine_outside_production() -> None:
+    assert make_settings(cors_origins=["http://localhost:5173"]).cors_origins
+
+
+def test_registration_is_open_unless_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert make_settings().registration_open
+    monkeypatch.setenv("BUDDY_REGISTRATION_OPEN", "false")
+    assert not make_settings().registration_open

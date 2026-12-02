@@ -1,0 +1,12 @@
+# Nightly encrypted backup to Backblaze B2 (scripts/backup.sh). Install: docs/hosting.md, step 10.
+# Assumes the default user "ubuntu" and the repository in /home/ubuntu/buddy-coach.
+[Unit]
+Description=Buddy Coach nightly backup
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/home/ubuntu/buddy-coach/infra/production/scripts/backup.sh

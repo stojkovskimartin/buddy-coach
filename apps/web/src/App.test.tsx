@@ -315,6 +315,9 @@ describe("web app", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/the AI provider this server uses/)).toBeInTheDocument();
     expect(screen.getByText("To be added before launch.")).toBeInTheDocument();
+    expect(screen.getByText(/Server logs are kept for 14 days/)).toHaveTextContent(
+      "no access logs with IP addresses",
+    );
     expect(document.body.textContent).not.toMatch(/compliant|we protect/i);
   });
 

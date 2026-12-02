@@ -1,0 +1,122 @@
+# Production stack for one small server: Caddy (HTTPS + web app), the API and PostgreSQL.
+# Guide: docs/hosting.md. Settings come from infra/production/.env (copy .env.production.example).
+# Use the scripts in infra/production/scripts; by hand:
+#   docker compose -f infra/production/compose.prod.yml ps | logs api | up -d
+name: buddy-coach-prod
+
+x-logging: &logging
+  # Logs go to the server's journal, which keeps them 14 days (journald.conf in this folder).
+  driver: journald
+  options:
+    tag: "{{.Name}}"
+
+services:
+  caddy:
+    # The web app, built for https://${DOMAIN}, served by Caddy (web.Dockerfile).
+    image: buddy-coach-web:latest
+    build:
+      context: ../..
+      dockerfile: infra/production/web.Dockerfile
+      args:
+        DOMAIN: ${DOMAIN:?set DOMAIN in infra/production/.env}
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:  # the only service reachable from outside
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data  # certificates; losing them means asking Let's Encrypt again
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10  # the API trusts forwarded headers from this address only
+    depends_on:
+      - api
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *logging
+
+  api:
+    image: buddy-coach-api:latest
+    build: ../../services/api
+    env_file:
+      - path: .env
+    environment:
+      BUDDY_ENVIRONMENT: production
+      BUDDY_DATABASE_URL: postgresql+asyncpg://buddy:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/production/.env}@db:5432/buddy
+      BUDDY_DATABASE_POOL_SIZE: "5"
+      BUDDY_CORS_ORIGINS: https://${DOMAIN}
+      BUDDY_OAUTH_REDIRECT_URL: https://${DOMAIN}/connections/callback
+      BUDDY_MEDIA_DIR: /app/media
+    # One worker; client addresses come from Caddy only; no uvicorn access log (it would record
+    # every visitor's IP address; the app logs requests without them).
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        exec uvicorn buddy_coach.main:app --host 0.0.0.0 --port 8000 --workers 1
+        --proxy-headers --forwarded-allow-ips 172.30.0.10 --no-access-log
+    volumes:
+      - photos:/app/media
+    networks:
+      - edge  # Caddy reaches it here; it reaches AI providers, Withings and WHOOP from here
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *logging
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: buddy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: buddy
+    # Sized for a server with 1 GB of memory and a handful of users.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buddy -d buddy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
+
+  ollama:
+    # Optional free AI model on the server itself (slow on a small CPU; Ampere A1 only, it needs
+    # several GB of memory). Turned on by COMPOSE_PROFILES=ollama in .env (docs/hosting.md).
+    # A fixed version; to update, pick the newest from https://github.com/ollama/ollama/releases.
+    image: ollama/ollama:0.40.17
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama
+    networks:
+      - edge  # to download models
+      - backend
+    restart: unless-stopped
+    mem_limit: 8g
+    logging: *logging
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25  # automatic addresses never take Caddy's fixed one
+  backend:
+    internal: true  # no way in or out except from the API (and Ollama)
+
+volumes:
+  pgdata:
+  photos:
+  caddy_data:
+  caddy_config:
+  ollama:

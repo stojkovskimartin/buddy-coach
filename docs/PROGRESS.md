@@ -99,8 +99,9 @@ pull request numbers.
 | #58 | Consent and privacy notice: consent per purpose (health data, AI coach) in an append-only record with versions; sign-up needs the health-data consent (stored with the account), withdrawn only by deleting the account, older accounts see a blocking screen on the web; the coach calls no model without the health-data and AI consents (checked after the Safety Guard, so crisis messages are still answered) and the apps ask for it naming who receives the data; AI switch in Settings; a public privacy notice in English and Macedonian; consents in the data export – ADR-0009 | +47, +17 frontend (client 2, web 11, mobile 4) |
 | #59 | Phone: set up and edit the profile and manage goals without the web: profile form on Today with the web's fields, limits and adults-only check (time zone from the phone, language from the app, both kept when editing); EN / МК switch saves the language in the profile when logged in, like the web; "New goal" form whose fields follow the goal type and checks a weight target against the current weight; "Achieved" / "Abandon" per goal after a confirmation; English and Macedonian with the web's words; profile and goal limits shared with the web in `@buddy/shared` | +15 frontend (mobile 14, client 1; 3 web rule tests moved to shared) |
 | #60 | Web training page, goals and check-in history: "Training" in the menu logs a workout in a few taps (activity, minutes, effort 1-10, optional distance and average heart rate, date and time up to now; feeling and pain folded away) and lists workouts by calendar month with source, duration, distance and load, feedback and delete after a confirmation; this week's ramp check with a link to the chart on Progress; deleted workouts are kept with `deleted_at`, so a sync never brings them back (counted as skipped, also shown on the web and the phone) while uploading the FIT file again restores one, left out of lists and the load, exported until the account is erased; goals on the Dashboard in "Active" / "Done" with Achieved, Abandon and Reactivate (asks first when a reactivated main goal replaces the current one); check-in history on Progress 92 days at a time, the last 8 days (in the profile's time zone) editable or, when missed, filled in with the dashboard's form (`MAX_LATE_DAYS` shared); English and Macedonian | +4, +35 frontend (shared 3, client 3, web 27, mobile 2) |
+| #61 | Free hosting prepared: `infra/production` runs Caddy (automatic HTTPS, the web app, `/api/*` to the API, HSTS and the app's CSP plus `frame-ancestors` as headers, no access logs), the API (one worker, forwarded headers from Caddy only) and PostgreSQL on an internal network, with memory limits and logs in the journal for 14 days; `deploy.sh` (dump before migrations, build, health check), nightly `backup.sh` (database and photos encrypted with age, to Backblaze B2 with a key that cannot delete and Object Lock for 15 days; 14 daily and 8 weekly by lifecycle rules), `restore.sh` drill on the laptop, nightly photo clean-up (`python -m buddy_coach.maintenance`: expired meal photos of every user, folders of deleted accounts); production refuses the development database password and non-https CORS origins; `BUDDY_REGISTRATION_OPEN=false` refuses sign-ups (403 `registration_closed`); privacy notice: logs kept 14 days, the app and web server keep no access logs with IP addresses; beginner guide docs/hosting.md (Oracle Cloud Always Free in Zurich, DuckDNS) – ADR-0010 | +12, +1 frontend (web 1) |
 
-Totals: backend 767 tests, frontend 414 tests (shared 55, client 37, web 169, mobile 153); CI green (lint, strict types, tests, no API contract drift).
+Totals: backend 779 tests, frontend 415 tests (shared 55, client 37, web 170, mobile 153); CI green (lint, strict types, tests, no API contract drift).
 
 ## In progress
 
@@ -111,24 +112,26 @@ Totals: backend 767 tests, frontend 414 tests (shared 55, client 37, web 169, mo
 The owner's priorities of 20 Nov 2026, challenged by an agent; one at a time, each challenged
 before coding and reviewed after (tracker 12.x):
 
-1. Free hosting: one small free server, HTTPS, encrypted off-site backups, a restore tested [12.7].
-2. Accounts v2: e-mail verification, password reset by code, login limits and a free CAPTCHA,
+1. Accounts v2: e-mail verification, password reset by code, login limits and a free CAPTCHA,
    secure cookies on the web [12.8].
-3. Second factor: authenticator app (TOTP) and passkeys with recovery codes, verified backup
+2. Second factor: authenticator app (TOTP) and passkeys with recovery codes, verified backup
    e-mail, device list; a reset still asks for the second factor. SMS codes left out: they cost
    money [12.9].
-4. Photos hardened: encrypted at rest, scheduled clean-up, quota [12.10].
-5. Food photo recognition: a vision model suggests the dish and items, the athlete confirms items
+3. Photos hardened: encrypted at rest, quota [12.10].
+4. Food photo recognition: a vision model suggests the dish and items, the athlete confirms items
    and grams, nutrients come from the food database; free local model by default, and a deterministic dev
    recognizer for tests and clicking without a model (moved here from fake providers) [12.11].
-6. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
+5. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
    phone app for Apple Health and Health Connect; Garmin and Strava shown with the reason [12.12].
-7. Click-through tests of every feature in the browser, in CI [12.14].
+6. Click-through tests of every feature in the browser, in CI [12.14].
 
 After that: quick actions, today's session card, latest stack versions [8.3.1, 4.2.4, 1.2.4].
 
 ## Open decisions for the product owner
 
+- AI provider in production: production refuses the dev provider; choose Ollama on the server
+  (free, slow) or a paid provider with a data processing agreement before the first deploy
+  (docs/hosting.md, "AI coach").
 - Strava: its API agreement forbids using Strava data in AI models or similar applications, which
   includes an AI coach. Build it only with Strava's written permission; until then Strava workouts
   arrive through the phone health app or watch files.

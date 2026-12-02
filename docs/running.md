@@ -116,6 +116,15 @@ Then log in with `demo@example.com` / `demo-password-2026`. Running it again lea
 demo athlete as it is; `--email` creates another one (also the way out if a run stopped
 halfway). Nothing is dated after the moment you run it.
 
+## Clean-up jobs
+
+The server runs these every night (docs/hosting.md); locally they run by hand in
+`services/api` (`uv run --env-file .env python -m buddy_coach.maintenance ...`):
+
+- `purge-photos` removes meal photos past `BUDDY_MEAL_PHOTO_RETENTION_DAYS` for every user
+  (the API also removes a user's expired meal photos on their next upload).
+- `sweep-photo-folders` removes photo folders whose account no longer exists.
+
 ## Connect a Withings account
 
 Withings scales can send weights straight to Buddy Coach, without the phone app. The server needs
@@ -232,7 +241,7 @@ All backend settings are environment variables with the prefix `BUDDY_`
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `BUDDY_ENVIRONMENT` | `development` | `production` disables `/docs` and `/openapi.json` and refuses the dev LLM |
+| `BUDDY_ENVIRONMENT` | `development` | `production` disables `/docs` and `/openapi.json` and refuses the dev LLM, the development database password and non-https CORS origins (the production compose file sets it, docs/hosting.md) |
 | `BUDDY_DATABASE_URL` | `postgresql+asyncpg://buddy:buddy@localhost:5432/buddy` | the Docker database is on port 5433 (set in `.env.example`) |
 | `BUDDY_JWT_SECRET` | – (required) | at least 32 characters |
 | `BUDDY_ACCESS_TOKEN_TTL_MINUTES` | 15 | |
@@ -250,6 +259,7 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |
 | `BUDDY_WHOOP_CLIENT_ID`, `BUDDY_WHOOP_CLIENT_SECRET` | – | from your WHOOP developer app |
 | `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings and WHOOP without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
+| `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); the public server keeps it `false` until Accounts v2 (e-mail verification, login limits) |
 | `BUDDY_LOG_LEVEL` | `INFO` | logs are JSON lines |
 
 ## Troubleshooting

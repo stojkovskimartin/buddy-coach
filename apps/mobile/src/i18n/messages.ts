@@ -329,6 +329,7 @@ const en = {
     payload_too_large: "",
     forbidden: "",
     consent_required: "",
+    registration_closed: "",
     provider_error: "",
     reconnect_required: "",
     server_outdated: "",
@@ -669,6 +670,7 @@ const mk: Messages = {
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",
     consent_required: "За ова е потребна твоја согласност.",
+    registration_closed: "Овој сервер моментално не прима нови сметки.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
     server_outdated:

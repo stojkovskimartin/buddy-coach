@@ -23,9 +23,8 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Transactional outbox and a background worker for domain events; events are published after commit and nothing subscribes yet | expert review | With the first event subscriber |
 | WHOOP: edits to workouts older than 7 days and deleted workouts are not mirrored (no "changed since" in the API); recovery and sleep for the check-in | #44 | With webhooks |
 | Direct accounts: webhooks and background sync, revoking at the provider on disconnect, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
-| Photos: scheduled purge of expired meal photos (now on the user's next upload), S3-compatible storage with pre-signed URLs, a per-user photo quota, one avatar per user enforced in the database | #36 | Before beta |
+| Photos: S3-compatible storage with pre-signed URLs, a per-user photo quota, one avatar per user enforced in the database | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
-| `BUDDY_ENVIRONMENT` defaults to `development`: a deployment that forgets it would accept development-only settings such as `BUDDY_FAKE_PROVIDERS`; require it outside local runs | #51 review | Free hosting |
 | Web: the browser bar colour (`theme-color`) follows the device, not a theme chosen in the app | #52 review | With Settings |
 | Web: the dashboard's "Recent days" range and the check-in's "Not now" use the device's day; the server's "today" follows the profile's time zone, so a device in another zone can be a day off | #53 review | With Settings (time zone) |
 | Coach: router keywords in Macedonian (Macedonian questions go to the Head Coach); a native speaker reviews the Macedonian safety patterns and replies | #54 review | With the Macedonian UI |
@@ -37,11 +36,13 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Account deletion: share the login rate limiter (once it exists) with `POST /account/delete`, so the password cannot be guessed through it | #57 | Accounts v2 |
 | Account deletion: revoke Buddy Coach's access at Withings and WHOOP before the connection is erased (today only our copy of the tokens goes) | #57 | With revoking on disconnect |
 | Data export: the photos themselves (a ZIP with the JSON and the images) | #57 | Photos hardened |
-| Account deletion: a sweep of rows and photo folders whose account no longer exists (a request in flight during deletion, a failed folder removal) | #57 | Free hosting |
+| Account deletion: a sweep of rows whose account no longer exists (a request in flight during deletion); photo folders are swept nightly since #61 | #57 | Before beta |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
-| Refuse hosted free LLM tiers without a DPA in production or name them in the notice | #58 | Free hosting |
+| Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
 | Server-side enforcement of health_data consent (router dependency on profile, check-in, meals, body, workouts, media, integrations; 403 consent_required) and one generic phone screen | #58 | Before beta |
 | Web: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
 | Web: editing a goal (title, date, targets) – only Achieved / Abandon / Reactivate for now | #60 (deliberate cut) | When asked |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
+| Hosting: uptime monitoring with an alert, and e-mail sending (both left out of docs/hosting.md) | #61 | Before beta |
+| Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |

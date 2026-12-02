@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Protocol
 
 from anyio import CancelScope, CapacityLimiter, to_thread
@@ -79,6 +79,25 @@ class PhotoService:
         await self._delete_files(user_id, replaced)
         return photo
 
+    async def purge_expired_meals(self) -> int:
+        """Remove every user's meal photos past the retention period (the nightly job); returns
+        how many were removed. Each user's "today" follows their time zone, as on upload."""
+        # No time zone is more than a day ahead of UTC, so this finds every candidate.
+        latest_today = self._now().astimezone(UTC).date() + timedelta(days=1)
+        removed = 0
+        for user_id in await self._repo.owners_of_meals_before(latest_today - self._meal_retention):
+            today = await self.today(user_id)
+            expired = await self._repo.expired_meals(user_id, today - self._meal_retention)
+            await self._repo.remove(expired)
+            await self._session.commit()
+            await self._delete_files(user_id, expired)
+            removed += len(expired)
+        return removed
+
+    async def owners_of_files(self) -> list[uuid.UUID]:
+        """Ids of every user with a photo folder (for the sweep of folders without an account)."""
+        return await self._storage.owners()
+
     async def history(
         self, user_id: uuid.UUID, kind: PhotoKind | None, start: date, end: date
     ) -> Sequence[Photo]:
@@ -114,13 +133,16 @@ class PhotoService:
         """Delete every photo record of the user. Joins the caller's transaction (no commit)."""
         await self._repo.erase(user_id)
 
-    async def delete_user_files(self, user_id: uuid.UUID) -> None:
-        """Remove all of the user's photo files, after ``erase_user`` was committed."""
+    async def delete_user_files(self, user_id: uuid.UUID) -> bool:
+        """Remove all of the user's photo files, after ``erase_user`` was committed. False if the
+        folder could not be removed (logged; the nightly sweep tries again)."""
         try:
             await self._storage.delete_user(user_id)
         except OSError:
             # The records are gone; left-over files are only disk space. Id only, no content.
             logger.warning("photo_dir_not_deleted", extra={"user_id": str(user_id)})
+            return False
+        return True
 
     async def _get(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> Photo:
         photo = await self._repo.get(user_id, photo_id)

@@ -1,0 +1,60 @@
+# HTTPS for {$DOMAIN} (certificate from Let's Encrypt, renewed by Caddy), the web app, and
+# /api/* passed to the API unchanged.
+{
+	# HTTP/1.1 and HTTP/2 only: HTTP/3 would need UDP 443 opened in the cloud firewall too.
+	servers {
+		protocols h1 h2
+	}
+	# There are no access logs (no `log` in the site below). Error logs drop the visitor's
+	# address, the request headers and the address called (it can carry search terms).
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+				request>uri delete
+			}
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# The web app's own policy (apps/web/src/csp.ts, also in its index.html) plus
+		# frame-ancestors, which only works as a header. A test keeps the two the same.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://{$DOMAIN} https://world.openfoodfacts.org; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy api:8000
+	}
+
+	# Built files with a hash in their name never change: cached for a year, and a missing one is
+	# a 404 (not the app's page).
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else: the file if it exists, otherwise the app (its router shows the page).
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

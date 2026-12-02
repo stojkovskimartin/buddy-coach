@@ -3057,6 +3057,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "This server takes no new accounts (registration_closed)"
+          },
           "422": {
             "description": "Invalid input, or health_data_consent missing or false"
           }

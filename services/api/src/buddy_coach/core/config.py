@@ -12,6 +12,7 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 MIN_SECRET_LENGTH = 32
+DEV_DATABASE_PASSWORD = "buddy"  # noqa: S105  # the local Docker stack's, refused in production
 
 
 class Environment(StrEnum):
@@ -76,6 +77,8 @@ class Settings(BaseSettings):
     whoop_client_secret: SecretStr | None = None
     fake_providers: bool = False
     """Stand-ins for Withings and WHOOP without keys or internet; development and tests only."""
+    registration_open: bool = True
+    """False refuses new accounts (403 ``registration_closed``); existing accounts still log in."""
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -151,6 +154,18 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         if self.is_production and self.llm_provider is LLMProviderName.DEV:
             msg = "the dev LLM provider must not run in production"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _production_is_not_a_dev_setup(self) -> Settings:
+        if not self.is_production:
+            return self
+        if urlsplit(self.database_url).password in {None, "", DEV_DATABASE_PASSWORD}:
+            msg = "database_url needs its own password in production, not the development one"
+            raise ValueError(msg)
+        if not all(origin.startswith("https://") for origin in self.cors_origins):
+            msg = "cors_origins must all be https in production"
             raise ValueError(msg)
         return self
 

@@ -27,6 +27,9 @@ apps/mobile/android/
 .env
 .env.*
 !.env.example
+!infra/production/.env.production.example
+!infra/production/.env.backup.example
+infra/production/backups/
 *.pem
 *.key
 *.jks
