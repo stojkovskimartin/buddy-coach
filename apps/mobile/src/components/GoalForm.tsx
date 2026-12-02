@@ -32,7 +32,16 @@ function isDay(text: string): boolean {
 }
 
 /** New goal, like the web's "New goal" panel: the fields follow the goal type. */
-export function GoalForm({ hasPrimary, onCreated }: { hasPrimary: boolean; onCreated: () => void }) {
+export function GoalForm({
+  hasPrimary,
+  currentWeightKg,
+  onCreated,
+}: {
+  hasPrimary: boolean;
+  /** From the profile: a weight-loss target must be below it, a gain target above it. */
+  currentWeightKg?: number;
+  onCreated: () => void;
+}) {
   const { api } = useSession();
   const { t, num } = useI18n();
   const f = t.goalForm;
@@ -80,7 +89,11 @@ export function GoalForm({ hasPrimary, onCreated }: { hasPrimary: boolean; onCre
       const kg = parseAmount(targetWeight);
       const { min, max } = GOAL_LIMITS.targetWeightKg;
       if (kg === null || kg < min || kg > max) problems.push(range(f.targetWeight, GOAL_LIMITS.targetWeightKg));
-      else goal.target_weight_kg = kg;
+      else if (currentWeightKg !== undefined && goalType === "lose_weight" && kg >= currentWeightKg) {
+        problems.push(f.loseBelow);
+      } else if (currentWeightKg !== undefined && goalType === "gain_weight" && kg <= currentWeightKg) {
+        problems.push(f.gainAbove);
+      } else goal.target_weight_kg = kg;
     }
     const day = targetDate.trim();
     if (isEndurance || day) {

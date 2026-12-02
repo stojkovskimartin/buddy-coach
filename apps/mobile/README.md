@@ -11,7 +11,7 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   confirmation.
 - **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
   time with the web's fields and limits, adults only; the time zone comes from the phone and the
-  language from the app.
+  language from the app; editing keeps both.
 - **Food** – the food diary of a day against today's targets, entries per meal, earlier days;
   add food by Open Food Facts search, by scanning the barcode with the camera, or typed in.
 - **Progress** – weight, food against the target, fitness and fatigue, readiness over 4 weeks,
@@ -31,7 +31,7 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   and other apps that write there are
   included. Read only; nothing is written back and no workout is stored on the phone.
 - **Languages** – English and Macedonian: EN / МК on Today and on the login screen (remembered on
-  the phone), otherwise the phone's language, else English; chart and sync dates, decimal commas
+  the phone, and saved in the profile when logged in so the coach follows), otherwise the phone's language, else English; chart and sync dates, decimal commas
   and plurals per language.
 
 ## Run it on your phone

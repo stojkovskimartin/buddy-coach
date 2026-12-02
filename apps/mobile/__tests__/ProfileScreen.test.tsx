@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
 
 import App from "../App";
@@ -72,8 +72,8 @@ describe("Profile on the phone", () => {
     expect(api.saveProfile).not.toHaveBeenCalled();
   });
 
-  it("edits the profile and keeps its time zone", async () => {
-    const stored = profile({ timezone: "America/New_York" });
+  it("edits the profile and keeps its time zone and language", async () => {
+    const stored = profile({ timezone: "America/New_York", locale: "mk" });
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(stored) });
     await render(<App {...appProps(api, true)} />);
 
@@ -123,6 +123,74 @@ describe("Profile on the phone", () => {
 
     await fireEvent.changeText(screen.getByLabelText("Висина (см)"), "182");
     await fireEvent.press(screen.getByRole("button", { name: "Зачувај" }));
-    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk", weight_kg: 79.5 }));
+    // The saved language stays; only the language switch changes it.
+    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "en", weight_kg: 79.5 }));
+  });
+
+  it("gives a new profile the app's language", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Пополни го профилот" }));
+    await fireEvent.changeText(screen.getByLabelText("Година на раѓање"), "2015");
+    await fireEvent.press(screen.getByRole("button", { name: "Зачувај и продолжи" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Buddy Coach е само за полнолетни лица \(18\+\)/);
+
+    await fireEvent.changeText(screen.getByLabelText("Година на раѓање"), "1998");
+    await fireEvent.press(screen.getByRole("radio", { name: "Женски" }));
+    await fireEvent.changeText(screen.getByLabelText("Висина (см)"), "170");
+    await fireEvent.changeText(screen.getByLabelText("Тежина (кг)"), "60");
+    await fireEvent.press(screen.getByRole("button", { name: "Зачувај и продолжи" }));
+    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk", sex: "female" }));
+  });
+});
+
+describe("Language switch and the profile", () => {
+  it("saves the chosen language in the profile, and a later edit keeps it", async () => {
+    const stored = profile({ locale: "en" });
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(stored) });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
+    const { user_id: _u, updated_at: _t, ...fields } = stored;
+    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith({ ...fields, locale: "mk" }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Уреди го профилот" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Зачувај" }));
+    expect(api.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ locale: "mk" }));
+  });
+
+  it("does not save without a profile, or when it already has the language", async () => {
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
+    await waitFor(() => expect(api.getProfile).toHaveBeenCalledTimes(2));
+    api.getProfile.mockResolvedValue(profile({ locale: "en" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "English" }));
+    await waitFor(() => expect(api.getProfile).toHaveBeenCalledTimes(3));
+    expect(api.saveProfile).not.toHaveBeenCalled();
+  });
+
+  it("keeps the new language on the phone when saving it fails", async () => {
+    const api = fakeApi({
+      getProfile: jest.fn().mockResolvedValue(profile({ locale: "en" })),
+      saveProfile: jest.fn().mockRejectedValue(new Error("offline")),
+    });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
+    await waitFor(() => expect(api.saveProfile).toHaveBeenCalled());
+    expect(screen.getByRole("radio", { name: "Македонски", checked: true })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Денес" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is not saved from the login screen", async () => {
+    const api = fakeApi();
+    await render(<App {...appProps(api, false)} />);
+    await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
+    expect(api.getProfile).not.toHaveBeenCalled();
+    expect(api.saveProfile).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import type { Goal, Profile } from "@buddy/api-client";
+import { daysUntil } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,13 +17,6 @@ import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
 
-/** Whole days from today to an ISO date (negative when it is in the past). */
-export function daysUntil(isoDate: string, today: Date = new Date()): number {
-  const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
-  const [y, m, d] = isoDate.split("-").map(Number);
-  return Math.round((Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) - start) / 86_400_000);
-}
-
 /** `active` is true while the Today tab is shown; data reloads each time it becomes active. */
 export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => void; active?: boolean }) {
   const { api, logout } = useSession();
@@ -34,7 +28,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
   const [reloads, setReloads] = useState(0);
   const [editingProfile, setEditingProfile] = useState(false);
   const [addingGoal, setAddingGoal] = useState(false);
-  const [changing, setChanging] = useState<string | null>(null);
+  const [changing, setChanging] = useState<{ id: string; status: Goal["status"] } | null>(null);
   const insets = useSafeAreaInsets();
 
   const load = useCallback(async () => {
@@ -78,7 +72,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
           text: achieved ? t.goals.achieved : t.goals.abandon,
           style: achieved ? "default" : "destructive",
           onPress: () => {
-            setChanging(goal.id);
+            setChanging({ id: goal.id, status });
             api
               .updateGoalStatus(goal.id, status)
               .then(load, (e: unknown) => setError(errorMessage(e)))
@@ -113,7 +107,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
           label={t.goals.achieved}
           accessibilityLabel={t.goals.markAchieved(g.title)}
           disabled={changing !== null}
-          busy={changing === g.id}
+          busy={changing?.id === g.id && changing.status === "achieved"}
           onPress={() => changeStatus(g, "achieved")}
         />
       </View>
@@ -123,6 +117,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
           label={t.goals.abandon}
           accessibilityLabel={t.goals.abandonGoal(g.title)}
           disabled={changing !== null}
+          busy={changing?.id === g.id && changing.status === "abandoned"}
           onPress={() => changeStatus(g, "abandoned")}
         />
       </View>
@@ -181,6 +176,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
         {profile && addingGoal && (
           <GoalForm
             hasPrimary={primary !== undefined}
+            currentWeightKg={profile.weight_kg}
             onCreated={() => {
               setAddingGoal(false);
               void load();
@@ -200,7 +196,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
         )}
         <Button label={t.home.askCoach} onPress={onOpenCoach} />
         <Button variant="secondary" label={t.home.logout} onPress={() => void logout()} />
-        <LanguageSwitch />
+        <LanguageSwitch onProfileSaved={setProfile} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

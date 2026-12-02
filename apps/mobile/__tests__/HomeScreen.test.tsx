@@ -4,8 +4,7 @@ import { getLocales } from "expo-localization";
 import { Alert } from "react-native";
 
 import App from "../App";
-import { daysUntil } from "../src/screens/HomeScreen";
-import { appProps, fakeApi, goal } from "../test/fakeApi";
+import { appProps, fakeApi, goal, profile } from "../test/fakeApi";
 
 function isoInDays(days: number): string {
   const d = new Date();
@@ -83,17 +82,6 @@ it("reloads the goals when the Today tab is opened again", async () => {
   expect(api.listGoals).toHaveBeenCalledTimes(2);
 });
 
-describe("daysUntil", () => {
-  const today = new Date(2026, 10, 18);
-  it.each([
-    ["2026-11-18", 0],
-    ["2026-11-19", 1],
-    ["2027-01-01", 44],
-    ["2026-11-01", -17],
-  ])("%s is %i days away", (date, days) => {
-    expect(daysUntil(date, today)).toBe(days);
-  });
-});
 
 describe("Goals on the phone", () => {
   afterEach(async () => {
@@ -158,6 +146,36 @@ describe("Goals on the phone", () => {
     });
   });
 
+  it.each([
+    ["Lose weight", "80", "For losing weight, the target must be below your current weight."],
+    ["Gain weight", "79.5", "For gaining weight, the target must be above your current weight."],
+  ])("checks a %s target of %s kg against the current weight", async (type, kg, problem) => {
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(profile({ weight_kg: 79.5 })) });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "New goal" }));
+    await fireEvent.press(screen.getByRole("radio", { name: type }));
+    await fireEvent.changeText(screen.getByLabelText("Title"), type);
+    await fireEvent.changeText(screen.getByLabelText("Target weight (kg)"), kg);
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(problem);
+    expect(api.createGoal).not.toHaveBeenCalled();
+  });
+
+  it("explains the weight direction in Macedonian", async () => {
+    (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(profile({ weight_kg: 79.5 })) });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Нова цел" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Зголемување на тежината" }));
+    await fireEvent.changeText(screen.getByLabelText("Наслов"), "Маса");
+    await fireEvent.changeText(screen.getByLabelText("Целна тежина (кг)"), "70");
+    await fireEvent.press(screen.getByRole("button", { name: "Додади цел" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("За зголемување, целната тежина мора да е над сегашната.");
+  });
+
   it("marks a goal achieved after confirming", async () => {
     const api = fakeApi({ listGoals: jest.fn().mockResolvedValueOnce([goal()]).mockResolvedValue([]) });
     const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
@@ -191,7 +209,7 @@ describe("Goals on the phone", () => {
     await render(<App {...appProps(api, true)} />);
 
     expect(await screen.findByRole("button", { name: "Означи ја „Zurich Marathon“ како постигната" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Откажи се од „Zurich Marathon“" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Напушти ја целта „Zurich Marathon“" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Нова цел" }));
     expect(screen.getByRole("header", { name: "Нова цел" })).toBeTruthy();
     expect(screen.getByText("Вид")).toBeTruthy();

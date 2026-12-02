@@ -42,12 +42,12 @@ const within = (value: number | null, { min, max }: { min: number; max: number }
 
 /**
  * The profile to save, or the problems to fix: the same limits as the web form and the API.
- * Time zone and language come from the phone and the app (`timezone`, `locale`).
+ * Time zone and language are passed in (`zone`).
  */
 export function checkProfile(
   form: ProfileForm,
   t: Messages,
-  zone: { timezone: string; locale: Locale },
+  zone: { timezone: string; locale: string },
   today: Date = new Date(),
 ): { profile: ProfileIn } | { problems: string[] } {
   const p = t.profile;
@@ -127,8 +127,12 @@ export function ProfileScreen({
 
   async function submit() {
     if (busy) return;
-    // An existing profile keeps its time zone; the language follows the app.
-    const checked = checkProfile(form, t, { timezone: initial?.timezone ?? phoneTimeZone(), locale });
+    // An existing profile keeps its time zone and language (the language switch changes that);
+    // a new one takes them from the phone and the app.
+    const checked = checkProfile(form, t, {
+      timezone: initial?.timezone ?? phoneTimeZone(),
+      locale: (initial?.locale as Locale | undefined) ?? locale,
+    });
     if ("problems" in checked) {
       setError(checked.problems.join("\n"));
       return;

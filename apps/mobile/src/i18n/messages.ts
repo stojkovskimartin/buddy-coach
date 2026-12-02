@@ -116,6 +116,8 @@ const en = {
     mainReplaced: "Your current main goal becomes secondary.",
     add: "Add goal",
     nameMissing: "Enter a title.",
+    loseBelow: "For losing weight, the target must be below your current weight.",
+    gainAbove: "For gaining weight, the target must be above your current weight.",
     dateRange: (label: string, min: string, max: string) =>
       `${label}: enter a date from ${min} to ${max} (YYYY-MM-DD).`,
   },
@@ -416,16 +418,16 @@ const mk: Messages = {
     chooseSex: "Избери пол.",
     range: (label, min, max) => `${label}: внеси од ${min} до ${max}.`,
     adultsOnly: (min, max) =>
-      `Година на раѓање: внеси од ${min} до ${max}. Buddy Coach е за лица на 18 и повеќе години.`,
+      `Година на раѓање: внеси од ${min} до ${max}. Buddy Coach е само за полнолетни лица (18+).`,
   },
   goals: {
     newGoal: "Нова цел",
     achieved: "Постигната",
-    abandon: "Откажи се",
+    abandon: "Напушти",
     markAchieved: (title) => `Означи ја „${title}“ како постигната`,
-    abandonGoal: (title) => `Откажи се од „${title}“`,
-    confirmAchieved: (title) => `Да се означи „${title}“ како постигната?`,
-    confirmAbandon: (title) => `Да се откажеш од „${title}“?`,
+    abandonGoal: (title) => `Напушти ја целта „${title}“`,
+    confirmAchieved: (title) => `Да ја означам „${title}“ како постигната?`,
+    confirmAbandon: (title) => `Да ја напуштиш целта „${title}“?`,
     leavesActive: "Повеќе нема да се прикажува како активна цел.",
   },
   sports: {
@@ -452,6 +454,8 @@ const mk: Messages = {
     mainReplaced: "Сегашната главна цел станува споредна.",
     add: "Додади цел",
     nameMissing: "Внеси наслов.",
+    loseBelow: "За слабеење, целната тежина мора да е под сегашната.",
+    gainAbove: "За зголемување, целната тежина мора да е над сегашната.",
     dateRange: (label, min, max) => `${label}: внеси датум од ${min} до ${max} (ГГГГ-ММ-ДД).`,
   },
   checkin: {

@@ -19,6 +19,7 @@ export const PROFILE_LIMITS = {
 /** Limits of the goal fields (target dates: `goalDateBounds()`). */
 export const GOAL_LIMITS = {
   titleMax: 120,
+  // Deliberately stricter than the API, which accepts any distance above 0 km.
   distanceKm: { min: 0.1, max: 10000 },
   targetWeightKg: { min: 30, max: 300 },
 } as const;
@@ -35,7 +36,11 @@ export function isoDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Earliest and latest allowed target dates: tomorrow to three years ahead. */
+/**
+ * Earliest and latest allowed target dates: tomorrow to three years ahead, in local time. The
+ * server compares with its UTC date, so close to midnight it may refuse the first or last day
+ * offered here; its error is then shown.
+ */
 export function goalDateBounds(today: Date = new Date()): { min: string; max: string } {
   const min = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   const max = new Date(today.getFullYear(), today.getMonth(), today.getDate() + MAX_GOAL_HORIZON_DAYS);
