@@ -71,3 +71,19 @@ export function parseSleepHours(input: string): number | null | "invalid" {
   const hours = Number(text.replace(",", "."));
   return hours <= MAX_SLEEP_HOURS ? hours : "invalid";
 }
+
+/**
+ * A check-in can be entered or changed for today and up to this many days back (the server's
+ * MAX_LATE_DAYS in services/api/.../checkin/domain.py; keep in sync).
+ */
+export const MAX_LATE_DAYS = 7;
+
+/**
+ * Whether the check-in of an ISO day can still be changed, counted in this device's calendar.
+ * The server counts in the profile's time zone, so near midnight it may still refuse; its error
+ * is then shown.
+ */
+export function checkinEditable(day: string, today: string): boolean {
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000);
+  return days >= 0 && days <= MAX_LATE_DAYS;
+}

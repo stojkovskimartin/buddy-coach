@@ -24,6 +24,11 @@ export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
 export type ImportedWorkout = Schemas["ImportedWorkout"];
 export type ImportResult = Schemas["ImportResult"];
+export type WorkoutIn = Schemas["WorkoutData"];
+export type Workout = Schemas["WorkoutOut"];
+export type WorkoutFeedback = Schemas["FeedbackIn"];
+export type ActivityType = Schemas["ActivityType"];
+export type WorkoutSource = Schemas["WorkoutSource"];
 export type WeightIn = Schemas["WeightIn"];
 export type Weight = Schemas["WeightOut"];
 export type WeightHistory = Schemas["WeightHistoryOut"];
@@ -193,6 +198,34 @@ export class BuddyClient {
   /** Sync workouts from a device or app (max 500); known (source, external_id) pairs are updated. */
   async importWorkouts(workouts: ImportedWorkout[]): Promise<ImportResult> {
     return unwrap(await this.raw.POST("/api/v1/workouts/import", { body: { workouts } }));
+  }
+
+  /** Log a session by hand; `started_at` carries its UTC offset. */
+  async logWorkout(workout: WorkoutIn): Promise<Workout> {
+    return unwrap(await this.raw.POST("/api/v1/workouts", { body: workout }));
+  }
+
+  /** Workouts between two ISO dates (default: the last 28 days, max 366), newest first. */
+  async listWorkouts(range: { from?: string; to?: string } = {}): Promise<Workout[]> {
+    return unwrap(await this.raw.GET("/api/v1/workouts", { params: { query: range } }));
+  }
+
+  /** How a session felt; only the fields sent change, and the load follows a new RPE. */
+  async workoutFeedback(id: string, feedback: WorkoutFeedback): Promise<Workout> {
+    return unwrap(
+      await this.raw.PATCH("/api/v1/workouts/{workout_id}/feedback", {
+        params: { path: { workout_id: id } },
+        body: feedback,
+      }),
+    );
+  }
+
+  /** Delete a workout; a later sync of the same device record does not bring it back. */
+  async deleteWorkout(id: string): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/workouts/{workout_id}", {
+      params: { path: { workout_id: id } },
+    });
+    if (!result.response.ok) unwrap(result);
   }
 
   /** Log a weight by hand; the newest weight also becomes the profile's weight. */

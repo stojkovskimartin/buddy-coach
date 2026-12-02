@@ -175,7 +175,7 @@ describe("BuddyClient", () => {
 
   it("imports workouts in one batch", async () => {
     const api = fakeApi({
-      "POST /api/v1/workouts/import": () => json(200, { created: 1, updated: 0 }),
+      "POST /api/v1/workouts/import": () => json(200, { created: 1, updated: 0, skipped: 0 }),
     });
     const client = new BuddyClient({
       baseUrl: BASE,
@@ -190,8 +190,63 @@ describe("BuddyClient", () => {
       duration_min: 50,
     };
 
-    expect(await client.importWorkouts([run])).toEqual({ created: 1, updated: 0 });
+    expect(await client.importWorkouts([run])).toEqual({ created: 1, updated: 0, skipped: 0 });
     expect(await api.calls[0]?.json()).toEqual({ workouts: [run] });
+  });
+
+  describe("workouts", () => {
+    const run = {
+      id: "r1",
+      source: "manual",
+      activity: "running",
+      started_at: "2026-11-19T07:00:00+01:00",
+      day: "2026-11-19",
+      duration_min: 45,
+      rpe: 6,
+      pain: false,
+      load: 270,
+      load_source: "rpe",
+    };
+    const authed = (routes: Parameters<typeof fakeApi>[0]) => {
+      const api = fakeApi(routes);
+      return { api, client: new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch }) };
+    };
+
+    it("logs a workout and lists a range", async () => {
+      const { api, client } = authed({
+        "POST /api/v1/workouts": () => json(201, run),
+        "GET /api/v1/workouts": () => json(200, [run]),
+      });
+      const workout = {
+        activity: "running" as const,
+        started_at: "2026-11-19T07:00:00+01:00",
+        duration_min: 45,
+        rpe: 6,
+      };
+      expect(await client.logWorkout(workout)).toEqual(run);
+      expect(await api.calls[0]?.json()).toEqual(workout);
+      expect(await client.listWorkouts({ from: "2026-11-01", to: "2026-11-30" })).toEqual([run]);
+      const query = new URL(api.calls[1]!.url).searchParams;
+      expect([query.get("from"), query.get("to")]).toEqual(["2026-11-01", "2026-11-30"]);
+    });
+
+    it("sends only the feedback fields given", async () => {
+      const { api, client } = authed({
+        "PATCH /api/v1/workouts/r1/feedback": () => json(200, { ...run, feeling: 4 }),
+      });
+      expect((await client.workoutFeedback("r1", { feeling: 4, pain: true })).feeling).toBe(4);
+      expect(await api.calls[0]?.json()).toEqual({ feeling: 4, pain: true });
+    });
+
+    it("deletes, and reports a missing workout", async () => {
+      const { client } = authed({
+        "DELETE /api/v1/workouts/r1": () => new Response(null, { status: 204 }),
+        "DELETE /api/v1/workouts/gone": () =>
+          json(404, { code: "not_found", detail: "Workout not found." }),
+      });
+      await expect(client.deleteWorkout("r1")).resolves.toBeUndefined();
+      await expect(client.deleteWorkout("gone")).rejects.toMatchObject({ status: 404 });
+    });
   });
 
   describe("weights", () => {

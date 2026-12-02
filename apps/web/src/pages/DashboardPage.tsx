@@ -57,17 +57,23 @@ export function DashboardPage() {
   );
 }
 
+type GoalTab = "active" | "done";
+
+/** Active goals with Achieved / Abandon; done goals with Reactivate. Goals are not edited. */
 function GoalsCard() {
   const { api } = useSession();
   const { t } = useI18n();
   const [goals, setGoals] = useState<Goal[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState<GoalTab>("active");
+  const [confirming, setConfirming] = useState<Goal | null>(null);
+  const [busy, setBusy] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     try {
-      setGoals(await api.listGoals("active"));
+      setGoals(await api.listGoals());
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -78,7 +84,30 @@ function GoalsCard() {
     void load();
   }, [load]);
 
-  const hasPrimary = goals.some((g) => g.priority === "primary");
+  const active = goals.filter((g) => g.status === "active");
+  const done = goals.filter((g) => g.status !== "active");
+  const hasPrimary = active.some((g) => g.priority === "primary");
+  const shown = tab === "active" ? active : done;
+
+  async function setStatus(goal: Goal, status: Goal["status"]) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.updateGoalStatus(goal.id, status);
+      setConfirming(null);
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function reactivate(goal: Goal) {
+    // The server makes a reactivated main goal the only one: say so before it happens.
+    if (goal.priority === "primary" && hasPrimary) setConfirming(goal);
+    else void setStatus(goal, "active");
+  }
 
   return (
     <section className="card" aria-labelledby="goals-title">
@@ -95,23 +124,92 @@ function GoalsCard() {
           {adding ? t.close : t.dashboard.newGoal}
         </button>
       </div>
+      <div className="segmented" role="group" aria-label={t.dashboard.goalTabs}>
+        {(["active", "done"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            onClick={() => {
+              setTab(value);
+              setConfirming(null);
+            }}
+          >
+            {t.dashboard[value]}
+          </button>
+        ))}
+      </div>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      {goals.length === 0 ? (
-        <p className="muted">{t.dashboard.noGoal}</p>
+      {shown.length === 0 ? (
+        <p className="muted">{tab === "active" ? t.dashboard.noGoal : t.dashboard.noDone}</p>
       ) : (
         <ul className="goals">
-          {goals.map((goal) => (
-            <li key={goal.id} className={goal.priority === "primary" ? "primary" : ""}>
+          {shown.map((goal) => (
+            <li key={goal.id} className={goal.priority === "primary" && goal.status === "active" ? "primary" : ""}>
               <strong>{goal.title}</strong>
               <span className="muted">
                 {t.goalTypes[goal.goal_type]}
                 {goal.priority === "primary" && t.dashboard.mainGoal}
-                {goal.target_date && t.dashboard.daysToGo(daysUntil(goal.target_date))}
+                {goal.status !== "active" && t.dashboard.status[goal.status]}
+                {goal.status === "active" && goal.target_date && t.dashboard.daysToGo(daysUntil(goal.target_date))}
               </span>
+              {confirming?.id === goal.id ? (
+                <div className="confirm" role="group" aria-label={t.dashboard.reactivateGoal(goal.title)}>
+                  <p>{t.dashboard.confirmMain(goal.title)}</p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="small-button"
+                      disabled={busy}
+                      onClick={() => void setStatus(goal, "active")}
+                    >
+                      {t.dashboard.makeMain}
+                    </button>
+                    <button type="button" className="ghost small-button" onClick={() => setConfirming(null)}>
+                      {t.cancel}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="actions">
+                  {goal.status === "active" ? (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary small-button"
+                        disabled={busy}
+                        aria-label={t.dashboard.markAchieved(goal.title)}
+                        onClick={() => void setStatus(goal, "achieved")}
+                      >
+                        {t.dashboard.achieved}
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost small-button"
+                        disabled={busy}
+                        aria-label={t.dashboard.abandonGoal(goal.title)}
+                        onClick={() => void setStatus(goal, "abandoned")}
+                      >
+                        {t.dashboard.abandon}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="secondary small-button"
+                      disabled={busy}
+                      aria-label={t.dashboard.reactivateGoal(goal.title)}
+                      onClick={() => reactivate(goal)}
+                    >
+                      {t.dashboard.reactivate}
+                    </button>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -122,6 +220,7 @@ function GoalsCard() {
             hasPrimary={hasPrimary}
             onCreated={async () => {
               await load();
+              setTab("active");
               setAdding(false);
               toggle.current?.focus(); // the panel closes; focus stays on its button
             }}

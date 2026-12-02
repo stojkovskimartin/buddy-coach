@@ -154,7 +154,8 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
   );
 }
 
-function CheckinForm({
+/** The three questions, sleep hours and pain; saves the loaded day when editing, else today. */
+export function CheckinForm({
   initial,
   onSaving,
   onSaved,

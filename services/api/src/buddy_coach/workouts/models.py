@@ -37,6 +37,10 @@ def _enum(enum_cls: type, name: str) -> Enum:
 class Workout(TimestampMixin, Base):
     """One training session. (user, source, external_id) is unique, so re-imports update.
 
+    A workout the athlete deletes keeps its row with ``deleted_at`` set, so a later sync of the
+    same (source, external_id) does not bring it back; it is left out of every list and of the
+    training load, and erased with the account.
+
     ``day`` is the athlete's calendar day when the workout was stored; a later change of the
     profile time zone does not move existing workouts.
     """
@@ -69,3 +73,4 @@ class Workout(TimestampMixin, Base):
     pain: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     load: Mapped[float] = mapped_column(Float, nullable=False)
     load_source: Mapped[LoadSource] = mapped_column(_enum(LoadSource, "load_source"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

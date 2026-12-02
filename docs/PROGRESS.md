@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-02, 14:44
+Last update: 2026-12-02, 16:30
 
 ## How to run it
 
@@ -98,8 +98,9 @@ pull request numbers.
 | #57 | Settings: language (saved in the profile from every switcher when logged in, so the coach follows), theme, "Download my data" (one JSON file: account, profile, goals, check-ins, workouts, weights, meals, photo details, connections; no secrets) and "Delete account" (password and confirmation; every module erases its rows in one transaction after the account is blocked, unblocked again if that fails; photo files removed; session data cleared from the device, language and theme kept); `privacy` module that nothing imports | +11, +13 frontend (web 10, client 3) |
 | #58 | Consent and privacy notice: consent per purpose (health data, AI coach) in an append-only record with versions; sign-up needs the health-data consent (stored with the account), withdrawn only by deleting the account, older accounts see a blocking screen on the web; the coach calls no model without the health-data and AI consents (checked after the Safety Guard, so crisis messages are still answered) and the apps ask for it naming who receives the data; AI switch in Settings; a public privacy notice in English and Macedonian; consents in the data export – ADR-0009 | +47, +17 frontend (client 2, web 11, mobile 4) |
 | #59 | Phone: set up and edit the profile and manage goals without the web: profile form on Today with the web's fields, limits and adults-only check (time zone from the phone, language from the app, both kept when editing); EN / МК switch saves the language in the profile when logged in, like the web; "New goal" form whose fields follow the goal type and checks a weight target against the current weight; "Achieved" / "Abandon" per goal after a confirmation; English and Macedonian with the web's words; profile and goal limits shared with the web in `@buddy/shared` | +15 frontend (mobile 14, client 1; 3 web rule tests moved to shared) |
+| #60 | Web training page, goals and check-in history: "Training" in the menu logs a workout in a few taps (activity, minutes, effort 1-10, optional distance and average heart rate, date and time up to now; feeling and pain folded away) and lists workouts by calendar month with source, duration, distance and load, feedback and delete after a confirmation; this week's ramp check with a link to the chart on Progress; deleted workouts are kept with `deleted_at`, so a sync never brings them back (counted as skipped), left out of lists and the load, exported until the account is erased; goals on the Dashboard in "Active" / "Done" with Achieved, Abandon and Reactivate (asks first when a reactivated main goal replaces the current one); check-in history on Progress 92 days at a time, the last 8 days editable with the dashboard's form (`MAX_LATE_DAYS` shared); English and Macedonian | +3, +25 frontend (shared 1, client 3, web 21) |
 
-Totals: backend 763 tests, frontend 379 tests (shared 52, client 34, web 142, mobile 151); CI green (lint, strict types, tests, no API contract drift).
+Totals: backend 766 tests, frontend 404 tests (shared 53, client 37, web 163, mobile 151); CI green (lint, strict types, tests, no API contract drift).
 
 ## In progress
 
@@ -122,8 +123,7 @@ before coding and reviewed after (tracker 12.x):
    recognizer for tests and clicking without a model (moved here from fake providers) [12.11].
 6. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
    phone app for Apple Health and Health Connect; Garmin and Strava shown with the reason [12.12].
-7. Web parity: workout logging, goals, check-in history [12.13].
-8. Click-through tests of every feature in the browser, in CI [12.14].
+7. Click-through tests of every feature in the browser, in CI [12.14].
 
 After that: quick actions, today's session card, latest stack versions [8.3.1, 4.2.4, 1.2.4].
 

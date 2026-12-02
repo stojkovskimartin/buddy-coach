@@ -33,6 +33,9 @@ import {
   type WorkoutSourceSummary,
   type WeightHistory,
   type WeightIn,
+  type Workout,
+  type WorkoutFeedback,
+  type WorkoutIn,
 } from "@buddy/api-client";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
@@ -47,6 +50,7 @@ export interface CoachApi {
   saveProfile(profile: ProfileIn): Promise<Profile>;
   listGoals(status?: Goal["status"]): Promise<Goal[]>;
   createGoal(goal: GoalIn): Promise<Goal>;
+  updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
   chat(message: string): Promise<ChatReply>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
@@ -58,6 +62,10 @@ export interface CoachApi {
   deleteMeal(id: string): Promise<void>;
   listDailyTotals(range?: { from?: string; to?: string }): Promise<DailyTotals[]>;
   getTrainingLoad(days?: number): Promise<TrainingLoad>;
+  logWorkout(workout: WorkoutIn): Promise<Workout>;
+  listWorkouts(range?: { from?: string; to?: string }): Promise<Workout[]>;
+  workoutFeedback(id: string, feedback: WorkoutFeedback): Promise<Workout>;
+  deleteWorkout(id: string): Promise<void>;
   listCheckins(range?: { from?: string; to?: string }): Promise<Checkin[]>;
   uploadPhoto(kind: PhotoKind, image: Blob): Promise<Photo>;
   listPhotos(query?: { kind?: PhotoKind; from?: string; to?: string }): Promise<Photo[]>;

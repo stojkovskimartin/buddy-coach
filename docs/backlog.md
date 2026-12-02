@@ -42,3 +42,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice | #58 | Free hosting |
 | Server-side enforcement of health_data consent (router dependency on profile, check-in, meals, body, workouts, media, integrations; 403 consent_required) and one generic phone screen | #58 | Before beta |
+| Web: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
+| Web: editing a goal (title, date, targets) – only Achieved / Abandon / Reactivate for now | #60 (deliberate cut) | When asked |

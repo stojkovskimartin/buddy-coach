@@ -671,7 +671,7 @@
           },
           "workouts": {
             "items": {
-              "$ref": "#/components/schemas/WorkoutOut"
+              "$ref": "#/components/schemas/WorkoutRecord"
             },
             "title": "Workouts",
             "type": "array"
@@ -1056,10 +1056,14 @@
         "type": "object"
       },
       "ImportResult": {
-        "description": "How many workouts were new and how many were updated.",
+        "description": "How many workouts were new, updated, and skipped because the athlete deleted them.",
         "properties": {
           "created": {
             "title": "Created",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
             "type": "integer"
           },
           "updated": {
@@ -1069,7 +1073,8 @@
         },
         "required": [
           "created",
-          "updated"
+          "updated",
+          "skipped"
         ],
         "title": "ImportResult",
         "type": "object"
@@ -2654,6 +2659,157 @@
           "load_source"
         ],
         "title": "WorkoutOut",
+        "type": "object"
+      },
+      "WorkoutRecord": {
+        "description": "A stored workout for the data export; ``deleted_at`` is set on one the athlete deleted\n(kept so a re-sync skips it, erased with the account).",
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/ActivityType"
+          },
+          "avg_hr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Hr"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "duration_min": {
+            "title": "Duration Min",
+            "type": "number"
+          },
+          "elevation_gain_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation Gain M"
+          },
+          "feeling": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeling"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kcal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kcal"
+          },
+          "load": {
+            "title": "Load",
+            "type": "number"
+          },
+          "load_source": {
+            "$ref": "#/components/schemas/LoadSource"
+          },
+          "max_hr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Hr"
+          },
+          "pain": {
+            "title": "Pain",
+            "type": "boolean"
+          },
+          "rpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rpe"
+          },
+          "source": {
+            "$ref": "#/components/schemas/WorkoutSource"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "activity",
+          "started_at",
+          "day",
+          "duration_min",
+          "distance_km",
+          "elevation_gain_m",
+          "avg_hr",
+          "max_hr",
+          "kcal",
+          "rpe",
+          "feeling",
+          "pain",
+          "load",
+          "load_source",
+          "deleted_at"
+        ],
+        "title": "WorkoutRecord",
         "type": "object"
       },
       "WorkoutSource": {

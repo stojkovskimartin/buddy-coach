@@ -249,3 +249,23 @@ async def test_the_export_has_every_section_and_no_secrets(
 
 async def test_the_export_needs_a_login(client: httpx.AsyncClient) -> None:
     assert (await client.get("/api/v1/privacy/export")).status_code == 401
+
+
+async def test_a_deleted_workout_is_exported_until_the_account_is_erased(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    a = await _seeded(app, client, "a@example.com")
+    [first, *_] = (await client.get("/api/v1/workouts", headers=a.headers)).json()
+    deleted = await client.delete(f"/api/v1/workouts/{first['id']}", headers=a.headers)
+    assert deleted.status_code == 204
+
+    data = (await client.get("/api/v1/privacy/export", headers=a.headers)).json()
+
+    [gone] = [w for w in data["workouts"] if w["id"] == first["id"]]
+    assert gone["deleted_at"] is not None
+    assert all(w["deleted_at"] is None for w in data["workouts"] if w["id"] != first["id"])
+    erased = await client.post(
+        "/api/v1/account/delete", json={"password": PASSWORD}, headers=a.headers
+    )
+    assert erased.status_code == 204
+    assert (await _rows(app, a.id))["workouts_sessions"] == 0

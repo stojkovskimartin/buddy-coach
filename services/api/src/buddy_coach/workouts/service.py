@@ -33,7 +33,7 @@ from buddy_coach.workouts.schemas import (
     LoadOut,
     RampOut,
     WorkoutData,
-    WorkoutOut,
+    WorkoutRecord,
     WorkoutSourceOut,
 )
 
@@ -73,7 +73,9 @@ class WorkoutService:
     async def import_workouts(
         self, user_id: uuid.UUID, workouts: Sequence[ImportedWorkout]
     ) -> ImportResult:
-        """Create or update workouts by (source, external_id); feedback the athlete gave stays."""
+        """Create or update workouts by (source, external_id); feedback the athlete gave stays.
+
+        A workout the athlete deleted is skipped: a sync never brings it back."""
         athlete = await self._athletes.athlete_snapshot(user_id)
         latest = {(w.source, w.external_id): w for w in workouts}  # last one wins in a batch
         for data in latest.values():
@@ -81,9 +83,13 @@ class WorkoutService:
         await self._repo.lock_user(user_id)
         existing = await self._repo.by_source_ids(user_id, list(latest))
         created = 0
+        skipped = 0
         first_day: date | None = None
         for key, data in latest.items():
             workout = existing.get(key)
+            if workout is not None and workout.deleted_at is not None:
+                skipped += 1
+                continue
             if workout is None:
                 workout = Workout(
                     user_id=user_id, source=data.source, external_id=data.external_id, pain=False
@@ -98,7 +104,9 @@ class WorkoutService:
         await self._session.commit()
         if first_day is not None:
             await self._events.publish(WorkoutsChanged(user_id=user_id, first_day=first_day))
-        return ImportResult(created=created, updated=len(latest) - created)
+        return ImportResult(
+            created=created, updated=len(latest) - created - skipped, skipped=skipped
+        )
 
     async def log_workout(self, user_id: uuid.UUID, data: WorkoutData) -> Workout:
         """A session typed in by the athlete."""
@@ -134,10 +142,11 @@ class WorkoutService:
         return workout
 
     async def delete(self, user_id: uuid.UUID, workout_id: uuid.UUID) -> None:
-        """Remove a workout (e.g. a duplicate recorded by two devices)."""
+        """Remove a workout (e.g. a duplicate recorded by two devices). The row is kept with
+        ``deleted_at`` so the next sync of the same device record does not bring it back."""
         workout = await self._get(user_id, workout_id)
         day = workout.day
-        await self._repo.remove(workout)
+        await self._repo.mark_deleted(workout, self._now())
         await self._session.commit()
         await self._events.publish(WorkoutsChanged(user_id=user_id, first_day=day))
 
@@ -194,9 +203,10 @@ class WorkoutService:
             excluded_activities=sorted(a.value for a in LOW_INTENSITY_ACTIVITIES),
         )
 
-    async def export_user(self, user_id: uuid.UUID) -> list[WorkoutOut]:
-        """Every workout of the user, for the data export."""
-        return [WorkoutOut.model_validate(row) for row in await self._repo.all_of(user_id)]
+    async def export_user(self, user_id: uuid.UUID) -> list[WorkoutRecord]:
+        """Every workout of the user, deleted ones included (still stored until the account is
+        erased), for the data export."""
+        return [WorkoutRecord.model_validate(row) for row in await self._repo.all_of(user_id)]
 
     async def erase_user(self, user_id: uuid.UUID) -> None:
         """Delete every workout of the user. Joins the caller's transaction (no commit)."""

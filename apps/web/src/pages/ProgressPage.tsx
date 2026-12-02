@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { BarChart, LineChart } from "./Charts";
+import { CheckinHistory } from "./CheckinHistory";
 import { PhotoStrip } from "./Photos";
 
 interface Data {
@@ -63,6 +64,19 @@ export function ProgressPage() {
     void load();
   }, [load]);
 
+  /** After a check-in was changed below, the readiness chart shows the new scores. */
+  async function refreshCheckins() {
+    const id = request.current;
+    const range = data?.checkinRange;
+    if (!range) return;
+    try {
+      const checkins = await api.listCheckins({ from: range[0], to: range[1] });
+      if (id === request.current) setData((d) => d && { ...d, checkins });
+    } catch (e) {
+      if (id === request.current) setError(errorMessage(e));
+    }
+  }
+
   return (
     <main className="stack">
       <section className="card">
@@ -82,6 +96,7 @@ export function ProgressPage() {
         {!data && !error && <p className="muted">{t.loading}</p>}
       </section>
       {data && <Sections data={data} />}
+      <CheckinHistory onSaved={() => void refreshCheckins()} />
     </main>
   );
 }

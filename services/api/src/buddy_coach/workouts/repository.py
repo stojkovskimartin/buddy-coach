@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Collection, Sequence
 from datetime import date, datetime
 
-from sqlalchemy import delete, func, select, text, tuple_
+from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
@@ -33,7 +33,9 @@ class WorkoutRepository:
     async def by_source_ids(
         self, user_id: uuid.UUID, keys: Sequence[tuple[WorkoutSource, str]]
     ) -> dict[tuple[WorkoutSource, str], Workout]:
-        """Existing workouts of a user for (source, external_id) keys, locked for update."""
+        """Existing workouts of a user for (source, external_id) keys, locked for update.
+
+        Deleted ones are included, so an import can tell them apart from new ones."""
         if not keys:
             return {}
         result = await self._session.execute(
@@ -51,21 +53,30 @@ class WorkoutRepository:
         self._session.add(workout)
 
     async def get(self, user_id: uuid.UUID, workout_id: uuid.UUID) -> Workout | None:
-        """A workout, only if it belongs to the user."""
+        """A workout, only if it belongs to the user and is not deleted."""
         result = await self._session.execute(
-            select(Workout).where(Workout.id == workout_id, Workout.user_id == user_id)
+            select(Workout).where(
+                Workout.id == workout_id, Workout.user_id == user_id, Workout.deleted_at.is_(None)
+            )
         )
         return result.scalar_one_or_none()
 
-    async def remove(self, workout: Workout) -> None:
-        """Delete a workout."""
-        await self._session.execute(delete(Workout).where(Workout.id == workout.id))
+    async def mark_deleted(self, workout: Workout, at: datetime) -> None:
+        """Hide a workout from lists and the load; the row stays so a re-sync skips it."""
+        await self._session.execute(
+            update(Workout).where(Workout.id == workout.id).values(deleted_at=at)
+        )
 
     async def between(self, user_id: uuid.UUID, start: date, end: date) -> Sequence[Workout]:
         """Workouts from ``start`` to ``end`` inclusive, newest first."""
         result = await self._session.execute(
             select(Workout)
-            .where(Workout.user_id == user_id, Workout.day >= start, Workout.day <= end)
+            .where(
+                Workout.user_id == user_id,
+                Workout.day >= start,
+                Workout.day <= end,
+                Workout.deleted_at.is_(None),
+            )
             .order_by(Workout.started_at.desc())
         )
         return result.scalars().all()
@@ -74,7 +85,7 @@ class WorkoutRepository:
         """(source, number of workouts, latest start) for each source the user has data from."""
         result = await self._session.execute(
             select(Workout.source, func.count(), func.max(Workout.started_at))
-            .where(Workout.user_id == user_id)
+            .where(Workout.user_id == user_id, Workout.deleted_at.is_(None))
             .group_by(Workout.source)
             .order_by(func.max(Workout.started_at).desc())
         )
@@ -90,7 +101,10 @@ class WorkoutRepository:
     ) -> dict[date, float]:
         """Sum of loads per day, computed in the database, leaving out ``exclude``."""
         query = select(Workout.day, func.sum(Workout.load)).where(
-            Workout.user_id == user_id, Workout.day >= start, Workout.day <= end
+            Workout.user_id == user_id,
+            Workout.day >= start,
+            Workout.day <= end,
+            Workout.deleted_at.is_(None),
         )
         if exclude:
             query = query.where(Workout.activity.not_in(list(exclude)))
@@ -98,7 +112,7 @@ class WorkoutRepository:
         return {day: float(total) for day, total in result.all()}
 
     async def all_of(self, user_id: uuid.UUID) -> Sequence[Workout]:
-        """Every workout of a user, oldest first (for the data export)."""
+        """Every workout of a user, deleted ones included, oldest first (for the data export)."""
         result = await self._session.execute(
             select(Workout)
             .where(Workout.user_id == user_id)
