@@ -35,14 +35,16 @@ class FakeProfiles:
 
 @dataclass
 class FakeConsents:
-    """Stands in for the consent module: every purpose allowed unless ``allowed`` is False."""
+    """Stands in for the consent module: every purpose allowed unless ``allowed`` is False or
+    the purpose is in ``missing``."""
 
     allowed: bool = True
+    missing: frozenset[str] = frozenset()
     asked: list[str] = field(default_factory=list)
 
     async def has_consent(self, user_id: uuid.UUID, purpose: Any) -> bool:
         self.asked.append(str(purpose))
-        return self.allowed
+        return self.allowed and str(purpose) not in self.missing
 
 
 ALLOWED = FakeConsents()

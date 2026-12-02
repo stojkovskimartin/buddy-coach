@@ -78,13 +78,17 @@ class IdentityService:
         if await self._repo.get_user_by_email(normalised) is not None:
             raise ConflictError("An account with this email already exists.")
         try:
-            user = await self._repo.add_user(normalised, hash_password(password))
-            if before_commit is not None:
-                await before_commit(user.id)
-            await self._session.commit()
+            user = await self._repo.add_user(normalised, hash_password(password))  # flushes
         except IntegrityError as exc:  # concurrent registration with the same email
             await self._session.rollback()
             raise ConflictError("An account with this email already exists.") from exc
+        try:
+            if before_commit is not None:
+                await before_commit(user.id)
+            await self._session.commit()
+        except BaseException:  # nothing of the account stays; the caller sees the real error
+            await self._session.rollback()
+            raise
         await self._events.publish(UserRegistered(user_id=user.id))
         logger.info("user_registered", extra={"user_id": str(user.id)})
         return user

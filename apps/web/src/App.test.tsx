@@ -397,13 +397,17 @@ describe("web app", () => {
     expect(api.chat).toHaveBeenCalledWith("How much should I eat?");
   });
 
-  it("asks for the AI coach consent in place of the message box", async () => {
+  it("asks for the AI coach consent before anything can be sent", async () => {
     const api = fakeApi({ getConsents: vi.fn(async () => consents(GIVEN, MISSING, "api.groq.com")) });
     renderAt("/coach", api, true);
 
     expect(await screen.findByRole("heading", { name: "Allow the AI coach?" })).toBeInTheDocument();
-    expect(screen.getByText(/to: api\.groq\.com\./)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Your message")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/to: api\.groq\.com\. The app adds no name, e-mail or food names/),
+    ).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Your message"), "hi{Enter}");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(api.chat).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.getByText("The coach stays off until you allow it.")).toBeInTheDocument();
@@ -411,8 +415,18 @@ describe("web app", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(api.setConsent).toHaveBeenCalledWith("ai_coach", true);
-    expect(await screen.findByLabelText("Your message")).toBeInTheDocument();
-    expect(api.chat).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Allow the AI coach?" })).not.toBeInTheDocument(),
+    );
+    expect(api.chat).toHaveBeenCalledWith("hi"); // what was typed meanwhile goes out after Allow
+  });
+
+  it("names a provider whose address has no host by a fixed label", async () => {
+    const api = fakeApi({
+      getConsents: vi.fn(async () => consents(GIVEN, MISSING, "the AI provider this server uses")),
+    });
+    renderAt("/coach", api, true);
+    expect(await screen.findByText(/to: the AI provider this server uses\./)).toBeInTheDocument();
   });
 
   it("names a coach that sends nothing out", async () => {
@@ -448,12 +462,15 @@ describe("web app", () => {
     await userEvent.type(await screen.findByLabelText("Your message"), "How much should I eat?");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    const allow = await screen.findByRole("button", { name: "Allow" });
+    expect(screen.getByLabelText("Your message")).toHaveValue("How much should I eat?");
+    await userEvent.click(allow);
     expect(await screen.findByText("Aim for 2450 kcal today.")).toBeInTheDocument();
     expect(api.chat).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.chat).mock.calls[1]?.[0]).toBe("How much should I eat?");
     expect(screen.getAllByText("How much should I eat?")).toHaveLength(1);
     expect(screen.queryByText("Could not reach your coach")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Your message")).toHaveValue("");
   });
 
   it("highlights safety escalations", async () => {

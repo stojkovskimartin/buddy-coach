@@ -210,9 +210,11 @@ const en = {
     degraded: "Short answer: the AI coach was unavailable.",
     consentTitle: "Allow the AI coach?",
     consentText: (recipient: string) =>
-      "To answer, your coach sends your message and the data the task needs (age, sex, height, weight, " +
-      "goals, today's check-in, food targets, training load, food totals and weight trend) to: " +
-      `${recipient}. Never your name, email or food names.`,
+      `To answer, your coach sends your message and the data the task needs, such as age, sex, height, ` +
+      `weight, experience, training time, goals, today's check-in and readiness, food targets, ` +
+      `training load, food totals, weight trend and health notes for supplement advice (e.g. ` +
+      `pregnancy, medication), to: ${recipient}. The app adds no name, e-mail or food names; what you ` +
+      `type is sent as written.`,
     recipientUnknown: "the AI provider this server uses",
     allow: "Allow",
     notNow: "Not now",
@@ -223,6 +225,7 @@ const en = {
     dev: "no one: answers come from the app itself",
     local: "no one: a model on this server",
     anthropic: "Anthropic (USA)",
+    unknown: "the AI provider this server uses",
   },
   connections: {
     title: "Connections",
@@ -480,10 +483,12 @@ const mk: Messages = {
     degraded: "Краток одговор: AI-тренерот не беше достапен.",
     consentTitle: "Да го вклучиш AI-тренерот?",
     consentText: (recipient) =>
-      "За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата " +
-      "(возраст, пол, висина, тежина, цели, денешната проверка, целите за исхрана, оптоварувањето од " +
-      `тренинзите, збирот на исхраната и трендот на тежината) до: ${recipient}. Никогаш твоето име, ` +
-      "е-пошта или имиња на храна.",
+      `За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата, ` +
+      `како што се возраст, пол, висина, тежина, искуство, време за тренинг, цели, денешната проверка и ` +
+      `подготвеност, целите за исхрана, оптоварувањето од тренинзите, збирот на исхраната, трендот на ` +
+      `тежината и здравствени напомени за совети за додатоци (на пр. бременост, лекови), до: ` +
+      `${recipient}. Апликацијата не додава име, е-пошта или имиња на храна; она што ќе го напишеш се ` +
+      `испраќа онака како што е напишано.`,
     recipientUnknown: "давателот на AI што го користи овој сервер",
     allow: "Дозволи",
     notNow: "Не сега",
@@ -493,6 +498,7 @@ const mk: Messages = {
     dev: "никој: одговорите ги дава самата апликација",
     local: "никој: модел на овој сервер",
     anthropic: "Anthropic (САД)",
+    unknown: "давателот на AI што го користи овој сервер",
   },
   connections: {
     title: "Поврзувања",

@@ -24,6 +24,10 @@ UNAVAILABLE_MESSAGE = (
 )
 
 
+COACH_PURPOSES = (ConsentPurpose.HEALTH_DATA, ConsentPurpose.AI_COACH)
+"""What the coach needs: health data processed at all, and sent to the AI provider."""
+
+
 class ConsentCheck(Protocol):
     """Whether the user allowed a purpose (implemented by the consent module)."""
 
@@ -72,7 +76,8 @@ class HeadCoach:
         """Answer one user message.
 
         Raises ConsentRequiredError before any routing or model call when the user has not
-        allowed the AI coach; crisis messages still get the Safety Guard's fixed reply.
+        given the health-data or the AI coach consent; crisis messages still get the Safety
+        Guard's fixed reply.
         """
         profile = await ctx.profiles.find_profile(ctx.user_id)
         language = safety_language(profile.locale if profile else None, message)
@@ -85,8 +90,9 @@ class HeadCoach:
                 safety_category=verdict.category,
             )
 
-        if not await consents.has_consent(ctx.user_id, ConsentPurpose.AI_COACH):
-            raise ConsentRequiredError(ConsentPurpose.AI_COACH.value)
+        for purpose in COACH_PURPOSES:
+            if not await consents.has_consent(ctx.user_id, purpose):
+                raise ConsentRequiredError(purpose.value)
 
         agent_name = self._router.route(message)
         contract = CONTRACTS[agent_name]

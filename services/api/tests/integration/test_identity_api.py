@@ -6,8 +6,11 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
+from buddy_coach.core.errors import ConflictError
 from buddy_coach.identity.events import UserRegistered
+from buddy_coach.identity.service import IdentityService
 from tests.support import DEFAULT_PASSWORD, RecordingEventBus, register_and_login
 
 pytestmark = pytest.mark.integration
@@ -165,3 +168,25 @@ async def test_logout_revokes_refresh_token(client: httpx.AsyncClient) -> None:
 async def test_logout_with_invalid_token_is_a_no_op(client: httpx.AsyncClient) -> None:
     response = await client.post("/api/v1/auth/logout", json={"refresh_token": "garbage"})
     assert response.status_code == 204
+
+
+async def test_a_failing_consent_step_keeps_no_account_and_is_not_a_conflict(
+    app: FastAPI, event_bus: RecordingEventBus
+) -> None:
+    async def failing_consent(_: object) -> None:
+        raise IntegrityError("INSERT INTO consent_records", {}, Exception("check violation"))
+
+    database = app.state.db
+    async with database.session_factory() as session:
+        service = IdentityService(session, app.state.settings, event_bus)
+        with pytest.raises(IntegrityError) as raised:
+            await service.register(
+                "fails@example.com", DEFAULT_PASSWORD, before_commit=failing_consent
+            )
+    assert not isinstance(raised.value, ConflictError)
+    async with database.engine.connect() as conn:
+        count = await conn.scalar(
+            text("SELECT count(*) FROM identity_users WHERE email = 'fails@example.com'")
+        )
+    assert count == 0
+    assert not any(isinstance(e, UserRegistered) for e in event_bus.published)

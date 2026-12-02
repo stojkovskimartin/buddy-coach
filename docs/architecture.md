@@ -91,7 +91,7 @@ and a consent counts only for the current version, so raising one asks everyone 
   `consent`) needs `health_data_consent: true` and stores that consent in the account's
   transaction. It is withdrawn only by deleting the account; users without it (accounts from
   before consents existed) see a blocking screen in the web app: agree, or delete the account.
-- The Head Coach checks `ai_coach` after the input Safety Guard and before routing or any model
+- The Head Coach checks `health_data` and `ai_coach` after the input Safety Guard and before routing or any model
   call (`docs/agents.md`).
 - `GET /privacy/consents` also names who receives the coach's task context (`ai_recipient`,
   from the LLM settings), which the apps show before asking.

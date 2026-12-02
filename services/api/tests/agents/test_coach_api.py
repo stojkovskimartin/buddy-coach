@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 
 from buddy_coach.coach.llm import LLMProvider, ScriptedLLMProvider
 from buddy_coach.core.deps import get_clock
@@ -263,3 +264,16 @@ async def test_goal_days_to_target_are_computed(
     assert goals[0]["days_to_target"] == 100
     assert "id" not in goals[0]  # no identifiers are sent to the model
     assert "title" not in goals[0]  # no user free text either
+
+
+async def test_without_the_health_data_consent_the_coach_refuses(
+    app: FastAPI, client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)  # ai_coach given
+    async with app.state.db.engine.begin() as conn:  # an account from before consents existed
+        await conn.execute(text("DELETE FROM consent_records WHERE purpose = 'health_data'"))
+    response = await client.post("/api/v1/coach/chat", json={"message": "hi"}, headers=headers)
+    assert response.status_code == 403
+    assert response.json()["code"] == "consent_required"
+    assert response.json()["purpose"] == "health_data"
+    assert llm_provider.requests == []

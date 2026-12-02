@@ -28,9 +28,10 @@ agreed to what, when, to which text) and withdrawable.
   `consent`. It cannot be withdrawn through the API (422): withdrawing it means deleting the
   account, since the app has no use without it. Accounts without it see a blocking screen.
 - `ai_coach` is asked for in the coach, naming the recipient (`ai_recipient`, derived from the
-  LLM settings by a pure function), and can be turned off in Settings. The Head Coach checks it
-  after the input Safety Guard and before routing or any model call, for every provider: no
-  consent raises `ConsentRequiredError` (403 `consent_required` with `purpose`). Crisis messages
+  LLM settings by a pure function that returns only a host name or a fixed label, never the
+  configured URL), and can be turned off in Settings. The Head Coach checks `health_data` and
+  `ai_coach` after the input Safety Guard and before routing or any model call, for every
+  provider: a missing one raises `ConsentRequiredError` (403 `consent_required` with `purpose`). Crisis messages
   are answered by the guard's fixed reply without consent. The coach depends on a small
   `ConsentCheck` protocol, wired to the consent service in `coach/deps.py`.
 - The privacy notice is a public page of the web app, in English and Macedonian. Controller,
@@ -41,6 +42,8 @@ agreed to what, when, to which text) and withdrawable.
 - Every future AI or processing feature adds a purpose and checks it where the data leaves the
   server, the same way as the coach.
 - The phone app asks for `ai_coach` in its coach screen and for `health_data` at sign-up; it
-  has no blocking screen of its own for older accounts yet.
+  has no blocking screen of its own for older accounts yet. Only the coach enforces
+  `health_data` on the server; the other modules' endpoints follow before beta
+  (`docs/backlog.md`).
 - The notice, the purposes' wording and the Macedonian texts need a legal and native-speaker
   review before beta (`docs/backlog.md`).

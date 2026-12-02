@@ -9,6 +9,7 @@ from buddy_coach.consent.domain import (
     CURRENT_VERSIONS,
     NO_RECIPIENT_DEV,
     NO_RECIPIENT_LOCAL,
+    UNKNOWN_RECIPIENT,
     ConsentPurpose,
     ai_recipient,
     is_current,
@@ -62,3 +63,21 @@ def test_a_model_on_this_server_receives_nothing_from_outside(base_url: str) -> 
 )
 def test_a_hosted_model_is_named_by_its_host(base_url: str, host: str) -> None:
     assert ai_recipient("openai_compatible", base_url) == host
+
+
+@pytest.mark.parametrize(
+    ("base_url", "expected"),
+    [
+        ("https://user:pass@api.x.com/v1", "api.x.com"),
+        ("https://api.x.com/v1?token=abc", "api.x.com"),
+        ("user:pass@api.x.com/v1", UNKNOWN_RECIPIENT),  # no scheme: no parsable host
+        ("api.x.com/v1?token=abc", UNKNOWN_RECIPIENT),
+        ("http://[::1/v1", UNKNOWN_RECIPIENT),  # unparsable
+        (None, UNKNOWN_RECIPIENT),
+    ],
+)
+def test_the_recipient_never_contains_the_raw_url(base_url: str | None, expected: str) -> None:
+    recipient = ai_recipient("openai_compatible", base_url)
+    assert recipient == expected
+    for secret in ("pass", "token", "abc", "/v1", "@"):
+        assert secret not in recipient

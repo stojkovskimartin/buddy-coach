@@ -106,9 +106,28 @@ async def test_without_ai_consent_nothing_is_routed_or_sent_to_the_llm() -> None
         await HeadCoach(llm, build_default_registry()).reply(
             "How much protein should I eat?", tool_context(), consents
         )
-    assert raised.value.purpose == "ai_coach"
+    assert raised.value.purpose == "health_data"
     assert raised.value.status_code == 403
-    assert consents.asked == ["ai_coach"]
+    assert consents.asked == ["health_data"]
+    assert llm.requests == []
+
+
+async def test_without_the_ai_consent_alone_the_coach_asks_for_it() -> None:
+    llm = ScriptedLLMProvider.of([answer("never")])
+    consents = FakeConsents(missing=frozenset({"ai_coach"}))
+    with pytest.raises(ConsentRequiredError) as raised:
+        await HeadCoach(llm, build_default_registry()).reply("hello", tool_context(), consents)
+    assert raised.value.purpose == "ai_coach"
+    assert consents.asked == ["health_data", "ai_coach"]
+    assert llm.requests == []
+
+
+async def test_without_the_health_data_consent_the_coach_refuses_even_with_the_ai_consent() -> None:
+    llm = ScriptedLLMProvider.of([answer("never")])
+    consents = FakeConsents(missing=frozenset({"health_data"}))
+    with pytest.raises(ConsentRequiredError) as raised:
+        await HeadCoach(llm, build_default_registry()).reply("hello", tool_context(), consents)
+    assert raised.value.purpose == "health_data"
     assert llm.requests == []
 
 

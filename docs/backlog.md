@@ -41,4 +41,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice | #58 | Free hosting |
-| Phone: a blocking screen for accounts without the health-data consent (the web has one) and a link to the privacy notice | #58 | Next phone PR |
+| Server-side enforcement of health_data consent (router dependency on profile, check-in, meals, body, workouts, media, integrations; 403 consent_required) and one generic phone screen | #58 | Before beta |

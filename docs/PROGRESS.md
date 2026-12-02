@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-02, 14:31
+Last update: 2026-12-02, 14:44
 
 ## How to run it
 
@@ -96,9 +96,9 @@ pull request numbers.
 | #55 | Web in English and Macedonian: every screen translated; EN / МК switch in the menu and on the login page, remembered per device, else the browser's language; dates, numbers (decimal comma) and units per language; Macedonian plurals; server errors in Macedonian by their code; shared wording (check-in, readiness, meals, summaries) in both languages for the phone app too | +25 frontend (shared 15, web 10) |
 | #56 | Phone app in English and Macedonian: every screen, alert and screen-reader label translated; EN / МК switch on Today and on the login screen, remembered on the phone (nothing shown until the saved choice is read), else the phone's language; dates, numbers (decimal comma) and units per language; Macedonian plurals; server errors in Macedonian by their code; shared wording from #55 reused | +9 frontend (mobile 9) |
 | #57 | Settings: language (saved in the profile from every switcher when logged in, so the coach follows), theme, "Download my data" (one JSON file: account, profile, goals, check-ins, workouts, weights, meals, photo details, connections; no secrets) and "Delete account" (password and confirmation; every module erases its rows in one transaction after the account is blocked, unblocked again if that fails; photo files removed; session data cleared from the device, language and theme kept); `privacy` module that nothing imports | +11, +13 frontend (web 10, client 3) |
-| #58 | Consent and privacy notice: consent per purpose (health data, AI coach) in an append-only record with versions; sign-up needs the health-data consent (stored with the account), withdrawn only by deleting the account, older accounts see a blocking screen on the web; the coach calls no model without the AI consent (checked after the Safety Guard, so crisis messages are still answered) and the apps ask for it naming who receives the data; AI switch in Settings; a public privacy notice in English and Macedonian; consents in the data export – ADR-0009 | +32, +16 frontend (client 2, web 10, mobile 4) |
+| #58 | Consent and privacy notice: consent per purpose (health data, AI coach) in an append-only record with versions; sign-up needs the health-data consent (stored with the account), withdrawn only by deleting the account, older accounts see a blocking screen on the web; the coach calls no model without the health-data and AI consents (checked after the Safety Guard, so crisis messages are still answered) and the apps ask for it naming who receives the data; AI switch in Settings; a public privacy notice in English and Macedonian; consents in the data export – ADR-0009 | +47, +17 frontend (client 2, web 11, mobile 4) |
 
-Totals: backend 748 tests, frontend 363 tests (shared 49, client 33, web 144, mobile 137); CI green (lint, strict types, tests, no API contract drift).
+Totals: backend 763 tests, frontend 364 tests (shared 49, client 33, web 145, mobile 137); CI green (lint, strict types, tests, no API contract drift).
 
 ## In progress
 

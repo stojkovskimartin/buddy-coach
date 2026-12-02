@@ -11,6 +11,7 @@ const RECIPIENTS: Record<string, keyof Messages["recipients"]> = {
   "none: answers come from the app itself": "dev",
   "none: a model on this server": "local",
   "Anthropic (USA)": "anthropic",
+  "the AI provider this server uses": "unknown",
 };
 
 /** Who receives the coach's data, in the language in use. */

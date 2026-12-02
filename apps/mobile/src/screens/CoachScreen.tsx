@@ -35,6 +35,7 @@ const RECIPIENTS: Record<string, keyof Messages["recipients"]> = {
   "none: answers come from the app itself": "dev",
   "none: a model on this server": "local",
   "Anthropic (USA)": "anthropic",
+  "the AI provider this server uses": "unknown",
 };
 
 function recipientLabel(value: string | undefined, t: Messages): string {
@@ -62,8 +63,6 @@ export function CoachScreen() {
   const [refused, setRefused] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
-  /** The message to send once the coach is allowed. */
-  const pending = useRef<string | null>(null);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed =
     !refused &&
@@ -86,9 +85,7 @@ export function CoachScreen() {
       setAllowError(errorMessage(e));
       return;
     }
-    const text = pending.current;
-    pending.current = null;
-    if (text) await send(text);
+    if (message.trim()) await send(message); // the refused (or since edited) message
   }
 
   async function send(text: string) {
@@ -115,9 +112,9 @@ export function CoachScreen() {
       announce(reply.reply);
     } catch (e) {
       if (e instanceof ApiError && e.code === "consent_required") {
-        // Keep the message for after "Allow" and ask for consent instead of showing an error.
+        // Put the message back in the box for after "Allow" and ask for consent, not an error.
         setTurns((t) => t.filter((turn) => turn.id !== turnId));
-        pending.current = trimmed;
+        setMessage(trimmed);
         setRefused(true);
         loadConsents();
         return;
@@ -186,21 +183,23 @@ export function CoachScreen() {
           {declined && <Text style={styles.muted}>{t.coach.stillOff}</Text>}
         </View>
       )}
-      {allowed && (
-        <View style={styles.composer}>
-          <TextInput
-            accessibilityLabel={t.coach.message}
-            placeholder={t.coach.placeholder}
-            placeholderTextColor={colors.muted}
-            maxLength={MAX_MESSAGE_LENGTH}
-            multiline
-            value={message}
-            onChangeText={setMessage}
-            style={styles.input}
-          />
-          <Button label={t.coach.send} onPress={() => void send(message)} disabled={busy || !message.trim()} />
-        </View>
-      )}
+      <View style={styles.composer}>
+        <TextInput
+          accessibilityLabel={t.coach.message}
+          placeholder={t.coach.placeholder}
+          placeholderTextColor={colors.muted}
+          maxLength={MAX_MESSAGE_LENGTH}
+          multiline
+          value={message}
+          onChangeText={setMessage}
+          style={styles.input}
+        />
+        <Button
+          label={t.coach.send}
+          onPress={() => void send(message)}
+          disabled={busy || !allowed || !message.trim()}
+        />
+      </View>
       <Text style={[styles.muted, styles.disclaimer]}>
         {t.coach.disclaimer}
       </Text>

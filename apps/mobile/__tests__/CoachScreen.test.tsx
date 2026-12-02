@@ -17,19 +17,20 @@ const SUGGESTION = { name: "Should I take creatine?" };
 describe("CoachScreen", () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it("asks for the AI coach consent in place of the message box", async () => {
+  it("asks for the AI coach consent before anything can be sent", async () => {
     const api = await openCoach(fakeApi({ getConsents: jest.fn().mockResolvedValue(consents(false)) }));
     expect(await screen.findByRole("header", { name: "Allow the AI coach?" })).toBeTruthy();
     expect(screen.getByText(/to: Anthropic \(USA\)\./)).toBeTruthy();
-    expect(screen.queryByLabelText("Your message")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "hi");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(api.chat).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
     expect(screen.getByText("The coach stays off until you allow it.")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Allow" }));
     expect(api.setConsent).toHaveBeenCalledWith("ai_coach", true);
-    expect(await screen.findByLabelText("Your message")).toBeTruthy();
-    expect(api.chat).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.chat).toHaveBeenCalledWith("hi")); // typed meanwhile, sent after Allow
   });
 
   it("keeps a message refused for want of consent and sends it after Allow", async () => {
@@ -46,12 +47,15 @@ describe("CoachScreen", () => {
     await fireEvent.changeText(await screen.findByLabelText("Your message"), "What after intervals?");
     await fireEvent.press(screen.getByRole("button", { name: "Send" }));
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Allow" }));
+    const allow = await screen.findByRole("button", { name: "Allow" });
+    expect(screen.getByLabelText("Your message").props.value).toBe("What after intervals?");
+    await fireEvent.press(allow);
     expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
     expect(api.chat).toHaveBeenCalledTimes(2);
     expect(api.chat).toHaveBeenLastCalledWith("What after intervals?");
     expect(screen.getAllByText("What after intervals?")).toHaveLength(1);
     expect(screen.queryByText(/Could not reach your coach/)).toBeNull();
+    expect(screen.getByLabelText("Your message").props.value).toBe("");
   });
 
   it("sends a trimmed message and shows the reply with the specialist", async () => {

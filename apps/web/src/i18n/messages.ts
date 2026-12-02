@@ -255,9 +255,11 @@ const en = {
     disclaimer: "Buddy Coach is not a doctor. For medical questions, see a professional.",
     consentTitle: "Allow the AI coach?",
     consentText: (recipient: string) =>
-      "To answer, your coach sends your message and the data the task needs (age, sex, height, weight, " +
-      "goals, today's check-in, food targets, training load, food totals and weight trend) to: " +
-      `${recipient}. Never your name, email or food names. You can turn this off in Settings.`,
+      `To answer, your coach sends your message and the data the task needs, such as age, sex, height, ` +
+      `weight, experience, training time, goals, today's check-in and readiness, food targets, ` +
+      `training load, food totals, weight trend and health notes for supplement advice (e.g. ` +
+      `pregnancy, medication), to: ${recipient}. The app adds no name, e-mail or food names; what you ` +
+      `type is sent as written. You can turn this off in Settings.`,
     allow: "Allow",
     allowing: "Saving…",
     notNow: "Not now",
@@ -268,6 +270,7 @@ const en = {
     dev: "no one: answers come from the app itself",
     local: "no one: a model on this server",
     anthropic: "Anthropic (USA)",
+    unknown: "the AI provider this server uses",
   },
   consentGate: {
     title: "Your consent is needed",
@@ -381,9 +384,11 @@ const en = {
       "process health data means deleting your account, because the app cannot work without it.",
     recipientsTitle: "Recipients",
     aiRecipient: (recipient: string) =>
-      "AI coach: your message and the data the task needs (age, sex, height, weight, goals, today's check-in " +
-      "and readiness, food targets, training load, food totals and weight trend) go to: " +
-      `${recipient}. Never your name, email, identifiers or food names.`,
+      `AI coach: your message and the data the task needs, such as age, sex, height, weight, ` +
+      `experience, training time, goals, today's check-in and readiness, food targets, training load, ` +
+      `food totals, weight trend and health notes for supplement advice (e.g. pregnancy, medication), ` +
+      `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
+      `sent as written.`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
     openFoodFacts:
       "Open Food Facts: food searches and barcodes go from your device straight to Open Food Facts, with " +
@@ -674,10 +679,12 @@ const mk: Messages = {
     disclaimer: "Buddy Coach не е лекар. За медицински прашања обрати се кај стручно лице.",
     consentTitle: "Да го вклучиш AI-тренерот?",
     consentText: (recipient) =>
-      "За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата " +
-      "(возраст, пол, висина, тежина, цели, денешната проверка, целите за исхрана, оптоварувањето од " +
-      `тренинзите, збирот на исхраната и трендот на тежината) до: ${recipient}. Никогаш твоето име, ` +
-      "е-пошта или имиња на храна. Ова можеш да го исклучиш во Поставки.",
+      `За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата, ` +
+      `како што се возраст, пол, висина, тежина, искуство, време за тренинг, цели, денешната проверка и ` +
+      `подготвеност, целите за исхрана, оптоварувањето од тренинзите, збирот на исхраната, трендот на ` +
+      `тежината и здравствени напомени за совети за додатоци (на пр. бременост, лекови), до: ` +
+      `${recipient}. Апликацијата не додава име, е-пошта или имиња на храна; она што ќе го напишеш се ` +
+      `испраќа онака како што е напишано. Ова можеш да го исклучиш во Поставки.`,
     allow: "Дозволи",
     allowing: "Се зачувува…",
     notNow: "Не сега",
@@ -687,6 +694,7 @@ const mk: Messages = {
     dev: "никој: одговорите ги дава самата апликација",
     local: "никој: модел на овој сервер",
     anthropic: "Anthropic (САД)",
+    unknown: "давателот на AI што го користи овој сервер",
   },
   consentGate: {
     title: "Потребна е твоја согласност",
@@ -785,7 +793,7 @@ const mk: Messages = {
   },
   privacy: {
     title: "Политика за приватност",
-    draft: "Нацрт: одговорното лице, контактот и хостингот ќе бидат додадени пред објавувањето.",
+    draft: "Нацрт: контролорот, контактот и хостингот ќе бидат додадени пред објавувањето.",
     whatTitle: "Што се обработува",
     what: [
       "Твојата сметка: адреса за е-пошта и лозинката, зачувана само како хеш.",
@@ -808,9 +816,12 @@ const mk: Messages = {
       "согласноста за здравствени податоци значи бришење на сметката, бидејќи апликацијата не може да работи без неа.",
     recipientsTitle: "Примачи",
     aiRecipient: (recipient) =>
-      "AI-тренер: твојата порака и податоците што се потребни за задачата (возраст, пол, висина, тежина, цели, " +
-      "денешната проверка и подготвеност, целите за исхрана, оптоварувањето од тренинзите, збирот на исхраната " +
-      `и трендот на тежината) одат до: ${recipient}. Никогаш твоето име, е-пошта, идентификатори или имиња на храна.`,
+      `AI-тренер: твојата порака и податоците што се потребни за задачата, како што се возраст, пол, висина, ` +
+      `тежина, искуство, време за тренинг, цели, денешната проверка и подготвеност, целите за исхрана, ` +
+      `оптоварувањето од тренинзите, збирот на исхраната, трендот на тежината и здравствени напомени ` +
+      `за совети за додатоци (на пр. бременост, лекови), одат до: ${recipient}. Апликацијата не додава ` +
+      `име, е-пошта, идентификатори или имиња на храна; она што ќе го напишеш се испраќа онака како ` +
+      `што е напишано.`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
     openFoodFacts:
@@ -828,7 +839,7 @@ const mk: Messages = {
       "сите податоци. Профилот можеш да го поправиш во секое време.",
     adultsTitle: "Само за полнолетни",
     adults: "Buddy Coach е само за полнолетни лица (18 години и повеќе).",
-    controllerTitle: "Одговорно лице и контакт",
+    controllerTitle: "Контролор и контакт",
     controller: "Ќе бидат додадени пред објавувањето.",
     back: "Назад",
   },

@@ -27,6 +27,7 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"
 NO_RECIPIENT_DEV = "none: answers come from the app itself"
 NO_RECIPIENT_LOCAL = "none: a model on this server"
 ANTHROPIC_RECIPIENT = "Anthropic (USA)"
+UNKNOWN_RECIPIENT = "the AI provider this server uses"
 
 
 def is_current(granted: bool, version: int, purpose: ConsentPurpose) -> bool:
@@ -37,13 +38,18 @@ def is_current(granted: bool, version: int, purpose: ConsentPurpose) -> bool:
 def ai_recipient(provider: str, base_url: str | None) -> str:
     """Who receives the coach's task context, as shown to the user before they allow it.
 
-    ``provider`` is the configured LLM provider name (dev, anthropic, openai_compatible).
+    ``provider`` is the configured LLM provider name (dev, anthropic, openai_compatible). Only
+    the parsed host name or a fixed label is returned, never the URL itself (it may carry
+    credentials, paths or query tokens).
     """
     if provider == "anthropic":
         return ANTHROPIC_RECIPIENT
     if provider == "openai_compatible":
-        host = urlsplit(base_url or "").hostname or ""
-        if host.lower() in LOCAL_HOSTS:
+        try:
+            host = (urlsplit(base_url or "").hostname or "").lower()
+        except ValueError:  # e.g. an invalid IPv6 literal
+            host = ""
+        if host in LOCAL_HOSTS:
             return NO_RECIPIENT_LOCAL
-        return host or (base_url or "")
+        return host or UNKNOWN_RECIPIENT
     return NO_RECIPIENT_DEV

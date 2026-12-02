@@ -25,8 +25,6 @@ export function CoachPage() {
   const { consents, reload, set } = useConsents();
   /** Set when the server refused for want of consent after the page thought it was given. */
   const [refused, setRefused] = useState(false);
-  /** The message to send once the coach is allowed. */
-  const pending = useRef<string | null>(null);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed = !refused && (consents === null || findConsent(consents, "ai_coach")?.current === true);
 
@@ -55,9 +53,9 @@ export function CoachPage() {
       ]);
     } catch (e) {
       if (e instanceof ApiError && e.code === "consent_required") {
-        // Keep the message for after "Allow" and ask for consent instead of showing an error.
+        // Put the message back in the box for after "Allow" and ask for consent, not an error.
         setTurns((t) => t.filter((turn) => turn.id !== turnId));
-        pending.current = trimmed;
+        setMessage(trimmed);
         setRefused(true);
         void reload();
         return;
@@ -74,14 +72,12 @@ export function CoachPage() {
   async function allow() {
     await set("ai_coach", true);
     setRefused(false);
-    const text = pending.current;
-    pending.current = null;
-    if (text) await send(text);
+    if (message.trim()) await send(message); // the refused (or since edited) message
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void send(message);
+    if (allowed) void send(message);
   }
 
   return (
@@ -116,20 +112,18 @@ export function CoachPage() {
         <div ref={endRef} />
       </div>
       {!allowed && <AiConsentCard recipient={consents?.ai_recipient} onAllow={allow} />}
-      {allowed && (
-        <form onSubmit={submit} className="composer" aria-label={t.coach.form}>
-          <input
-            aria-label={t.coach.message}
-            maxLength={2000}
-            placeholder={t.coach.placeholder}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-          <button type="submit" disabled={busy || !message.trim()}>
-            {t.coach.send}
-          </button>
-        </form>
-      )}
+      <form onSubmit={submit} className="composer" aria-label={t.coach.form}>
+        <input
+          aria-label={t.coach.message}
+          maxLength={2000}
+          placeholder={t.coach.placeholder}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+        />
+        <button type="submit" disabled={busy || !allowed || !message.trim()}>
+          {t.coach.send}
+        </button>
+      </form>
       <p className="muted small">{t.coach.disclaimer}</p>
     </main>
   );
