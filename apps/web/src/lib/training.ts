@@ -2,14 +2,20 @@
 
 const pad = (n: number) => String(Math.abs(n)).padStart(2, "0");
 
-/** A local date ("2026-11-19") and time ("07:30") as an ISO time with this device's UTC offset. */
+/**
+ * A local date ("2026-11-19") and time ("07:30") as an ISO time with this device's UTC offset.
+ * A time that does not exist on that day (skipped when clocks go forward, e.g. 02:30 on
+ * 2027-03-28 in Zurich) is moved forward the way the browser normalises it (03:30 +02:00): the
+ * fields and the offset are all read from that one normalised moment.
+ */
 export function localStartedAt(day: string, time: string): string {
   const [y, m, d] = day.split("-").map(Number);
   const [hh, mm] = time.split(":").map(Number);
   const local = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
-  const offset = -local.getTimezoneOffset(); // minutes east of UTC on that date
+  const offset = -local.getTimezoneOffset(); // minutes east of UTC at that moment
   const sign = offset >= 0 ? "+" : "-";
-  return `${day}T${pad(hh ?? 0)}:${pad(mm ?? 0)}:00${sign}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)}`;
+  const date = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
+  return `${date}T${localTime(local)}:00${sign}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)}`;
 }
 
 /** "07:30" of a moment in local time. */

@@ -38,12 +38,12 @@ The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automaticall
 | GET | `/checkins?from=&to=` | Check-ins, newest first (default 14 days, max 92) |
 | GET | `/nutrition/targets/today` | Today's calories and macros from profile and main goal; training energy estimated from available time (404 before onboarding) |
 | POST | `/workouts/import` | Sync up to 500 workouts from a device or app; idempotent by (source, external_id); a workout the athlete deleted is skipped, never brought back; returns created / updated / skipped |
-| POST | `/workouts/fit` | Import a FIT activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, uploading it again updates it |
+| POST | `/workouts/fit` | Import a FIT activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, uploading it again updates it; a workout deleted earlier is restored (an upload is on purpose, unlike a background sync) and counted as created |
 | GET | `/workouts/sources` | Where workouts come from: per source the count and the latest start |
 | POST | `/workouts` | Log a workout by hand (201) |
 | GET | `/workouts?from=&to=` | Workouts, newest first (default 28 days, max 366) |
 | PATCH | `/workouts/{id}/feedback` | Effort (RPE 1-10), feeling (1-5), pain; recomputes the load |
-| DELETE | `/workouts/{id}` | Delete a workout (204; 404 if already deleted). Soft delete: the row keeps `deleted_at`, so a later sync of the same (source, external_id) skips it; it is left out of lists, `/workouts/sources`, the training load and feedback, appears in the data export with `deleted_at`, and is erased with the account |
+| DELETE | `/workouts/{id}` | Delete a workout (204; 404 if already deleted). Soft delete: the row keeps `deleted_at`, so a later `/workouts/import` of the same (source, external_id) skips it (a FIT upload restores it); it is left out of lists, `/workouts/sources`, the training load and feedback, appears in the data export with `deleted_at`, and is erased with the account |
 | GET | `/training/load?days=42` | Fitness, fatigue, form per day, acute:chronic ratio, weekly ramp check (7-366 days) |
 | POST | `/body/weights` | Log a weight by hand (201); the newest weight becomes the profile's weight |
 | POST | `/body/weights/import` | Sync up to 500 smart-scale weights from Apple Health or Health Connect; idempotent by (source, external_id); readings outside 30-300 kg are skipped; returns created / updated / skipped |

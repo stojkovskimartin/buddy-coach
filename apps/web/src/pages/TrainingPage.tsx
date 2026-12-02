@@ -21,7 +21,8 @@ export function TrainingPage() {
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [load, setLoad] = useState<TrainingLoad | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const request = useRef(0);
 
@@ -32,17 +33,21 @@ export function TrainingPage() {
       (list) => {
         if (id !== request.current) return;
         setWorkouts(list);
-        setError(null);
+        setListError(null);
       },
-      (e: unknown) => id === request.current && setError(errorMessage(e)),
+      (e: unknown) => id === request.current && setListError(errorMessage(e)),
     );
   }, [api, month, version]);
 
   useEffect(() => {
     let active = true;
     api.getTrainingLoad().then(
-      (result) => active && setLoad(result),
-      (e: unknown) => active && setError(errorMessage(e)),
+      (result) => {
+        if (!active) return;
+        setLoad(result);
+        setLoadError(null);
+      },
+      (e: unknown) => active && setLoadError(errorMessage(e)),
     );
     return () => {
       active = false;
@@ -62,15 +67,22 @@ export function TrainingPage() {
           {t.training.chartLink}
         </Link>
       </header>
-      {load && (
+      {(load || loadError) && (
         <section className="card" aria-labelledby="t-week">
           <h2 id="t-week">{t.training.week}</h2>
-          <p className={`traffic ${load.ramp.verdict === "ok" ? "green" : "amber"}`} role="status">
-            {t.training.ramp[load.ramp.verdict](
-              Math.round(load.ramp.this_week_load),
-              Math.round(load.ramp.max_allowed_load),
-            )}
-          </p>
+          {loadError && (
+            <p role="alert" className="error">
+              {loadError}
+            </p>
+          )}
+          {load && (
+            <p className={`traffic ${load.ramp.verdict === "ok" ? "green" : "amber"}`} role="status">
+              {t.training.ramp[load.ramp.verdict](
+                Math.round(load.ramp.this_week_load),
+                Math.round(load.ramp.max_allowed_load),
+              )}
+            </p>
+          )}
         </section>
       )}
       <LogWorkoutCard
@@ -96,15 +108,15 @@ export function TrainingPage() {
             {t.training.nextMonth}
           </button>
         </div>
-        {error && (
+        {listError && (
           <p role="alert" className="error">
-            {error}
+            {listError}
           </p>
         )}
-        {workouts === null && !error && <p className="muted">{t.loading}</p>}
+        {workouts === null && !listError && <p className="muted">{t.loading}</p>}
         {workouts?.length === 0 && <p className="muted">{t.training.none}</p>}
         {workouts && workouts.length > 0 && (
-          <ul className="entries workouts" aria-label={t.training.list(monthName(month, t.dateLocale))}>
+          <ul className="entries workouts" aria-labelledby="t-list">
             {workouts.map((w) => (
               <WorkoutItem key={w.id} workout={w} onChanged={changed} />
             ))}
@@ -144,7 +156,7 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
     event.preventDefault();
     setSaved(false);
     const duration = Number(minutes.replace(",", "."));
-    if (!minutes || !Number.isFinite(duration) || duration <= 0 || duration > MAX_MINUTES) {
+    if (!minutes || !Number.isFinite(duration) || duration < 1 || duration > MAX_MINUTES) {
       setError(t.training.minutesError);
       return;
     }
@@ -460,6 +472,10 @@ function FeedbackForm({
     if (effort !== null && effort !== initialEffort) feedback.rpe = effort;
     if (feeling !== null && feeling !== (workout.feeling ?? null)) feedback.feeling = feeling;
     if (pain !== workout.pain) feedback.pain = pain;
+    if (Object.keys(feedback).length === 0) {
+      onDone(false); // nothing changed: nothing to send
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

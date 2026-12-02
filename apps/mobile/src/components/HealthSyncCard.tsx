@@ -19,8 +19,9 @@ type View_ =
   | { kind: "connected"; lastSync: string | null };
 
 function summary(outcome: SyncOutcome, t: Messages, s: SharedText): string {
-  const parts = [s.importText(outcome)];
+  const parts = [s.importText({ created: outcome.created, updated: outcome.updated })];
   if (outcome.skipped) parts.push(t.health.skipped(outcome.skipped));
+  if (outcome.deleted) parts.push(t.health.deleted(outcome.deleted));
   if (outcome.weights) parts.push(t.health.newWeights(outcome.weights));
   return `${parts.join(", ")}.`;
 }

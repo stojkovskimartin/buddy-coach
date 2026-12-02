@@ -351,6 +351,24 @@ async def test_a_fit_file_from_a_watch_is_imported_once(client: httpx.AsyncClien
     assert bad.status_code == 422
 
 
+async def test_uploading_a_deleted_workouts_fit_file_again_restores_it(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    data = fit_file({**RUN_SESSION})
+    upload = {**headers, "Content-Type": "application/octet-stream"}
+    await client.post("/api/v1/workouts/fit", content=data, headers=upload)
+    [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    await client.patch(f"/api/v1/workouts/{run['id']}/feedback", json={"rpe": 6}, headers=headers)
+    await client.delete(f"/api/v1/workouts/{run['id']}", headers=headers)
+
+    again = await client.post("/api/v1/workouts/fit", content=data, headers=upload)
+
+    assert again.json() == {"created": 1, "updated": 0, "skipped": 0}
+    [restored] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert (restored["id"], restored["rpe"]) == (run["id"], 6)  # the same row, rating kept
+
+
 async def test_the_connections_overview_lists_sources_latest_first(
     client: httpx.AsyncClient,
 ) -> None:

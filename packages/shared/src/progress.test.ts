@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { average, daysBefore, foodSummary, localToday, readinessSummary, trainingSummary } from "./progress";
+import { average, daysBefore, foodSummary, localToday, readinessSummary, todayIn, trainingSummary } from "./progress";
 
 describe("progress helpers", () => {
+  it("gives today in the profile's time zone, or the device's day without one", () => {
+    const now = new Date("2026-11-19T23:30:00Z");
+    expect(todayIn("Europe/Zurich", now)).toBe("2026-11-20");
+    expect(todayIn("America/New_York", now)).toBe("2026-11-19");
+    expect(todayIn(null, now)).toBe(localToday(now));
+    expect(todayIn("Not/AZone", now)).toBe(localToday(now));
+  });
+
   it("counts days back over month and year ends", () => {
     expect(daysBefore("2026-03-01", 1)).toBe("2026-02-28");
     expect(daysBefore("2026-01-10", 27)).toBe("2025-12-14");

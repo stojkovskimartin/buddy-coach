@@ -71,11 +71,17 @@ class WorkoutService:
         self._now = now
 
     async def import_workouts(
-        self, user_id: uuid.UUID, workouts: Sequence[ImportedWorkout]
+        self,
+        user_id: uuid.UUID,
+        workouts: Sequence[ImportedWorkout],
+        *,
+        restore_deleted: bool = False,
     ) -> ImportResult:
         """Create or update workouts by (source, external_id); feedback the athlete gave stays.
 
-        A workout the athlete deleted is skipped: a sync never brings it back."""
+        A workout the athlete deleted is skipped, so a background sync never brings it back. With
+        ``restore_deleted`` (a file the athlete uploads on purpose) it is restored and counted as
+        created."""
         athlete = await self._athletes.athlete_snapshot(user_id)
         latest = {(w.source, w.external_id): w for w in workouts}  # last one wins in a batch
         for data in latest.values():
@@ -88,9 +94,13 @@ class WorkoutService:
         for key, data in latest.items():
             workout = existing.get(key)
             if workout is not None and workout.deleted_at is not None:
-                skipped += 1
-                continue
-            if workout is None:
+                if not restore_deleted:
+                    skipped += 1
+                    continue
+                workout.deleted_at = None
+                created += 1
+                self._apply(workout, data, athlete, keep_feedback=True)
+            elif workout is None:
                 workout = Workout(
                     user_id=user_id, source=data.source, external_id=data.external_id, pain=False
                 )

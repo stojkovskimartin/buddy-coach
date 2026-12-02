@@ -20,6 +20,20 @@ export function localToday(now: Date = new Date()): string {
   return local.toISOString().slice(0, 10);
 }
 
+/**
+ * Today as an ISO day in a time zone (the profile's, as the server counts days); this device's
+ * day when the zone is missing or unknown.
+ */
+export function todayIn(timeZone: string | null | undefined, now: Date = new Date()): string {
+  if (!timeZone) return localToday(now);
+  try {
+    // en-CA formats as YYYY-MM-DD.
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  } catch {
+    return localToday(now);
+  }
+}
+
 /** Mean of the values, rounded; null without values. */
 export function average(values: readonly number[]): number | null {
   if (values.length === 0) return null;

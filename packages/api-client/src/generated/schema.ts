@@ -737,7 +737,8 @@ export interface paths {
         put?: never;
         /**
          * Upload Fit
-         * @description Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it.
+         * @description Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it; a
+         *     workout deleted earlier is restored, because the athlete uploads the file on purpose.
          */
         post: operations["upload_fit_api_v1_workouts_fit_post"];
         delete?: never;

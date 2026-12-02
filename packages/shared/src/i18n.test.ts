@@ -69,6 +69,12 @@ describe("shared wording", () => {
     expect(mk.syncText({ synced: true, created: 21, updated: 0 }, "weight")).toBe("21 ново мерење");
     expect(mk.importText({ created: 3, updated: 1 })).toBe("3 нови тренинзи, 1 ажуриран");
     expect(mk.importText({ created: 3, updated: 2 })).toBe("3 нови тренинзи, 2 ажурирани");
+    expect(mk.importText({ created: 0, updated: 0, skipped: 1 })).toBe(
+      "0 нови тренинзи, 1 прескокнат (претходно избришан)",
+    );
+    expect(mk.importText({ created: 1, updated: 0, skipped: 21 })).toBe(
+      "1 нов тренинг, 21 прескокнат (претходно избришан)",
+    );
     expect(mk.trainingSummary({ fitness: 42.5, fatigue: 55, form: -12.5 }, null)).toBe(
       "Кондиција 42,5 · замор 55 · форма -12,5",
     );

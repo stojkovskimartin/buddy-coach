@@ -1205,6 +1205,11 @@ describe("web app", () => {
       expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (1–1440).");
 
       await userEvent.clear(within(form).getByLabelText("Minutes"));
+      await userEvent.type(within(form).getByLabelText("Minutes"), "0.5");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (1–1440).");
+
+      await userEvent.clear(within(form).getByLabelText("Minutes"));
       await userEvent.type(within(form).getByLabelText("Minutes"), "30");
       fireEvent.change(within(form).getByLabelText("Time"), { target: { value: "10:15" } });
       await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
@@ -1266,6 +1271,30 @@ describe("web app", () => {
       await userEvent.click(within(again).getByRole("radio", { name: "Effort 8 of 10" }));
       await userEvent.click(within(again).getByRole("button", { name: "Save feedback" }));
       expect(api.workoutFeedback).toHaveBeenLastCalledWith("r1", { rpe: 8 });
+    });
+
+    it("closes feedback without a request when nothing changed", async () => {
+      const api = fakeApi({ listWorkouts: vi.fn(async () => [workoutOf()]) });
+      renderAt("/training", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save feedback" }));
+      expect(screen.queryByRole("form", { name: /Feedback for/ })).not.toBeInTheDocument();
+      expect(api.workoutFeedback).not.toHaveBeenCalled();
+    });
+
+    it("keeps the list when only the weekly load fails, and says which part failed", async () => {
+      const api = fakeApi({
+        listWorkouts: vi.fn(async () => [workoutOf()]),
+        getTrainingLoad: vi.fn(async () => {
+          throw new ApiError(500, "internal_error", "Load is down.");
+        }),
+      });
+      renderAt("/training", api, true);
+      const week = await screen.findByRole("region", { name: "This week" });
+      expect(await within(week).findByRole("alert")).toHaveTextContent("Load is down.");
+      const list = await screen.findByRole("list", { name: "Workouts in November 2026" });
+      expect(within(list).getByText("Running")).toBeInTheDocument();
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
 
     it("deletes a workout only after confirming", async () => {
@@ -1336,6 +1365,33 @@ describe("web app", () => {
       expect(within(history).queryByRole("form")).not.toBeInTheDocument();
     });
 
+    it("fills in a missed day within the last 8 days, not before", async () => {
+      const api = fakeApi({ listCheckins: vi.fn(async () => DAYS) });
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      expect(await within(history).findByRole("button", { name: "Add a check-in for Sat 14 Nov" })).toBeInTheDocument();
+      expect(within(history).queryByRole("button", { name: "Add a check-in for Wed 11 Nov" })).not.toBeInTheDocument();
+      expect(within(history).queryByText("Wed 11 Nov")).not.toBeInTheDocument();
+
+      await userEvent.click(within(history).getByRole("button", { name: "Add a check-in for Wed 18 Nov" }));
+      const form = within(history).getByRole("form", { name: "Daily check-in" });
+      for (const group of within(form).getAllByRole("group")) {
+        await userEvent.click(within(group).getByRole("radio", { name: /^3 of 5/ }));
+      }
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-18", expect.objectContaining({ sleep_quality: 3 }));
+      expect(api.saveTodayCheckin).not.toHaveBeenCalled();
+    });
+
+    it("counts today in the profile's time zone", async () => {
+      vi.setSystemTime(new Date("2026-11-20T23:30:00Z")); // already 21 Nov in Zurich
+      const api = fakeApi();
+      renderAt("/progress", api, true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      expect(await within(history).findByRole("button", { name: "Add a check-in for Sat 21 Nov" })).toBeInTheDocument();
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-08-22", to: "2026-11-21" });
+    });
+
     it("shows the server's refusal when the 8-day edge is missed", async () => {
       const api = fakeApi({
         listCheckins: vi.fn(async () => DAYS),
@@ -1354,12 +1410,13 @@ describe("web app", () => {
       const api = fakeApi();
       renderAt("/progress", api, true);
       const history = await screen.findByRole("region", { name: "Check-in history" });
-      expect(await within(history).findByText("No check-ins in these days.")).toBeInTheDocument();
+      expect(await within(history).findAllByRole("button", { name: /^Add a check-in for/ })).toHaveLength(8);
       expect(within(history).getByRole("button", { name: "Newer check-ins" })).toBeDisabled();
       expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-08-21", to: "2026-11-20" });
 
       await userEvent.click(within(history).getByRole("button", { name: "Older check-ins" }));
       await waitFor(() => expect(api.listCheckins).toHaveBeenLastCalledWith({ from: "2026-05-21", to: "2026-08-20" }));
+      expect(await within(history).findByText("No check-ins in these days.")).toBeInTheDocument();
       await userEvent.click(within(history).getByRole("button", { name: "Newer check-ins" }));
       await waitFor(() => expect(api.listCheckins).toHaveBeenLastCalledWith({ from: "2026-08-21", to: "2026-11-20" }));
     });
@@ -1425,6 +1482,9 @@ describe("web app", () => {
       await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["fit"], "run.fit"));
       expect(api.uploadFit).toHaveBeenCalledWith(expect.any(File));
       expect(await within(fit).findByText("1 new workout.")).toBeInTheDocument();
+      vi.mocked(api.uploadFit).mockResolvedValueOnce({ created: 0, updated: 1, skipped: 1 });
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["fit"], "two.fit"));
+      expect(await within(fit).findByText("0 new workouts, 1 updated, 1 skipped (deleted earlier).")).toBeInTheDocument();
 
       vi.mocked(api.uploadFit).mockRejectedValueOnce(new Error("The FIT file is damaged."));
       await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["x"], "bad.FIT"));
