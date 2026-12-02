@@ -99,7 +99,7 @@ pull request numbers.
 | #58 | Consent and privacy notice: consent per purpose (health data, AI coach) in an append-only record with versions; sign-up needs the health-data consent (stored with the account), withdrawn only by deleting the account, older accounts see a blocking screen on the web; the coach calls no model without the health-data and AI consents (checked after the Safety Guard, so crisis messages are still answered) and the apps ask for it naming who receives the data; AI switch in Settings; a public privacy notice in English and Macedonian; consents in the data export – ADR-0009 | +47, +17 frontend (client 2, web 11, mobile 4) |
 | #59 | Phone: set up and edit the profile and manage goals without the web: profile form on Today with the web's fields, limits and adults-only check (time zone from the phone, language from the app, both kept when editing); EN / МК switch saves the language in the profile when logged in, like the web; "New goal" form whose fields follow the goal type and checks a weight target against the current weight; "Achieved" / "Abandon" per goal after a confirmation; English and Macedonian with the web's words; profile and goal limits shared with the web in `@buddy/shared` | +15 frontend (mobile 14, client 1; 3 web rule tests moved to shared) |
 
-Totals: backend 763 tests, frontend 364 tests (shared 49, client 33, web 145, mobile 137); CI green (lint, strict types, tests, no API contract drift).
+Totals: backend 763 tests, frontend 379 tests (shared 52, client 34, web 142, mobile 151); CI green (lint, strict types, tests, no API contract drift).
 
 ## In progress
 
