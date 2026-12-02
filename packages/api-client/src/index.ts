@@ -50,6 +50,9 @@ export type DataExport = Schemas["DataExport"];
 export type ConsentPurpose = Schemas["ConsentPurpose"];
 export type Consent = Schemas["ConsentOut"];
 export type Consents = Schemas["ConsentsOut"];
+export type RecognitionStatus = Schemas["RecognitionStatusOut"];
+export type Recognition = Schemas["RecognitionOut"];
+export type RecognisedItem = Schemas["RecognisedItemOut"];
 
 /** Where the app keeps its tokens: localStorage on web, the OS keychain/keystore on mobile. */
 export interface TokenStore {
@@ -310,6 +313,22 @@ export class BuddyClient {
       params: { path: { photo_id: id } },
     });
     if (!result.response.ok) unwrap(result);
+  }
+
+  /** Whether this server recognises food on meal photos, and who receives the photos. */
+  async recognitionStatus(): Promise<RecognitionStatus> {
+    return unwrap(await this.raw.GET("/api/v1/food-recognition/status"));
+  }
+
+  /** The dish and foods on a meal photo, as estimates to check (needs the `food_photos_ai`
+   * consent). Can take up to a minute on a local model; `signal` cancels the wait. */
+  async recognisePhoto(id: string, signal?: AbortSignal): Promise<Recognition> {
+    return unwrap(
+      await this.raw.POST("/api/v1/photos/{photo_id}/recognition", {
+        params: { path: { photo_id: id } },
+        ...(signal ? { signal } : {}),
+      }),
+    );
   }
 
   /** Import a FIT activity file from a watch (max 10 MB) as the raw body. */

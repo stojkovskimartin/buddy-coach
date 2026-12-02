@@ -1,6 +1,7 @@
 /**
- * Browser end-to-end tests: the real API (dev coach, fake Withings/WHOOP, its own database) and
- * a production build of the web app, driven through Chromium. See docs/testing.md.
+ * Browser end-to-end tests: the real API (dev coach, dev food recognition, fake Withings/WHOOP,
+ * its own database) and a production build of the web app, driven through Chromium. See
+ * docs/testing.md.
  */
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -36,6 +37,7 @@ export const apiEnv: Record<string, string> = {
   BUDDY_JWT_SECRET: "e2e-only-secret-that-is-long-enough-0123456789",
   BUDDY_LLM_PROVIDER: "dev",
   BUDDY_FAKE_PROVIDERS: "true",
+  BUDDY_VISION_PROVIDER: "dev", // food recognition with a fixed result, no model
   BUDDY_INTEGRATIONS_KEY: process.env.E2E_INTEGRATIONS_KEY,
   BUDDY_MEDIA_DIR: join(WORK_DIR, "media"),
   BUDDY_CORS_ORIGINS: WEB_URL,

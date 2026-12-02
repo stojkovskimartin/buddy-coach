@@ -1,3 +1,4 @@
+import type { ConsentPurpose } from "@buddy/api-client";
 import { localToday } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -7,6 +8,7 @@ import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { errorMessage, useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
 import { findConsent, recipientLabel, useConsents } from "./Consent";
+import { useRecognitionStatus } from "./Recognition";
 
 /** Saves a downloaded file under its name (the browser asks where, or uses Downloads). */
 function saveFile(file: Blob, name: string): void {
@@ -53,20 +55,24 @@ export function SettingsPage() {
   );
 }
 
-/** The AI coach consent (a switch), the health-data consent and the privacy notice. */
+/** The AI coach and food-photo consents (switches), the health-data consent and the privacy
+ * notice. The food-photo switch shows where recognition is on, or while the consent is given. */
 function PrivacyCard() {
   const { t } = useI18n();
   const { consents, error, set } = useConsents();
+  const status = useRecognitionStatus();
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const ai = findConsent(consents, "ai_coach");
   const allowed = ai?.current === true;
+  const photos = findConsent(consents, "food_photos_ai");
+  const photosAllowed = photos?.current === true;
 
-  async function toggle(granted: boolean) {
+  async function toggle(purpose: ConsentPurpose, granted: boolean) {
     setBusy(true);
     setSaveError(null);
     try {
-      await set("ai_coach", granted);
+      await set(purpose, granted);
     } catch (e) {
       setSaveError(errorMessage(e));
     } finally {
@@ -90,7 +96,7 @@ function PrivacyCard() {
               role="switch"
               checked={allowed}
               disabled={busy}
-              onChange={(e) => void toggle(e.target.checked)}
+              onChange={(e) => void toggle("ai_coach", e.target.checked)}
             />
             {t.settings.aiLabel}
           </label>
@@ -100,6 +106,26 @@ function PrivacyCard() {
               : t.settings.aiOff}{" "}
             {t.settings.aiRecipient(recipientLabel(consents.ai_recipient, t))}
           </p>
+          {(status?.enabled || photosAllowed) && (
+            <>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={photosAllowed}
+                  disabled={busy}
+                  onChange={(e) => void toggle("food_photos_ai", e.target.checked)}
+                />
+                {t.settings.photosLabel}
+              </label>
+              <p className="muted">
+                {photosAllowed && photos?.changed_at
+                  ? t.settings.aiGiven(new Date(photos.changed_at).toLocaleDateString(t.dateLocale))
+                  : t.settings.photosOff}
+                {status?.provider_label ? ` ${t.settings.photosRecipient(recipientLabel(status.provider_label, t))}` : ""}
+              </p>
+            </>
+          )}
         </>
       )}
       <p>{t.settings.healthLine}</p>

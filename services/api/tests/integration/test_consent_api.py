@@ -56,7 +56,7 @@ async def test_sign_up_records_the_health_data_consent(client: httpx.AsyncClient
     assert response.status_code == 200
     body = response.json()
     consents = _by_purpose(body)
-    assert list(consents) == ["health_data", "ai_coach"]
+    assert list(consents) == ["health_data", "ai_coach", "food_photos_ai"]
     assert consents["health_data"] == {
         "purpose": "health_data",
         "granted": True,

@@ -4,7 +4,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from buddy_coach.core.config import Environment, LLMProviderName
+from buddy_coach.core.config import Environment, LLMProviderName, VisionProviderName
 from tests.support import make_settings, production_settings
 
 
@@ -144,3 +144,52 @@ def test_registration_is_open_unless_closed(monkeypatch: pytest.MonkeyPatch) -> 
     assert make_settings().registration_open
     monkeypatch.setenv("BUDDY_REGISTRATION_OPEN", "false")
     assert not make_settings().registration_open
+
+
+def test_food_recognition_is_off_by_default() -> None:
+    assert make_settings().vision_provider is VisionProviderName.OFF
+
+
+@pytest.mark.parametrize("environment", [Environment.DEVELOPMENT, Environment.TEST])
+def test_the_dev_vision_provider_runs_in_development_and_tests(environment: Environment) -> None:
+    settings = make_settings(environment=environment, vision_provider="dev")
+    assert settings.vision_provider is VisionProviderName.DEV
+
+
+def test_the_dev_vision_provider_is_refused_in_staging() -> None:
+    with pytest.raises(ValidationError, match="development and tests only"):
+        make_settings(environment=Environment.STAGING, vision_provider="dev")
+
+
+def test_the_dev_vision_provider_is_refused_in_production() -> None:
+    with pytest.raises(ValidationError, match="development and tests only"):
+        production_settings(vision_provider="dev")
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"vision_model": "qwen2.5vl:7b"}, "vision_base_url must be"),
+        ({"vision_base_url": "ftp://host/v1", "vision_model": "m"}, "vision_base_url must be"),
+        ({"vision_base_url": "http:///v1", "vision_model": "m"}, "vision_base_url must be"),
+        ({"vision_base_url": "http://localhost:11434/v1"}, "vision_model is required"),
+        ({"vision_base_url": "http://localhost:11434/v1", "vision_model": " "}, "vision_model is"),
+    ],
+)
+def test_openai_compatible_vision_needs_an_http_url_and_a_model(
+    overrides: dict[str, str], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        make_settings(vision_provider="openai_compatible", **overrides)
+
+
+def test_openai_compatible_vision_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUDDY_VISION_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("BUDDY_VISION_BASE_URL", "http://host.docker.internal:11434/v1")
+    monkeypatch.setenv("BUDDY_VISION_MODEL", "qwen2.5vl:7b")
+    monkeypatch.setenv("BUDDY_VISION_API_KEY", "vision-key")
+    settings = production_settings()
+    assert settings.vision_provider is VisionProviderName.OPENAI_COMPATIBLE
+    assert settings.vision_model == "qwen2.5vl:7b"
+    assert settings.vision_api_key is not None
+    assert "vision-key" not in repr(settings)  # a secret, never printed

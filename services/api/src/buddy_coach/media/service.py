@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
-from buddy_coach.media.domain import PhotoKind, process_photo, validate_range
+from buddy_coach.media.domain import PhotoKind, process_photo, shrink_for_model, validate_range
 from buddy_coach.media.models import Photo
 from buddy_coach.media.repository import PhotoRepository
 from buddy_coach.media.schemas import PhotoRecord
@@ -113,6 +113,16 @@ class PhotoService:
         """The JPEG of one of the user's photos."""
         photo = await self._get(user_id, photo_id)
         return await self._storage.get(user_id, photo.id, size)
+
+    async def meal_image(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> bytes:
+        """One of the user's meal photos for food recognition: at most 768 px, re-encoded as a
+        JPEG without metadata. Another user's photo, or a progress or profile photo, is not
+        found (404)."""
+        photo = await self._get(user_id, photo_id)
+        if photo.kind is not PhotoKind.MEAL:
+            raise NotFoundError("Photo not found.")
+        data = await self._storage.get(user_id, photo.id, "full")
+        return await to_thread.run_sync(shrink_for_model, data, limiter=PROCESSING)
 
     async def delete(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> None:
         """Remove a photo and its files."""

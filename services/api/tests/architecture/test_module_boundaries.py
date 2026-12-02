@@ -94,3 +94,21 @@ def test_nothing_imports_the_privacy_module() -> None:
         if name == "buddy_coach.privacy" or name.startswith("buddy_coach.privacy.")
     ]
     assert violations == []
+
+
+def test_the_coach_never_sees_photos() -> None:
+    """Photos never reach the coach's model: it imports neither ``media`` nor ``recognition``.
+    Only ``recognition`` sends meal photos to the vision model (ADR-0012), and it has its own
+    provider code rather than the coach's."""
+    forbidden = {
+        "coach": ("buddy_coach.media", "buddy_coach.recognition"),
+        "recognition": ("buddy_coach.coach",),
+    }
+    violations = [
+        f"{path.relative_to(SRC)} imports {name}"
+        for module, prefixes in forbidden.items()
+        for path in _files(module)
+        for name in _imports(path)
+        if any(name == prefix or name.startswith(prefix + ".") for prefix in prefixes)
+    ]
+    assert violations == []

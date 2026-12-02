@@ -13,6 +13,8 @@ export function PrivacyPage() {
   const { t } = useI18n();
   const p = t.privacy;
   const [recipient, setRecipient] = useState<string | null>(null);
+  /** Who receives meal photos; null when unknown, false when this server does not recognise food. */
+  const [photoRecipient, setPhotoRecipient] = useState<string | false | null>(null);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -20,6 +22,10 @@ export function PrivacyPage() {
     api.getConsents().then(
       (c) => active && setRecipient(c.ai_recipient),
       () => undefined, // the generic wording stays
+    );
+    api.recognitionStatus().then(
+      (s) => active && setPhotoRecipient(s.enabled && s.provider_label ? s.provider_label : false),
+      () => undefined,
     );
     return () => {
       active = false;
@@ -53,6 +59,11 @@ export function PrivacyPage() {
       <h2>{p.recipientsTitle}</h2>
       <ul>
         <li>{p.aiRecipient(recipient === null ? p.aiRecipientUnknown : recipientLabel(recipient, t))}</li>
+        {photoRecipient !== false && (
+          <li>
+            {p.photoRecipient(photoRecipient === null ? p.photoRecipientUnknown : recipientLabel(photoRecipient, t))}
+          </li>
+        )}
         <li>{p.openFoodFacts}</li>
         <li>{p.connected}</li>
       </ul>

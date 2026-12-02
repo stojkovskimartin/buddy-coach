@@ -24,7 +24,7 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
 2. **API** – FastAPI app in `services/api`, versioned under `/api/v1`, JWT auth, RFC 9457 errors.
-3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `meals` (food diary), `media` (photos), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
+3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `meals` (food diary), `media` (photos), `recognition` (food on meal photos, no tables), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
 4. **Engines** – pure, deterministic science code in `science/`: nutrition targets, micronutrients, recovery nutrition, supplements, training load, readiness.
 5. **Coach agent network** – Head Coach + specialists + Safety Guard, acting only through tools (ADR-0003).
 6. **Infrastructure** – PostgreSQL (TimescaleDB and pgvector later), Redis, an event bus (in-process now, broker later).
@@ -68,7 +68,10 @@ Athlete ──► manual log ──► POST /workouts                           
 Photos are files (local disk now, an S3-compatible store later), shrunk and stripped of EXIF/GPS
 on upload; the database holds only their records. Meal photos expire after
 `BUDDY_MEAL_PHOTO_RETENTION_DAYS` (removed on the user's next upload until a scheduled job exists);
-food entries stay. The coach never imports `media`: photos never reach the model.
+food entries stay. The coach imports neither `media` nor `recognition`: photos never reach the
+coach's model. Only `recognition` sends a meal photo, re-encoded at 768 px without metadata, to
+the configured vision model, when the user asks for it and has given the `food_photos_ai` consent
+(ADR-0012); the user checks each suggested item and adds it through the food search or by typing.
 
 Food search and barcodes go from the apps straight to Open Food Facts, so its rate limits apply
 per user; the server only stores the diary entries (`meals`), never the food database.

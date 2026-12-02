@@ -13,6 +13,7 @@ from buddy_coach.consent.domain import (
     ConsentPurpose,
     ai_recipient,
     is_current,
+    vision_recipient,
 )
 
 
@@ -81,3 +82,28 @@ def test_the_recipient_never_contains_the_raw_url(base_url: str | None, expected
     assert recipient == expected
     for secret in ("pass", "token", "abc", "/v1", "@"):
         assert secret not in recipient
+
+
+def test_food_photos_ai_is_a_purpose_of_its_own() -> None:
+    assert CURRENT_VERSIONS[ConsentPurpose.FOOD_PHOTOS_AI] == 1
+
+
+@pytest.mark.parametrize(
+    ("provider", "base_url", "expected"),
+    [
+        ("off", None, None),
+        ("dev", None, NO_RECIPIENT_DEV),
+        ("openai_compatible", "http://localhost:11434/v1", NO_RECIPIENT_LOCAL),
+        ("openai_compatible", "http://host.docker.internal:11434/v1", NO_RECIPIENT_LOCAL),
+        (
+            "openai_compatible",
+            "https://user:secret@vision.example.com/v1?key=k",
+            "vision.example.com",
+        ),
+        ("openai_compatible", "not a url", UNKNOWN_RECIPIENT),
+    ],
+)
+def test_who_receives_meal_photos_is_named_without_credentials(
+    provider: str, base_url: str | None, expected: str | None
+) -> None:
+    assert vision_recipient(provider, base_url) == expected

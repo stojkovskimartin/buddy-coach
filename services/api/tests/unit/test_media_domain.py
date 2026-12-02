@@ -7,7 +7,13 @@ from PIL import Image
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.media import domain
-from buddy_coach.media.domain import FULL_EDGE, THUMB_EDGE, process_photo
+from buddy_coach.media.domain import (
+    FULL_EDGE,
+    MODEL_EDGE,
+    THUMB_EDGE,
+    process_photo,
+    shrink_for_model,
+)
 
 
 def _image(fmt: str, size: tuple[int, int], mode: str = "RGB", **save: object) -> bytes:
@@ -58,3 +64,19 @@ def test_other_files_and_huge_images_are_refused(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(domain, "MAX_PIXELS", 100)
     with pytest.raises(ValidationFailedError, match="too many pixels"):
         process_photo(_image("PNG", (20, 20)))
+
+
+def test_a_photo_for_the_vision_model_is_at_most_768_px_and_has_no_metadata() -> None:
+    exif = Image.Exif()
+    exif[0x010F] = "Camera maker"
+    exif[0x8825] = {2: (46.0, 57.0, 0.0)}
+    stored = _image("JPEG", (1280, 960), exif=exif, icc_profile=b"profile")
+    with Image.open(io.BytesIO(shrink_for_model(stored))) as image:
+        assert (image.format, image.size) == ("JPEG", (MODEL_EDGE, 576))
+        assert not image.getexif()
+        assert "icc_profile" not in image.info
+
+
+def test_a_small_photo_for_the_vision_model_keeps_its_size() -> None:
+    with Image.open(io.BytesIO(shrink_for_model(_image("JPEG", (400, 300))))) as image:
+        assert image.size == (400, 300)

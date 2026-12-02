@@ -27,7 +27,8 @@ See [running.md](running.md#3-run-the-tests).
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
 health-data consent and onboarding (also in Macedonian, and refused under 18), login, daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
-reactivated), typed-in food, switching the food day, meal photos, weight, training (log a workout,
+reactivated), typed-in food, switching the food day, meal photos, food recognition on a meal photo (consent,
+the development recognizer's estimates, one item typed in), weight, training (log a workout,
 feedback, delete), progress charts and periods, the coach (AI consent, the development coach's
 answer, consent withdrawn in Settings), connections (fake Withings and WHOOP: connect, callback,
 sync, disconnect), settings (language, theme, download my data, delete account) and the public
@@ -38,7 +39,7 @@ privacy notice. Food search and barcodes need Open Food Facts on the internet an
 - **API** on port 8100: `e2e/reset_db.py` creates the database if needed, drops and recreates its
   `public` schema and migrates it (an empty database every run; only names like `buddy_e2e` or
   `buddy_e2e_2` are accepted), then uvicorn with `BUDDY_ENVIRONMENT=development`, the development
-  coach, fake providers and a new integrations key.
+  coach, the development food recognizer, fake providers and a new integrations key.
 - **Isolated settings:** the API and the demo seed run in a temporary work folder (photos in its
   `media` folder, removed after the run), so `services/api/.env` is never read, and `BUDDY_*`
   variables of your shell are dropped: real provider keys or another database never reach the

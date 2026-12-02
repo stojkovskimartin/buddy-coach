@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-02, 21:30
+Last update: 2026-12-02, 21:35
 
 ## How to run it
 
@@ -101,8 +101,9 @@ pull request numbers.
 | #60 | Web training page, goals and check-in history: "Training" in the menu logs a workout in a few taps (activity, minutes, effort 1-10, optional distance and average heart rate, date and time up to now; feeling and pain folded away) and lists workouts by calendar month with source, duration, distance and load, feedback and delete after a confirmation; this week's ramp check with a link to the chart on Progress; deleted workouts are kept with `deleted_at`, so a sync never brings them back (counted as skipped, also shown on the web and the phone) while uploading the FIT file again restores one, left out of lists and the load, exported until the account is erased; goals on the Dashboard in "Active" / "Done" with Achieved, Abandon and Reactivate (asks first when a reactivated main goal replaces the current one); check-in history on Progress 92 days at a time, the last 8 days (in the profile's time zone) editable or, when missed, filled in with the dashboard's form (`MAX_LATE_DAYS` shared); English and Macedonian | +4, +35 frontend (shared 3, client 3, web 27, mobile 2) |
 | #61 | Free hosting prepared: `infra/production` runs Caddy (automatic HTTPS, the web app, `/api/*` to the API, HSTS and the app's CSP plus `frame-ancestors` as headers, no access logs), the API (one worker, forwarded headers from Caddy only) and PostgreSQL on an internal network, with memory limits and logs in the journal for 14 days; `deploy.sh` (dump before migrations, build, health check), nightly `backup.sh` (database and photos encrypted with age, to Backblaze B2 with a key that cannot delete and Object Lock for 15 days; 14 daily and 8 weekly by lifecycle rules), `restore.sh` drill on the laptop, nightly photo clean-up (`python -m buddy_coach.maintenance`: expired meal photos of every user, folders of deleted accounts); production refuses the development database password and non-https CORS origins; `BUDDY_REGISTRATION_OPEN=false` refuses sign-ups (403 `registration_closed`); privacy notice: logs kept 14 days, the app and web server keep no access logs with IP addresses; beginner guide docs/hosting.md (Oracle Cloud Always Free in Zurich, DuckDNS) – ADR-0010 | +12, +1 frontend (web 1) |
 | #62 | Browser end-to-end tests: Playwright clicks through every web feature in Chromium against the real API (development coach, fake Withings and WHOOP, its own database emptied each run, demo athlete seeded, no developer `.env` read): sign-up with consent and onboarding (also in Macedonian, refused under 18), login, check-in and check-in history, goals (achieved, abandoned, reactivated), typed-in food and day switching, meal photo, weight, training (log, feedback, delete), progress charts and periods, coach consent, answer and withdrawal, Withings and WHOOP connect/sync, language, theme, data download, account deletion, privacy notice; `pnpm e2e` and a CI job "End-to-end (browser)"; fix: a new profile takes the app's language (was the browser's, so Macedonian sign-ups got an English coach) | +27 e2e, +1 frontend (web 1) |
+| #64 | Food photo recognition: "Recognise" on each of today's meal photos (web) where the server has it on; a module `recognition` sends the photo, shrunk to 768 px and re-encoded without metadata, with a fixed prompt and nothing else to the configured vision model (`BUDDY_VISION_PROVIDER`: off by default, `dev` fixed pasta dish for development and tests, `openai_compatible` e.g. Ollama `qwen2.5vl:7b`; 90 s, no retries); a consent of its own (`food_photos_ai`, asked with the coach's card naming the recipient, a switch in Settings, in the privacy notice); the answer is parsed strictly (1-8 items, plain names, grams 1-2000 rounded to 5) or refused (502), never logged; the dish and editable rows (name, grams "estimate — check it") lead to the Open Food Facts search or the typed-in form, nothing is logged until the user adds an item; a spinner with Cancel; one model call at a time and one request per user (429 `recognition_busy`), no database connection held while waiting; the coach imports neither `media` nor `recognition` (test); English and Macedonian – ADR-0012 | +90, +13 frontend (client 1, web 12), +1 e2e |
 
-Totals: backend 779 tests, frontend 416 tests (shared 55, client 37, web 171, mobile 153), e2e 27; CI green (lint, strict types, tests, no API contract drift, browser end-to-end).
+Totals: backend 869 tests, frontend 429 tests (shared 55, client 38, web 183, mobile 153), e2e 28; CI green (lint, strict types, tests, no API contract drift, browser end-to-end).
 
 ## In progress
 
@@ -119,15 +120,16 @@ before coding and reviewed after (tracker 12.x):
    e-mail, device list; a reset still asks for the second factor. SMS codes left out: they cost
    money [12.9].
 3. Photos hardened: encrypted at rest, quota [12.10].
-4. Food photo recognition: a vision model suggests the dish and items, the athlete confirms items
-   and grams, nutrients come from the food database; free local model by default, and a deterministic dev
-   recognizer for tests and clicking without a model (moved here from fake providers) [12.11].
-5. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
+4. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
    phone app for Apple Health and Health Connect; Garmin and Strava shown with the reason [12.12].
 
 After that: quick actions, today's session card, latest stack versions [8.3.1, 4.2.4, 1.2.4].
 
 ## Open decisions for the product owner
+
+- Food recognition in production: off until a vision model is chosen: Ollama on the server (free,
+  about 6 GB for `qwen2.5vl:7b`, slow on a small server) or a hosted vision model with a data
+  processing agreement, which then receives meal photos (ADR-0012).
 
 - AI provider in production: production refuses the dev provider; choose Ollama on the server
   (free, slow) or a paid provider with a data processing agreement before the first deploy

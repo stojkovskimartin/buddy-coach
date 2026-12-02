@@ -359,6 +359,23 @@ describe("BuddyClient", () => {
     await expect(client.deletePhoto("p1")).resolves.toBeUndefined();
   });
 
+  it("reads the recognition status and recognises a meal photo, cancellable", async () => {
+    const recognition = { dish: "Rice", items: [{ name: "rice", grams: 150 }], provider: "dev" };
+    const api = fakeApi({
+      "GET /api/v1/food-recognition/status": () => json(200, { enabled: true, provider_label: "x" }),
+      "POST /api/v1/photos/p1/recognition": () => json(200, recognition),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    expect(await client.recognitionStatus()).toEqual({ enabled: true, provider_label: "x" });
+    expect(await client.recognisePhoto("p1")).toEqual(recognition);
+
+    const controller = new AbortController();
+    await client.recognisePhoto("p1", controller.signal);
+    controller.abort();
+    expect(api.calls[2]!.signal.aborted).toBe(true); // the request carries the caller's signal
+  });
+
   it("uploads a FIT file and reads where data comes from", async () => {
     const api = fakeApi({
       "POST /api/v1/workouts/fit": () => json(200, { created: 1, updated: 0 }),

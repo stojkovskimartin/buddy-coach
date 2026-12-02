@@ -101,3 +101,37 @@ test("switches the day: earlier days are read-only and today comes back", async 
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
   await expect(add).toBeVisible();
 });
+
+test("recognises the food on a meal photo after consent and logs only what the user adds", async ({ page }) => {
+  await newAthlete(page, "recognise");
+  await page.goto("/food");
+  const photos = page.getByRole("group", { name: "Meal photos" });
+  await photos.getByLabel("Add a photo").setInputFiles({
+    name: "meal.jpg",
+    mimeType: "image/jpeg",
+    buffer: await generatedJpeg(page),
+  });
+  await photos.getByRole("button", { name: "Recognise the food on meal photo 1" }).click();
+
+  const consent = page.getByRole("region", { name: "Allow food recognition on photos?" });
+  await expect(consent).toContainText("to: no one: answers come from the app itself");
+  await consent.getByRole("button", { name: "Allow" }).click();
+
+  const result = page.getByRole("region", { name: "Pasta with tomato sauce" });
+  await expect(result.getByText(/Development recognizer/)).toBeVisible();
+  await expect(result.getByLabel("Grams (estimate — check it)")).toHaveCount(3);
+  await expect(result.getByLabel("Grams (estimate — check it)").first()).toHaveValue("180");
+  const diary = page.getByRole("region", { name: "Food", exact: true });
+  await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible(); // nothing yet
+
+  await result.getByLabel("Grams (estimate — check it)").first().fill("200");
+  await result.getByRole("button", { name: "Type in values for pasta" }).click();
+  const form = page.getByRole("region", { name: "Add food" }).getByRole("form", { name: "Type in a food" });
+  await expect(form.getByLabel("Food", { exact: true })).toHaveValue("pasta");
+  await expect(form.getByLabel("Grams eaten")).toHaveValue("200");
+  await form.getByLabel("Calories (kcal)").fill("310");
+  await form.getByRole("button", { name: /^Add to / }).click();
+
+  await expect(diary.getByRole("listitem").filter({ hasText: "pasta" })).toContainText("200 g · 310 kcal");
+  await expect(diary.getByRole("listitem").filter({ hasText: "tomato sauce" })).toHaveCount(0);
+});

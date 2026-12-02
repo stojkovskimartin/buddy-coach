@@ -32,6 +32,14 @@ class LLMProviderName(StrEnum):
     OPENAI_COMPATIBLE = "openai_compatible"  # Ollama, LM Studio, Groq, Gemini, OpenRouter
 
 
+class VisionProviderName(StrEnum):
+    """Which vision model recognises food on meal photos."""
+
+    OFF = "off"
+    DEV = "dev"  # fixed result, no model; development and tests only
+    OPENAI_COMPATIBLE = "openai_compatible"  # Ollama, LM Studio or a hosted vision model
+
+
 def _is_http_url(value: str | None) -> bool:
     """True for an http(s) URL with a host name."""
     try:
@@ -65,6 +73,11 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     llm_base_url: str | None = None  # openai_compatible, e.g. http://localhost:11434/v1
     llm_api_key: SecretStr | None = None  # openai_compatible; local servers need none
+    vision_provider: VisionProviderName = VisionProviderName.OFF
+    """Food recognition on meal photos; off unless configured."""
+    vision_base_url: str | None = None  # openai_compatible, e.g. http://localhost:11434/v1
+    vision_model: str | None = None  # openai_compatible, e.g. qwen2.5vl:7b
+    vision_api_key: SecretStr | None = None  # local servers need none
     media_dir: str = "./media"  # photos on local disk; an S3-compatible store later
     meal_photo_retention_days: int = Field(default=90, ge=1, le=3650)
     # Direct account connections: tokens are encrypted with this Fernet key; a provider is
@@ -155,6 +168,23 @@ class Settings(BaseSettings):
         if self.is_production and self.llm_provider is LLMProviderName.DEV:
             msg = "the dev LLM provider must not run in production"
             raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _vision_is_configured(self) -> Settings:
+        if self.vision_provider is VisionProviderName.DEV and self.environment not in {
+            Environment.DEVELOPMENT,
+            Environment.TEST,
+        }:
+            msg = "the dev vision provider is for development and tests only"
+            raise ValueError(msg)
+        if self.vision_provider is VisionProviderName.OPENAI_COMPATIBLE:
+            if not _is_http_url(self.vision_base_url):
+                msg = "vision_base_url must be an http(s) URL with a host"
+                raise ValueError(msg)
+            if not (self.vision_model or "").strip():
+                msg = "vision_model is required when vision_provider is 'openai_compatible'"
+                raise ValueError(msg)
         return self
 
     @model_validator(mode="after")
