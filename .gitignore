@@ -54,3 +54,7 @@ Thumbs.db
 
 # Photos stored by a locally running API (BUDDY_MEDIA_DIR)
 services/api/media/
+
+# Playwright (pnpm e2e)
+playwright-report/
+test-results/

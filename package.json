@@ -11,6 +11,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "e2e": "pnpm --filter @buddy/web e2e",
     "api:export": "cd services/api && uv run python scripts/export_openapi.py ../../packages/api-client/openapi.json",
     "api:generate": "pnpm api:export && pnpm --filter @buddy/api-client generate"
   },

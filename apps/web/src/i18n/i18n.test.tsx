@@ -119,6 +119,23 @@ describe("Macedonian", () => {
     expect(screen.getByText("Твоите цели")).toBeInTheDocument();
   });
 
+  it("saves a new profile in the language the app is shown in", async () => {
+    const client = api({
+      getProfile: vi.fn(async () => null),
+      saveProfile: vi.fn(async (p) => ({ ...PROFILE, ...p }) as never),
+    });
+    renderIn("/onboarding", client, true, "mk");
+    const form = await screen.findByRole("form", { name: "Профил" });
+    await userEvent.type(within(form).getByLabelText("Година на раѓање"), "1994");
+    await userEvent.selectOptions(within(form).getByLabelText("Пол"), "female");
+    await userEvent.type(within(form).getByLabelText("Висина (см)"), "168");
+    await userEvent.type(within(form).getByLabelText("Тежина (кг)"), "62");
+    await userEvent.click(within(form).getByRole("button", { name: "Зачувај и продолжи" }));
+
+    await vi.waitFor(() => expect(client.saveProfile).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(client.saveProfile).mock.calls[0]?.[0]).toMatchObject({ locale: "mk" });
+  });
+
   it("shows the food diary with Macedonian meals and units", async () => {
     renderIn("/food", api(), true, "mk");
     expect(await screen.findByRole("heading", { name: "Појадок" })).toBeInTheDocument();
