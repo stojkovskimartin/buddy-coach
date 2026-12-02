@@ -513,7 +513,7 @@ const en = {
       "deleted with it.",
     logs:
       "Server logs are kept for 14 days. They hold technical details (time, the part of the app used, errors, " +
-      "internal account IDs) and no health data. The server keeps no access logs with IP addresses.",
+      "internal account IDs) and no health data. The app and web server keep no access logs with IP addresses.",
     rightsTitle: "Your rights",
     rights:
       "In Settings you can download all your data as one file and delete your account with all its data. " +
@@ -1058,8 +1058,8 @@ const mk: Messages = {
       "Фотографиите од оброци се бришат по 90 дена. Сè друго се чува додека имаш сметка и се брише заедно со неа.",
     logs:
       "Записите (логовите) на серверот се чуваат 14 дена. Содржат технички податоци (време, делот од апликацијата " +
-      "што е користен, грешки, внатрешни броеви на сметки), без здравствени податоци. Серверот не води записи " +
-      "за пристап со IP-адреси.",
+      "што е користен, грешки, внатрешни броеви на сметки), без здравствени податоци. Апликацијата и веб-серверот " +
+      "не водат записи за пристап со IP-адреси.",
     rightsTitle: "Твоите права",
     rights:
       "Во Поставки можеш да ги преземеш сите свои податоци како една датотека и да ја избришеш сметката со " +

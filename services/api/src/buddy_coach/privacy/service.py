@@ -64,7 +64,7 @@ class Profiles(Erasable, Protocol):
 class Photos(Records[PhotoRecord], Protocol):
     """What the privacy module needs from the media module."""
 
-    async def delete_user_files(self, user_id: uuid.UUID) -> None: ...
+    async def delete_user_files(self, user_id: uuid.UUID) -> bool: ...
 
 
 class PrivacyService:

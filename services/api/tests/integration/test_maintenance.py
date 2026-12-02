@@ -110,3 +110,17 @@ async def test_sweep_removes_folders_without_an_account_only(
     assert "not-a-user" in _folders(tmp_path)
     assert await _ids(client, headers) == {kept}
     assert len(_files(tmp_path)) == 2
+
+
+async def test_a_folder_that_cannot_be_removed_is_not_counted(
+    app: FastAPI, storage: LocalPhotoStorage, tmp_path: Path
+) -> None:
+    class Stuck(LocalPhotoStorage):
+        async def delete_user(self, user_id: uuid.UUID) -> None:
+            raise PermissionError("denied")
+
+    await storage.put(uuid.uuid4(), uuid.uuid4(), b"full", b"thumb")
+
+    stuck = Stuck(str(tmp_path))
+    assert await sweep_photo_folders(app.state.settings, app.state.db, stuck) == 0
+    assert len(_files(tmp_path)) == 2

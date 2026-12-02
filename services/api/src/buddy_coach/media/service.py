@@ -133,13 +133,16 @@ class PhotoService:
         """Delete every photo record of the user. Joins the caller's transaction (no commit)."""
         await self._repo.erase(user_id)
 
-    async def delete_user_files(self, user_id: uuid.UUID) -> None:
-        """Remove all of the user's photo files, after ``erase_user`` was committed."""
+    async def delete_user_files(self, user_id: uuid.UUID) -> bool:
+        """Remove all of the user's photo files, after ``erase_user`` was committed. False if the
+        folder could not be removed (logged; the nightly sweep tries again)."""
         try:
             await self._storage.delete_user(user_id)
         except OSError:
             # The records are gone; left-over files are only disk space. Id only, no content.
             logger.warning("photo_dir_not_deleted", extra={"user_id": str(user_id)})
+            return False
+        return True
 
     async def _get(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> Photo:
         photo = await self._repo.get(user_id, photo_id)

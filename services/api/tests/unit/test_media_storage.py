@@ -45,7 +45,7 @@ async def test_a_failed_removal_is_logged_with_the_user_id_only(
         meal_retention_days=1,
     )
     with caplog.at_level(logging.WARNING):
-        await service.delete_user_files(user_id)
+        assert not await service.delete_user_files(user_id)
 
     assert [(r.message, r.__dict__.get("user_id")) for r in caplog.records] == [
         ("photo_dir_not_deleted", str(user_id))
@@ -85,5 +85,8 @@ async def test_owners_are_the_user_folders_only(tmp_path: Path) -> None:
     (tmp_path / "media" / "lost+found").mkdir()
     (tmp_path / "media" / str(uuid.uuid4())).write_text("a file, not a folder")
     (tmp_path / "media" / str(uuid.uuid4()).upper()).mkdir()  # not a name the app writes
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "media" / str(uuid.uuid4())).symlink_to(elsewhere, target_is_directory=True)
 
     assert await storage.owners() == [user]

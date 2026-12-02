@@ -42,7 +42,7 @@ async def purge_meal_photos(
 
 
 async def sweep_photo_folders(settings: Settings, database: Database, storage: PhotoStorage) -> int:
-    """Remove photo folders of accounts that no longer exist; returns how many."""
+    """Remove photo folders of accounts that no longer exist; returns how many were removed."""
     async with database.session_factory() as session:
         events = InProcessEventBus()
         photos = PhotoService(
@@ -54,10 +54,11 @@ async def sweep_photo_folders(settings: Settings, database: Database, storage: P
         )
         owners = await photos.owners_of_files()
         accounts = await IdentityService(session, settings, events).existing_user_ids(owners)
-        orphans = [owner for owner in owners if owner not in accounts]
-        for owner in orphans:
-            await photos.delete_user_files(owner)
-        return len(orphans)
+        removed = 0
+        for owner in owners:
+            if owner not in accounts and await photos.delete_user_files(owner):
+                removed += 1
+        return removed
 
 
 async def _run(command: str, settings: Settings) -> int:

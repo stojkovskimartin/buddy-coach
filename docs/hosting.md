@@ -107,6 +107,10 @@ sudo netfilter-persistent save
 
 Use the REJECT rule's number instead of 6 if it differs. The new ACCEPT lines must come before it.
 
+Good to know: Docker's published ports (80 and 443 of Caddy) do not pass these `INPUT` rules,
+so the security list in Oracle's console is the gate that really decides what is reachable.
+Never add a rule there for any other port.
+
 ## 5. Basic protection
 
 **SSH with keys only, no root login.** Oracle's images already work this way; make it explicit:
@@ -129,14 +133,6 @@ sudo dpkg-reconfigure -plow unattended-upgrades   # answer "Yes"
 
 Updates that need a restart wait for one: run `sudo reboot` when you log in and see
 "System restart required". Docker starts the app again by itself.
-
-**Logs kept 14 days** (step 13 explains how to read them). After cloning the repository in step 8:
-
-```bash
-sudo mkdir -p /etc/systemd/journald.conf.d
-sudo cp ~/buddy-coach/infra/production/journald.conf /etc/systemd/journald.conf.d/buddy.conf
-sudo systemctl restart systemd-journald
-```
 
 ## 6. Install Docker and the tools
 
@@ -185,6 +181,18 @@ nano .env
 
 If the repository is private by then, add a read-only deploy key (GitHub → repository →
 Settings → Deploy keys) instead of using your own credentials on the server.
+
+**Logs kept 14 days** (step 13 explains how to read them):
+
+```bash
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo cp ~/buddy-coach/infra/production/journald.conf /etc/systemd/journald.conf.d/buddy.conf
+sudo systemctl restart systemd-journald
+```
+
+The journal then starts a new file every day and deletes files older than 14 days, and no
+longer copies messages to `/var/log/syslog` (whose older entries from the set-up disappear by
+Ubuntu's own rotation within a few weeks).
 
 Fill in `.env` as its comments say. Generate each secret on the server:
 
@@ -246,20 +254,30 @@ is refused.
 
 Each night the server dumps the database, packs the photos, encrypts both with `age` to your
 public key and uploads the file to Backblaze B2 (10 GB free). Only your private key can open
-it; the server never has it. The server's B2 key cannot delete, so someone who takes over the
-server cannot erase the backups; old backups are removed by the bucket's own rules.
+it; the server never has it. The server's B2 key cannot delete, and the bucket's Object Lock
+keeps every backup for at least 15 days, so someone who takes over the server cannot erase the
+recent backups; old backups are removed by the bucket's own rules.
 
 **B2 account and bucket**
 
 1. Sign up at https://www.backblaze.com/cloud-storage. Choose the region **EU Central** at
    sign-up (it cannot be changed later). Turn on two-factor sign-in.
 2. Buckets → Create a bucket: a unique name such as `buddy-coach-backups-martin`, **Private**,
-   default encryption on, Object Lock off.
-3. The bucket → Lifecycle Settings → custom rules:
+   default encryption on, **Object Lock on**.
+3. The bucket → Object Lock → default retention: mode **Compliance**, **15 days**.
+
+   Why: the server's key cannot delete, but it can upload a file with the same name or hide a
+   file, and the lifecycle rules would then delete the original. Object Lock keeps every
+   uploaded file for 15 days no matter what, so even someone who took over the server cannot
+   destroy the last two weeks of backups. Nobody can shorten it, not even you; that is the point.
+   It costs nothing extra: backups are kept about that long anyway. Each backup also gets a new
+   name (date and time), so nothing is ever overwritten on purpose.
+4. The bucket → Lifecycle Settings → custom rules:
    - prefix `daily/`: hide after **14** days, delete **1** day after hiding;
    - prefix `weekly/`: hide after **56** days, delete **1** day after hiding.
 
-   That keeps the last 14 nightly and the last 8 Sunday backups.
+   That keeps the last 14 nightly and the last 8 Sunday backups (the Sunday copy is made inside
+   B2 from the nightly one).
 
 **An application key without delete.** The web console only offers keys that can delete, so
 create this one with the B2 command line tool on your laptop (needs Python; `uvx` comes with
@@ -347,14 +365,15 @@ scp backup.tar ubuntu@<public IP>:~
 rm backup.tar backup.tar.age ~/buddy-backup-key.txt
 ```
 
-On the server:
+On the server (the API is stopped, so nobody writes while the data comes back):
 
 ```bash
 cd ~ && tar -xf backup.tar          # gives db.dump and photos.tar
 c="docker compose -f ~/buddy-coach/infra/production/compose.prod.yml"
+$c stop api
 $c exec -T db pg_restore -U buddy -d buddy --clean --if-exists --no-owner < db.dump
-$c exec -T api tar -C /app/media -xf - < photos.tar
-$c restart api
+$c run --rm --no-deps -T api tar -C /app/media -xf - < photos.tar
+$c up -d
 rm -f backup.tar db.dump photos.tar
 ```
 
@@ -386,7 +405,7 @@ API and the HTTPS page. The site is unavailable for a minute or so.
 
 ## 13. Logs
 
-All containers log to the server's journal, kept 14 days (step 5). There are no access logs:
+All containers log to the server's journal, kept 14 days (step 8). There are no access logs:
 neither Caddy nor the API records visitors' IP addresses per request, and Caddy's error log
 drops them. The app's own logs carry ids, never health data.
 
@@ -404,6 +423,9 @@ journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days 
   and reliable delivery needs a domain of your own (open decision in `PROGRESS.md`).
 - **Monitoring and alerts:** nothing tells you when the site is down, a backup failed or the
   disk is full. Look at the site and at `journalctl -u buddy-backup.service` weekly.
+- **Backups that stop are not noticed:** if the nightly backup fails for weeks, the old ones
+  still expire by the lifecycle rules, until none is left. Once a month, look in the B2 bucket
+  that `daily/` has a file from the last day or two.
 - **High availability:** one server; if it or Oracle's Zurich region is down, so is Buddy Coach.
 - **Legal:** the privacy notice still lacks the controller, contact and hosting details, and a
   legal review; a data processing agreement with every provider that receives data is needed

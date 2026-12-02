@@ -78,11 +78,13 @@ class LocalPhotoStorage:
             return []
         owners = []
         for entry in self._root.iterdir():
+            if entry.is_symlink() or not entry.is_dir():
+                continue  # the app writes neither; left alone
             try:
                 owner = uuid.UUID(entry.name)
             except ValueError:
                 continue  # not a user's folder; left alone
-            if entry.is_dir() and str(owner) == entry.name:
+            if str(owner) == entry.name:
                 owners.append(owner)
         return owners
 

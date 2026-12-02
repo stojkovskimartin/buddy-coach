@@ -34,7 +34,12 @@ trap cleanup EXIT
 
 backup="${1:-}"
 if [[ -z "$backup" ]]; then
-  backup="daily/$(rclone lsf "b2:$B2_BUCKET/daily/" | sort | tail -n 1)"
+  newest="$(rclone lsf "b2:$B2_BUCKET/daily/" | sort | tail -n 1)"
+  if [[ -z "$newest" ]]; then
+    echo "RESTORE CHECK FAILED: no backup in b2:$B2_BUCKET/daily/. Check the server's backup timer." >&2
+    exit 1
+  fi
+  backup="daily/$newest"
 fi
 echo "== Downloading $backup"
 rclone copyto "b2:$B2_BUCKET/$backup" "$work/backup.tar.age"
@@ -64,6 +69,12 @@ FROM information_schema.tables
 WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
 ORDER BY table_name;
 SQL
+
+users="$(psql -c "SELECT count(*) FROM identity_users")"
+if [[ "$users" -eq 0 ]]; then
+  echo "RESTORE CHECK FAILED: the backup has no accounts (identity_users is empty)." >&2
+  exit 1
+fi
 
 echo "== Photos"
 # Every photo record needs its two files: <user>/<photo>.jpg and <user>/<photo>_thumb.jpg.

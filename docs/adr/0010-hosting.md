@@ -21,8 +21,9 @@ or the EU were left out.
   one publishing 80/443; automatic Let's Encrypt certificates; serves the web app built into its
   image; passes `/api/*` unchanged), the API (one uvicorn worker, forwarded headers trusted from
   Caddy's fixed address only, no uvicorn access log), PostgreSQL 16 on an internal network.
-  Memory limits per service; logs to journald, kept 14 days. An optional `ollama` profile runs a
-  free model on the server.
+  Memory limits per service; logs to journald, kept 14 days (daily journal files, nothing
+  forwarded to syslog). An optional `ollama` profile (a pinned
+  image version) runs a free model on the server.
 - **Domain:** a free DuckDNS name. The domain is baked into the web build (API URL, CSP) and
   derives CORS and the OAuth callback, so a change means editing `.env` and redeploying.
 - **Headers:** Caddy sends HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy` and the web
@@ -36,8 +37,13 @@ or the EU were left out.
   answers 403 `registration_closed`; existing accounts log in as before.
 - **Backups:** nightly `pg_dump` plus a tar of the photos, encrypted with `age` to a public key
   (the private key lives only in the owner's password manager and on paper), uploaded with
-  `rclone` to Backblaze B2 with an application key that cannot delete. Retention by the bucket's
-  lifecycle rules: `daily/` 14 days, `weekly/` (Sundays) 8 weeks. `deploy.sh` also dumps the
+  `rclone` to Backblaze B2 under a new name each time, with an application key that cannot
+  delete. A key without delete can still upload over a name or hide a file, after which the
+  lifecycle rules would delete it, so the bucket must have Object Lock with a default retention
+  of at least 15 days (Compliance mode): no one can remove a backup in its first 15 days.
+  Retention by the bucket's lifecycle rules: `daily/` 14 days, `weekly/` (Sundays, copied inside
+  B2 from `daily/`) 8 weeks. If backups stop, the old ones still expire; the owner checks the
+  bucket monthly. `deploy.sh` also dumps the
   database before every update, because migrations run when the API starts.
 - **Restore drill:** `restore.sh` on the laptop downloads, decrypts and restores into a throwaway
   PostgreSQL container and checks rows per table and a file for every photo record.

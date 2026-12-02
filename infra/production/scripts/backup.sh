@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Nightly backup: database dump and photos, encrypted to the age public key, uploaded to
-# Backblaze B2 under daily/ (and weekly/ on Sundays). The bucket's lifecycle rules delete old
-# ones; the B2 key on this server cannot delete. Run by buddy-backup.timer; by hand:
+# Backblaze B2 under daily/ (and weekly/ on Sundays), each under a new name. The bucket's
+# lifecycle rules delete old ones; its Object Lock keeps every file at least 15 days, whatever
+# happens on this server. Run by buddy-backup.timer; by hand:
 #   ~/buddy-coach/infra/production/scripts/backup.sh
 set -euo pipefail
 
@@ -31,6 +32,6 @@ tar -C "$work" -cf - db.dump photos.tar | age -r "$AGE_RECIPIENT" >"$work/$name"
 
 rclone copyto "$work/$name" "b2:$B2_BUCKET/daily/$name"
 if [[ "$(date -u +%u)" == 7 ]]; then
-  rclone copyto "$work/$name" "b2:$B2_BUCKET/weekly/$name"
+  rclone copyto "b2:$B2_BUCKET/daily/$name" "b2:$B2_BUCKET/weekly/$name"  # copied inside B2
 fi
 echo "Backup uploaded: $name ($(du -h "$work/$name" | cut -f1))"

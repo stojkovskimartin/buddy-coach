@@ -93,7 +93,8 @@ services:
   ollama:
     # Optional free AI model on the server itself (slow on a small CPU; Ampere A1 only, it needs
     # several GB of memory). Turned on by COMPOSE_PROFILES=ollama in .env (docs/hosting.md).
-    image: ollama/ollama:latest
+    # A fixed version; to update, pick the newest from https://github.com/ollama/ollama/releases.
+    image: ollama/ollama:0.40.17
     profiles: ["ollama"]
     volumes:
       - ollama:/root/.ollama
@@ -109,6 +110,7 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25  # automatic addresses never take Caddy's fixed one
   backend:
     internal: true  # no way in or out except from the API (and Ollama)
 

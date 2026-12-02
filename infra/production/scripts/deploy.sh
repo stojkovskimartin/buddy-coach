@@ -53,7 +53,11 @@ dump_database() {
   mkdir -p "$dir"
   chmod 700 "$dir"
   echo "== Dumping the database to $file"
-  (umask 077 && "${compose[@]}" exec -T db pg_dump -U buddy -d buddy --format=custom >"$file")
+  if ! (umask 077 && "${compose[@]}" exec -T db pg_dump -U buddy -d buddy --format=custom >"$file"); then
+    rm -f "$file"
+    echo "The database dump failed; nothing was changed." >&2
+    exit 1
+  fi
   # Keep the five newest dumps.
   find "$dir" -name 'pre-deploy-*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +6 \
     | cut -d' ' -f2- | xargs -r rm --
