@@ -71,7 +71,21 @@ class RecognitionBusyError(DomainError):
     title = "A photo is already being recognised"
 
     def __init__(self) -> None:
-        super().__init__("A photo is already being recognised. Wait for it to finish.")
+        super().__init__(
+            "A photo is already being recognised (a cancelled one may still be finishing). "
+            "Try again in a minute."
+        )
+
+
+class RecognitionUnavailableError(DomainError):
+    """Too many photos are waiting for the model; trying again later works."""
+
+    status_code = 503
+    code = "recognition_unavailable"
+    title = "Food recognition is busy"
+
+    def __init__(self) -> None:
+        super().__init__("Food recognition is busy right now. Try again in a minute.")
 
 
 @dataclass(frozen=True, slots=True)

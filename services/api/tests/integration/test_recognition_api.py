@@ -22,6 +22,7 @@ from buddy_coach.main import create_app
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import LocalPhotoStorage
 from buddy_coach.models_registry import Base
+from buddy_coach.recognition import service
 from buddy_coach.recognition.domain import RecognitionFailedError
 from buddy_coach.recognition.providers import DEV_ANSWER
 from tests.support import VALID_PROFILE, RecordingEventBus, make_settings, register_and_login
@@ -292,17 +293,37 @@ async def test_no_database_transaction_is_open_while_the_model_works(
         with anyio.fail_after(5):
             await vision.started.wait()
         async with app.state.db.engine.connect() as conn:
-            open_transactions = (
-                await conn.execute(
-                    text(
-                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                        " AND state = 'idle in transaction' AND pid <> pg_backend_pid()"
+            states = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT state FROM pg_stat_activity"
+                            " WHERE datname = current_database() AND pid <> pg_backend_pid()"
+                        )
                     )
                 )
-            ).scalar_one()
+                .scalars()
+                .all()
+            )
         vision.release.set()
-    assert open_transactions == 0
+    # Neither a transaction left open nor an idle connection held by the waiting request: the
+    # test app has no pool, so a released connection is closed.
+    assert states == []
     assert results[0].status_code == 200
+
+
+async def test_a_request_waiting_too_long_for_the_model_gives_up(
+    client: httpx.AsyncClient, vision: FakeVision, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _athlete(client)
+    photo_id = await _photo(client, headers)
+    monkeypatch.setattr(service, "QUEUE_WAIT_S", 0.2)
+    async with service.MODEL_SLOT:  # another request holds the model
+        response = await client.post(_recognise(photo_id), headers=headers)
+    assert (response.status_code, response.json()["code"]) == (503, "recognition_unavailable")
+    assert vision.images == []
+    again = await client.post(_recognise(photo_id), headers=headers)
+    assert again.status_code == 200  # the user's slot was let go
 
 
 @pytest.fixture
@@ -337,7 +358,5 @@ async def test_when_off_the_status_says_so_and_recognition_is_not_found(
 
 @pytest.fixture(autouse=True)
 def _no_leftover_users() -> Iterator[None]:
-    from buddy_coach.recognition import service
-
     yield
     assert set() == service._RUNNING  # every request let go of its user

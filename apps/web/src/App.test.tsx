@@ -1097,7 +1097,7 @@ describe("web app", () => {
         expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", true);
         expect(await screen.findByRole("heading", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
         expect(api.recognisePhoto).toHaveBeenCalledWith("p1", expect.any(AbortSignal));
-        expect(screen.getByText(/Development recognizer/)).toBeInTheDocument();
+        expect(screen.getByText(/Development recogniser/)).toBeInTheDocument();
         const grams = screen.getAllByLabelText("Grams (estimate — check it)");
         expect(grams.map((g) => (g as HTMLInputElement).value)).toEqual(["180", "100"]);
         expect(api.logMeal).not.toHaveBeenCalled(); // nothing is logged until the user adds it
@@ -1155,6 +1155,24 @@ describe("web app", () => {
         expect(screen.queryByRole("status")).not.toBeInTheDocument();
       });
 
+      it("asks only for the food-photo consent, never for another purpose", async () => {
+        const recognisePhoto = vi.fn(async (): Promise<Recognition> => {
+          throw new ApiError(403, "consent_required", "This needs your consent for 'health_data'.", "health_data");
+        });
+        const api = withPhoto({ recognisePhoto });
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("health_data");
+        expect(screen.queryByRole("region", { name: /Allow food recognition/ })).not.toBeInTheDocument();
+      });
+
+      it("keeps food names to 60 characters", async () => {
+        renderAt("/food", withPhoto(), true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        const [name] = await screen.findAllByRole("textbox", { name: "Food" });
+        expect(name).toHaveAttribute("maxLength", "60");
+      });
+
       it("says when the photo could not be recognised, and can try again", async () => {
         const recognisePhoto = vi
           .fn()
@@ -1165,7 +1183,7 @@ describe("web app", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Could not recognise the photo. Try again");
         await userEvent.click(screen.getByRole("button", { name: "Try again" }));
         expect(await screen.findByRole("heading", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
-        expect(screen.queryByText(/Development recognizer/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Development recogniser/)).not.toBeInTheDocument();
       });
     });
 

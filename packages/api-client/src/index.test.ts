@@ -359,6 +359,19 @@ describe("BuddyClient", () => {
     await expect(client.deletePhoto("p1")).resolves.toBeUndefined();
   });
 
+  it("carries the purpose of a consent_required refusal", async () => {
+    const api = fakeApi({
+      "POST /api/v1/photos/p1/recognition": () =>
+        json(403, { code: "consent_required", detail: "Needs consent.", purpose: "food_photos_ai" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    await expect(client.recognisePhoto("p1")).rejects.toMatchObject({
+      status: 403,
+      code: "consent_required",
+      purpose: "food_photos_ai",
+    });
+  });
+
   it("reads the recognition status and recognises a meal photo, cancellable", async () => {
     const recognition = { dish: "Rice", items: [{ name: "rice", grams: 150 }], provider: "dev" };
     const api = fakeApi({

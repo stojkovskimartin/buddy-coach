@@ -3421,6 +3421,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many photos wait for the model (recognition_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     list_consents_api_v1_privacy_consents_get: {

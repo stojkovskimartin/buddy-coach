@@ -4720,6 +4720,9 @@
           },
           "502": {
             "description": "The vision model failed or answered unusably (provider_error)"
+          },
+          "503": {
+            "description": "Too many photos wait for the model (recognition_unavailable)"
           }
         },
         "security": [

@@ -8,6 +8,7 @@ import json
 import logging
 from typing import Protocol
 
+import anyio
 import httpx
 
 from buddy_coach.core.config import Settings, VisionProviderName
@@ -20,8 +21,10 @@ from buddy_coach.recognition.domain import (
 logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 90.0
-"""A local model on a laptop can take most of a minute for its first answer."""
+"""The whole call, answer included: a local model on a laptop can take most of a minute."""
 MAX_TOKENS = 400
+MAX_RESPONSE_BYTES = 64 * 1024
+"""An answer of 8 short items is about 1 KB; anything far larger is refused unread."""
 
 
 class VisionProvider(Protocol):
@@ -83,22 +86,41 @@ class OpenAICompatibleVisionProvider:
         }
         headers = {"authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         try:
-            response = await self._client.post(
-                self._url, json=payload, headers=headers, timeout=TIMEOUT_S
-            )
+            with anyio.fail_after(TIMEOUT_S):  # overall: a server that drips bytes cannot hold on
+                body = await self._post(payload, headers)
+        except TimeoutError:
+            logger.warning("vision_timeout")
+            raise RecognitionFailedError from None
         except httpx.HTTPError as exc:
             logger.warning("vision_unreachable", extra={"error": type(exc).__name__})
             raise RecognitionFailedError from None
-        if response.status_code != httpx.codes.OK:
-            logger.warning("vision_error", extra={"status": response.status_code})
-            raise RecognitionFailedError
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            content = json.loads(body)["choices"][0]["message"]["content"]
         except (ValueError, KeyError, TypeError, IndexError):
             raise RecognitionFailedError from None
         if not isinstance(content, str):
             raise RecognitionFailedError
         return content
+
+    async def _post(self, payload: dict[str, object], headers: dict[str, str]) -> bytes:
+        """The response body, read up to ``MAX_RESPONSE_BYTES`` (else the call fails)."""
+        async with self._client.stream(
+            "POST", self._url, json=payload, headers=headers, timeout=TIMEOUT_S
+        ) as response:
+            if response.status_code != httpx.codes.OK:
+                logger.warning("vision_error", extra={"status": response.status_code})
+                raise RecognitionFailedError
+            declared = response.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > MAX_RESPONSE_BYTES:
+                logger.warning("vision_answer_too_large")
+                raise RecognitionFailedError
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body += chunk
+                if len(body) > MAX_RESPONSE_BYTES:
+                    logger.warning("vision_answer_too_large")
+                    raise RecognitionFailedError
+            return bytes(body)
 
 
 def build_vision_provider(settings: Settings, http: httpx.AsyncClient) -> VisionProvider | None:

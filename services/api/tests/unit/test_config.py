@@ -193,3 +193,49 @@ def test_openai_compatible_vision_from_the_environment(monkeypatch: pytest.Monke
     assert settings.vision_model == "qwen2.5vl:7b"
     assert settings.vision_api_key is not None
     assert "vision-key" not in repr(settings)  # a secret, never printed
+
+
+@pytest.mark.parametrize("kind", ["llm", "vision"])
+@pytest.mark.parametrize("base_url", ["http://api.example.com/v1", "http://8.8.8.8:11434/v1"])
+def test_production_refuses_a_remote_model_over_plain_http(kind: str, base_url: str) -> None:
+    with pytest.raises(ValidationError, match=f"{kind}_base_url must be https in production"):
+        production_settings(
+            **{
+                f"{kind}_provider": "openai_compatible",
+                f"{kind}_base_url": base_url,
+                f"{kind}_model": "some-model",
+            }
+        )
+
+
+@pytest.mark.parametrize("kind", ["llm", "vision"])
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "https://api.example.com/v1",
+        "http://ollama:11434/v1",  # a container on the same Docker network
+        "http://localhost:11434/v1",
+        "http://host.docker.internal:11434/v1",
+        "http://127.0.0.1:11434/v1",
+        "http://10.0.0.5:11434/v1",
+        "http://[::1]:11434/v1",
+    ],
+)
+def test_production_accepts_https_or_a_local_model(kind: str, base_url: str) -> None:
+    settings = production_settings(
+        **{
+            f"{kind}_provider": "openai_compatible",
+            f"{kind}_base_url": base_url,
+            f"{kind}_model": "some-model",
+        }
+    )
+    assert settings.is_production
+
+
+def test_plain_http_to_a_remote_model_is_fine_outside_production() -> None:
+    settings = make_settings(
+        vision_provider="openai_compatible",
+        vision_base_url="http://api.example.com/v1",
+        vision_model="m",
+    )
+    assert settings.vision_base_url == "http://api.example.com/v1"

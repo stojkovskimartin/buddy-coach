@@ -303,7 +303,7 @@ const en = {
     title: "Food on the photo",
     running: "Recognising the food…",
     slow: "This can take up to a minute on a local model.",
-    devNote: "Development recognizer: a fixed example, not what is on your photo.",
+    devNote: "Development recogniser: a fixed example, not what is on your photo.",
     intro:
       "Check each food and its grams, then find it in Open Food Facts or type in its values. Nothing is " +
       "added until you add it to a meal.",
@@ -314,7 +314,8 @@ const en = {
     type: "Type in values",
     typeEntry: (name: string) => `Type in values for ${name}`,
     failed: "Could not recognise the photo. Try again, or add the food yourself.",
-    busy: "A photo is already being recognised. Wait for it to finish.",
+    busy: "A photo is already being recognised (a cancelled one may still be finishing). Try again in a minute.",
+    unavailable: "Food recognition is busy right now. Try again in a minute.",
     consentTitle: "Allow food recognition on photos?",
     consentText: (recipient: string) =>
       `To recognise the food, the app sends this meal photo, made smaller and without location or camera ` +
@@ -574,6 +575,7 @@ const en = {
     provider_error: "",
     reconnect_required: "",
     recognition_busy: "",
+    recognition_unavailable: "",
     server_outdated: "",
     network: "",
     unknown: "Something went wrong. Please try again.",
@@ -885,7 +887,8 @@ const mk: Messages = {
     type: "Внеси вредности рачно",
     typeEntry: (name) => `Внеси рачно вредности за ${name}`,
     failed: "Фотографијата не можеше да се препознае. Обиди се повторно или внеси ја храната рачно.",
-    busy: "Веќе се препознава една фотографија. Почекај да заврши.",
+    busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     consentTitle: "Да дозволиш препознавање храна од фотографии?",
     consentText: (recipient) =>
       `За да ја препознае храната, апликацијата ја испраќа оваа фотографија од оброкот, намалена и без ` +
@@ -1156,7 +1159,8 @@ const mk: Messages = {
     registration_closed: "Овој сервер моментално не прима нови сметки.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
-    recognition_busy: "Веќе се препознава една фотографија. Почекај да заврши.",
+    recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     server_outdated:
       "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
     network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",

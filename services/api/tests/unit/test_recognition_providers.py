@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import base64
 import json
+import time
+from collections.abc import AsyncIterator
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 
+from buddy_coach.recognition import providers
 from buddy_coach.recognition.domain import (
     RESPONSE_SCHEMA,
     SYSTEM_PROMPT,
@@ -16,6 +20,7 @@ from buddy_coach.recognition.domain import (
     parse_recognition,
 )
 from buddy_coach.recognition.providers import (
+    MAX_RESPONSE_BYTES,
     TIMEOUT_S,
     DevVisionProvider,
     OpenAICompatibleVisionProvider,
@@ -90,6 +95,64 @@ async def test_one_attempt_with_a_90_second_timeout() -> None:
         await provider.describe(IMAGE)
     assert len(seen) == 1  # no retries
     assert seen[0].extensions["timeout"]["read"] == TIMEOUT_S == 90.0
+
+
+class _Chunks(httpx.AsyncByteStream):
+    """A response body sent in pieces, optionally slowly and without a length."""
+
+    def __init__(self, chunks: list[bytes], pause_s: float = 0.0) -> None:
+        self._chunks = chunks
+        self._pause_s = pause_s
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for chunk in self._chunks:
+            if self._pause_s:
+                await anyio.sleep(self._pause_s)
+            yield chunk
+
+
+async def test_a_declared_large_answer_is_refused_unread() -> None:
+    big = json.dumps(_completion("x" * 1_000_000)).encode()
+    provider, _ = _provider(lambda _: httpx.Response(200, content=big))
+    with pytest.raises(RecognitionFailedError):
+        await provider.describe(IMAGE)
+
+
+async def test_a_large_answer_without_a_length_is_cut_off_while_reading() -> None:
+    read: list[int] = []
+
+    class Counting(_Chunks):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            async for chunk in super().__aiter__():
+                read.append(len(chunk))
+                yield chunk
+
+    chunk = b"x" * 16 * 1024
+    provider, _ = _provider(lambda _: httpx.Response(200, stream=Counting([chunk] * 64)))  # 1 MB
+    with pytest.raises(RecognitionFailedError):
+        await provider.describe(IMAGE)
+    assert sum(read) <= MAX_RESPONSE_BYTES + len(chunk)  # stopped soon after the cap
+
+
+async def test_an_answer_just_under_the_cap_is_read() -> None:
+    body = json.dumps(_completion(ANSWER)).encode()
+    body += b" " * (MAX_RESPONSE_BYTES - len(body))
+    provider, _ = _provider(
+        lambda _: httpx.Response(200, stream=_Chunks([body[:1000], body[1000:]]))
+    )
+    assert await provider.describe(IMAGE) == ANSWER
+
+
+async def test_a_server_dripping_bytes_is_cut_off_by_the_overall_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(providers, "TIMEOUT_S", 0.3)
+    drip = _Chunks([b" "] * 100, pause_s=0.05)  # 5 s in all, each piece well within a read timeout
+    provider, _ = _provider(lambda _: httpx.Response(200, stream=drip))
+    started = time.monotonic()
+    with pytest.raises(RecognitionFailedError):
+        await provider.describe(IMAGE)
+    assert time.monotonic() - started < 2
 
 
 def _raise(_: httpx.Request) -> httpx.Response:

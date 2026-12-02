@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
@@ -47,6 +48,28 @@ def _is_http_url(value: str | None) -> bool:
         return parts.scheme in {"http", "https"} and bool(parts.hostname)
     except ValueError:
         return False
+
+
+_LOCAL_NAMES = frozenset({"localhost", "host.docker.internal"})
+
+
+def _is_https_or_local(value: str | None) -> bool:
+    """True for https, or for http to this machine or a private network: a loopback or private
+    address, ``localhost``, or a name without a dot (a container on the same Docker network)."""
+    try:
+        parts = urlsplit(value or "")
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return False
+    if parts.scheme == "https":
+        return True
+    if host in _LOCAL_NAMES or (host and "." not in host):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
 
 
 class Settings(BaseSettings):
@@ -196,6 +219,17 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         if not all(origin.startswith("https://") for origin in self.cors_origins):
             msg = "cors_origins must all be https in production"
+            raise ValueError(msg)
+        # Prompts, health context and meal photos never cross the internet unencrypted.
+        if self.llm_provider is LLMProviderName.OPENAI_COMPATIBLE and not _is_https_or_local(
+            self.llm_base_url
+        ):
+            msg = "llm_base_url must be https in production unless the model runs locally"
+            raise ValueError(msg)
+        if self.vision_provider is VisionProviderName.OPENAI_COMPATIBLE and not _is_https_or_local(
+            self.vision_base_url
+        ):
+            msg = "vision_base_url must be https in production unless the model runs locally"
             raise ValueError(msg)
         return self
 

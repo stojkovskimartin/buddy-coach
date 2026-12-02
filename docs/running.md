@@ -281,10 +281,10 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_LLM_PROVIDER` | `dev` | `dev`, `anthropic` or `openai_compatible` (see "Real AI answers") |
 | `BUDDY_ANTHROPIC_API_KEY` | – | required for `anthropic` |
 | `BUDDY_LLM_MODEL` | `claude-sonnet-5-5` | required for `openai_compatible` |
-| `BUDDY_LLM_BASE_URL` | – | required for `openai_compatible`, e.g. `http://localhost:11434/v1` |
+| `BUDDY_LLM_BASE_URL` | – | required for `openai_compatible`, e.g. `http://localhost:11434/v1`; in production https unless the model is on this machine or a private network (e.g. `http://ollama:11434/v1`) |
 | `BUDDY_LLM_API_KEY` | – | for `openai_compatible` providers that need a key |
 | `BUDDY_VISION_PROVIDER` | `off` | `off`, `dev` (fixed result; development and tests only) or `openai_compatible` (see "Recognise food from photos") |
-| `BUDDY_VISION_BASE_URL` | – | required for `openai_compatible`, e.g. `http://localhost:11434/v1` |
+| `BUDDY_VISION_BASE_URL` | – | required for `openai_compatible`, e.g. `http://localhost:11434/v1`; in production https unless the model is on this machine or a private network |
 | `BUDDY_VISION_MODEL` | – | required for `openai_compatible`, e.g. `qwen2.5vl:7b` |
 | `BUDDY_VISION_API_KEY` | – | for vision servers that need a key |
 | `BUDDY_MEDIA_DIR` | `./media` | where photos are stored, relative to the API's folder (Docker: the `media` volume at `/app/media`) |

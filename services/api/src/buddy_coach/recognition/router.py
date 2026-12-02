@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from buddy_coach.consent.domain import vision_recipient
 from buddy_coach.core.config import Settings, VisionProviderName
@@ -45,18 +45,21 @@ async def recognition_status(
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "Your previous photo is still being recognised (recognition_busy)"
         },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Too many photos wait for the model (recognition_unavailable)"
+        },
         status.HTTP_502_BAD_GATEWAY: {
             "description": "The vision model failed or answered unusably (provider_error)"
         },
     },
 )
 async def recognise_photo(
-    photo_id: uuid.UUID, current: CurrentUserDep, service: RecognitionServiceDep
+    photo_id: uuid.UUID, request: Request, current: CurrentUserDep, service: RecognitionServiceDep
 ) -> RecognitionOut:
     """The dish and foods on a meal photo, as estimates for the user to check. Needs the
     food_photos_ai consent. The photo goes to the vision model shrunk to 768 px, without
     metadata; nothing is stored or logged."""
-    result = await service.recognise(current.id, photo_id)
+    result = await service.recognise(current.id, photo_id, request.is_disconnected)
     return RecognitionOut(
         dish=result.dish,
         items=[RecognisedItemOut(name=i.name, grams=i.grams) for i in result.items],

@@ -73,13 +73,19 @@ export function PhotoRecognition({
       setPhase({ step: "done", result, rows: result.items.map((i) => ({ name: i.name, grams: String(i.grams) })) });
     } catch (e) {
       if (current.signal.aborted) return;
-      if (e instanceof ApiError && e.code === "consent_required") return setPhase({ step: "consent" });
+      // Only this purpose is asked here; a missing health-data consent has its own screen.
+      if (e instanceof ApiError && e.code === "consent_required" && e.purpose === "food_photos_ai") {
+        return setPhase({ step: "consent" });
+      }
+      const code = e instanceof ApiError ? e.code : "";
       const message =
-        e instanceof ApiError && e.code === "provider_error"
+        code === "provider_error"
           ? r.failed
-          : e instanceof ApiError && e.code === "recognition_busy"
+          : code === "recognition_busy"
             ? r.busy
-            : errorMessage(e);
+            : code === "recognition_unavailable"
+              ? r.unavailable
+              : errorMessage(e);
       setPhase({ step: "failed", message });
     }
   }, [api, photoId, r]);
@@ -153,7 +159,7 @@ export function PhotoRecognition({
               <li key={index}>
                 <label>
                   {r.name}
-                  <input maxLength={120} value={row.name} onChange={(e) => edit(index, { name: e.target.value })} />
+                  <input maxLength={60} value={row.name} onChange={(e) => edit(index, { name: e.target.value })} />
                 </label>
                 <label>
                   {r.grams}

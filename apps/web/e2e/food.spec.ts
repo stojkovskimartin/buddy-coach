@@ -118,7 +118,7 @@ test("recognises the food on a meal photo after consent and logs only what the u
   await consent.getByRole("button", { name: "Allow" }).click();
 
   const result = page.getByRole("region", { name: "Pasta with tomato sauce" });
-  await expect(result.getByText(/Development recognizer/)).toBeVisible();
+  await expect(result.getByText(/Development recogniser/)).toBeVisible();
   await expect(result.getByLabel("Grams (estimate — check it)")).toHaveCount(3);
   await expect(result.getByLabel("Grams (estimate — check it)").first()).toHaveValue("180");
   const diary = page.getByRole("region", { name: "Food", exact: true });

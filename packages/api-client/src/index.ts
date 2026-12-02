@@ -77,6 +77,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     detail: string,
+    /** For `consent_required`: the purpose that needs consent. */
+    readonly purpose?: string,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -494,7 +496,7 @@ export const SERVER_OUTDATED =
 
 function unwrap<T>(result: Result<T>): T {
   if (result.data !== undefined) return result.data;
-  const problem = (result.error ?? {}) as { code?: string; detail?: string };
+  const problem = (result.error ?? {}) as { code?: string; detail?: string; purpose?: string };
   if (result.response.status === 404 && !problem.code) {
     throw new ApiError(404, "server_outdated", SERVER_OUTDATED);
   }
@@ -502,5 +504,6 @@ function unwrap<T>(result: Result<T>): T {
     result.response.status,
     problem.code ?? "unknown",
     problem.detail ?? `Request failed with ${result.response.status}`,
+    typeof problem.purpose === "string" ? problem.purpose : undefined,
   );
 }
