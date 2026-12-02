@@ -40,4 +40,5 @@ jest.mock("../src/lib/photos", () => ({
 // Tests run in English unless a test picks another device language.
 jest.mock("expo-localization", () => ({
   getLocales: jest.fn(() => [{ languageTag: "en-US", languageCode: "en" }]),
+  getCalendars: jest.fn(() => [{ timeZone: "Europe/Zurich" }]),
 }));

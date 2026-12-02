@@ -61,6 +61,7 @@ export interface CoachApi {
   saveProfile(profile: ProfileIn): Promise<Profile>;
   listGoals(status?: Goal["status"]): Promise<Goal[]>;
   createGoal(goal: GoalIn): Promise<Goal>;
+  updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
   chat(message: string): Promise<ChatReply>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;

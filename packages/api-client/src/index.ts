@@ -149,6 +149,16 @@ export class BuddyClient {
     return unwrap(await this.raw.POST("/api/v1/goals", { body: goal }));
   }
 
+  /** Mark a goal achieved or abandoned, or make it active again. */
+  async updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal> {
+    return unwrap(
+      await this.raw.PATCH("/api/v1/goals/{goal_id}", {
+        params: { path: { goal_id: id } },
+        body: { status },
+      }),
+    );
+  }
+
   /** Today's check-in in the athlete's time zone, or null when it has not been entered yet. */
   async getTodayCheckin(): Promise<Checkin | null> {
     const result = await this.raw.GET("/api/v1/checkins/today");

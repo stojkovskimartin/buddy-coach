@@ -6,7 +6,9 @@ import {
   type ConsentPurpose,
   type Consents,
   type Goal,
+  type GoalIn,
   type Profile,
+  type ProfileIn,
   type TrainingLoad,
   type Weight,
   type WeightIn,
@@ -60,6 +62,24 @@ export function goal(overrides: Partial<Goal> = {}): Goal {
   } as Goal;
 }
 
+export function profile(overrides: Partial<ProfileIn> = {}): Profile {
+  return {
+    user_id: "u1",
+    updated_at: "2026-11-01T10:00:00Z",
+    birth_year: 1998,
+    sex: "male",
+    height_cm: 182,
+    weight_kg: 79.5,
+    experience: "intermediate",
+    coach_style: "friendly",
+    available_days_per_week: 5,
+    minutes_per_session: 60,
+    timezone: "Europe/Zurich",
+    locale: "en",
+    ...overrides,
+  };
+}
+
 export function weight(weight_kg: number, overrides: Partial<Weight> = {}): Weight {
   return {
     id: `w-${weight_kg}`,
@@ -104,9 +124,10 @@ export function fakeApi(overrides: Partial<Record<keyof CoachApi, jest.Mock>> = 
     login: jest.fn().mockResolvedValue(undefined),
     logout: jest.fn().mockResolvedValue(undefined),
     getProfile: jest.fn().mockResolvedValue({} as Profile),
-    saveProfile: jest.fn(),
+    saveProfile: jest.fn(async (p: ProfileIn) => profile(p)),
     listGoals: jest.fn().mockResolvedValue([]),
-    createGoal: jest.fn(),
+    createGoal: jest.fn(async (g: GoalIn) => goal({ ...g, id: "new" } as Partial<Goal>)),
+    updateGoalStatus: jest.fn(async (id: string, status: Goal["status"]) => goal({ id, status })),
     chat: jest.fn().mockResolvedValue(reply()),
     getTodayCheckin: jest.fn().mockResolvedValue(null),
     getTodayTargets: jest.fn().mockResolvedValue(null),

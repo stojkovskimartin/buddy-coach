@@ -1,12 +1,11 @@
 import type { Checkin, Goal, GoalIn } from "@buddy/api-client";
-import { daysBefore, localToday } from "@buddy/shared";
+import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, localToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import { dayPart, longDate, shortDay } from "../lib/greeting";
 import { CoachIcon } from "../lib/icons";
-import { daysUntil, goalDateBounds } from "../lib/rules";
 import { errorMessage, useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
 import { TargetsCard } from "./TargetsCard";
@@ -258,7 +257,7 @@ function NewGoalForm({
           <input
             ref={titleInput}
             required
-            maxLength={120}
+            maxLength={GOAL_LIMITS.titleMax}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -293,8 +292,8 @@ function NewGoalForm({
             {t.goalForm.distance}
             <input
               type="number"
-              min={0.1}
-              max={10000}
+              min={GOAL_LIMITS.distanceKm.min}
+              max={GOAL_LIMITS.distanceKm.max}
               step={0.1}
               value={distance}
               onChange={(e) => setDistance(e.target.value)}
@@ -307,8 +306,8 @@ function NewGoalForm({
             {needsWeight ? "" : t.goalForm.optional}
             <input
               type="number"
-              min={30}
-              max={300}
+              min={GOAL_LIMITS.targetWeightKg.min}
+              max={GOAL_LIMITS.targetWeightKg.max}
               step={0.1}
               required={needsWeight}
               value={targetWeight}
