@@ -97,6 +97,7 @@ pull request numbers.
 | #56 | Phone app in English and Macedonian: every screen, alert and screen-reader label translated; EN / МК switch on Today and on the login screen, remembered on the phone (nothing shown until the saved choice is read), else the phone's language; dates, numbers (decimal comma) and units per language; Macedonian plurals; server errors in Macedonian by their code; shared wording from #55 reused | +9 frontend (mobile 9) |
 | #57 | Settings: language (saved in the profile from every switcher when logged in, so the coach follows), theme, "Download my data" (one JSON file: account, profile, goals, check-ins, workouts, weights, meals, photo details, connections; no secrets) and "Delete account" (password and confirmation; every module erases its rows in one transaction after the account is blocked, unblocked again if that fails; photo files removed; session data cleared from the device, language and theme kept); `privacy` module that nothing imports | +11, +13 frontend (web 10, client 3) |
 | #58 | Consent and privacy notice: consent per purpose (health data, AI coach) in an append-only record with versions; sign-up needs the health-data consent (stored with the account), withdrawn only by deleting the account, older accounts see a blocking screen on the web; the coach calls no model without the health-data and AI consents (checked after the Safety Guard, so crisis messages are still answered) and the apps ask for it naming who receives the data; AI switch in Settings; a public privacy notice in English and Macedonian; consents in the data export – ADR-0009 | +47, +17 frontend (client 2, web 11, mobile 4) |
+| #59 | Phone: set up and edit the profile and manage goals without the web: profile form on Today with the web's fields, limits and adults-only check (time zone from the phone, language from the app); "New goal" form whose fields follow the goal type; "Achieved" / "Abandon" per goal after a confirmation; English and Macedonian with the web's words; profile and goal limits shared with the web in `@buddy/shared` | +11 frontend (mobile 10, client 1; 3 web rule tests moved to shared) |
 
 Totals: backend 763 tests, frontend 364 tests (shared 49, client 33, web 145, mobile 137); CI green (lint, strict types, tests, no API contract drift).
 
@@ -124,8 +125,7 @@ before coding and reviewed after (tracker 12.x):
 7. Web parity: workout logging, goals, check-in history [12.13].
 8. Click-through tests of every feature in the browser, in CI [12.14].
 
-After that: mobile setup and goals on the phone, quick actions, today's session card, latest
-stack versions [3.2.2, 8.3.1, 4.2.4, 1.2.4].
+After that: quick actions, today's session card, latest stack versions [8.3.1, 4.2.4, 1.2.4].
 
 ## Open decisions for the product owner
 

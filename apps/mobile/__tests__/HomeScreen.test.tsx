@@ -1,4 +1,7 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { getLocales } from "expo-localization";
+import { Alert } from "react-native";
 
 import App from "../App";
 import { daysUntil } from "../src/screens/HomeScreen";
@@ -89,5 +92,115 @@ describe("daysUntil", () => {
     ["2026-11-01", -17],
   ])("%s is %i days away", (date, days) => {
     expect(daysUntil(date, today)).toBe(days);
+  });
+});
+
+describe("Goals on the phone", () => {
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await AsyncStorage.clear();
+    (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "en-US", languageCode: "en" }]);
+  });
+
+  it("creates a race goal: the fields follow the type and a wrong date is explained", async () => {
+    const api = fakeApi();
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "New goal" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Endurance event" }));
+    await fireEvent.changeText(screen.getByLabelText("Title"), " Zurich Marathon ");
+    await fireEvent.press(screen.getByRole("radio", { name: "Cycling" }));
+    await fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "42,2");
+    expect(screen.queryByLabelText(/Target weight/)).toBeNull();
+    expect(screen.getByRole("switch", { name: "Make this my main goal", checked: true })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Target date: enter a date from .* \(YYYY-MM-DD\)/);
+    await fireEvent.changeText(screen.getByLabelText("Target date"), "2020-01-01");
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Target date/);
+    expect(api.createGoal).not.toHaveBeenCalled();
+
+    const day = isoInDays(60);
+    await fireEvent.changeText(screen.getByLabelText("Target date"), day);
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+
+    expect(api.createGoal).toHaveBeenCalledWith({
+      goal_type: "endurance_event",
+      title: "Zurich Marathon",
+      priority: "primary",
+      sport: "cycling",
+      event_distance_km: 42.2,
+      target_date: day,
+    });
+    expect(await screen.findByRole("button", { name: "New goal" })).toBeTruthy(); // form closed
+    expect(api.listGoals).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds a weight goal next to the main goal as a secondary goal", async () => {
+    const api = fakeApi({ listGoals: jest.fn().mockResolvedValue([goal()]) });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "New goal" }));
+    expect(screen.getByRole("switch", { name: "Make this my main goal", checked: false })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Lose weight" }));
+    await fireEvent.changeText(screen.getByLabelText("Title"), "Lose 3 kg");
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Target weight (kg): enter 30 to 300.");
+
+    await fireEvent.changeText(screen.getByLabelText("Target weight (kg)"), "76.5");
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+    expect(api.createGoal).toHaveBeenCalledWith({
+      goal_type: "lose_weight",
+      title: "Lose 3 kg",
+      priority: "secondary",
+      target_weight_kg: 76.5,
+    });
+  });
+
+  it("marks a goal achieved after confirming", async () => {
+    const api = fakeApi({ listGoals: jest.fn().mockResolvedValueOnce([goal()]).mockResolvedValue([]) });
+    const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Mark Zurich Marathon as achieved" }));
+
+    expect(alert).toHaveBeenCalledWith(
+      "Mark Zurich Marathon as achieved?",
+      "It will no longer be shown as an active goal.",
+      expect.any(Array),
+    );
+    expect(api.updateGoalStatus).toHaveBeenCalledWith("g1", "achieved");
+    expect(await screen.findByText(/No active goal yet/)).toBeTruthy();
+  });
+
+  it("does not abandon a goal when the user cancels", async () => {
+    const api = fakeApi({ listGoals: jest.fn().mockResolvedValue([goal()]) });
+    jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[0]?.onPress?.());
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Abandon Zurich Marathon" }));
+
+    expect(Alert.alert).toHaveBeenCalledWith("Abandon Zurich Marathon?", expect.any(String), expect.any(Array));
+    expect(api.updateGoalStatus).not.toHaveBeenCalled();
+  });
+
+  it("labels the goal form and actions in Macedonian with the web's words", async () => {
+    (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const api = fakeApi({ listGoals: jest.fn().mockResolvedValue([goal()]) });
+    await render(<App {...appProps(api, true)} />);
+
+    expect(await screen.findByRole("button", { name: "Означи ја „Zurich Marathon“ како постигната" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Откажи се од „Zurich Marathon“" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Нова цел" }));
+    expect(screen.getByRole("header", { name: "Нова цел" })).toBeTruthy();
+    expect(screen.getByText("Вид")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Планински спорт" }));
+    expect(screen.getByRole("radio", { name: "Планинарење", checked: true })).toBeTruthy();
+    expect(screen.getByLabelText("Наслов")).toBeTruthy();
+    expect(screen.getByLabelText("Целен датум – по желба")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Направи ја оваа цел главна" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Додади цел" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Внеси наслов.");
   });
 });

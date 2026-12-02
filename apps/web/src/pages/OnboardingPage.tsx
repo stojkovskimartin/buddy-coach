@@ -1,8 +1,8 @@
 import type { ProfileIn } from "@buddy/api-client";
+import { PROFILE_LIMITS as L, maxBirthYear } from "@buddy/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { maxBirthYear } from "../lib/rules";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 
@@ -90,7 +90,7 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
               {t.profile.birthYear}
               <input
                 type="number"
-                min={1920}
+                min={L.birthYear.min}
                 max={maxBirthYear()}
                 required
                 value={form.birth_year}
@@ -115,8 +115,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
               {t.profile.height}
               <input
                 type="number"
-                min={100}
-                max={250}
+                min={L.heightCm.min}
+                max={L.heightCm.max}
                 required
                 value={form.height_cm}
                 onChange={(e) => set("height_cm", e.target.value)}
@@ -126,8 +126,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
               {t.profile.weight}
               <input
                 type="number"
-                min={30}
-                max={300}
+                min={L.weightKg.min}
+                max={L.weightKg.max}
                 step={0.1}
                 required
                 value={form.weight_kg}
@@ -164,8 +164,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
               {t.profile.days}
               <input
                 type="number"
-                min={1}
-                max={7}
+                min={L.daysPerWeek.min}
+                max={L.daysPerWeek.max}
                 required
                 value={form.available_days_per_week}
                 onChange={(e) => set("available_days_per_week", e.target.value)}
@@ -175,8 +175,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
               {t.profile.minutes}
               <input
                 type="number"
-                min={10}
-                max={600}
+                min={L.minutesPerSession.min}
+                max={L.minutesPerSession.max}
                 required
                 value={form.minutes_per_session}
                 onChange={(e) => set("minutes_per_session", e.target.value)}

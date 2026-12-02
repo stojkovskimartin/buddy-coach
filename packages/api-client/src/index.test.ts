@@ -117,6 +117,20 @@ describe("BuddyClient", () => {
     expect(await store.get()).toBeNull();
   });
 
+  it("changes a goal's status", async () => {
+    const api = fakeApi({
+      "PATCH /api/v1/goals/g-1": async (req) => json(200, { id: "g-1", ...(await req.json()) }),
+    });
+    const client = new BuddyClient({
+      baseUrl: BASE,
+      tokens: memoryTokenStore(tokens(1)),
+      fetch: api.fetch,
+    });
+
+    expect((await client.updateGoalStatus("g-1", "achieved")).status).toBe("achieved");
+    expect(await api.calls[0]?.json()).toEqual({ status: "achieved" });
+  });
+
   it("returns null profile before onboarding", async () => {
     const api = fakeApi({
       "GET /api/v1/profile": () => json(404, { code: "not_found", detail: "Profile not found." }),

@@ -6,7 +6,12 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 
 - **Login / register** – same password rule as the API (10 to 128 characters); a notice when
   the session expired.
-- **Today** – main goal with countdown, other goals, pull to refresh, log out.
+- **Today** – main goal with countdown, other goals, pull to refresh, log out; "New goal" (the
+  fields follow the goal type, like the web's form) and "Achieved" / "Abandon" per goal after a
+  confirmation.
+- **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
+  time with the web's fields and limits, adults only; the time zone comes from the phone and the
+  language from the app.
 - **Food** – the food diary of a day against today's targets, entries per meal, earlier days;
   add food by Open Food Facts search, by scanning the barcode with the camera, or typed in.
 - **Progress** – weight, food against the target, fitness and fatigue, readiness over 4 weeks,
@@ -28,9 +33,6 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 - **Languages** – English and Macedonian: EN / МК on Today and on the login screen (remembered on
   the phone), otherwise the phone's language, else English; chart and sync dates, decimal commas
   and plurals per language.
-
-Profile setup and new goals are done in the web app for now; the guided mobile onboarding is
-tracked as P-05.
 
 ## Run it on your phone
 

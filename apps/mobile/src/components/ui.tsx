@@ -14,12 +14,15 @@ import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
 export function Button({
   label,
+  accessibilityLabel,
   onPress,
   disabled,
   busy,
   variant = "primary",
 }: {
   label: string;
+  /** Spoken name when the visible label needs context, e.g. "Abandon Zurich Marathon". */
+  accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
@@ -29,7 +32,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!inactive, busy: !!busy }}
       disabled={inactive}
       onPress={onPress}
@@ -64,6 +67,44 @@ export function Field({ label, ...input }: { label: string } & TextInputProps) {
         style={styles.input}
         {...input}
       />
+    </View>
+  );
+}
+
+/** A labelled single choice as a row of chips (radio buttons for screen readers). */
+export function Choices<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T | null;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text accessible={false} importantForAccessibility="no" style={styles.label}>
+        {label}
+      </Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.chips}>
+        {options.map((option) => {
+          const on = option.value === value;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="radio"
+              accessibilityLabel={option.label}
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange(option.value)}
+              style={[styles.chip, on && styles.chipOn]}
+            >
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -122,6 +163,21 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.surface,
   },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  chip: {
+    minHeight: TOUCH_TARGET,
+    minWidth: TOUCH_TARGET,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: font.body, color: colors.text },
+  chipTextOn: { color: colors.primaryText, fontWeight: "600" },
   error: { backgroundColor: colors.dangerSurface, borderRadius: radius.sm, padding: space.md },
   errorText: { color: colors.danger, fontSize: font.small },
   info: { backgroundColor: colors.coachBubble, borderRadius: radius.sm, padding: space.md },
