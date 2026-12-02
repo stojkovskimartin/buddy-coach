@@ -8,7 +8,7 @@ function inDays(days: number): string {
   return day.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }); // YYYY-MM-DD
 }
 
-test("adds an endurance goal as the main goal, then a second one", async ({ page }) => {
+test("adds goals, marks one achieved, abandons one and reactivates the first", async ({ page }) => {
   await newAthlete(page, "goals");
   const card = page.getByRole("region", { name: "Your goals" });
   await expect(card.getByText(/^No active goal yet/)).toBeVisible();
@@ -40,4 +40,22 @@ test("adds an endurance goal as the main goal, then a second one", async ({ page
   await expect(goals).toHaveCount(2);
   await expect(card.getByRole("listitem").filter({ hasText: "Race weight" })).toContainText("Lose weight");
   await expect(card.getByRole("listitem").filter({ hasText: "Race weight" })).not.toContainText("main goal");
+
+  const tabs = card.getByRole("group", { name: "Which goals" });
+  await card.getByRole("button", { name: "Mark Zurich Marathon as achieved" }).click();
+  await expect(goals).toHaveCount(1);
+  await card.getByRole("button", { name: "Abandon Race weight" }).click();
+  await expect(card.getByText(/^No active goal yet/)).toBeVisible();
+
+  await tabs.getByRole("button", { name: "Done" }).click();
+  await expect(tabs.getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("listitem").filter({ hasText: "Zurich Marathon" })).toContainText("main goal · achieved");
+  await expect(card.getByRole("listitem").filter({ hasText: "Race weight" })).toContainText("· abandoned");
+
+  await card.getByRole("button", { name: "Reactivate Zurich Marathon" }).click();
+  await expect(card.getByRole("listitem")).toHaveCount(1); // only Race weight is left as done
+  await tabs.getByRole("button", { name: "Active" }).click();
+  await expect(goals).toHaveCount(1);
+  await expect(goals.first()).toContainText("Zurich Marathon");
+  await expect(goals.first()).toContainText("main goal · 120 days to go");
 });

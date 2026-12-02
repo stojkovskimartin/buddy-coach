@@ -25,18 +25,24 @@ See [running.md](running.md#3-run-the-tests).
 ## End-to-end tests (browser)
 
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
-health-data consent and onboarding, login, daily check-in, goals, typed-in food, meal photos,
-weight, progress charts and periods, the coach (AI consent, then the development coach's answer),
-connections (fake Withings: connect, callback, sync, disconnect), settings (language, theme,
-download my data, delete account) and the public privacy notice. Food search and barcodes need
-Open Food Facts on the internet and are left out.
+health-data consent and onboarding (also in Macedonian, and refused under 18), login, daily
+check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
+reactivated), typed-in food, switching the food day, meal photos, weight, training (log a workout,
+feedback, delete), progress charts and periods, the coach (AI consent, the development coach's
+answer, consent withdrawn in Settings), connections (fake Withings and WHOOP: connect, callback,
+sync, disconnect), settings (language, theme, download my data, delete account) and the public
+privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.
 
 `apps/web/playwright.config.ts` starts everything itself:
 
-- **API** on port 8100: `e2e/reset_db.py` creates the database if needed and migrates it down and
-  up again (an empty database every run; it refuses a name without `e2e`), then uvicorn with
-  `BUDDY_ENVIRONMENT=development`, the development coach, fake providers, a new integrations key
-  and a temporary photo folder.
+- **API** on port 8100: `e2e/reset_db.py` creates the database if needed, drops and recreates its
+  `public` schema and migrates it (an empty database every run; only names like `buddy_e2e` or
+  `buddy_e2e_2` are accepted), then uvicorn with `BUDDY_ENVIRONMENT=development`, the development
+  coach, fake providers and a new integrations key.
+- **Isolated settings:** the API and the demo seed run in a temporary work folder (photos in its
+  `media` folder, removed after the run), so `services/api/.env` is never read, and `BUDDY_*`
+  variables of your shell are dropped: real provider keys or another database never reach the
+  tests.
 - **Demo athlete** `e2e@example.com` (`python -m buddy_coach.demo`), seeded in `e2e/global-setup.ts`
   for login and the progress charts. Every other test signs up its own new account, so tests never
   depend on each other.
@@ -62,7 +68,7 @@ pnpm e2e --headed        # watch the browser
 
 | Variable | Default | Use |
 | --- | --- | --- |
-| `E2E_DATABASE_URL` | `postgresql+asyncpg://buddy:buddy@127.0.0.1:5433/buddy_e2e` | another Postgres; the name must contain `e2e` (it is wiped) |
+| `E2E_DATABASE_URL` | `postgresql+asyncpg://buddy:buddy@127.0.0.1:5433/buddy_e2e` | another Postgres; the name must end in `_e2e` (or `_e2e_<suffix>`): it is wiped |
 | `E2E_CHROMIUM_PATH` | – | a Chrome or Chromium already installed, when Playwright cannot download its own (local runs only) |
 | `E2E_API_PORT`, `E2E_WEB_PORT` | 8100, 4180 | when those ports are taken |
 
@@ -78,6 +84,7 @@ PowerShell: `$env:E2E_DATABASE_URL = "..."; pnpm e2e`. bash / zsh: `E2E_DATABASE
 - **End-to-end (browser):** Postgres 16 as a service, `uv sync --locked`, `pnpm install`,
   `playwright install --with-deps chromium`, then `pnpm e2e`. On failure the page snapshots of the
   failed tests are printed to the job log (no report artifact yet, see [backlog.md](backlog.md)).
+  The browser is downloaded on every run: `actions/cache` is not pinned in this repo yet.
 
 Actions are pinned to commit SHAs and kept current by Dependabot. CI must be green before a
 merge (see [development.md](development.md)); enforcing this with branch protection is in

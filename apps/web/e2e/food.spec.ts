@@ -74,3 +74,30 @@ test("refuses a file that is not a photo", async ({ page }) => {
   });
   await expect(photos.getByRole("alert")).toHaveText("Choose a JPEG, PNG or WebP photo.");
 });
+
+test("switches the day: earlier days are read-only and today comes back", async ({ page }) => {
+  await newAthlete(page, "food-day");
+  await page.goto("/food");
+  const add = page.getByRole("region", { name: "Add food" });
+  await add.getByRole("button", { name: "Type in a food instead" }).click();
+  const form = add.getByRole("form", { name: "Type in a food" });
+  await form.getByLabel("Food", { exact: true }).fill("Rice");
+  await form.getByLabel("Grams eaten").fill("200");
+  await form.getByLabel("Calories (kcal)").fill("260");
+  await form.getByRole("button", { name: /^Add to / }).click();
+
+  const diary = page.getByRole("region", { name: "Food" });
+  await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
+  const dayInput = diary.getByLabel("Day");
+  const today = await dayInput.inputValue();
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  await dayInput.fill(yesterday);
+  await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible();
+  await expect(add).toHaveCount(0); // food is added to today only
+  await expect(page.getByRole("group", { name: "Meal photos" }).getByLabel("Add a photo")).toHaveCount(0);
+
+  await dayInput.fill(today);
+  await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
+  await expect(add).toBeVisible();
+});

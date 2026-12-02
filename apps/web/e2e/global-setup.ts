@@ -1,15 +1,14 @@
-import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { execSync } from "node:child_process";
 
-import { apiEnv } from "../playwright.config";
+import { apiEnv, uvRun, WORK_DIR } from "../playwright.config";
 import { DEMO } from "./support";
 
-/** Seeds the demo athlete (four months of data) into the freshly migrated database. */
+/** Seeds the demo athlete (four months of data) into the freshly migrated database. Runs in the
+ * work folder like the API, so no developer `.env` is read. */
 export default function globalSetup(): void {
-  execFileSync("uv", ["run", "python", "-m", "buddy_coach.demo", "--email", DEMO.email], {
-    cwd: resolve(import.meta.dirname, "../../../services/api"),
+  execSync(`${uvRun} python -m buddy_coach.demo --email ${DEMO.email}`, {
+    cwd: WORK_DIR,
     env: { ...process.env, ...apiEnv },
     stdio: ["ignore", "inherit", "inherit"],
-    shell: process.platform === "win32", // uv.exe is found through PATH by the shell on Windows
   });
 }

@@ -31,7 +31,9 @@ function toForm(profile: ProfileIn | null | undefined): FormState {
   };
 }
 
-function toProfile(form: FormState, previous: ProfileIn | null | undefined): ProfileIn {
+/** A new profile takes the language the app is shown in (the coach answers in it); an existing
+ * one keeps its own, which the language switcher changes. */
+function toProfile(form: FormState, previous: ProfileIn | null | undefined, locale: string): ProfileIn {
   return {
     birth_year: Number(form.birth_year),
     sex: form.sex as ProfileIn["sex"],
@@ -43,13 +45,13 @@ function toProfile(form: FormState, previous: ProfileIn | null | undefined): Pro
     minutes_per_session: Number(form.minutes_per_session),
     timezone:
       previous?.timezone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Zurich"),
-    locale: previous?.locale ?? (navigator.language.toLowerCase().startsWith("de") ? "de" : "en"),
+    locale: previous?.locale ?? locale,
   };
 }
 
 /** Body data and availability: everything the engines need for the first targets. */
 export function OnboardingPage({ initial, children }: { initial?: ProfileIn | null; children?: ReactNode }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { api } = useSession();
   const navigate = useNavigate();
   const [form, setForm] = useState<FormState>(() => toForm(initial));
@@ -65,7 +67,7 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
     setError(null);
     setBusy(true);
     try {
-      await api.saveProfile(toProfile(form, initial));
+      await api.saveProfile(toProfile(form, initial, locale));
       navigate("/");
     } catch (e) {
       setError(errorMessage(e));

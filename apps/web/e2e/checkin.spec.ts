@@ -15,13 +15,20 @@ test("daily check-in shows today's readiness and adds the day to recent days", a
   await form.getByLabel("Hours of sleep (optional)").fill("7.5");
   await save.click();
 
-  await expect(page.getByRole("status").filter({ hasText: /^Readiness \d+\/100/ })).toBeVisible();
+  const readiness = page.getByRole("status").filter({ hasText: /^Readiness \d+\/100/ });
+  await expect(readiness).toBeVisible();
+  const before = await readiness.textContent();
   await expect(page.getByRole("list", { name: "Readiness of the last days" }).getByRole("listitem")).toHaveCount(1);
 
   // Changing the answers keeps one check-in for the day.
   await page.getByRole("button", { name: "Change today's answers" }).click();
-  await form.getByRole("group", { name: "How did you sleep?" }).getByRole("radio", { name: "2 of 5" }).check();
+  await form.getByRole("group", { name: "How did you sleep?" }).getByRole("radio", { name: "1 of 5 (Very badly)" }).check();
+  await form.getByRole("group", { name: "How do your muscles feel?" }).getByRole("radio", { name: "1 of 5 (Very sore)" }).check();
+  await form.getByRole("group", { name: "How do you feel?" }).getByRole("radio", { name: "1 of 5 (Very low)" }).check();
+  const saved = page.waitForResponse((r) => r.url().includes("/api/v1/checkins/") && r.request().method() === "PUT");
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: /^Readiness \d+\/100/ })).toBeVisible();
+  expect((await saved).ok()).toBe(true);
+  await expect(readiness).toBeVisible();
+  await expect(readiness).not.toHaveText(before!);
   await expect(page.getByRole("list", { name: "Readiness of the last days" }).getByRole("listitem")).toHaveCount(1);
 });
