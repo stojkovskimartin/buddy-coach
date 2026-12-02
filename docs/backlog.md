@@ -8,7 +8,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Scheduled cleanup of expired and revoked refresh tokens | PR #2 review | Milestone 2 |
 | CI workflow running every PR on a clean checkout | PR #1, #2 review | PR #6 |
 | Store and send coach chat history (endpoint is single-turn) | PR #4 review | Milestone 2 |
-| AI-processing consent flag checked before any LLM call; document data sent to the LLM provider (age, sex, height, weight, goal type) in the privacy notice | PR #4 review | Before beta |
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
 | Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
 | Web: move tokens from localStorage to httpOnly, SameSite cookies (needs a backend cookie auth mode); CSP mitigates meanwhile | feat/clients review | Before public launch |
@@ -22,7 +21,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Walking, alpine skiing and yoga are left out of the training-load summary – product owner to confirm | #21 review | Product decision |
 | Store review for health data: App Store privacy policy and health-data consent (guidelines 5.1.2(i), 5.1.3); Google Play Health Connect data declaration and rationale screen | ADR-0007 | Before store builds |
 | Transactional outbox and a background worker for domain events; events are published after commit and nothing subscribes yet | expert review | With the first event subscriber |
-| Privacy notice: food search terms and barcodes go from the apps directly to Open Food Facts (with the user's IP address, no account data); OFF data is ODbL and attributed in the UI | #33 | Before beta |
 | WHOOP: edits to workouts older than 7 days and deleted workouts are not mirrored (no "changed since" in the API); recovery and sleep for the check-in | #44 | With webhooks |
 | Direct accounts: webhooks and background sync, revoking at the provider on disconnect, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
 | Photos: scheduled purge of expired meal photos (now on the user's next upload), S3-compatible storage with pre-signed URLs, a per-user photo quota, one avatar per user enforced in the database | #36 | Before beta |
@@ -40,4 +38,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Account deletion: revoke Buddy Coach's access at Withings and WHOOP before the connection is erased (today only our copy of the tokens goes) | #57 | With revoking on disconnect |
 | Data export: the photos themselves (a ZIP with the JSON and the images) | #57 | Photos hardened |
 | Account deletion: a sweep of rows and photo folders whose account no longer exists (a request in flight during deletion, a failed folder removal) | #57 | Free hosting |
-| Units (imperial) and consent toggles in Settings — consents come with 12.6 | #57 review | Privacy (12.6) |
+| Units (imperial) in Settings | #57 review | With Settings |
+| Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
+| Refuse hosted free LLM tiers without a DPA in production or name them in the notice | #58 | Free hosting |
+| Phone: a blocking screen for accounts without the health-data consent (the web has one) and a link to the privacy notice | #58 | Next phone PR |

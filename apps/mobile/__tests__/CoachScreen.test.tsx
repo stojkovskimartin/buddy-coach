@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { AccessibilityInfo, Platform } from "react-native";
 
 import App from "../App";
-import { appProps, fakeApi, reply } from "../test/fakeApi";
+import { ApiError } from "@buddy/api-client";
+
+import { appProps, consents, fakeApi, reply } from "../test/fakeApi";
 
 async function openCoach(api = fakeApi()) {
   await render(<App {...appProps(api, true)} />);
@@ -14,6 +16,43 @@ const SUGGESTION = { name: "Should I take creatine?" };
 
 describe("CoachScreen", () => {
   afterEach(() => jest.restoreAllMocks());
+
+  it("asks for the AI coach consent in place of the message box", async () => {
+    const api = await openCoach(fakeApi({ getConsents: jest.fn().mockResolvedValue(consents(false)) }));
+    expect(await screen.findByRole("header", { name: "Allow the AI coach?" })).toBeTruthy();
+    expect(screen.getByText(/to: Anthropic \(USA\)\./)).toBeTruthy();
+    expect(screen.queryByLabelText("Your message")).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.getByText("The coach stays off until you allow it.")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Allow" }));
+    expect(api.setConsent).toHaveBeenCalledWith("ai_coach", true);
+    expect(await screen.findByLabelText("Your message")).toBeTruthy();
+    expect(api.chat).not.toHaveBeenCalled();
+  });
+
+  it("keeps a message refused for want of consent and sends it after Allow", async () => {
+    const chat = jest
+      .fn()
+      .mockRejectedValueOnce(new ApiError(403, "consent_required", "This needs your consent."))
+      .mockResolvedValue(reply());
+    const api = await openCoach(
+      fakeApi({
+        chat,
+        getConsents: jest.fn().mockResolvedValueOnce(consents()).mockResolvedValue(consents(false)),
+      }),
+    );
+    await fireEvent.changeText(await screen.findByLabelText("Your message"), "What after intervals?");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Allow" }));
+    expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
+    expect(api.chat).toHaveBeenCalledTimes(2);
+    expect(api.chat).toHaveBeenLastCalledWith("What after intervals?");
+    expect(screen.getAllByText("What after intervals?")).toHaveLength(1);
+    expect(screen.queryByText(/Could not reach your coach/)).toBeNull();
+  });
 
   it("sends a trimmed message and shows the reply with the specialist", async () => {
     jest.replaceProperty(Platform, "OS", "ios");

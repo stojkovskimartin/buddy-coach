@@ -26,6 +26,9 @@ const en = {
     createButton: "Create account",
     haveAccount: "I have an account",
     newAccount: "Create an account",
+    consent:
+      "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep and " +
+      "wellbeing) to coach me. The privacy notice is in the web app.",
   },
   home: {
     title: "Today",
@@ -205,6 +208,21 @@ const en = {
     important: "Important",
     unreachable: "Could not reach your coach",
     degraded: "Short answer: the AI coach was unavailable.",
+    consentTitle: "Allow the AI coach?",
+    consentText: (recipient: string) =>
+      "To answer, your coach sends your message and the data the task needs (age, sex, height, weight, " +
+      "goals, today's check-in, food targets, training load, food totals and weight trend) to: " +
+      `${recipient}. Never your name, email or food names.`,
+    recipientUnknown: "the AI provider this server uses",
+    allow: "Allow",
+    notNow: "Not now",
+    stillOff: "The coach stays off until you allow it.",
+  },
+  /** Who receives the coach's data; the server's fixed values, translated. */
+  recipients: {
+    dev: "no one: answers come from the app itself",
+    local: "no one: a model on this server",
+    anthropic: "Anthropic (USA)",
   },
   connections: {
     title: "Connections",
@@ -243,6 +261,7 @@ const en = {
     not_found: "",
     payload_too_large: "",
     forbidden: "",
+    consent_required: "",
     provider_error: "",
     reconnect_required: "",
     server_outdated: "",
@@ -273,6 +292,9 @@ const mk: Messages = {
     createButton: "Направи сметка",
     haveAccount: "Имам сметка",
     newAccount: "Направи нова сметка",
+    consent:
+      "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
+      "тренинг, сон и самочувство) за да ме тренира. Политиката за приватност е во веб-апликацијата.",
   },
   home: {
     title: "Денес",
@@ -456,6 +478,21 @@ const mk: Messages = {
     important: "Важно",
     unreachable: "Тренерот не е достапен",
     degraded: "Краток одговор: AI-тренерот не беше достапен.",
+    consentTitle: "Да го вклучиш AI-тренерот?",
+    consentText: (recipient) =>
+      "За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата " +
+      "(возраст, пол, висина, тежина, цели, денешната проверка, целите за исхрана, оптоварувањето од " +
+      `тренинзите, збирот на исхраната и трендот на тежината) до: ${recipient}. Никогаш твоето име, ` +
+      "е-пошта или имиња на храна.",
+    recipientUnknown: "давателот на AI што го користи овој сервер",
+    allow: "Дозволи",
+    notNow: "Не сега",
+    stillOff: "Тренерот останува исклучен додека не дозволиш.",
+  },
+  recipients: {
+    dev: "никој: одговорите ги дава самата апликација",
+    local: "никој: модел на овој сервер",
+    anthropic: "Anthropic (САД)",
   },
   connections: {
     title: "Поврзувања",
@@ -491,6 +528,7 @@ const mk: Messages = {
     not_found: "Не е пронајдено.",
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",
+    consent_required: "За ова е потребна твоја согласност.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
     server_outdated:

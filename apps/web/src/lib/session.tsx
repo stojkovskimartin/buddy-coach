@@ -6,6 +6,9 @@ import {
   BuddyClient,
   type ChatReply,
   type Checkin,
+  type Consent,
+  type ConsentPurpose,
+  type Consents,
   type DailyTotals,
   type CheckinIn,
   type Goal,
@@ -37,7 +40,7 @@ import { errorText } from "../i18n";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
-  register(email: string, password: string): Promise<unknown>;
+  register(email: string, password: string, healthDataConsent: boolean): Promise<unknown>;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
@@ -72,6 +75,8 @@ export interface CoachApi {
   saveCheckin(day: string, checkin: CheckinIn): Promise<Checkin>;
   exportData(): Promise<Blob>;
   deleteAccount(password: string): Promise<void>;
+  getConsents(): Promise<Consents>;
+  setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent>;
 }
 
 const STORAGE_KEY = "buddy-coach.tokens";
@@ -125,7 +130,7 @@ interface SessionValue {
   api: CoachApi;
   loggedIn: boolean;
   login(email: string, password: string): Promise<void>;
-  register(email: string, password: string): Promise<void>;
+  register(email: string, password: string, healthDataConsent: boolean): Promise<void>;
   logout(): Promise<void>;
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
@@ -161,8 +166,8 @@ export function SessionProvider({
     [client],
   );
   const register = useCallback(
-    async (email: string, password: string) => {
-      await client.register(email, password);
+    async (email: string, password: string, healthDataConsent: boolean) => {
+      await client.register(email, password, healthDataConsent);
       await login(email, password);
     },
     [client, login],

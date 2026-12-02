@@ -15,6 +15,7 @@ from buddy_coach.checkin.router import router as checkin_router
 from buddy_coach.coach.deps import close_coach, install_coach
 from buddy_coach.coach.llm import LLMProvider
 from buddy_coach.coach.router import router as coach_router
+from buddy_coach.consent.router import router as consent_router
 from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
 from buddy_coach.core.errors import register_error_handlers
@@ -82,6 +83,7 @@ def create_app(
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(identity_router)
+    api.include_router(consent_router)
     api.include_router(profile_router)
     api.include_router(checkin_router)
     api.include_router(nutrition_router)

@@ -95,7 +95,8 @@ export interface paths {
         put?: never;
         /**
          * Register
-         * @description Create an account.
+         * @description Create an account. Needs explicit consent to processing health data, which is stored
+         *     with the account in one transaction.
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -270,7 +271,7 @@ export interface paths {
         put?: never;
         /**
          * Chat
-         * @description Send a message to the coach and get its answer.
+         * @description Send a message to the coach and get its answer. Needs the ai_coach consent.
          *
          *     Single-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).
          */
@@ -570,6 +571,46 @@ export interface paths {
          */
         get: operations["photo_image_api_v1_photos__photo_id__image_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Consents
+         * @description The state of every consent, and who receives the AI coach's task context.
+         */
+        get: operations["list_consents_api_v1_privacy_consents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/consents/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Consent
+         * @description Give or withdraw consent for one purpose (for its current version).
+         */
+        put: operations["set_consent_api_v1_privacy_consents__purpose__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1051,6 +1092,71 @@ export interface components {
             provider: components["schemas"]["Provider"];
         };
         /**
+         * ConsentIn
+         * @description Give or withdraw consent for one purpose.
+         */
+        ConsentIn: {
+            /** Granted */
+            granted: boolean;
+        };
+        /**
+         * ConsentOut
+         * @description The state of one purpose.
+         */
+        ConsentOut: {
+            /**
+             * Changed At
+             * @description When the latest decision was made
+             */
+            changed_at: string | null;
+            /**
+             * Current
+             * @description Granted for the purpose's current version
+             */
+            current: boolean;
+            /**
+             * Granted
+             * @description The latest decision (false when never asked)
+             */
+            granted: boolean;
+            purpose: components["schemas"]["ConsentPurpose"];
+        };
+        /**
+         * ConsentPurpose
+         * @description What the user consents to. Each purpose is asked for and withdrawn on its own.
+         * @enum {string}
+         */
+        ConsentPurpose: "health_data" | "ai_coach";
+        /**
+         * ConsentRecordOut
+         * @description One consent decision, for the data export.
+         */
+        ConsentRecordOut: {
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /** Granted */
+            granted: boolean;
+            purpose: components["schemas"]["ConsentPurpose"];
+            /** Version */
+            version: number;
+        };
+        /**
+         * ConsentsOut
+         * @description Every purpose, and who receives the coach's task context.
+         */
+        ConsentsOut: {
+            /**
+             * Ai Recipient
+             * @description Who the AI coach sends task context to, e.g. 'Anthropic (USA)'; 'none: …' when nothing leaves the server
+             */
+            ai_recipient: string;
+            /** Consents */
+            consents: components["schemas"]["ConsentOut"][];
+        };
+        /**
          * DailyTotalsOut
          * @description Totals of one day that has entries.
          */
@@ -1080,6 +1186,8 @@ export interface components {
             checkins: components["schemas"]["CheckinRecord"][];
             /** Connections */
             connections: components["schemas"]["ConnectionRecord"][];
+            /** Consents */
+            consents: components["schemas"]["ConsentRecordOut"][];
             /**
              * Exported At
              * Format: date-time
@@ -1645,6 +1753,11 @@ export interface components {
              * Format: email
              */
             email: string;
+            /**
+             * Health Data Consent
+             * @description Explicit consent to processing health data; must be true
+             */
+            health_data_consent: boolean;
             /** Password */
             password: string;
         };
@@ -2142,14 +2255,12 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Invalid input, or health_data_consent missing or false */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
@@ -2511,6 +2622,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ChatReply"];
                 };
+            };
+            /** @description The AI coach is not allowed yet (consent_required, purpose ai_coach) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3077,6 +3195,59 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_consents_api_v1_privacy_consents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentsOut"];
+                };
+            };
+        };
+    };
+    set_consent_api_v1_privacy_consents__purpose__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: components["schemas"]["ConsentPurpose"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentOut"];
+                };
+            };
+            /** @description Health-data consent is withdrawn only by deleting the account */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

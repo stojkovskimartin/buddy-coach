@@ -388,9 +388,35 @@ describe("BuddyClient", () => {
     });
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
 
-    const error = await client.register("a@b.ch", "long-password").catch((e: unknown) => e);
+    const error = await client.register("a@b.ch", "long-password", true).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 409, code: "conflict" });
+  });
+
+  it("sends the health-data consent with the sign-up", async () => {
+    const api = fakeApi({ "POST /api/v1/auth/register": () => json(201, { id: "u1" }) });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
+
+    await client.register("a@b.ch", "long-password", true);
+
+    expect(await api.calls[0]?.json()).toEqual({
+      email: "a@b.ch",
+      password: "long-password",
+      health_data_consent: true,
+    });
+  });
+
+  it("reads consents and sets one by purpose", async () => {
+    const api = fakeApi({
+      "GET /api/v1/privacy/consents": () => json(200, { consents: [], ai_recipient: "Anthropic (USA)" }),
+      "PUT /api/v1/privacy/consents/ai_coach": () =>
+        json(200, { purpose: "ai_coach", granted: true, current: true, changed_at: "2026-11-24T09:00:00Z" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    expect((await client.getConsents()).ai_recipient).toBe("Anthropic (USA)");
+    expect((await client.setConsent("ai_coach", true)).current).toBe(true);
+    expect(await api.calls[1]?.json()).toEqual({ granted: true });
   });
 
   it("retries a POST with its body after refreshing", async () => {

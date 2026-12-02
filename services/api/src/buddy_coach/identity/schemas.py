@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 PASSWORD_MIN_LENGTH = 10
 PASSWORD_MAX_LENGTH = 128
@@ -17,6 +17,17 @@ class RegisterRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+    health_data_consent: bool = Field(
+        strict=True, description="Explicit consent to processing health data; must be true"
+    )
+
+    @field_validator("health_data_consent")
+    @classmethod
+    def _consent_given(cls, value: bool) -> bool:
+        if not value:
+            msg = "Buddy Coach needs your consent to process health data to create an account."
+            raise ValueError(msg)
+        return value
 
 
 class LoginRequest(BaseModel):

@@ -42,6 +42,9 @@ export type IntegrationProvider = Schemas["Provider"];
 export type ProviderStatus = Schemas["ProviderOut"];
 export type SyncResult = Schemas["SyncOut"];
 export type DataExport = Schemas["DataExport"];
+export type ConsentPurpose = Schemas["ConsentPurpose"];
+export type Consent = Schemas["ConsentOut"];
+export type Consents = Schemas["ConsentsOut"];
 
 /** Where the app keeps its tokens: localStorage on web, the OS keychain/keystore on mobile. */
 export interface TokenStore {
@@ -99,8 +102,13 @@ export class BuddyClient {
     this.raw.use(this.authMiddleware());
   }
 
-  async register(email: string, password: string): Promise<User> {
-    return unwrap(await this.raw.POST("/api/v1/auth/register", { body: { email, password } }));
+  /** Create an account; the user must have agreed to the processing of health data. */
+  async register(email: string, password: string, healthDataConsent: boolean): Promise<User> {
+    return unwrap(
+      await this.raw.POST("/api/v1/auth/register", {
+        body: { email, password, health_data_consent: healthDataConsent },
+      }),
+    );
   }
 
   async login(email: string, password: string): Promise<void> {
@@ -322,6 +330,21 @@ export class BuddyClient {
   async exportData(): Promise<Blob> {
     const result = await this.raw.GET("/api/v1/privacy/export", { parseAs: "blob" });
     return unwrap(result as Result<Blob>);
+  }
+
+  /** Every consent and who receives the AI coach's task context. */
+  async getConsents(): Promise<Consents> {
+    return unwrap(await this.raw.GET("/api/v1/privacy/consents"));
+  }
+
+  /** Give or withdraw consent for one purpose (health data is withdrawn by deleting the account). */
+  async setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent> {
+    return unwrap(
+      await this.raw.PUT("/api/v1/privacy/consents/{purpose}", {
+        params: { path: { purpose } },
+        body: { granted },
+      }),
+    );
   }
 
   /** Delete the account and all its data for good; a wrong password fails with

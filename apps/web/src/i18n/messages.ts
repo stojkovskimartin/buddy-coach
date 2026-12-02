@@ -253,6 +253,31 @@ const en = {
     placeholder: "Ask about food, training or recovery…",
     send: "Send",
     disclaimer: "Buddy Coach is not a doctor. For medical questions, see a professional.",
+    consentTitle: "Allow the AI coach?",
+    consentText: (recipient: string) =>
+      "To answer, your coach sends your message and the data the task needs (age, sex, height, weight, " +
+      "goals, today's check-in, food targets, training load, food totals and weight trend) to: " +
+      `${recipient}. Never your name, email or food names. You can turn this off in Settings.`,
+    allow: "Allow",
+    allowing: "Saving…",
+    notNow: "Not now",
+    stillOff: "The coach stays off until you allow it.",
+  },
+  /** Who receives the coach's data; the server's fixed values, translated. */
+  recipients: {
+    dev: "no one: answers come from the app itself",
+    local: "no one: a model on this server",
+    anthropic: "Anthropic (USA)",
+  },
+  consentGate: {
+    title: "Your consent is needed",
+    text:
+      "Buddy Coach works with health data: your body measurements, food, training, sleep and wellbeing. " +
+      "It needs your explicit consent to process them; without it, the app cannot be used.",
+    agree: "I agree",
+    agreeing: "Saving…",
+    instead: "Don't want to agree? You can delete your account and all its data instead.",
+    deleteLink: "Delete my account",
   },
   login: {
     tagline: "Your coach for nutrition, training and recovery.",
@@ -271,6 +296,10 @@ const en = {
     logIn: "Log in",
     createButton: "Create account",
     accountDeleted: "Your account and all its data have been deleted.",
+    consent:
+      "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep and " +
+      "wellbeing) to coach me.",
+    noticeLink: "Read the privacy notice",
   },
   settings: {
     title: "Settings",
@@ -278,7 +307,7 @@ const en = {
     exportTitle: "Download my data",
     exportText:
       "One JSON file with your account, profile, goals, check-ins, workouts, weights, food diary, photo " +
-      "details and connected accounts. The photos themselves are not included.",
+      "details, connected accounts and consents. The photos themselves are not included.",
     exportButton: "Download my data",
     exporting: "Preparing…",
     deleteTitle: "Delete account",
@@ -296,6 +325,13 @@ const en = {
     deleteConfirm: "I understand that my account and data are deleted for good.",
     deleteButton: "Delete my account",
     deleting: "Deleting…",
+    privacyTitle: "Privacy",
+    aiLabel: "Allow the AI coach",
+    aiGiven: (date: string) => `Allowed on ${date}.`,
+    aiOff: "Off: the coach does not answer.",
+    aiRecipient: (recipient: string) => `The coach's data goes to: ${recipient}.`,
+    healthLine: "Processing of health data: needed to use the app — withdraw by deleting your account.",
+    noticeLink: "Read the privacy notice",
   },
   profile: {
     yours: "Your profile",
@@ -320,6 +356,55 @@ const en = {
     save: "Save",
     saveContinue: "Save and continue",
   },
+  privacy: {
+    title: "Privacy notice",
+    draft: "Draft: the controller, contact and hosting are to be added before launch.",
+    whatTitle: "What is processed",
+    what: [
+      "Your account: email address, and your password stored only as a hash.",
+      "Your profile and goals: birth year, sex, height, weight, experience, training time, coach style.",
+      "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, heart rate values), " +
+        "workouts, your food diary, and meal, progress and profile photos.",
+      "Your consents and when you gave or withdrew them.",
+    ],
+    purposesTitle: "Purposes",
+    purposes: [
+      "Calculating your food targets, readiness and training load, and showing your progress.",
+      "Answering your questions in the AI coach, only if you allow it.",
+    ],
+    basisTitle: "Legal basis",
+    basis:
+      "We ask for your explicit consent to process health data (revFADP Art. 6 para. 7; GDPR Art. 9(2)(a)). " +
+      "You can withdraw it at any time; this stops future processing only.",
+    basisMore:
+      "The AI coach has a consent of its own, which you can turn off in Settings. Withdrawing the consent to " +
+      "process health data means deleting your account, because the app cannot work without it.",
+    recipientsTitle: "Recipients",
+    aiRecipient: (recipient: string) =>
+      "AI coach: your message and the data the task needs (age, sex, height, weight, goals, today's check-in " +
+      "and readiness, food targets, training load, food totals and weight trend) go to: " +
+      `${recipient}. Never your name, email, identifiers or food names.`,
+    aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
+    openFoodFacts:
+      "Open Food Facts: food searches and barcodes go from your device straight to Open Food Facts, with " +
+      "your device's IP address and the search term, and no account data.",
+    connected:
+      "Connected accounts (Withings, WHOOP): if you connect them, they are sources: Buddy Coach reads your " +
+      "weigh-ins or workouts from them.",
+    retentionTitle: "How long data is kept",
+    retention:
+      "Meal photos are deleted after 90 days. Everything else is kept while you have an account and is " +
+      "deleted with it.",
+    rightsTitle: "Your rights",
+    rights:
+      "In Settings you can download all your data as one file and delete your account with all its data. " +
+      "You can correct your profile at any time.",
+    adultsTitle: "Adults only",
+    adults: "Buddy Coach is for adults (18 and over).",
+    controllerTitle: "Controller and contact",
+    controller: "To be added before launch.",
+    back: "Back",
+  },
   /** Only used in Macedonian: English shows the server's own text. */
   errors: {
     unauthenticated: "",
@@ -329,6 +414,7 @@ const en = {
     payload_too_large: "",
     forbidden: "",
     invalid_password: "",
+    consent_required: "",
     provider_error: "",
     reconnect_required: "",
     server_outdated: "",
@@ -586,6 +672,31 @@ const mk: Messages = {
     placeholder: "Прашај за исхрана, тренинг или закрепнување…",
     send: "Испрати",
     disclaimer: "Buddy Coach не е лекар. За медицински прашања обрати се кај стручно лице.",
+    consentTitle: "Да го вклучиш AI-тренерот?",
+    consentText: (recipient) =>
+      "За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата " +
+      "(возраст, пол, висина, тежина, цели, денешната проверка, целите за исхрана, оптоварувањето од " +
+      `тренинзите, збирот на исхраната и трендот на тежината) до: ${recipient}. Никогаш твоето име, ` +
+      "е-пошта или имиња на храна. Ова можеш да го исклучиш во Поставки.",
+    allow: "Дозволи",
+    allowing: "Се зачувува…",
+    notNow: "Не сега",
+    stillOff: "Тренерот останува исклучен додека не дозволиш.",
+  },
+  recipients: {
+    dev: "никој: одговорите ги дава самата апликација",
+    local: "никој: модел на овој сервер",
+    anthropic: "Anthropic (САД)",
+  },
+  consentGate: {
+    title: "Потребна е твоја согласност",
+    text:
+      "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон и самочувство. " +
+      "За да ги обработува, му треба твоја изречна согласност; без неа апликацијата не може да се користи.",
+    agree: "Се согласувам",
+    agreeing: "Се зачувува…",
+    instead: "Не сакаш да се согласиш? Наместо тоа, можеш да ја избришеш сметката и сите нејзини податоци.",
+    deleteLink: "Избриши ја мојата сметка",
   },
   login: {
     tagline: "Твојот тренер за исхрана, тренинг и закрепнување.",
@@ -604,6 +715,10 @@ const mk: Messages = {
     logIn: "Најави се",
     createButton: "Направи сметка",
     accountDeleted: "Твојата сметка и сите нејзини податоци се избришани.",
+    consent:
+      "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
+      "тренинг, сон и самочувство) за да ме тренира.",
+    noticeLink: "Прочитај ја политиката за приватност",
   },
   settings: {
     title: "Поставки",
@@ -611,7 +726,8 @@ const mk: Messages = {
     exportTitle: "Преземи ги моите податоци",
     exportText:
       "Една JSON-датотека со твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, " +
-      "дневникот за исхрана, податоците за фотографиите и поврзаните сметки. Самите фотографии не се вклучени.",
+      "дневникот за исхрана, податоците за фотографиите, поврзаните сметки и согласностите. Самите фотографии " +
+      "не се вклучени.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
     deleteTitle: "Избриши ја сметката",
@@ -629,6 +745,15 @@ const mk: Messages = {
     deleteConfirm: "Разбирам дека сметката и податоците ќе бидат трајно избришани.",
     deleteButton: "Избриши ја мојата сметка",
     deleting: "Се брише…",
+    privacyTitle: "Приватност",
+    aiLabel: "Дозволи го AI-тренерот",
+    aiGiven: (date) => `Дозволено на ${date}.`,
+    aiOff: "Исклучено: тренерот не одговара.",
+    aiRecipient: (recipient) => `Податоците за тренерот одат до: ${recipient}.`,
+    healthLine:
+      "Обработка на здравствени податоци: потребна за користење на апликацијата — се повлекува со бришење " +
+      "на сметката.",
+    noticeLink: "Прочитај ја политиката за приватност",
   },
   profile: {
     yours: "Твојот профил",
@@ -658,6 +783,55 @@ const mk: Messages = {
     save: "Зачувај",
     saveContinue: "Зачувај и продолжи",
   },
+  privacy: {
+    title: "Политика за приватност",
+    draft: "Нацрт: одговорното лице, контактот и хостингот ќе бидат додадени пред објавувањето.",
+    whatTitle: "Што се обработува",
+    what: [
+      "Твојата сметка: адреса за е-пошта и лозинката, зачувана само како хеш.",
+      "Твојот профил и цели: година на раѓање, пол, висина, тежина, искуство, време за тренинг, стил на тренерот.",
+      "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
+        "вредности на пулсот), тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
+      "Твоите согласности и кога се дадени или повлечени.",
+    ],
+    purposesTitle: "Цели на обработката",
+    purposes: [
+      "Пресметување на целите за исхрана, подготвеноста и оптоварувањето од тренинзите и прикажување на напредокот.",
+      "Одговори на твоите прашања од AI-тренерот, само ако го дозволиш.",
+    ],
+    basisTitle: "Правна основа",
+    basis:
+      "Бараме твоја изречна согласност за обработка на здравствени податоци (revFADP чл. 6 ст. 7; GDPR чл. " +
+      "9(2)(a)). Можеш да ја повлечеш во секое време; тоа ја запира само идната обработка.",
+    basisMore:
+      "AI-тренерот има посебна согласност, која можеш да ја исклучиш во Поставки. Повлекувањето на " +
+      "согласноста за здравствени податоци значи бришење на сметката, бидејќи апликацијата не може да работи без неа.",
+    recipientsTitle: "Примачи",
+    aiRecipient: (recipient) =>
+      "AI-тренер: твојата порака и податоците што се потребни за задачата (возраст, пол, висина, тежина, цели, " +
+      "денешната проверка и подготвеност, целите за исхрана, оптоварувањето од тренинзите, збирот на исхраната " +
+      `и трендот на тежината) одат до: ${recipient}. Никогаш твоето име, е-пошта, идентификатори или имиња на храна.`,
+    aiRecipientUnknown:
+      "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
+    openFoodFacts:
+      "Open Food Facts: пребарувањата на храна и баркодовите одат директно од твојот уред до Open Food Facts, " +
+      "со IP-адресата на уредот и поимот за пребарување, без податоци од сметката.",
+    connected:
+      "Поврзани сметки (Withings, WHOOP): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата на " +
+      "тежина или тренинзите од нив.",
+    retentionTitle: "Колку долго се чуваат податоците",
+    retention:
+      "Фотографиите од оброци се бришат по 90 дена. Сè друго се чува додека имаш сметка и се брише заедно со неа.",
+    rightsTitle: "Твоите права",
+    rights:
+      "Во Поставки можеш да ги преземеш сите свои податоци како една датотека и да ја избришеш сметката со " +
+      "сите податоци. Профилот можеш да го поправиш во секое време.",
+    adultsTitle: "Само за полнолетни",
+    adults: "Buddy Coach е само за полнолетни лица (18 години и повеќе).",
+    controllerTitle: "Одговорно лице и контакт",
+    controller: "Ќе бидат додадени пред објавувањето.",
+    back: "Назад",
+  },
   errors: {
     unauthenticated: "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
     conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
@@ -666,6 +840,7 @@ const mk: Messages = {
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",
     invalid_password: "Лозинката не е точна.",
+    consent_required: "За ова е потребна твоја согласност.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
     server_outdated:

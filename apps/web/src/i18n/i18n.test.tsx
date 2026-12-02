@@ -55,6 +55,13 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
       totals: { kcal: 228, protein_g: 8, carbs_g: 36, fat_g: 4 },
     })),
     listPhotos: vi.fn(async () => []),
+    getConsents: vi.fn(async () => ({
+      consents: [
+        { purpose: "health_data" as const, granted: true, current: true, changed_at: "2026-11-18T10:00:00Z" },
+        { purpose: "ai_coach" as const, granted: false, current: false, changed_at: null },
+      ],
+      ai_recipient: "Anthropic (USA)",
+    })),
   };
   return { ...base, ...overrides } as CoachApi;
 }
@@ -155,6 +162,22 @@ describe("Macedonian details", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /трајно избришани/ }));
     await userEvent.click(screen.getByRole("button", { name: "Избриши ја мојата сметка" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Лозинката не е точна.");
+  });
+
+  it("asks for the AI coach consent in Macedonian and shows the privacy notice", async () => {
+    renderIn("/coach", api(), true, "mk");
+    expect(await screen.findByRole("heading", { name: "Да го вклучиш AI-тренерот?" })).toBeInTheDocument();
+    expect(screen.getByText(/до: Anthropic \(САД\)\./)).toBeInTheDocument();
+
+    renderIn("/privacy", api(), false, "mk");
+    expect(await screen.findByRole("heading", { level: 1, name: "Политика за приватност" })).toBeInTheDocument();
+    expect(screen.getByText(/Бараме твоја изречна согласност за обработка на здравствени податоци/)).toBeInTheDocument();
+  });
+
+  it("explains a missing consent in Macedonian", () => {
+    expect(errorText(new ApiError(403, "consent_required", "This needs your consent."), "mk")).toBe(
+      "За ова е потребна твоја согласност.",
+    );
   });
 
   it("says in Macedonian when a barcode is unknown", async () => {

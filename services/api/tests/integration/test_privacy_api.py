@@ -239,6 +239,11 @@ async def test_the_export_has_every_section_and_no_secrets(
     assert [set(p) for p in data["photos"]] == [{"id", "kind", "day", "width", "height"}]
     assert [c["provider"] for c in data["connections"]] == ["withings"]
     assert set(data["connections"][0]) == {"provider", "created_at", "last_sync_at"}
+    assert [(c["purpose"], c["granted"], c["version"]) for c in data["consents"]] == [
+        ("health_data", True, 1),
+        ("ai_coach", True, 1),
+    ]
+    assert set(data["consents"][0]) == {"purpose", "granted", "version", "changed_at"}
     assert not _keys(data) & EXCLUDED_KEYS
 
 

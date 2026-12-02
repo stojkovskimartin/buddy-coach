@@ -27,7 +27,11 @@ async def test_register_returns_user_and_publishes_event(
 ) -> None:
     response = await client.post(
         "/api/v1/auth/register",
-        json={"email": "  New.Athlete@Example.com ", "password": DEFAULT_PASSWORD},
+        json={
+            "email": "  New.Athlete@Example.com ",
+            "password": DEFAULT_PASSWORD,
+            "health_data_consent": True,
+        },
     )
     assert response.status_code == 201
     body = response.json()
@@ -39,14 +43,20 @@ async def test_register_returns_user_and_publishes_event(
 async def test_duplicate_email_is_rejected_case_insensitively(client: httpx.AsyncClient) -> None:
     await register_and_login(client, "dup@example.com")
     response = await client.post(
-        "/api/v1/auth/register", json={"email": "DUP@example.com", "password": DEFAULT_PASSWORD}
+        "/api/v1/auth/register",
+        json={
+            "email": "DUP@example.com",
+            "password": DEFAULT_PASSWORD,
+            "health_data_consent": True,
+        },
     )
     assert response.status_code == 409
 
 
 async def test_short_password_is_rejected(client: httpx.AsyncClient) -> None:
     response = await client.post(
-        "/api/v1/auth/register", json={"email": "a@example.com", "password": "short"}
+        "/api/v1/auth/register",
+        json={"email": "a@example.com", "password": "short", "health_data_consent": True},
     )
     assert response.status_code == 422
 

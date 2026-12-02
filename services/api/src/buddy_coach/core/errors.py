@@ -26,6 +26,10 @@ class DomainError(Exception):
         self.detail = detail
         self.context = context
 
+    def problem_extra(self) -> dict[str, Any]:
+        """Extra members of the problem body; none by default (context stays in the server)."""
+        return {}
+
 
 class NotFoundError(DomainError):
     """A requested resource does not exist (or is not visible to the caller)."""
@@ -75,6 +79,21 @@ class PermissionDeniedError(DomainError):
     title = "Permission denied"
 
 
+class ConsentRequiredError(PermissionDeniedError):
+    """The user has not given consent for this purpose (its current version)."""
+
+    code = "consent_required"
+    title = "Consent required"
+
+    def __init__(self, purpose: str) -> None:
+        super().__init__(f"This needs your consent for '{purpose}'.")
+        self.purpose = purpose
+
+    def problem_extra(self) -> dict[str, Any]:
+        """The purpose, so the client can ask for exactly that consent."""
+        return {"purpose": self.purpose}
+
+
 def _problem(status_code: int, title: str, detail: str, code: str, **extra: Any) -> JSONResponse:
     body: dict[str, Any] = {
         "type": f"https://errors.buddy-coach.app/{code}",
@@ -92,7 +111,7 @@ def _problem(status_code: int, title: str, detail: str, code: str, **extra: Any)
 
 async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)  # noqa: S101  # registered only for DomainError
-    return _problem(exc.status_code, exc.title, exc.detail, exc.code)
+    return _problem(exc.status_code, exc.title, exc.detail, exc.code, **exc.problem_extra())
 
 
 async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:

@@ -2,6 +2,7 @@
 
 from buddy_coach.body import models as body_models
 from buddy_coach.checkin import models as checkin_models
+from buddy_coach.consent import models as consent_models
 from buddy_coach.core.db import Base
 from buddy_coach.identity import models as identity_models
 from buddy_coach.integrations import models as integrations_models
@@ -14,6 +15,7 @@ __all__ = [
     "Base",
     "body_models",
     "checkin_models",
+    "consent_models",
     "identity_models",
     "integrations_models",
     "meals_models",

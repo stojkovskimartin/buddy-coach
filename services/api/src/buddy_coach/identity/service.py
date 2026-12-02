@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
@@ -62,13 +63,24 @@ class IdentityService:
         self._settings = settings
         self._events = events
 
-    async def register(self, email: str, password: str) -> User:
-        """Create an account. Raises ConflictError if the email is taken."""
+    async def register(
+        self,
+        email: str,
+        password: str,
+        before_commit: Callable[[uuid.UUID], Awaitable[None]] | None = None,
+    ) -> User:
+        """Create an account. Raises ConflictError if the email is taken.
+
+        ``before_commit`` runs with the new account's id in the same transaction, so what it
+        stores (the consent given at sign-up) exists exactly when the account does.
+        """
         normalised = normalise_email(email)
         if await self._repo.get_user_by_email(normalised) is not None:
             raise ConflictError("An account with this email already exists.")
         try:
             user = await self._repo.add_user(normalised, hash_password(password))
+            if before_commit is not None:
+                await before_commit(user.id)
             await self._session.commit()
         except IntegrityError as exc:  # concurrent registration with the same email
             await self._session.rollback()

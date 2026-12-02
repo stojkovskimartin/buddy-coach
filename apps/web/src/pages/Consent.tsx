@@ -1,0 +1,174 @@
+import type { Consent, ConsentPurpose, Consents } from "@buddy/api-client";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+
+import { useI18n } from "../i18n";
+import type { Messages } from "../i18n/messages";
+import { errorMessage, useSession } from "../lib/session";
+
+/** The server's fixed `ai_recipient` values, by catalog key; any other value is a host name. */
+const RECIPIENTS: Record<string, keyof Messages["recipients"]> = {
+  "none: answers come from the app itself": "dev",
+  "none: a model on this server": "local",
+  "Anthropic (USA)": "anthropic",
+};
+
+/** Who receives the coach's data, in the language in use. */
+export function recipientLabel(value: string, t: Messages): string {
+  const key = RECIPIENTS[value];
+  return key ? t.recipients[key] : value;
+}
+
+export function findConsent(consents: Consents | null, purpose: ConsentPurpose): Consent | undefined {
+  return consents?.consents.find((c) => c.purpose === purpose);
+}
+
+/** The user's consents; `null` until loaded (or when loading failed, with `error` set). */
+export function useConsents() {
+  const { api, loggedIn } = useSession();
+  const [consents, setConsents] = useState<Consents | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setConsents(await api.getConsents());
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, [api]);
+
+  useEffect(() => {
+    if (loggedIn) void load();
+    else setConsents(null); // never show another account's consents after a switch
+  }, [load, loggedIn]);
+
+  /** Give or withdraw one consent and update the list. */
+  const set = useCallback(
+    async (purpose: ConsentPurpose, granted: boolean) => {
+      const updated = await api.setConsent(purpose, granted);
+      setConsents((current) =>
+        current
+          ? { ...current, consents: current.consents.map((c) => (c.purpose === purpose ? updated : c)) }
+          : current,
+      );
+      return updated;
+    },
+    [api],
+  );
+
+  return { consents, error, reload: load, set };
+}
+
+/** Pages a user without the health-data consent may still open. */
+const OPEN_PATHS = ["/settings", "/privacy"];
+
+/** Logged-in users without the current health-data consent see a blocking screen: agree, or
+ * delete the account (Settings and the privacy notice stay reachable). */
+export function ConsentGate({ children }: { children: ReactNode }) {
+  const { loggedIn } = useSession();
+  const { pathname } = useLocation();
+  const { t } = useI18n();
+  const { consents, error, reload, set } = useConsents();
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  if (!loggedIn || OPEN_PATHS.includes(pathname)) return <>{children}</>;
+  if (error)
+    return (
+      <main className="card">
+        <p role="alert" className="error">
+          {error}
+        </p>
+        <button type="button" className="secondary" onClick={() => void reload()}>
+          {t.tryAgain}
+        </button>
+      </main>
+    );
+  if (!consents) return null;
+  if (findConsent(consents, "health_data")?.current) return <>{children}</>;
+
+  async function agree() {
+    setBusy(true);
+    setSaveError(null);
+    try {
+      await set("health_data", true);
+    } catch (e) {
+      setSaveError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="card stack" aria-labelledby="consent-gate-title">
+      <h1 id="consent-gate-title">{t.consentGate.title}</h1>
+      <p>{t.consentGate.text}</p>
+      <p>
+        <Link to="/privacy">{t.login.noticeLink}</Link>
+      </p>
+      {saveError && (
+        <p role="alert" className="error">
+          {saveError}
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => void agree()}>
+          {busy ? t.consentGate.agreeing : t.consentGate.agree}
+        </button>
+      </div>
+      <p className="muted">
+        {t.consentGate.instead} <Link to="/settings">{t.consentGate.deleteLink}</Link>
+      </p>
+    </main>
+  );
+}
+
+/** Asks for the AI coach consent in place of the message box. */
+export function AiConsentCard({
+  recipient,
+  onAllow,
+}: {
+  /** The server's `ai_recipient`; unknown when the consents could not be loaded. */
+  recipient: string | undefined;
+  onAllow: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [declined, setDeclined] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function allow() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onAllow();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="consent-card" aria-labelledby="ai-consent-title">
+      <h2 id="ai-consent-title">{t.coach.consentTitle}</h2>
+      <p>
+        {t.coach.consentText(recipient === undefined ? t.privacy.aiRecipientUnknown : recipientLabel(recipient, t))}
+      </p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => void allow()}>
+          {busy ? t.coach.allowing : t.coach.allow}
+        </button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setDeclined(true)}>
+          {t.coach.notNow}
+        </button>
+      </div>
+      {declined && <p className="muted">{t.coach.stillOff}</p>}
+    </section>
+  );
+}
