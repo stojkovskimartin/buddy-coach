@@ -1,20 +1,28 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { createAthlete, logIn, PASSWORD, uniqueEmail } from "./support";
+import { createAthlete, logIn, mailedCode, PASSWORD, uniqueEmail } from "./support";
 
-test("signs up with the health-data consent, sets up the profile and reaches the dashboard", async ({ page }) => {
+test("signs up with the health-data consent, confirms the e-mail, sets up the profile and reaches the dashboard", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole("button", { name: "Create an account" }).click();
 
+  const email = uniqueEmail("signup");
   const form = page.getByRole("form", { name: "Create account" });
-  await form.getByLabel("Email").fill(uniqueEmail("signup"));
+  await form.getByLabel("Email").fill(email);
   await form.getByLabel("Password", { exact: true }).fill(PASSWORD);
   const create = form.getByRole("button", { name: "Create account" });
   const consent = form.getByRole("checkbox", { name: /processes my health data/ });
   await expect(consent).not.toBeChecked();
   await consent.check();
   await create.click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Check your inbox" })).toBeVisible();
+  const confirm = page.getByRole("form", { name: "Confirm e-mail" });
+  await confirm.getByLabel("Code from the e-mail").fill(await mailedCode(email));
+  await confirm.getByRole("button", { name: "Confirm" }).click();
 
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { level: 1, name: "About you" })).toBeVisible();
@@ -54,11 +62,16 @@ test("signs up in Macedonian and the profile keeps the language", async ({ page 
   await expect(page.getByRole("heading", { name: "Добредојде повторно" })).toBeVisible();
   await page.getByRole("button", { name: "Направи нова сметка" }).click();
 
+  const email = uniqueEmail("mk");
   const form = page.getByRole("form", { name: "Направи сметка" });
-  await form.getByLabel("Е-пошта").fill(uniqueEmail("mk"));
+  await form.getByLabel("Е-пошта").fill(email);
   await form.getByLabel("Лозинка", { exact: true }).fill(PASSWORD);
   await form.getByRole("checkbox", { name: /здравствени податоци/ }).check();
   await form.getByRole("button", { name: "Направи сметка" }).click();
+
+  const confirm = page.getByRole("form", { name: "Потврди е-пошта" });
+  await confirm.getByLabel("Код од пораката").fill(await mailedCode(email));
+  await confirm.getByRole("button", { name: "Потврди" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "За тебе" })).toBeVisible();
   const profile = page.getByRole("form", { name: "Профил" });
@@ -90,3 +103,37 @@ test("onboarding refuses an athlete under 18", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/onboarding$/); // still no profile
 });
+
+test("a wrong code is refused and a new one can be asked for", async ({ page }) => {
+  const email = uniqueEmail("code");
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  const form = page.getByRole("form", { name: "Create account" });
+  await form.getByLabel("Email").fill(email);
+  await form.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await form.getByRole("checkbox", { name: /processes my health data/ }).check();
+  await form.getByRole("button", { name: "Create account" }).click();
+
+  const code = await mailedCode(email);
+  const confirm = page.getByRole("form", { name: "Confirm e-mail" });
+  await confirm.getByLabel("Code from the e-mail").fill(code === "000000" ? "111111" : "000000");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("alert")).toContainText("The code is wrong or has expired.");
+
+  // Logging in before confirming leads back to the code.
+  await page.getByRole("button", { name: "Back to log in" }).click();
+  await logInForm(page, email);
+  await expect(page.getByText("Your e-mail address is not confirmed yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Send a new code" }).click();
+  await expect(page.getByRole("status")).toContainText("a new code is on its way");
+  await confirm.getByLabel("Code from the e-mail").fill(code);
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+});
+
+async function logInForm(page: Page, email: string): Promise<void> {
+  const login = page.getByRole("form", { name: "Log in" });
+  await login.getByLabel("Email").fill(email);
+  await login.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await login.getByRole("button", { name: "Log in" }).click();
+}

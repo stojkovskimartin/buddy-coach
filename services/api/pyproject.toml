@@ -20,6 +20,7 @@ dependencies = [
     "garmin-fit-sdk>=21.222",
     "cryptography>=50.0.2",
     "tzdata>=2025.2",
+    "aiosmtplib>=5.1",
 ]
 
 [dependency-groups]
@@ -52,6 +53,7 @@ ignore = ["B008"]  # FastAPI uses function calls in default args (Depends)
 "alembic/**" = ["N999"]
 # Macedonian text is Cyrillic on purpose, so look-alike letters are expected there.
 "src/buddy_coach/coach/safety.py" = ["RUF001", "RUF003"]
+"src/buddy_coach/identity/mails.py" = ["RUF001"]
 "tests/agents/test_safety_macedonian.py" = ["RUF001", "RUF003"]
 "tests/agents/test_orchestrator.py" = ["RUF001", "RUF003"]
 

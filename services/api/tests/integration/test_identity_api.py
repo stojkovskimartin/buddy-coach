@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 import httpx
 import pytest
@@ -9,9 +10,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from buddy_coach.core.errors import ConflictError
+from buddy_coach.core.mail import CapturingMailer
 from buddy_coach.identity.events import UserRegistered
 from buddy_coach.identity.service import IdentityService
-from tests.support import DEFAULT_PASSWORD, RecordingEventBus, register_and_login
+from tests.support import (
+    DEFAULT_PASSWORD,
+    RecordingEventBus,
+    last_code,
+    register,
+    register_and_login,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -25,8 +33,8 @@ async def _login(client: httpx.AsyncClient, email: str = "athlete@example.com") 
     return tokens
 
 
-async def test_register_returns_user_and_publishes_event(
-    client: httpx.AsyncClient, event_bus: RecordingEventBus
+async def test_register_answers_check_email_and_mails_a_code(
+    client: httpx.AsyncClient, event_bus: RecordingEventBus, mailer: CapturingMailer
 ) -> None:
     response = await client.post(
         "/api/v1/auth/register",
@@ -36,24 +44,65 @@ async def test_register_returns_user_and_publishes_event(
             "health_data_consent": True,
         },
     )
-    assert response.status_code == 201
-    body = response.json()
-    assert body["email"] == "new.athlete@example.com"
-    assert "password" not in response.text
+    assert response.status_code == 202
+    assert response.json() == {"status": "check_email"}
     assert any(isinstance(e, UserRegistered) for e in event_bus.published)
+    [mail] = mailer.to("new.athlete@example.com")
+    assert "Enter this code" in mail.body
+    assert last_code(client, "new.athlete@example.com") in mail.subject
 
 
-async def test_duplicate_email_is_rejected_case_insensitively(client: httpx.AsyncClient) -> None:
+async def test_register_answers_the_same_for_a_taken_email_and_changes_nothing(
+    app: FastAPI, client: httpx.AsyncClient, mailer: CapturingMailer, event_bus: RecordingEventBus
+) -> None:
     await register_and_login(client, "dup@example.com")
     response = await client.post(
         "/api/v1/auth/register",
         json={
             "email": "DUP@example.com",
-            "password": DEFAULT_PASSWORD,
+            "password": "another-password-123",
             "health_data_consent": True,
+            "locale": "mk",
         },
     )
-    assert response.status_code == 409
+    assert response.status_code == 202
+    assert response.json() == {"status": "check_email"}
+    exists = mailer.to("dup@example.com")[-1]
+    assert exists.subject == "Веќе имаш сметка на Buddy Coach"
+    assert not re.search(r"\d{6}", exists.body)  # no code: nothing to confirm
+    assert sum(isinstance(e, UserRegistered) for e in event_bus.published) == 1
+    async with app.state.db.engine.connect() as conn:
+        consents = await conn.scalar(text("SELECT count(*) FROM consent_records"))
+    assert consents == 1  # the sign-up consent of the first registration only
+    old = await client.post(
+        "/api/v1/auth/login", json={"email": "dup@example.com", "password": DEFAULT_PASSWORD}
+    )
+    assert old.status_code == 200  # the password did not change
+
+
+async def test_registering_again_while_unverified_mails_a_new_code(
+    app: FastAPI, client: httpx.AsyncClient, mailer: CapturingMailer
+) -> None:
+    await register(client, "slow@example.com")
+    first = last_code(client, "slow@example.com")
+    await register(client, "slow@example.com")
+    assert len(mailer.to("slow@example.com")) == 1  # within the resend cooldown: no new mail
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE identity_email_codes SET created_at = now() - interval '2 minutes'")
+        )
+    await register(client, "slow@example.com")
+    assert len(mailer.to("slow@example.com")) == 2
+    second = last_code(client, "slow@example.com")
+    assert first != second  # (one chance in a million to be equal)
+    old = await client.post(
+        "/api/v1/auth/verify", json={"email": "slow@example.com", "code": first}
+    )
+    assert old.status_code == 400  # only the newest code is valid
+    new = await client.post(
+        "/api/v1/auth/verify", json={"email": "slow@example.com", "code": second}
+    )
+    assert new.status_code == 200
 
 
 async def test_closed_registration_refuses_new_accounts_but_not_logins(

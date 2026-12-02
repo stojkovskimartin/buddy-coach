@@ -483,26 +483,82 @@ describe("BuddyClient", () => {
   it("turns problem details into ApiError", async () => {
     const api = fakeApi({
       "POST /api/v1/auth/register": () =>
-        json(409, { code: "conflict", detail: "An account with this email already exists." }),
+        json(403, { code: "registration_closed", detail: "This server does not take new accounts." }),
     });
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
 
     const error = await client.register("a@b.ch", "long-password", true).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 409, code: "conflict" });
+    expect(error).toMatchObject({ status: 403, code: "registration_closed" });
   });
 
-  it("sends the health-data consent with the sign-up", async () => {
-    const api = fakeApi({ "POST /api/v1/auth/register": () => json(201, { id: "u1" }) });
+  it("sends the health-data consent and the mail language with the sign-up", async () => {
+    const api = fakeApi({ "POST /api/v1/auth/register": () => json(202, { status: "check_email" }) });
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
 
-    await client.register("a@b.ch", "long-password", true);
+    expect(await client.register("a@b.ch", "long-password", true, "mk")).toEqual({ status: "check_email" });
 
     expect(await api.calls[0]?.json()).toEqual({
       email: "a@b.ch",
       password: "long-password",
       health_data_consent: true,
+      locale: "mk",
     });
+  });
+
+  it("verifies the address with the code and stores the tokens", async () => {
+    const api = fakeApi({ "POST /api/v1/auth/verify": () => json(200, tokens(2)) });
+    const store = memoryTokenStore();
+    const client = new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch });
+
+    await client.verify("a@b.ch", "042317");
+
+    expect(await api.calls[0]?.json()).toEqual({ email: "a@b.ch", code: "042317" });
+    expect(api.calls[0]?.headers.get("Authorization")).toBeNull();
+    expect(await store.get()).toEqual(tokens(2));
+  });
+
+  it("asks for codes and resets the password without a session", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/verify/resend": () => json(202, { status: "check_email" }),
+      "POST /api/v1/auth/password/forgot": () => json(202, { status: "check_email" }),
+      "POST /api/v1/auth/password/reset": () => json(200, { status: "ok" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
+
+    await client.resendVerification("a@b.ch", "en");
+    await client.forgotPassword("a@b.ch");
+    await client.resetPassword("a@b.ch", "123456", "new-long-password");
+
+    expect(await api.calls[0]?.json()).toEqual({ email: "a@b.ch", locale: "en" });
+    expect(await api.calls[1]?.json()).toEqual({ email: "a@b.ch" });
+    expect(await api.calls[2]?.json()).toEqual({
+      email: "a@b.ch",
+      code: "123456",
+      new_password: "new-long-password",
+    });
+  });
+
+  it("keeps the session on a 401 from a code endpoint (no refresh loop)", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/verify": () => json(401, { code: "unauthenticated", detail: "x" }),
+    });
+    const onSessionExpired = vi.fn();
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch, onSessionExpired });
+
+    await expect(client.verify("a@b.ch", "123456")).rejects.toBeInstanceOf(ApiError);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it("reports too many attempts with its code", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/login": () =>
+        json(429, { code: "too_many_attempts", detail: "Too many attempts. Please wait a few minutes and try again." }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
+
+    await expect(client.login("a@b.ch", "pw")).rejects.toMatchObject({ status: 429, code: "too_many_attempts" });
   });
 
   it("reads consents and sets one by purpose", async () => {

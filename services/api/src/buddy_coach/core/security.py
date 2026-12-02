@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -44,6 +45,19 @@ def password_needs_rehash(password_hash: str) -> bool:
 def sha256_hex(value: str) -> str:
     """Hex SHA-256, used to store token identifiers without storing the tokens."""
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def derived_key(settings: Settings, label: str) -> bytes:
+    """A key for one purpose, derived from ``jwt_secret`` (HMAC-SHA256 with the label), so one
+    server secret serves several purposes without a value being usable for another."""
+    secret = settings.jwt_secret.get_secret_value().encode()
+    return hmac.new(secret, label.encode(), "sha256").digest()
+
+
+def keyed_hash(key: bytes, value: str) -> str:
+    """Hex HMAC-SHA256 of a value: stored instead of the value (codes, addresses, IPs), useless
+    without the server's key."""
+    return hmac.new(key, value.encode(), "sha256").hexdigest()
 
 
 class TokenType(StrEnum):

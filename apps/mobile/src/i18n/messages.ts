@@ -30,6 +30,18 @@ const en = {
       "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep and " +
       "wellbeing) to coach me. The privacy notice is in the web app.",
   },
+  verify: {
+    title: "Check your inbox",
+    sent: (email: string) =>
+      `We sent an e-mail to ${email}. Enter the 6-digit code from it to finish. If you already have an ` +
+      "account, the e-mail says so: go back and log in.",
+    unverified: "Your e-mail address is not confirmed yet. Enter the code we sent, or ask for a new one.",
+    code: "Code from the e-mail",
+    confirm: "Confirm",
+    resend: "Send a new code",
+    resent: "If the address still needs confirming, a new code is on its way.",
+    back: "Back to log in",
+  },
   home: {
     title: "Today",
     goalTypes: {
@@ -330,6 +342,9 @@ const en = {
     forbidden: "",
     consent_required: "",
     registration_closed: "",
+    email_not_verified: "",
+    invalid_code: "",
+    too_many_attempts: "",
     provider_error: "",
     reconnect_required: "",
     server_outdated: "",
@@ -363,6 +378,18 @@ const mk: Messages = {
     consent:
       "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
       "тренинг, сон и самочувство) за да ме тренира. Политиката за приватност е во веб-апликацијата.",
+  },
+  verify: {
+    title: "Провери ја поштата",
+    sent: (email) =>
+      `Испративме порака на ${email}. Внеси го кодот од 6 цифри од неа за да завршиш. Ако веќе имаш ` +
+      "сметка, тоа пишува во пораката: врати се назад и најави се.",
+    unverified: "Твојата е-пошта уште не е потврдена. Внеси го кодот што ти го испративме или побарај нов.",
+    code: "Код од пораката",
+    confirm: "Потврди",
+    resend: "Испрати нов код",
+    resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
+    back: "Назад кон најава",
   },
   home: {
     title: "Денес",
@@ -671,6 +698,9 @@ const mk: Messages = {
     forbidden: "Немаш дозвола за ова.",
     consent_required: "За ова е потребна твоја согласност.",
     registration_closed: "Овој сервер моментално не прима нови сметки.",
+    email_not_verified: "Твојата е-пошта уште не е потврдена. Внеси го кодот од пораката.",
+    invalid_code: "Кодот не е точен или истекол. Побарај нов.",
+    too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
     server_outdated:

@@ -83,6 +83,33 @@ weight, so targets and the coach always use it.
 Imports are idempotent by (source, external_id); the athlete's own rating is never overwritten
 by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) bring data in.
 
+## Accounts and e-mail
+
+Accounts v2 (ADR-0011) lives in `identity`:
+
+- Sign-up answers 202 `check_email` whether or not the address has an account; a new account
+  gets a 6-digit code (`identity_email_codes`: one active code per user and purpose, `verify` or
+  `reset`, stored as an HMAC-SHA256 with a key derived from `BUDDY_JWT_SECRET`; 15 minutes, 5
+  tries, a new one at most once a minute). `POST /auth/verify` confirms the address
+  (`identity_users.email_verified_at`) and logs in. Login refuses an unconfirmed address with 403
+  `email_not_verified`, only after a correct password. A password reset works the same way with a
+  `reset` code and revokes every refresh token.
+- Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
+  account, counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
+  a count; upserted atomically, committed before the action runs so failures count). Over the
+  limit: 429 `too_many_attempts` with `Retry-After`. The IP address is `request.client.host`; in
+  production uvicorn takes it from forwarded headers sent by Caddy's fixed address only.
+  `POST /account/delete` (privacy) uses the same limiter through `identity.deps`.
+- Mail (`core/mail.py`): a `Mailer` port with `SmtpMailer` (aiosmtplib; `BUDDY_SMTP_*`, TLS
+  `none`, `starttls` or `ssl`), `FileMailer` (JSON files, development and the end-to-end tests
+  only) and `CapturingMailer` (tests). Services put mails in an `Outbox` after their commit; they
+  are sent as FastAPI background tasks after the response. A failed send is logged by its error
+  type only; addresses, codes and bodies are never logged. Templates are plain text in English and
+  Macedonian (`identity/mails.py`), chosen by the request's `locale` or `Accept-Language`.
+- Nightly: `python -m buddy_coach.maintenance purge-unverified` deletes accounts unconfirmed for
+  7 days (with their consent records; they never had a token, so they hold nothing else) and
+  `purge-attempts` deletes expired codes and ended windows.
+
 ## Consent
 
 The `consent` module keeps every decision in an append-only table, `consent_records` (user,
@@ -91,8 +118,8 @@ Purposes are `health_data` and `ai_coach`; their current versions live in `conse
 and a consent counts only for the current version, so raising one asks everyone again.
 
 - Sign-up (`POST /auth/register`, served by the consent router so `identity` never imports
-  `consent`) needs `health_data_consent: true` and stores that consent in the account's
-  transaction. It is withdrawn only by deleting the account; users without it (accounts from
+  `consent`) needs `health_data_consent: true` and stores that consent in a new account's
+  transaction (a sign-up with a taken address stores nothing). It is withdrawn only by deleting the account; users without it (accounts from
   before consents existed) see a blocking screen in the web app: agree, or delete the account.
 - The Head Coach checks `health_data` and `ai_coach` after the input Safety Guard and before routing or any model
   call (`docs/agents.md`).

@@ -21,9 +21,13 @@ const RESET_DB = resolve(import.meta.dirname, "e2e/reset_db.py");
 // the same (key, work folder) are handed down through the environment.
 process.env.E2E_INTEGRATIONS_KEY ??= randomBytes(32).toString("base64url") + "=";
 process.env.E2E_WORK_DIR ??= mkdtempSync(join(tmpdir(), "buddy-e2e-"));
-/** The API runs here: no `.env` of the developer's is read; photos go to `media` (removed in teardown). */
+/** The API runs here: no `.env` of the developer's is read; photos go to `media`, mails to `mail`
+ * (removed in teardown). */
 export const WORK_DIR = process.env.E2E_WORK_DIR;
 mkdirSync(join(WORK_DIR, "media"), { recursive: true });
+/** E-mails the API sends (codes) land here as JSON files; `mailedCode` in e2e/support.ts reads them. */
+export const MAIL_DIR = join(WORK_DIR, "mail");
+mkdirSync(MAIL_DIR, { recursive: true });
 
 // Only the settings below reach the API: a developer's own BUDDY_* variables (real provider
 // keys, another database) are left out.
@@ -40,6 +44,10 @@ export const apiEnv: Record<string, string> = {
   BUDDY_VISION_PROVIDER: "dev", // food recognition with a fixed result, no model
   BUDDY_INTEGRATIONS_KEY: process.env.E2E_INTEGRATIONS_KEY,
   BUDDY_MEDIA_DIR: join(WORK_DIR, "media"),
+  BUDDY_MAIL_BACKEND: "file", // development only; the server refuses it elsewhere
+  BUDDY_MAIL_DIR: MAIL_DIR,
+  // Every test browser comes from one address, so the per-IP limits would stop the run.
+  BUDDY_ATTEMPT_LIMITS: "false",
   BUDDY_CORS_ORIGINS: WEB_URL,
   BUDDY_OAUTH_REDIRECT_URL: `${WEB_URL}/connections/callback`,
   BUDDY_LOG_LEVEL: "WARNING",

@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-02, 21:35
+Last update: 2026-12-03, 09:00
 
 ## How to run it
 
@@ -102,8 +102,9 @@ pull request numbers.
 | #61 | Free hosting prepared: `infra/production` runs Caddy (automatic HTTPS, the web app, `/api/*` to the API, HSTS and the app's CSP plus `frame-ancestors` as headers, no access logs), the API (one worker, forwarded headers from Caddy only) and PostgreSQL on an internal network, with memory limits and logs in the journal for 14 days; `deploy.sh` (dump before migrations, build, health check), nightly `backup.sh` (database and photos encrypted with age, to Backblaze B2 with a key that cannot delete and Object Lock for 15 days; 14 daily and 8 weekly by lifecycle rules), `restore.sh` drill on the laptop, nightly photo clean-up (`python -m buddy_coach.maintenance`: expired meal photos of every user, folders of deleted accounts); production refuses the development database password and non-https CORS origins; `BUDDY_REGISTRATION_OPEN=false` refuses sign-ups (403 `registration_closed`); privacy notice: logs kept 14 days, the app and web server keep no access logs with IP addresses; beginner guide docs/hosting.md (Oracle Cloud Always Free in Zurich, DuckDNS) – ADR-0010 | +12, +1 frontend (web 1) |
 | #62 | Browser end-to-end tests: Playwright clicks through every web feature in Chromium against the real API (development coach, fake Withings and WHOOP, its own database emptied each run, demo athlete seeded, no developer `.env` read): sign-up with consent and onboarding (also in Macedonian, refused under 18), login, check-in and check-in history, goals (achieved, abandoned, reactivated), typed-in food and day switching, meal photo, weight, training (log, feedback, delete), progress charts and periods, coach consent, answer and withdrawal, Withings and WHOOP connect/sync, language, theme, data download, account deletion, privacy notice; `pnpm e2e` and a CI job "End-to-end (browser)"; fix: a new profile takes the app's language (was the browser's, so Macedonian sign-ups got an English coach) | +27 e2e, +1 frontend (web 1) |
 | #63 | Food photo recognition: "Recognise" on each of today's meal photos (web) where the server has it on; a module `recognition` sends the photo, shrunk to 768 px and re-encoded without metadata, with a fixed prompt and nothing else to the configured vision model (`BUDDY_VISION_PROVIDER`: off by default, `dev` fixed pasta dish for development and tests, `openai_compatible` e.g. Ollama `qwen2.5vl:7b`; 90 s, no retries); a consent of its own (`food_photos_ai`, asked with the coach's card naming the recipient, a switch in Settings, in the privacy notice); the answer is parsed strictly (1-8 items, plain names, grams 1-2000 rounded to 5) or refused (502), never logged; the dish and editable rows (name, grams "estimate — check it") lead to the Open Food Facts search or the typed-in form, nothing is logged until the user adds an item; a spinner with Cancel; one model call at a time and one request per user (429 `recognition_busy`), no database connection held while waiting, the answer capped at 64 KiB and 90 s in all, at most 90 s in the queue (503 `recognition_unavailable`), a cancelled request does not call the model; in production a model's URL (vision and coach) must be https unless it is local; the coach imports neither `media` nor `recognition` (test); English and Macedonian – ADR-0012 | +116, +16 frontend (client 2, web 14), +1 e2e |
+| #64 | Accounts v2 (server): sign-up answers 202 "check your inbox" for new and taken addresses alike (a taken one gets an "account exists" mail, its password and consent untouched); a 6-digit code by e-mail confirms the address and logs in (`POST /auth/verify`, valid 15 minutes, burned after 5 wrong tries, a new one at most once a minute, stored as an HMAC); login refuses an unconfirmed address with 403 `email_not_verified` only after a correct password; password reset by code (`/auth/password/forgot`, `/reset`: marks the address confirmed, logs out every device); attempt limits per IP address and per account on login, sign-up, codes, reset and account deletion in PostgreSQL (HMAC'd keys, 429 `too_many_attempts` with `Retry-After`, no lockout); mail port with SMTP (STARTTLS/SSL), Mailpit in development, plain-text mails in English and Macedonian sent after the commit, nothing logged but the error type; production refuses open registration without a real mail provider; nightly `purge-unverified` (7 days) and `purge-attempts`; web and phone sign-up with the code step (new code, wrong code, login before confirming); end-to-end tests read the code from mail files – ADR-0011 (supersedes ADR-0004) | +48, +8 frontend (client 4, web 2, mobile 2), +1 e2e |
 
-Totals: backend 895 tests, frontend 432 tests (shared 55, client 39, web 185, mobile 153), e2e 28; CI green (lint, strict types, tests, no API contract drift, browser end-to-end).
+Totals: TOTALS_PLACEHOLDER
 
 ## In progress
 
@@ -114,8 +115,8 @@ Totals: backend 895 tests, frontend 432 tests (shared 55, client 39, web 185, mo
 The owner's priorities of 20 Nov 2026, challenged by an agent; one at a time, each challenged
 before coding and reviewed after (tracker 12.x):
 
-1. Accounts v2: e-mail verification, password reset by code, login limits and a free CAPTCHA,
-   secure cookies on the web [12.8].
+1. Accounts v2 [12.8]: server, client and the sign-up code step done (#64); next the "Forgot
+   password" screens on web and phone (PR B), then secure cookies on the web (PR C).
 2. Second factor: authenticator app (TOTP) and passkeys with recovery codes, verified backup
    e-mail, device list; a reset still asks for the second factor. SMS codes left out: they cost
    money [12.9].
@@ -137,9 +138,10 @@ After that: quick actions, today's session card, latest stack versions [8.3.1, 4
 - Strava: its API agreement forbids using Strava data in AI models or similar applications, which
   includes an AI coach. Build it only with Strava's written permission; until then Strava workouts
   arrive through the phone health app or watch files.
-- E-mail sending (verification, password reset) needs a domain for reliable delivery, about
-  CHF 10 a year; the only cost in the plan. Free alternative: a Gmail address with an app
-  password, often landing in spam.
+- E-mail provider for sign-up and password-reset codes: an EU provider with a data processing
+  agreement, e.g. Infomaniak (Swiss) or Brevo (free tier); not Gmail (no DPA, spam). Reliable
+  delivery needs a domain of your own, about CHF 10 a year, the only cost in the plan. Until it is
+  set up (docs/hosting.md, step 9, "E-mail"), the server keeps registration closed.
 - Food recognition: free by default with a model on your computer (Ollama); a hosted model
   (OpenAI, paid; Gemini free tier, which may use the photos for training) only by your choice.
 - A Macedonian crisis line for the mental-health reply: published numbers contradict each other, so

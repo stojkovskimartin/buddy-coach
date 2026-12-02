@@ -22,6 +22,7 @@ from sqlalchemy.engine import make_url
 
 from buddy_coach.coach.llm import DevLLMProvider, LLMProvider
 from buddy_coach.core.db import Database
+from buddy_coach.core.mail import CapturingMailer
 from buddy_coach.main import create_app
 from buddy_coach.models_registry import Base
 from tests.support import RecordingEventBus, make_settings
@@ -81,8 +82,17 @@ def llm_provider() -> LLMProvider:
 
 
 @pytest.fixture
+def mailer() -> CapturingMailer:
+    """Every mail the app sends, kept in memory."""
+    return CapturingMailer()
+
+
+@pytest.fixture
 async def app(
-    database_url: str, event_bus: RecordingEventBus, llm_provider: LLMProvider
+    database_url: str,
+    event_bus: RecordingEventBus,
+    llm_provider: LLMProvider,
+    mailer: CapturingMailer,
 ) -> AsyncIterator[FastAPI]:
     """App wired to the test database; all tables are emptied afterwards."""
     database = Database(database_url, use_null_pool=True)
@@ -91,6 +101,7 @@ async def app(
         database=database,
         event_bus=event_bus,
         llm_provider=llm_provider,
+        mailer=mailer,
     )
     yield application
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)

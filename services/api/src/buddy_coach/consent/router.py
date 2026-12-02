@@ -5,15 +5,22 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Header, status
 
 from buddy_coach.consent.deps import ConsentServiceDep
 from buddy_coach.consent.domain import ConsentPurpose, ai_recipient
 from buddy_coach.consent.schemas import ConsentIn, ConsentOut, ConsentsOut
 from buddy_coach.core.config import Settings
 from buddy_coach.core.deps import get_app_settings
-from buddy_coach.identity.deps import CurrentUserDep, get_identity_service
-from buddy_coach.identity.schemas import RegisterRequest, UserOut
+from buddy_coach.core.mail import mail_locale
+from buddy_coach.identity.deps import (
+    AttemptLimiterDep,
+    ClientIpDep,
+    CurrentUserDep,
+    get_identity_service,
+)
+from buddy_coach.identity.domain import AttemptAction, normalise_email
+from buddy_coach.identity.schemas import CheckEmailOut, RegisterRequest
 from buddy_coach.identity.service import IdentityService
 
 router = APIRouter()
@@ -21,8 +28,8 @@ router = APIRouter()
 
 @router.post(
     "/auth/register",
-    status_code=status.HTTP_201_CREATED,
-    response_model=UserOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CheckEmailOut,
     tags=["auth"],
     responses={
         status.HTTP_403_FORBIDDEN: {
@@ -31,21 +38,33 @@ router = APIRouter()
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "Invalid input, or health_data_consent missing or false"
         },
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "too_many_attempts (Retry-After)"},
     },
 )
 async def register(
     body: RegisterRequest,
     accounts: Annotated[IdentityService, Depends(get_identity_service)],
     consents: ConsentServiceDep,
-) -> UserOut:
-    """Create an account. Needs explicit consent to processing health data, which is stored
-    with the account in one transaction."""
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: Annotated[str | None, Header()] = None,
+) -> CheckEmailOut:
+    """Start a sign-up: the same 202 whether or not the address has an account. A new account
+    gets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.
+    Needs explicit consent to processing health data, which is stored with a new account in
+    one transaction."""
+    await limiter.check(AttemptAction.REGISTER, ip, normalise_email(body.email))
 
     async def record_consent(user_id: uuid.UUID) -> None:
         await consents.record(user_id, ConsentPurpose.HEALTH_DATA, granted=True)
 
-    user = await accounts.register(body.email, body.password, before_commit=record_consent)
-    return UserOut.model_validate(user)
+    await accounts.register(
+        body.email,
+        body.password,
+        before_commit=record_consent,
+        locale=mail_locale(body.locale, accept_language),
+    )
+    return CheckEmailOut()
 
 
 @router.get("/privacy/consents", response_model=ConsentsOut, tags=["privacy"])

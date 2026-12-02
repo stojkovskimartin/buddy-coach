@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,7 @@ from garmin_fit_sdk import Encoder, Profile
 
 from buddy_coach.core.config import Environment, Settings
 from buddy_coach.core.events import DomainEvent, Handler, InProcessEventBus
+from buddy_coach.core.mail import CapturingMailer
 
 TEST_JWT_SECRET = "test-secret-" + "x" * 40
 UNREACHABLE_DB_URL = "postgresql+asyncpg://nobody@127.0.0.1:1/none"
@@ -38,6 +40,10 @@ def production_settings(**overrides: Any) -> Settings:
             "anthropic_api_key": "test-key",
             "database_url": "postgresql+asyncpg://buddy:prod-password@127.0.0.1:1/none",
             "cors_origins": ["https://app.example.ch"],
+            "smtp_host": "mail.example.ch",
+            "smtp_port": 587,
+            "smtp_tls": "starttls",
+            "smtp_from": "Buddy Coach <no-reply@example.ch>",
             **overrides,
         },
     )
@@ -60,16 +66,45 @@ class RecordingEventBus(InProcessEventBus):
         await super().publish(event)
 
 
-async def register_and_login(
+def mailbox(client: httpx.AsyncClient) -> CapturingMailer:
+    """The capturing mailer of the app a test client talks to (see conftest)."""
+    transport = client._transport  # the in-process app behind the client
+    assert isinstance(transport, httpx.ASGITransport)
+    mailer = transport.app.state.mailer  # type: ignore[attr-defined]
+    assert isinstance(mailer, CapturingMailer)
+    return mailer
+
+
+def last_code(client: httpx.AsyncClient, email: str) -> str:
+    """The 6-digit code in the newest mail to an address."""
+    mails = mailbox(client).to(email.strip().lower())
+    assert mails, f"no mail to {email}"
+    match = re.search(r"\b\d{6}\b", mails[-1].body)
+    assert match, "the newest mail has no code"
+    return match.group()
+
+
+async def register(
     client: httpx.AsyncClient, email: str = "athlete@example.com", password: str = DEFAULT_PASSWORD
-) -> dict[str, str]:
-    """Create an account (with the health-data consent) and return auth headers for it."""
+) -> httpx.Response:
+    """Start a sign-up with the health-data consent (202, the code goes to the mailbox)."""
     response = await client.post(
         "/api/v1/auth/register",
         json={"email": email, "password": password, "health_data_consent": True},
     )
-    assert response.status_code == 201, response.text
-    tokens = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 202, response.text
+    return response
+
+
+async def register_and_login(
+    client: httpx.AsyncClient, email: str = "athlete@example.com", password: str = DEFAULT_PASSWORD
+) -> dict[str, str]:
+    """Create an account (with the health-data consent), confirm its address with the mailed
+    code and return auth headers for it."""
+    await register(client, email, password)
+    tokens = await client.post(
+        "/api/v1/auth/verify", json={"email": email, "code": last_code(client, email)}
+    )
     assert tokens.status_code == 200, tokens.text
     return {"Authorization": f"Bearer {tokens.json()['access_token']}"}
 

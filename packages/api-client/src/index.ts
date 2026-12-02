@@ -53,6 +53,9 @@ export type Consents = Schemas["ConsentsOut"];
 export type RecognitionStatus = Schemas["RecognitionStatusOut"];
 export type Recognition = Schemas["RecognitionOut"];
 export type RecognisedItem = Schemas["RecognisedItemOut"];
+export type CheckEmail = Schemas["CheckEmailOut"];
+/** The language of the e-mails the server sends (codes). */
+export type MailLocale = "en" | "mk";
 
 /** Where the app keeps its tokens: localStorage on web, the OS keychain/keystore on mobile. */
 export interface TokenStore {
@@ -93,7 +96,15 @@ export interface BuddyClientOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-const AUTH_FREE = ["/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh"];
+const AUTH_FREE = [
+  "/api/v1/auth/login",
+  "/api/v1/auth/register",
+  "/api/v1/auth/refresh",
+  "/api/v1/auth/verify",
+  "/api/v1/auth/verify/resend",
+  "/api/v1/auth/password/forgot",
+  "/api/v1/auth/password/reset",
+];
 
 /** The raw typed client plus convenience methods for the main flows. */
 type RefreshOutcome = "refreshed" | "expired" | "unavailable";
@@ -112,18 +123,63 @@ export class BuddyClient {
     this.raw.use(this.authMiddleware());
   }
 
-  /** Create an account; the user must have agreed to the processing of health data. */
-  async register(email: string, password: string, healthDataConsent: boolean): Promise<User> {
+  /**
+   * Start a sign-up; the user must have agreed to the processing of health data. The answer is
+   * the same whether or not the address has an account: a 6-digit code goes to the inbox, which
+   * `verify` takes.
+   */
+  async register(
+    email: string,
+    password: string,
+    healthDataConsent: boolean,
+    locale?: MailLocale,
+  ): Promise<CheckEmail> {
     return unwrap(
       await this.raw.POST("/api/v1/auth/register", {
-        body: { email, password, health_data_consent: healthDataConsent },
+        body: { email, password, health_data_consent: healthDataConsent, ...(locale ? { locale } : {}) },
       }),
     );
   }
 
+  /** Log in; fails with `email_not_verified` (403) after a correct password while the address
+   * is unconfirmed, and with `too_many_attempts` (429) after too many tries. */
   async login(email: string, password: string): Promise<void> {
     const tokens = unwrap(await this.raw.POST("/api/v1/auth/login", { body: { email, password } }));
     await this.options.tokens.set(tokens);
+  }
+
+  /** Confirm the address with the e-mailed code; logs in (stores the tokens). A wrong or expired
+   * code fails with `invalid_code`. */
+  async verify(email: string, code: string): Promise<void> {
+    const tokens = unwrap(await this.raw.POST("/api/v1/auth/verify", { body: { email, code } }));
+    await this.options.tokens.set(tokens);
+  }
+
+  /** Ask for a new verification code (at most one a minute; always accepted). */
+  async resendVerification(email: string, locale?: MailLocale): Promise<void> {
+    unwrap(
+      await this.raw.POST("/api/v1/auth/verify/resend", {
+        body: { email, ...(locale ? { locale } : {}) },
+      }),
+    );
+  }
+
+  /** E-mail a code for a new password, if the address has an account (always accepted). */
+  async forgotPassword(email: string, locale?: MailLocale): Promise<void> {
+    unwrap(
+      await this.raw.POST("/api/v1/auth/password/forgot", {
+        body: { email, ...(locale ? { locale } : {}) },
+      }),
+    );
+  }
+
+  /** Set a new password with the e-mailed code; every device is logged out, so log in again. */
+  async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
+    unwrap(
+      await this.raw.POST("/api/v1/auth/password/reset", {
+        body: { email, code, new_password: newPassword },
+      }),
+    );
   }
 
   async logout(): Promise<void> {

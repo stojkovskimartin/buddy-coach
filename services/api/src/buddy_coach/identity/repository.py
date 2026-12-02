@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from buddy_coach.identity.models import RefreshToken, User
+from buddy_coach.identity.models import AttemptWindow, EmailCode, RefreshToken, User
 
 
 class IdentityRepository:
@@ -63,7 +64,71 @@ class IdentityRepository:
             .values(revoked_at=at, revoked_reason=reason)
         )
 
+    async def get_code(self, user_id: uuid.UUID, purpose: str) -> EmailCode | None:
+        """The user's active code for a purpose, locked for update."""
+        result = await self._session.execute(
+            select(EmailCode)
+            .where(EmailCode.user_id == user_id, EmailCode.purpose == purpose)
+            .with_for_update()
+        )
+        return result.scalar_one_or_none()
+
+    async def replace_code(
+        self, user_id: uuid.UUID, purpose: str, code_hmac: str, created_at: datetime, ttl: timedelta
+    ) -> None:
+        """Store a new code for a purpose, replacing the old one (one active code each)."""
+        await self.delete_code(user_id, purpose)
+        self._session.add(
+            EmailCode(
+                user_id=user_id,
+                purpose=purpose,
+                code_hmac=code_hmac,
+                expires_at=created_at + ttl,
+                attempts=0,
+                created_at=created_at,
+            )
+        )
+        await self._session.flush()
+
+    async def delete_code(self, user_id: uuid.UUID, purpose: str) -> None:
+        """Delete the user's code for a purpose, if any."""
+        await self._session.execute(
+            delete(EmailCode).where(EmailCode.user_id == user_id, EmailCode.purpose == purpose)
+        )
+
+    async def count_attempt(self, key_hmac: str, window_start: datetime) -> int:
+        """Add one attempt to a key's window (atomically) and return the window's count."""
+        statement = (
+            insert(AttemptWindow)
+            .values(key_hmac=key_hmac, window_start=window_start, count=1)
+            .on_conflict_do_update(
+                index_elements=[AttemptWindow.key_hmac, AttemptWindow.window_start],
+                set_={"count": AttemptWindow.count + 1},
+            )
+            .returning(AttemptWindow.count)
+        )
+        result = await self._session.execute(statement)
+        return int(result.scalar_one())
+
+    async def unverified_before(self, cutoff: datetime) -> list[uuid.UUID]:
+        """Accounts created before ``cutoff`` whose e-mail was never verified."""
+        result = await self._session.execute(
+            select(User.id).where(User.email_verified_at.is_(None), User.created_at < cutoff)
+        )
+        return list(result.scalars().all())
+
+    async def purge_expired(self, codes_before: datetime, windows_before: datetime) -> int:
+        """Delete expired codes and attempt windows that ended; returns how many rows."""
+        codes = await self._session.execute(
+            delete(EmailCode).where(EmailCode.expires_at < codes_before)
+        )
+        windows = await self._session.execute(
+            delete(AttemptWindow).where(AttemptWindow.window_start < windows_before)
+        )
+        return int(getattr(codes, "rowcount", 0) or 0) + int(getattr(windows, "rowcount", 0) or 0)
+
     async def erase(self, user_id: uuid.UUID) -> None:
-        """Delete the user's refresh tokens and the account itself."""
+        """Delete the user's codes, refresh tokens and the account itself."""
+        await self._session.execute(delete(EmailCode).where(EmailCode.user_id == user_id))
         await self._session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
         await self._session.execute(delete(User).where(User.id == user_id))

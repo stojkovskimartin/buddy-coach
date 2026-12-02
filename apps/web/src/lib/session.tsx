@@ -15,6 +15,7 @@ import {
   type GoalIn,
   type ImportResult,
   type IntegrationProvider,
+  type MailLocale,
   type MealDay,
   type MealEntry,
   type MealEntryIn,
@@ -45,8 +46,10 @@ import { errorText } from "../i18n";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
-  register(email: string, password: string, healthDataConsent: boolean): Promise<unknown>;
+  register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
   login(email: string, password: string): Promise<void>;
+  verify(email: string, code: string): Promise<void>;
+  resendVerification(email: string, locale?: MailLocale): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;
@@ -142,7 +145,10 @@ interface SessionValue {
   api: CoachApi;
   loggedIn: boolean;
   login(email: string, password: string): Promise<void>;
-  register(email: string, password: string, healthDataConsent: boolean): Promise<void>;
+  /** Start a sign-up; the e-mailed code then goes to `verify`. */
+  register(email: string, password: string, healthDataConsent: boolean, locale: MailLocale): Promise<void>;
+  /** Confirm the address with the e-mailed code and log in. */
+  verify(email: string, code: string): Promise<void>;
   logout(): Promise<void>;
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
@@ -178,11 +184,18 @@ export function SessionProvider({
     [client],
   );
   const register = useCallback(
-    async (email: string, password: string, healthDataConsent: boolean) => {
-      await client.register(email, password, healthDataConsent);
-      await login(email, password);
+    async (email: string, password: string, healthDataConsent: boolean, locale: MailLocale) => {
+      await client.register(email, password, healthDataConsent, locale);
     },
-    [client, login],
+    [client],
+  );
+  const verify = useCallback(
+    async (email: string, code: string) => {
+      await client.verify(email, code);
+      setNotice(null);
+      setLoggedIn(true);
+    },
+    [client],
   );
   const logout = useCallback(async () => {
     try {
@@ -205,8 +218,8 @@ export function SessionProvider({
   );
 
   const value = useMemo(
-    () => ({ api: client, loggedIn, login, register, logout, deleteAccount, notice }),
-    [client, loggedIn, login, register, logout, deleteAccount, notice],
+    () => ({ api: client, loggedIn, login, register, verify, logout, deleteAccount, notice }),
+    [client, loggedIn, login, register, verify, logout, deleteAccount, notice],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

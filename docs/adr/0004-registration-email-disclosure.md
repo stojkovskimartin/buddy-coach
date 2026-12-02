@@ -1,6 +1,6 @@
 # ADR-0004: Registration reveals whether an email exists (until email verification)
 
-- Status: accepted (temporary)
+- Status: superseded by ADR-0011 (2026-12-02)
 - Date: 2026-11-18
 
 ## Context

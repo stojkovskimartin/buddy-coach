@@ -92,8 +92,10 @@ function consents(health = GIVEN, ai = GIVEN, recipient = "Anthropic (USA)", pho
 
 function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
   return {
-    register: vi.fn(async () => ({})),
+    register: vi.fn(async () => ({ status: "check_email" })),
     login: vi.fn(async () => undefined),
+    verify: vi.fn(async () => undefined),
+    resendVerification: vi.fn(async () => undefined),
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE),
     saveProfile: vi.fn(async (p: ProfileIn) => ({ ...PROFILE, ...p })),
@@ -270,7 +272,7 @@ describe("web app", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Email or password is incorrect.");
   });
 
-  it("registers with the health-data consent, then logs in", async () => {
+  it("registers with the health-data consent, then confirms the e-mail with the code", async () => {
     const api = fakeApi();
     renderAt("/login", api, false);
     await userEvent.click(screen.getByRole("button", { name: /Create an account/ }));
@@ -286,8 +288,54 @@ describe("web app", () => {
 
     await userEvent.click(consent);
     await userEvent.click(screen.getByRole("button", { name: "Create account" }));
-    await waitFor(() => expect(api.login).toHaveBeenCalled());
-    expect(api.register).toHaveBeenCalledWith("new@example.com", "long-password-1", true);
+    expect(await screen.findByRole("heading", { name: "Check your inbox" })).toBeInTheDocument();
+    expect(api.register).toHaveBeenCalledWith("new@example.com", "long-password-1", true, "en");
+    expect(api.login).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    expect(api.resendVerification).toHaveBeenCalledWith("new@example.com", "en");
+    expect(await screen.findByRole("status")).toHaveTextContent("a new code is on its way");
+
+    const form = screen.getByRole("form", { name: "Confirm e-mail" });
+    await userEvent.type(within(form).getByLabelText("Code from the e-mail"), "04 23-17");
+    await userEvent.click(within(form).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(api.verify).toHaveBeenCalledWith("new@example.com", "042317"));
+    expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+  });
+
+  it("shows a wrong code's error and stays on the code step", async () => {
+    const api = fakeApi({
+      verify: vi.fn(async () => {
+        throw new ApiError(400, "invalid_code", "The code is wrong or has expired. Ask for a new one.");
+      }),
+    });
+    renderAt("/login", api, false);
+    await userEvent.click(screen.getByRole("button", { name: /Create an account/ }));
+    await userEvent.type(screen.getByLabelText("Email"), "new@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "long-password-1");
+    await userEvent.click(screen.getByRole("checkbox", { name: /processes my health data/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await userEvent.type(await screen.findByLabelText("Code from the e-mail"), "111111");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The code is wrong or has expired.");
+    expect(screen.getByRole("heading", { name: "Check your inbox" })).toBeInTheDocument();
+  });
+
+  it("asks for the code when an unconfirmed account logs in", async () => {
+    const api = fakeApi({
+      login: vi.fn(async () => {
+        throw new ApiError(403, "email_not_verified", "Confirm your e-mail address with the code we sent.");
+      }),
+    });
+    renderAt("/login", api, false);
+    await userEvent.type(screen.getByLabelText("Email"), "late@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "long-password-1");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByText(/not confirmed yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to log in" }));
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
 
   it("blocks the app until the health-data consent is given", async () => {

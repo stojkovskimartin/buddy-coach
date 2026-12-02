@@ -25,7 +25,8 @@ See [running.md](running.md#3-run-the-tests).
 ## End-to-end tests (browser)
 
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
-health-data consent and onboarding (also in Macedonian, and refused under 18), login, daily
+health-data consent, the e-mailed code (a wrong one refused, a new one asked for, login before
+confirming) and onboarding (also in Macedonian, and refused under 18), login, daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
 reactivated), typed-in food, switching the food day, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in), weight, training (log a workout,
@@ -39,9 +40,13 @@ privacy notice. Food search and barcodes need Open Food Facts on the internet an
 - **API** on port 8100: `e2e/reset_db.py` creates the database if needed, drops and recreates its
   `public` schema and migrates it (an empty database every run; only names like `buddy_e2e` or
   `buddy_e2e_2` are accepted), then uvicorn with `BUDDY_ENVIRONMENT=development`, the development
-  coach, the development food recogniser, fake providers and a new integrations key.
+  coach, the development food recogniser, fake providers, a new integrations key, e-mails written
+  as JSON files into the work folder's `mail` folder (`BUDDY_MAIL_BACKEND=file`; `mailedCode` in
+  `e2e/support.ts` reads the code) and the attempt limits off (`BUDDY_ATTEMPT_LIMITS=false`: every
+  test browser comes from one address). The server refuses both settings outside development and
+  tests.
 - **Isolated settings:** the API and the demo seed run in a temporary work folder (photos in its
-  `media` folder, removed after the run), so `services/api/.env` is never read, and `BUDDY_*`
+  `media` folder and mails in `mail`, removed after the run), so `services/api/.env` is never read, and `BUDDY_*`
   variables of your shell are dropped: real provider keys or another database never reach the
   tests.
 - **Demo athlete** `e2e@example.com` (`python -m buddy_coach.demo`), seeded in `e2e/global-setup.ts`

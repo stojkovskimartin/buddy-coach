@@ -25,6 +25,25 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+class MailBackend(StrEnum):
+    """Where outgoing e-mails go."""
+
+    SMTP = "smtp"  # an SMTP server: Mailpit in development, the provider in production
+    FILE = "file"  # one file per mail in ``mail_dir``; development and tests only (end-to-end)
+
+
+class SmtpTls(StrEnum):
+    """How the SMTP connection is encrypted."""
+
+    NONE = "none"  # Mailpit on this computer only; refused in production
+    STARTTLS = "starttls"  # usually port 587
+    SSL = "ssl"  # implicit TLS, usually port 465
+
+
+# SMTP hosts that are only a local mail catcher (Mailpit), never a real provider.
+LOCAL_SMTP_HOSTS = {"", "localhost", "127.0.0.1", "::1", "mailpit", "mail"}
+
+
 class LLMProviderName(StrEnum):
     """Which LLM backs the coach agents."""
 
@@ -115,6 +134,19 @@ class Settings(BaseSettings):
     """Stand-ins for Withings and WHOOP without keys or internet; development and tests only."""
     registration_open: bool = True
     """False refuses new accounts (403 ``registration_closed``); existing accounts still log in."""
+    attempt_limits: bool = True
+    """Limits on sign-up, login, codes and account deletion per IP address and per account. Only
+    the end-to-end tests turn them off (every browser comes from one address); refused outside
+    development and tests."""
+    # E-mail (verification and password-reset codes). Development sends to Mailpit.
+    mail_backend: MailBackend = MailBackend.SMTP
+    mail_dir: str = "./mail"  # mail_backend "file" only
+    smtp_host: str = "localhost"
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str = "Buddy Coach <no-reply@buddy-coach.localhost>"
+    smtp_tls: SmtpTls = SmtpTls.NONE
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -167,6 +199,17 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         if self.fake_providers and self.integrations_key is None:
             msg = "fake_providers needs integrations_key (tokens are stored encrypted)"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _local_only_switches(self) -> Settings:
+        local = self.environment in {Environment.DEVELOPMENT, Environment.TEST}
+        if not local and self.mail_backend is MailBackend.FILE:
+            msg = "mail_backend 'file' is for development and tests only"
+            raise ValueError(msg)
+        if not local and not self.attempt_limits:
+            msg = "attempt_limits can be turned off in development and tests only"
             raise ValueError(msg)
         return self
 
@@ -230,6 +273,17 @@ class Settings(BaseSettings):
             self.vision_base_url
         ):
             msg = "vision_base_url must be https in production unless the model runs locally"
+            raise ValueError(msg)
+        # Sign-ups need the verification code to arrive: a real provider over TLS.
+        if self.registration_open and (
+            self.smtp_host.strip().lower() in LOCAL_SMTP_HOSTS
+            or self.smtp_tls is SmtpTls.NONE
+            or "localhost" in self.smtp_from
+        ):
+            msg = (
+                "registration_open needs an e-mail provider in production: smtp_host, smtp_from "
+                "and smtp_tls (starttls or ssl), not Mailpit"
+            )
             raise ValueError(msg)
         return self
 

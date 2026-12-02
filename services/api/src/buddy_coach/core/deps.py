@@ -9,6 +9,7 @@ from fastapi import Request
 
 from buddy_coach.core.config import Settings
 from buddy_coach.core.events import EventBus
+from buddy_coach.core.mail import Mailer
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -21,6 +22,12 @@ def get_event_bus(request: Request) -> EventBus:
     """The application's event bus."""
     bus: EventBus = request.app.state.event_bus
     return bus
+
+
+def get_mailer(request: Request) -> Mailer:
+    """The application's mailer (tests pass a capturing one to ``create_app``)."""
+    mailer: Mailer = request.app.state.mailer
+    return mailer
 
 
 Clock = Callable[[], datetime]
