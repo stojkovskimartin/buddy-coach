@@ -33,9 +33,13 @@ def production_settings(**overrides: Any) -> Settings:
     """Valid production settings (real LLM provider configured)."""
     return make_settings(
         environment=Environment.PRODUCTION,
-        llm_provider="anthropic",
-        anthropic_api_key="test-key",
-        **overrides,
+        **{
+            "llm_provider": "anthropic",
+            "anthropic_api_key": "test-key",
+            "database_url": "postgresql+asyncpg://buddy:prod-password@127.0.0.1:1/none",
+            "cors_origins": ["https://app.example.ch"],
+            **overrides,
+        },
     )
 
 

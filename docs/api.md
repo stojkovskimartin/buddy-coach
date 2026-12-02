@@ -8,7 +8,8 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 
 1. `POST /auth/register` `{email, password, health_data_consent: true}` → the account (password
    10–128 characters). Without `health_data_consent: true` it is 422 and no account is created;
-   the consent is stored with the account in one transaction.
+   the consent is stored with the account in one transaction. A server with
+   `BUDDY_REGISTRATION_OPEN=false` answers 403 `registration_closed` and creates nothing.
 2. `POST /auth/login` `{email, password}` → `{access_token, refresh_token, expires_in}`.
 3. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
 4. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
@@ -87,6 +88,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
 | `invalid_password` | 403 | The password confirming a sensitive action (account deletion) is wrong |
+| `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |
 | `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (e.g. `ai_coach`) |
 | `not_found` | 404 | Missing, or not yours |
 | `payload_too_large` | 413 | Upload larger than the endpoint accepts (photos and FIT files: 10 MB) |

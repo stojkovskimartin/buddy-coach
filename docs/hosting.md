@@ -1,0 +1,410 @@
+# Hosting Buddy Coach on one free server
+
+This guide puts Buddy Coach on the internet with HTTPS, nightly encrypted backups and a tested
+restore, for CHF 0 a month. Everything the server runs is in `infra/production/`; the reasons
+are in [ADR-0010](adr/0010-hosting.md). Plan an evening for steps 1 to 9 and an hour for
+steps 10 and 11.
+
+These steps reduce common risks. They do not make the server secure or legally compliant by
+themselves: you remain responsible for the server, the data on it and the privacy notice.
+
+What you need: a laptop with an SSH client (Windows 10/11 has one), a credit card for Oracle's
+identity check, a password manager, and a printer or pen and paper.
+
+## 1. Check these facts before you start
+
+Free offers change without notice. Open Oracle's page
+[Always Free Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)
+and check each point; if one differs, stop and ask before going on.
+
+| Fact | As of December 2026 |
+| --- | --- |
+| Home region | Chosen once at sign-up and **cannot be changed**. Always Free servers exist only in the home region. Choose **Switzerland North (Zurich), `eu-zurich-1`**. |
+| Ampere A1 (Arm) limits | 2 OCPUs and 12 GB memory in total (1,500 OCPU hours and 9,000 GB hours a month); it was 4 OCPUs and 24 GB until June 2026. |
+| E2.1.Micro (AMD) limits | Up to 2 servers, each 1/8 OCPU and 1 GB memory. |
+| Disk | 200 GB in total; each server's boot disk takes about 50 GB. |
+| Idle servers | Oracle may take back ("reclaim") a free server if over 7 days its CPU (95th percentile), network and, on A1, memory use all stay below 20 %. A server with few users can look idle. Your backups are the protection; read step 10 before you rely on the server. |
+| Credit card | Required to verify your identity. Always Free resources cost nothing; Oracle may place a small temporary hold. |
+| Capacity | A1 servers in Zurich are often "out of host capacity". Retry later (another day, another time of day). If it keeps failing, use the E2.1.Micro fallback below. |
+
+Never click "Upgrade to Pay As You Go" unless you have decided to: it removes the idle rule but
+anything outside the free limits is then billed.
+
+## 2. Create the Oracle account
+
+1. Sign up at https://www.oracle.com/cloud/free/. Home region: **Switzerland North (Zurich)**.
+2. Turn on two-factor sign-in for your Oracle account (Profile → Security, or the prompt after
+   the first login).
+3. Store the account password in your password manager.
+
+## 3. Create the server
+
+On your laptop, create an SSH key (once; press Enter for the default file and give it a
+passphrase):
+
+```bash
+ssh-keygen -t ed25519 -C buddy-coach-server
+```
+
+In the Oracle console: Compute → Instances → Create instance.
+
+- Name: `buddy-coach`.
+- Image: **Canonical Ubuntu 24.04** (not "Minimal", not Oracle Linux; this guide assumes Ubuntu
+  and its user `ubuntu`).
+- Shape: **VM.Standard.A1.Flex** with 2 OCPUs and 12 GB memory (Ampere, "Always Free-eligible").
+  Fallback when A1 is out of capacity: **VM.Standard.E2.1.Micro** (see "The 1 GB fallback").
+- Networking: create a new virtual cloud network with a public subnet; "Assign a public IPv4
+  address": yes.
+- SSH keys: "Upload public key files", choose `~/.ssh/id_ed25519.pub` (never the file without
+  `.pub`).
+- Boot volume: the default size.
+
+Write down the **public IP address** shown on the instance page. Log in:
+
+```bash
+ssh ubuntu@<public IP>
+```
+
+### The 1 GB fallback (E2.1.Micro)
+
+Everything works on 1 GB with these differences:
+
+- Add swap right after the first login:
+  ```bash
+  sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile
+  sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+  ```
+- Building the web app needs more memory than the server has, so build it on your laptop
+  (Docker Desktop) and copy the image over; the Micro is an AMD (x86) server like most laptops.
+  In the repository on the laptop:
+  ```bash
+  docker build -f infra/production/web.Dockerfile --build-arg DOMAIN=<your domain> -t buddy-coach-web:latest .
+  docker save buddy-coach-web:latest | gzip | ssh ubuntu@<public IP> 'gunzip | docker load'
+  ```
+  and deploy with `deploy.sh --no-web-build` (step 9 and step 12). Repeat both commands
+  whenever the web app changed.
+- No AI model on the server (Ollama needs several GB): the AI coach needs a paid provider.
+
+## 4. Open ports 80 and 443
+
+Two firewalls must both allow web traffic.
+
+**Oracle's firewall (security list):** Instance page → the subnet → the default security list →
+Add ingress rules: source `0.0.0.0/0`, TCP, destination port `80`; again for `443`. Port 22
+(SSH) is already open.
+
+**The server's firewall:** Oracle's Ubuntu images block everything except SSH with `iptables`
+rules. Do not install or enable `ufw`; it conflicts with these rules and Docker bypasses it.
+Do this **before installing Docker** (step 6), so Docker's own rules are not saved with yours:
+
+```bash
+sudo iptables -L INPUT --line-numbers   # find the line number of the REJECT rule (often 6)
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+sudo apt-get update && sudo apt-get install -y iptables-persistent
+sudo netfilter-persistent save
+```
+
+Use the REJECT rule's number instead of 6 if it differs. The new ACCEPT lines must come before it.
+
+## 5. Basic protection
+
+**SSH with keys only, no root login.** Oracle's images already work this way; make it explicit:
+
+```bash
+printf 'PasswordAuthentication no\nPermitRootLogin no\nKbdInteractiveAuthentication no\n' \
+  | sudo tee /etc/ssh/sshd_config.d/10-buddy.conf
+sudo systemctl restart ssh
+```
+
+Open a **second** terminal and check `ssh ubuntu@<public IP>` still works before closing the
+first one.
+
+**Automatic security updates:**
+
+```bash
+sudo apt-get install -y unattended-upgrades
+sudo dpkg-reconfigure -plow unattended-upgrades   # answer "Yes"
+```
+
+Updates that need a restart wait for one: run `sudo reboot` when you log in and see
+"System restart required". Docker starts the app again by itself.
+
+**Logs kept 14 days** (step 13 explains how to read them). After cloning the repository in step 8:
+
+```bash
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo cp ~/buddy-coach/infra/production/journald.conf /etc/systemd/journald.conf.d/buddy.conf
+sudo systemctl restart systemd-journald
+```
+
+## 6. Install Docker and the tools
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo apt-get install -y git age rclone
+sudo usermod -aG docker ubuntu
+exit
+```
+
+Log in again so the group applies, then check `docker run --rm hello-world`.
+
+**Warning:** membership in the `docker` group is equal to root access to the server. The
+`ubuntu` user already has root rights through `sudo` without a password on Oracle's images, so
+treat your SSH key (and its passphrase) as the key to everything on the server, including all
+health data. Never add other people to this server.
+
+## 7. A free domain (DuckDNS)
+
+1. Sign in at https://www.duckdns.org (with a GitHub or Google account).
+2. Add a subdomain, e.g. `buddy-coach-martin` → your domain is `buddy-coach-martin.duckdns.org`.
+3. Enter the server's public IP in "current ip" and press "update ip". The IP stays the same
+   while the server exists, so no update script is needed.
+4. Check from your laptop: `nslookup <your domain>` shows the IP.
+
+**If the domain ever changes**, everything tied to it changes too:
+
+- `DOMAIN` in `infra/production/.env`, then `deploy.sh` (the web app is rebuilt, because the
+  API address and the Content Security Policy are built into it; CORS and the OAuth callback
+  follow `DOMAIN` by themselves);
+- the callback URL in your Withings and WHOOP developer apps
+  (`https://<new domain>/connections/callback`);
+- the phone app's `EXPO_PUBLIC_API_BASE_URL`;
+- everyone logs in again (the browser keeps logins per domain).
+
+## 8. The code and the settings file
+
+```bash
+cd ~
+git clone https://github.com/stojkovskimartin/buddy-coach.git buddy-coach
+cd buddy-coach/infra/production
+cp .env.production.example .env
+chmod 600 .env
+nano .env
+```
+
+If the repository is private by then, add a read-only deploy key (GitHub → repository →
+Settings → Deploy keys) instead of using your own credentials on the server.
+
+Fill in `.env` as its comments say. Generate each secret on the server:
+
+```bash
+openssl rand -hex 32   # POSTGRES_PASSWORD
+openssl rand -hex 48   # BUDDY_JWT_SECRET
+```
+
+Copy each value into `.env` and nowhere else (no chat, no e-mail). Save `.env`'s content in your
+password manager too: without the database password the backups still restore, but the running
+server would have to be set up again.
+
+### AI coach
+
+The server refuses to start with the development stand-in model. Choose before the first
+deploy (also an open decision in `PROGRESS.md`):
+
+- **Free:** a model on this server with Ollama (Ampere A1 only). Answers take from several
+  seconds to a minute. Remove the `#` before the Ollama block in `.env`, and after the first
+  deploy download the model once:
+  `docker compose -f ~/buddy-coach/infra/production/compose.prod.yml exec ollama ollama pull qwen3:4b`.
+  The coach's data then never leaves the server.
+- **Paid:** a provider such as Anthropic, only after you signed its data processing agreement
+  and named it in the privacy notice. Free hosted tiers that may use the data for training are
+  not an option for health data.
+
+## 9. First deploy and your own account
+
+```bash
+~/buddy-coach/infra/production/scripts/deploy.sh
+```
+
+(1 GB fallback: `deploy.sh --no-web-build` after loading the web image, step 3.)
+
+It builds the images (the first time takes several minutes), starts everything, waits until the
+API is healthy and opens `https://<your domain>/`. Caddy gets the HTTPS certificate from Let's
+Encrypt by itself on the first visit.
+
+`BUDDY_REGISTRATION_OPEN=false` keeps strangers from creating accounts until Accounts v2 (e-mail
+verification, login limits) is done. To create your own account once:
+
+```bash
+cd ~/buddy-coach/infra/production
+sed -i 's/^BUDDY_REGISTRATION_OPEN=false/BUDDY_REGISTRATION_OPEN=true/' .env
+docker compose -f compose.prod.yml up -d
+```
+
+Sign up at `https://<your domain>/`, then close registration again:
+
+```bash
+sed -i 's/^BUDDY_REGISTRATION_OPEN=true/BUDDY_REGISTRATION_OPEN=false/' .env
+docker compose -f compose.prod.yml up -d
+```
+
+Check that `https://<your domain>/` shows the login page with a padlock and that a new sign-up
+is refused.
+
+## 10. Backups
+
+Each night the server dumps the database, packs the photos, encrypts both with `age` to your
+public key and uploads the file to Backblaze B2 (10 GB free). Only your private key can open
+it; the server never has it. The server's B2 key cannot delete, so someone who takes over the
+server cannot erase the backups; old backups are removed by the bucket's own rules.
+
+**B2 account and bucket**
+
+1. Sign up at https://www.backblaze.com/cloud-storage. Choose the region **EU Central** at
+   sign-up (it cannot be changed later). Turn on two-factor sign-in.
+2. Buckets → Create a bucket: a unique name such as `buddy-coach-backups-martin`, **Private**,
+   default encryption on, Object Lock off.
+3. The bucket → Lifecycle Settings → custom rules:
+   - prefix `daily/`: hide after **14** days, delete **1** day after hiding;
+   - prefix `weekly/`: hide after **56** days, delete **1** day after hiding.
+
+   That keeps the last 14 nightly and the last 8 Sunday backups.
+
+**An application key without delete.** The web console only offers keys that can delete, so
+create this one with the B2 command line tool on your laptop (needs Python; `uvx` comes with
+`uv`):
+
+```bash
+uvx b2 account authorize          # paste the master keyID and key from "Application Keys"
+uvx b2 key create --bucket buddy-coach-backups-martin buddy-server listBuckets,listFiles,readFiles,writeFiles
+uvx b2 account clear              # forget the master key on the laptop
+```
+
+It prints a keyID and a key: they go into `.env.backup` below. If the command's form changed,
+`uvx b2 key create --help` shows it.
+
+**Your encryption keys (on the laptop, never on the server)**
+
+```bash
+age-keygen -o buddy-backup-key.txt
+```
+
+(Windows: install age with `winget install FiloSottile.age`, or use WSL, see step 11.) It
+prints `Public key: age1...`. Then:
+
+1. Copy the whole content of `buddy-backup-key.txt` (the line `AGE-SECRET-KEY-...`) into your
+   password manager as "Buddy Coach backup key".
+2. Write the `AGE-SECRET-KEY-...` line on paper and keep it with your important documents.
+3. Without this key no backup can ever be opened. Nobody, including Backblaze, can recover it.
+
+**On the server**
+
+```bash
+cd ~/buddy-coach/infra/production
+cp .env.backup.example .env.backup
+chmod 600 .env.backup
+nano .env.backup   # bucket name, keyID, key, and the PUBLIC key age1...
+sudo cp systemd/buddy-* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer
+sudo systemctl start buddy-backup.service      # a first backup now
+journalctl -u buddy-backup.service --since today
+```
+
+The last line should say `Backup uploaded: buddy-....tar.age`, and the file appears in the
+bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
+backup at 03:15, server time UTC). The clean-up removes meal photos past their retention period
+and photo folders of deleted accounts.
+
+## 11. Restore drill (on your laptop)
+
+A backup counts only once a restore worked. Do this now, then every three months and after big
+changes.
+
+On Windows use WSL (`wsl --install`, then Ubuntu) with Docker Desktop's WSL integration turned
+on; on macOS or Linux a terminal is enough.
+
+```bash
+sudo apt-get install -y age rclone   # macOS: brew install age rclone
+git clone https://github.com/stojkovskimartin/buddy-coach.git && cd buddy-coach
+cp infra/production/.env.backup.example infra/production/.env.backup
+chmod 600 infra/production/.env.backup
+```
+
+Fill in `.env.backup` like on the server, and set `AGE_IDENTITY` to a file holding your private
+key (paste it from the password manager into e.g. `~/buddy-backup-key.txt`, `chmod 600`). Then:
+
+```bash
+infra/production/scripts/restore.sh
+```
+
+It downloads the newest backup, decrypts it, restores it into a throwaway database container and
+prints the rows per table and a photo check; it ends with "Restore drill passed" or a clear
+failure. Afterwards delete the key file from the laptop (`rm ~/buddy-backup-key.txt`).
+
+Last successful restore drill: ____________ (write the date here when it passes)
+
+**Real disaster** (server gone): set up a new server with steps 3 to 10, then on the laptop, in
+the repository, download the newest backup, decrypt it and copy it over:
+
+```bash
+set -a && source infra/production/.env.backup && set +a
+rclone lsf "b2:$B2_BUCKET/daily/"                  # the newest name is last
+rclone copyto "b2:$B2_BUCKET/daily/<newest name>" backup.tar.age
+age -d -i ~/buddy-backup-key.txt backup.tar.age > backup.tar
+scp backup.tar ubuntu@<public IP>:~
+rm backup.tar backup.tar.age ~/buddy-backup-key.txt
+```
+
+On the server:
+
+```bash
+cd ~ && tar -xf backup.tar          # gives db.dump and photos.tar
+c="docker compose -f ~/buddy-coach/infra/production/compose.prod.yml"
+$c exec -T db pg_restore -U buddy -d buddy --clean --if-exists --no-owner < db.dump
+$c exec -T api tar -C /app/media -xf - < photos.tar
+$c restart api
+rm -f backup.tar db.dump photos.tar
+```
+
+## 12. Updating
+
+```bash
+~/buddy-coach/infra/production/scripts/deploy.sh
+```
+
+It pulls the latest `main`, saves a database dump in `infra/production/backups/` (the five
+newest are kept), rebuilds, restarts (database changes run as the API starts) and checks the
+API and the HTTPS page. The site is unavailable for a minute or so.
+
+### When a deploy fails
+
+1. Read the API's log: `docker compose -f ~/buddy-coach/infra/production/compose.prod.yml logs --tail 50 api`.
+2. To go back to the previous version and the data before the update:
+   ```bash
+   cd ~/buddy-coach
+   c="docker compose -f infra/production/compose.prod.yml"
+   git log --oneline -5                      # the commit before the update
+   git checkout <that commit>
+   $c stop api
+   $c exec -T db psql -U buddy -d postgres -c "DROP DATABASE buddy WITH (FORCE)" -c "CREATE DATABASE buddy OWNER buddy"
+   $c exec -T db pg_restore -U buddy -d buddy --no-owner < infra/production/backups/<newest pre-deploy file>.dump
+   $c build api caddy && $c up -d
+   git checkout main                         # once a fix is on main, deploy.sh again
+   ```
+
+## 13. Logs
+
+All containers log to the server's journal, kept 14 days (step 5). There are no access logs:
+neither Caddy nor the API records visitors' IP addresses per request, and Caddy's error log
+drops them. The app's own logs carry ids, never health data.
+
+```bash
+c="docker compose -f ~/buddy-coach/infra/production/compose.prod.yml"
+$c ps                         # what runs, and whether it is healthy
+$c logs --tail 100 api        # the API (also: caddy, db)
+journalctl -t buddy-coach-prod-api-1 --since "1 hour ago"
+journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days ago"
+```
+
+## 14. What is not included
+
+- **E-mail:** the server sends none (no verification, no password reset); Accounts v2 adds it,
+  and reliable delivery needs a domain of your own (open decision in `PROGRESS.md`).
+- **Monitoring and alerts:** nothing tells you when the site is down, a backup failed or the
+  disk is full. Look at the site and at `journalctl -u buddy-backup.service` weekly.
+- **High availability:** one server; if it or Oracle's Zurich region is down, so is Buddy Coach.
+- **Legal:** the privacy notice still lacks the controller, contact and hosting details, and a
+  legal review; a data processing agreement with every provider that receives data is needed
+  before others use the server (`SECURITY.md`).

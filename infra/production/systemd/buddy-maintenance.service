@@ -1,0 +1,11 @@
+# Nightly clean-up of photos (scripts/maintenance.sh). Install: docs/hosting.md, step 10.
+# Assumes the default user "ubuntu" and the repository in /home/ubuntu/buddy-coach.
+[Unit]
+Description=Buddy Coach nightly photo clean-up
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/home/ubuntu/buddy-coach/infra/production/scripts/maintenance.sh

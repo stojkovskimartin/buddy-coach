@@ -1,0 +1,112 @@
+"""The nightly jobs: purge of expired meal photos and sweep of photo folders without an account."""
+
+from __future__ import annotations
+
+import io
+import uuid
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from PIL import Image
+
+from buddy_coach.core.deps import get_clock
+from buddy_coach.maintenance import purge_meal_photos, sweep_photo_folders
+from buddy_coach.media.deps import get_photo_storage
+from buddy_coach.media.storage import LocalPhotoStorage
+from tests.support import VALID_PROFILE, register_and_login
+
+pytestmark = pytest.mark.integration
+
+URL = "/api/v1/photos"
+UPLOADED_AT = datetime(2026, 11, 18, 23, 30, tzinfo=UTC)  # 19 Nov in Zurich
+
+
+@pytest.fixture(autouse=True)
+def storage(app: FastAPI, tmp_path: Path) -> Iterator[LocalPhotoStorage]:
+    store = LocalPhotoStorage(str(tmp_path))
+    app.dependency_overrides[get_clock] = lambda: lambda: UPLOADED_AT
+    app.dependency_overrides[get_photo_storage] = lambda: store
+    yield store
+    app.dependency_overrides.pop(get_clock, None)
+    app.dependency_overrides.pop(get_photo_storage, None)
+
+
+def _files(root: Path) -> list[str]:
+    return sorted(p.name for p in root.rglob("*.jpg"))
+
+
+def _folders(root: Path) -> set[str]:
+    return {p.name for p in root.iterdir() if p.is_dir()}
+
+
+def _jpeg() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (300, 300), "green").save(out, format="JPEG")
+    return out.getvalue()
+
+
+async def _upload(client: httpx.AsyncClient, headers: dict[str, str], kind: str) -> str:
+    response = await client.post(
+        URL,
+        params={"kind": kind},
+        content=_jpeg(),
+        headers={**headers, "Content-Type": "image/jpeg"},
+    )
+    assert response.status_code == 201, response.text
+    photo_id: str = response.json()["id"]
+    return photo_id
+
+
+async def _athlete(client: httpx.AsyncClient, email: str) -> dict[str, str]:
+    headers = await register_and_login(client, email)
+    await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
+    return headers
+
+
+async def _ids(client: httpx.AsyncClient, headers: dict[str, str]) -> set[str]:
+    photos = (
+        await client.get(URL, params={"from": "2026-11-01", "to": "2026-11-30"}, headers=headers)
+    ).json()
+    return {p["id"] for p in photos}
+
+
+async def test_purge_removes_only_meal_photos_past_the_retention_period(
+    app: FastAPI, client: httpx.AsyncClient, storage: LocalPhotoStorage, tmp_path: Path
+) -> None:
+    headers = await _athlete(client, "athlete@example.com")
+    meal = await _upload(client, headers, "meal")
+    progress = await _upload(client, headers, "progress")
+    settings, database = app.state.settings, app.state.db
+
+    # 90 days after 19 Nov is 17 Feb: still kept on that day (in Zurich), gone the day after.
+    last_day = datetime(2027, 2, 17, 12, 0, tzinfo=UTC)
+    assert await purge_meal_photos(settings, database, storage, lambda: last_day) == 0
+    assert await _ids(client, headers) == {meal, progress}
+
+    next_day = datetime(2027, 2, 17, 23, 30, tzinfo=UTC)  # already 18 Feb in Zurich
+    assert await purge_meal_photos(settings, database, storage, lambda: next_day) == 1
+    assert await _ids(client, headers) == {progress}
+    assert [name for name in _files(tmp_path) if meal in name] == []
+    assert len([name for name in _files(tmp_path) if progress in name]) == 2
+
+
+async def test_sweep_removes_folders_without_an_account_only(
+    app: FastAPI, client: httpx.AsyncClient, storage: LocalPhotoStorage, tmp_path: Path
+) -> None:
+    headers = await _athlete(client, "athlete@example.com")
+    kept = await _upload(client, headers, "progress")
+    orphan = uuid.uuid4()
+    await storage.put(orphan, uuid.uuid4(), b"full", b"thumb")
+    (tmp_path / "not-a-user").mkdir()  # anything else in the folder is left alone
+
+    assert await sweep_photo_folders(app.state.settings, app.state.db, storage) == 1
+    assert await sweep_photo_folders(app.state.settings, app.state.db, storage) == 0
+
+    assert str(orphan) not in _folders(tmp_path)
+    assert "not-a-user" in _folders(tmp_path)
+    assert await _ids(client, headers) == {kept}
+    assert len(_files(tmp_path)) == 2

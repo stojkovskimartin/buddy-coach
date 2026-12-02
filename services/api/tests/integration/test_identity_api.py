@@ -56,6 +56,31 @@ async def test_duplicate_email_is_rejected_case_insensitively(client: httpx.Asyn
     assert response.status_code == 409
 
 
+async def test_closed_registration_refuses_new_accounts_but_not_logins(
+    app: FastAPI, client: httpx.AsyncClient, event_bus: RecordingEventBus
+) -> None:
+    await register_and_login(client, "early@example.com")
+    app.state.settings = app.state.settings.model_copy(update={"registration_open": False})
+
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "late@example.com",
+            "password": DEFAULT_PASSWORD,
+            "health_data_consent": True,
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "registration_closed"
+    assert await _login(client, "early@example.com")
+    login = await client.post(
+        "/api/v1/auth/login", json={"email": "late@example.com", "password": DEFAULT_PASSWORD}
+    )
+    assert login.status_code == 401
+    assert sum(isinstance(e, UserRegistered) for e in event_bus.published) == 1
+
+
 async def test_short_password_is_rejected(client: httpx.AsyncClient) -> None:
     response = await client.post(
         "/api/v1/auth/register",

@@ -75,3 +75,15 @@ async def test_a_symlinked_user_folder_is_refused_and_nothing_outside_is_removed
     assert [(r.message, r.__dict__.get("user_id")) for r in caplog.records] == [
         ("photo_dir_not_deleted", str(user_id))
     ]
+
+
+async def test_owners_are_the_user_folders_only(tmp_path: Path) -> None:
+    storage = LocalPhotoStorage(str(tmp_path / "media"))
+    assert await storage.owners() == []  # no folder yet
+    user = uuid.uuid4()
+    await storage.put(user, uuid.uuid4(), b"full", b"thumb")
+    (tmp_path / "media" / "lost+found").mkdir()
+    (tmp_path / "media" / str(uuid.uuid4())).write_text("a file, not a folder")
+    (tmp_path / "media" / str(uuid.uuid4()).upper()).mkdir()  # not a name the app writes
+
+    assert await storage.owners() == [user]

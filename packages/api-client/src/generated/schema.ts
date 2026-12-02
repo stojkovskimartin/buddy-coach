@@ -2305,6 +2305,13 @@ export interface operations {
                     "application/json": components["schemas"]["UserOut"];
                 };
             };
+            /** @description This server takes no new accounts (registration_closed) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Invalid input, or health_data_consent missing or false */
             422: {
                 headers: {

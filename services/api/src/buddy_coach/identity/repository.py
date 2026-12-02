@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import delete, select, update
@@ -20,6 +21,11 @@ class IdentityRepository:
     async def get_user(self, user_id: uuid.UUID) -> User | None:
         """Return a user by id."""
         return await self._session.get(User, user_id)
+
+    async def existing_ids(self, user_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+        """Those of the given ids that belong to an account."""
+        result = await self._session.execute(select(User.id).where(User.id.in_(user_ids)))
+        return set(result.scalars().all())
 
     async def get_user_by_email(self, email: str) -> User | None:
         """Return a user by normalised email."""

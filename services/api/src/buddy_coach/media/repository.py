@@ -51,6 +51,13 @@ class PhotoRepository:
         )
         return result.scalars().all()
 
+    async def owners_of_meals_before(self, before: date) -> Sequence[uuid.UUID]:
+        """Ids of users with meal photos of days before ``before``."""
+        result = await self._session.execute(
+            select(Photo.user_id).where(Photo.kind == PhotoKind.MEAL, Photo.day < before).distinct()
+        )
+        return result.scalars().all()
+
     async def between(
         self, user_id: uuid.UUID, kind: PhotoKind | None, start: date, end: date
     ) -> Sequence[Photo]:

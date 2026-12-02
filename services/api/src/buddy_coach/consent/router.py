@@ -25,9 +25,12 @@ router = APIRouter()
     response_model=UserOut,
     tags=["auth"],
     responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "This server takes no new accounts (registration_closed)"
+        },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "Invalid input, or health_data_consent missing or false"
-        }
+        },
     },
 )
 async def register(

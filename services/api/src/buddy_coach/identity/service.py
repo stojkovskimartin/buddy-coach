@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
@@ -49,6 +49,13 @@ class InvalidPasswordError(PermissionDeniedError):
     title = "Invalid password"
 
 
+class RegistrationClosedError(PermissionDeniedError):
+    """This server takes no new accounts (``BUDDY_REGISTRATION_OPEN=false``)."""
+
+    code = "registration_closed"
+    title = "Registration closed"
+
+
 def normalise_email(email: str) -> str:
     """Emails are compared case-insensitively and without surrounding spaces."""
     return email.strip().lower()
@@ -69,11 +76,14 @@ class IdentityService:
         password: str,
         before_commit: Callable[[uuid.UUID], Awaitable[None]] | None = None,
     ) -> User:
-        """Create an account. Raises ConflictError if the email is taken.
+        """Create an account. Raises RegistrationClosedError if this server takes no new
+        accounts, ConflictError if the email is taken.
 
         ``before_commit`` runs with the new account's id in the same transaction, so what it
         stores (the consent given at sign-up) exists exactly when the account does.
         """
+        if not self._settings.registration_open:
+            raise RegistrationClosedError("This server does not take new accounts.")
         normalised = normalise_email(email)
         if await self._repo.get_user_by_email(normalised) is not None:
             raise ConflictError("An account with this email already exists.")
@@ -163,6 +173,10 @@ class IdentityService:
         if user is None:
             raise NotFoundError("User not found.")
         return user
+
+    async def existing_user_ids(self, user_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+        """Those of the given ids that belong to an account (blocked ones included)."""
+        return await self._repo.existing_ids(user_ids) if user_ids else set()
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord:
         """The account (email and creation time), for the data export."""
