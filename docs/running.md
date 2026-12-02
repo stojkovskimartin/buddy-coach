@@ -226,6 +226,9 @@ The test database is created and migrated automatically.
 Frontend: `pnpm install` once at the repo root (Node 22 + pnpm), then `pnpm test` for all
 frontend tests (API client, web, mobile).
 
+Browser end-to-end tests (API, web app and Chromium, started by the tests themselves, with the
+Docker database running): `pnpm e2e`. Setup and options: [testing.md](testing.md#end-to-end-tests-browser).
+
 ## 4. Web and mobile apps
 
 - **Web:** `pnpm --filter @buddy/web dev`, then open http://localhost:5173 (with the API running).

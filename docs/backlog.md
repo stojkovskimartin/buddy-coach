@@ -46,3 +46,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
 | Hosting: uptime monitoring with an alert, and e-mail sending (both left out of docs/hosting.md) | #61 | Before beta |
 | Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |
+| E2E: upload the Playwright traces and report as a CI artifact once `actions/upload-artifact` is pinned by SHA (the failure snapshots go to the log meanwhile) | #62 | Next CI change |
