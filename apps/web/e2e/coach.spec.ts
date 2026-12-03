@@ -33,7 +33,7 @@ test("withdrawing the AI consent in Settings brings the consent card back", asyn
   await expect(ai).not.toBeChecked();
   await ai.click(); // a controlled switch: it turns on once the server has saved the consent
   await expect(ai).toBeChecked();
-  await expect(page.getByText(/^Allowed on /)).toBeVisible();
+  await expect(page.getByText(/^Allowed on .* The coach's data goes to/)).toBeVisible();
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Coach" }).click();
   await expect(page.getByRole("button", { name: "How many calories should I eat today?" })).toBeVisible();

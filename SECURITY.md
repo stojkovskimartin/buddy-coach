@@ -12,9 +12,11 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
 
 - Collect only what a feature needs; every new data field needs a stated purpose.
 - Health data needs explicit, revocable consent per purpose (health processing, AI processing):
-  the `consent` module records each decision; sign-up needs the health-data consent, and the
-  coach calls no model without the AI consent (ADR-0009), and no meal photo goes to the vision
-  model without the food-photo consent (ADR-0012).
+  the `consent` module records each decision; sign-up needs the health-data consent, every
+  router that processes health data refuses without it (403 `consent_required`, ADR-0016; the
+  allow-list of open routers is checked by an architecture test), the coach calls no model
+  without the AI consent (ADR-0009), and no meal photo goes to the vision model without the
+  food-photo consent (ADR-0012). Export and account deletion never need a consent.
 - Never log health data, tokens, passwords, e-mailed codes, e-mail addresses or mail bodies. Logs
   carry ids, not content.
 - Never send names, emails or user ids to an LLM provider; send only the minimum task context.

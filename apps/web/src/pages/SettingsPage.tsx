@@ -55,8 +55,8 @@ export function SettingsPage() {
   );
 }
 
-/** The AI coach and food-photo consents (switches), the health-data consent and the privacy
- * notice. The food-photo switch shows where recognition is on, or while the consent is given. */
+/** The health-data, AI coach and food-photo consents (switches) and the privacy notice. The
+ * food-photo switch shows where recognition is on, or while the consent is given. */
 function PrivacyCard() {
   const { t } = useI18n();
   const { consents, error, set } = useConsents();
@@ -67,6 +67,8 @@ function PrivacyCard() {
   const allowed = ai?.current === true;
   const photos = findConsent(consents, "food_photos_ai");
   const photosAllowed = photos?.current === true;
+  const health = findConsent(consents, "health_data");
+  const healthAllowed = health?.current === true;
 
   async function toggle(purpose: ConsentPurpose, granted: boolean) {
     setBusy(true);
@@ -90,6 +92,21 @@ function PrivacyCard() {
       )}
       {consents && (
         <>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={healthAllowed}
+              disabled={busy}
+              onChange={(e) => void toggle("health_data", e.target.checked)}
+            />
+            {t.settings.healthLabel}
+          </label>
+          <p className="muted">
+            {healthAllowed && health?.changed_at
+              ? t.settings.aiGiven(new Date(health.changed_at).toLocaleDateString(t.dateLocale))
+              : t.settings.healthOff}
+          </p>
           <label className="checkbox">
             <input
               type="checkbox"
@@ -128,7 +145,6 @@ function PrivacyCard() {
           )}
         </>
       )}
-      <p>{t.settings.healthLine}</p>
       <p>
         <Link to="/privacy">{t.settings.noticeLink}</Link>
       </p>

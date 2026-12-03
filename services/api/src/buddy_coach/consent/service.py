@@ -12,17 +12,11 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from buddy_coach.consent.domain import (
-    CURRENT_VERSIONS,
-    WITHDRAW_BY_DELETION,
-    ConsentPurpose,
-    is_current,
-)
+from buddy_coach.consent.domain import CURRENT_VERSIONS, ConsentPurpose, is_current
 from buddy_coach.consent.models import ConsentRecord
 from buddy_coach.consent.repository import ConsentRepository
 from buddy_coach.consent.schemas import ConsentOut, ConsentRecordOut
 from buddy_coach.core.deps import Clock
-from buddy_coach.core.errors import ValidationFailedError
 
 logger = logging.getLogger(__name__)
 
@@ -64,12 +58,8 @@ class ConsentService:
         await self._session.flush()
 
     async def set(self, user_id: uuid.UUID, purpose: ConsentPurpose, granted: bool) -> ConsentOut:
-        """Give or withdraw consent. Health data is withdrawn only by deleting the account."""
-        if not granted and purpose in WITHDRAW_BY_DELETION:
-            raise ValidationFailedError(
-                "Consent to processing health data is needed to use the app. To withdraw it, "
-                "delete your account in Settings."
-            )
+        """Give or withdraw consent. Withdrawing ``health_data`` stops all processing of health
+        data (ADR-0016); what is stored stays until the account is deleted."""
         await self.record(user_id, purpose, granted)
         await self._session.commit()
         logger.info(

@@ -1,6 +1,6 @@
 # ADR-0009: Consent per purpose
 
-- Status: accepted
+- Status: accepted; withdrawal and server-side enforcement of `health_data` changed by ADR-0016
 - Date: 2026-11-24
 
 ## Context

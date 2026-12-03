@@ -863,7 +863,9 @@ export interface paths {
         get?: never;
         /**
          * Set Consent
-         * @description Give or withdraw consent for one purpose (for its current version).
+         * @description Give or withdraw consent for one purpose (for its current version). Without the
+         *     health-data consent every endpoint that processes health data answers 403
+         *     ``consent_required``; stored data stays until the account is deleted.
          */
         put: operations["set_consent_api_v1_privacy_consents__purpose__put"];
         post?: never;
@@ -3207,6 +3209,13 @@ export interface operations {
                     "application/json": components["schemas"]["WeightHistoryOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3239,6 +3248,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WeightOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3273,6 +3289,13 @@ export interface operations {
                     "application/json": components["schemas"]["WeightImportResult"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3302,6 +3325,13 @@ export interface operations {
                     "application/json": components["schemas"]["WeightSourceOut"][];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     delete_weight_api_v1_body_weights__weight_id__delete: {
@@ -3317,6 +3347,13 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3361,6 +3398,13 @@ export interface operations {
                     "application/json": components["schemas"]["CheckinOut"][];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3389,6 +3433,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CheckinOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No check-in for this day yet */
             404: {
@@ -3430,6 +3481,13 @@ export interface operations {
                     "application/json": components["schemas"]["CheckinOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3460,6 +3518,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CheckinOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No check-in for this day yet */
             404: {
@@ -3511,6 +3576,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CheckinOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3581,6 +3653,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecognitionStatusOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     list_goals_api_v1_goals_get: {
@@ -3602,6 +3681,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GoalOut"][];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3635,6 +3721,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GoalOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3671,6 +3764,13 @@ export interface operations {
                     "application/json": components["schemas"]["GoalOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3700,6 +3800,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderOut"][];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     disconnect_api_v1_integrations__provider__delete: {
@@ -3715,6 +3822,13 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3755,6 +3869,13 @@ export interface operations {
                     "application/json": components["schemas"]["SyncOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3785,6 +3906,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthorizeOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3883,6 +4011,13 @@ export interface operations {
                     "application/json": components["schemas"]["SyncOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3915,6 +4050,13 @@ export interface operations {
                     "application/json": components["schemas"]["DailyTotalsOut"][];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3945,6 +4087,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MealDayOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3979,6 +4128,13 @@ export interface operations {
                     "application/json": components["schemas"]["MealEntryOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4003,6 +4159,13 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4044,6 +4207,13 @@ export interface operations {
                     "application/json": components["schemas"]["TargetsOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description No profile yet (complete onboarding first) */
             404: {
                 headers: {
@@ -4074,6 +4244,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PhotoOut"][];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4111,6 +4288,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PhotoOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The file can be at most 10 MB. */
             413: {
@@ -4155,6 +4339,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not yours or gone */
             404: {
                 headers: {
@@ -4194,6 +4385,13 @@ export interface operations {
                 content: {
                     "image/jpeg": string;
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not yours or gone */
             404: {
@@ -4323,12 +4521,14 @@ export interface operations {
                     "application/json": components["schemas"]["ConsentOut"];
                 };
             };
-            /** @description Health-data consent is withdrawn only by deleting the account */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -4370,6 +4570,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProfileOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     put_profile_api_v1_profile_put: {
@@ -4393,6 +4600,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4424,6 +4638,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LoadOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4477,6 +4698,13 @@ export interface operations {
                     "application/json": components["schemas"]["WorkoutOut"][];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4509,6 +4737,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkoutOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4543,6 +4778,13 @@ export interface operations {
                     "application/json": components["schemas"]["ImportResult"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Larger than 10 MB */
             413: {
                 headers: {
@@ -4574,6 +4816,13 @@ export interface operations {
                     "application/json": components["schemas"]["ImportResult"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4603,6 +4852,13 @@ export interface operations {
                     "application/json": components["schemas"]["WorkoutSourceOut"][];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     delete_workout_api_v1_workouts__workout_id__delete: {
@@ -4618,6 +4874,13 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4664,6 +4927,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkoutOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not yours or gone */
             404: {

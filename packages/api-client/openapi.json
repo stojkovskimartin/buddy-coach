@@ -4044,6 +4044,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4088,6 +4091,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -4136,6 +4142,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4176,6 +4185,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           }
         },
         "security": [
@@ -4208,6 +4220,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "Not yours or gone"
@@ -4289,6 +4304,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4325,6 +4343,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "No check-in for this day yet"
@@ -4374,6 +4395,9 @@
             },
             "description": "Created"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4422,6 +4446,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "No check-in for this day yet"
@@ -4492,6 +4519,9 @@
               }
             },
             "description": "Created"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -4579,6 +4609,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           }
         },
         "security": [
@@ -4629,6 +4662,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4674,6 +4710,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -4735,6 +4774,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4776,6 +4818,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           }
         },
         "security": [
@@ -4806,6 +4851,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -4864,6 +4912,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -4910,6 +4961,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -5066,6 +5120,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5143,6 +5200,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5199,6 +5259,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5244,6 +5307,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5286,6 +5352,9 @@
           "204": {
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "404": {
             "description": "Not yours or gone"
           },
@@ -5325,6 +5394,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "No profile yet (complete onboarding first)"
@@ -5412,6 +5484,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5480,6 +5555,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "413": {
             "description": "The file can be at most 10 MB."
           },
@@ -5527,6 +5605,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "Not yours or gone"
@@ -5594,6 +5675,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "Not yours or gone"
@@ -5713,7 +5797,7 @@
     },
     "/api/v1/privacy/consents/{purpose}": {
       "put": {
-        "description": "Give or withdraw consent for one purpose (for its current version).",
+        "description": "Give or withdraw consent for one purpose (for its current version). Without the\nhealth-data consent every endpoint that processes health data answers 403\n``consent_required``; stored data stays until the account is deleted.",
         "operationId": "set_consent_api_v1_privacy_consents__purpose__put",
         "parameters": [
           {
@@ -5747,7 +5831,14 @@
             "description": "Successful Response"
           },
           "422": {
-            "description": "Health-data consent is withdrawn only by deleting the account"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -5802,6 +5893,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           }
         },
         "security": [
@@ -5837,6 +5931,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -5888,6 +5985,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -5994,6 +6094,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -6038,6 +6141,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -6087,6 +6193,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "413": {
             "description": "Larger than 10 MB"
           }
@@ -6126,6 +6235,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {
@@ -6167,6 +6279,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           }
         },
         "security": [
@@ -6199,6 +6314,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "Not yours or gone"
@@ -6261,6 +6379,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
             "description": "Not yours or gone"

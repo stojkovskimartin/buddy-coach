@@ -1,15 +1,19 @@
-"""Dependencies for the consent module."""
+"""Dependencies for the consent module: its service, and the health-data consent check that
+the app factory puts on every router processing health data (ADR-0016)."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buddy_coach.consent.domain import ConsentPurpose
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.db import get_session
 from buddy_coach.core.deps import Clock, get_clock
+from buddy_coach.core.errors import ConsentRequiredError
+from buddy_coach.identity.deps import CurrentUserDep
 
 
 def get_consent_service(
@@ -21,3 +25,23 @@ def get_consent_service(
 
 
 ConsentServiceDep = Annotated[ConsentService, Depends(get_consent_service)]
+
+
+async def require_health_data_consent(current: CurrentUserDep, consents: ConsentServiceDep) -> None:
+    """Refuse with 403 ``consent_required`` (purpose ``health_data``) unless the user's newest
+    health-data decision grants its current version. One indexed query; the user and the session
+    are the request's own (FastAPI resolves each dependency once per request), so an
+    unauthenticated call still gets 401 first."""
+    if not await consents.has_consent(current.id, ConsentPurpose.HEALTH_DATA):
+        raise ConsentRequiredError(ConsentPurpose.HEALTH_DATA.value)
+
+
+HEALTH_DATA_CONSENT = Depends(require_health_data_consent)
+"""For ``include_router(..., dependencies=[HEALTH_DATA_CONSENT])`` in the app factory."""
+
+HEALTH_DATA_CONSENT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    status.HTTP_403_FORBIDDEN: {
+        "description": "No current health-data consent (consent_required, purpose health_data)"
+    }
+}
+"""The 403 every protected router documents in the API contract."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
 from fastapi import APIRouter, FastAPI
@@ -15,6 +16,7 @@ from buddy_coach.checkin.router import router as checkin_router
 from buddy_coach.coach.deps import close_coach, install_coach
 from buddy_coach.coach.llm import LLMProvider
 from buddy_coach.coach.router import router as coach_router
+from buddy_coach.consent.deps import HEALTH_DATA_CONSENT, HEALTH_DATA_CONSENT_RESPONSES
 from buddy_coach.consent.router import router as consent_router
 from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
@@ -92,17 +94,24 @@ def create_app(
     register_error_handlers(app)
 
     api = APIRouter(prefix=API_PREFIX)
+    # Every router that processes health data needs the current health-data consent (ADR-0016).
+    # Open without it: accounts, consents, the data export and deletion; the coach checks it
+    # itself after the Safety Guard, so crisis messages are still answered.
+    health_data: dict[str, Any] = {
+        "dependencies": [HEALTH_DATA_CONSENT],
+        "responses": HEALTH_DATA_CONSENT_RESPONSES,
+    }
     api.include_router(identity_router)
     api.include_router(consent_router)
-    api.include_router(profile_router)
-    api.include_router(checkin_router)
-    api.include_router(nutrition_router)
-    api.include_router(workouts_router)
-    api.include_router(body_router)
-    api.include_router(meals_router)
-    api.include_router(media_router)
-    api.include_router(recognition_router)
-    api.include_router(integrations_router)
+    api.include_router(profile_router, **health_data)
+    api.include_router(checkin_router, **health_data)
+    api.include_router(nutrition_router, **health_data)
+    api.include_router(workouts_router, **health_data)
+    api.include_router(body_router, **health_data)
+    api.include_router(meals_router, **health_data)
+    api.include_router(media_router, **health_data)
+    api.include_router(recognition_router, **health_data)
+    api.include_router(integrations_router, **health_data)
     api.include_router(coach_router)
     api.include_router(privacy_router)
     app.include_router(health_router)

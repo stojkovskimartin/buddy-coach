@@ -119,16 +119,18 @@ async def test_repeating_a_decision_adds_no_record(app: FastAPI, client: httpx.A
     ]
 
 
-async def test_health_data_consent_is_withdrawn_only_by_deleting_the_account(
+async def test_health_data_consent_can_be_withdrawn_and_given_again(
     client: httpx.AsyncClient,
 ) -> None:
     headers = await register_and_login(client)
     response = await client.put(f"{CONSENTS}/health_data", json={"granted": False}, headers=headers)
-    assert response.status_code == 422
-    assert response.json()["code"] == "validation_failed"
-    assert "delete your account" in response.json()["detail"]
+    assert response.status_code == 200
+    assert (response.json()["granted"], response.json()["current"]) == (False, False)
     consents = _by_purpose((await client.get(CONSENTS, headers=headers)).json())
-    assert consents["health_data"]["current"] is True
+    assert consents["health_data"]["current"] is False
+
+    again = await client.put(f"{CONSENTS}/health_data", json={"granted": True}, headers=headers)
+    assert again.json()["current"] is True
 
 
 async def test_a_user_without_health_data_consent_can_give_it(

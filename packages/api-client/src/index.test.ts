@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, BuddyClient, SERVER_OUTDATED, memoryTokenStore, type TokenPair } from "./index";
+import {
+  ApiError,
+  BuddyClient,
+  ConsentRequiredError,
+  SERVER_OUTDATED,
+  isHealthConsentRequired,
+  memoryTokenStore,
+  watchHealthConsent,
+  type TokenPair,
+} from "./index";
 
 const BASE = "http://api.test";
 const tokens = (n: number): TokenPair => ({
@@ -370,6 +379,48 @@ describe("BuddyClient", () => {
       code: "consent_required",
       purpose: "food_photos_ai",
     });
+  });
+
+  it("throws a typed error when the health-data consent is missing", async () => {
+    const api = fakeApi({
+      "GET /api/v1/meals/entries": () =>
+        json(403, { code: "consent_required", detail: "Needs consent.", purpose: "health_data" }),
+      "GET /api/v1/goals": () => json(403, { code: "forbidden", detail: "No." }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    const error = await client.getMealDay().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConsentRequiredError);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(isHealthConsentRequired(error)).toBe(true);
+    const other = await client.listGoals().catch((e: unknown) => e);
+    expect(other).not.toBeInstanceOf(ConsentRequiredError);
+    expect(isHealthConsentRequired(other)).toBe(false);
+    expect(api.calls).toHaveLength(2); // a 403 is never refreshed or retried
+  });
+
+  it("reports a health-data refusal from any call, and only that one", async () => {
+    const onRequired = vi.fn();
+    const api = watchHealthConsent(
+      {
+        label: "fake",
+        meals: async () => {
+          throw new ConsentRequiredError("Needs consent.", "health_data");
+        },
+        recognise: async () => {
+          throw new ConsentRequiredError("Needs consent.", "food_photos_ai");
+        },
+        goals: async () => ["g1"],
+        sync: () => 3,
+      },
+      onRequired,
+    );
+    await expect(api.meals()).rejects.toBeInstanceOf(ConsentRequiredError);
+    expect(onRequired).toHaveBeenCalledTimes(1);
+    await expect(api.recognise()).rejects.toMatchObject({ purpose: "food_photos_ai" });
+    await expect(api.goals()).resolves.toEqual(["g1"]);
+    expect(api.sync()).toBe(3);
+    expect(api.label).toBe("fake");
+    expect(onRequired).toHaveBeenCalledTimes(1);
   });
 
   it("reads the recognition status and recognises a meal photo, cancellable", async () => {
