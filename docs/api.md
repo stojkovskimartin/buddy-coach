@@ -89,7 +89,7 @@ The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automaticall
 | GET | `/meals/entries?day=` | One day of the food diary (default today) in the order eaten, with totals |
 | DELETE | `/meals/entries/{id}` | Delete a diary entry (204) |
 | GET | `/meals/daily?from=&to=` | Calories and macros per day with entries, oldest first (default 28 days, max 366) |
-| POST | `/photos?kind=meal\|progress\|avatar` | Upload a photo as the raw JPEG, PNG or WebP body (max 10 MB, 413 above); stored shrunk to 1280 px with a 320 px thumbnail, without EXIF/GPS; a new avatar replaces the old one (201) |
+| POST | `/photos?kind=meal\|progress\|avatar` | Upload a photo as the raw JPEG, PNG or WebP body (max 10 MB, 413 above); stored shrunk to 1280 px with a 320 px thumbnail, without EXIF/GPS, encrypted at rest; a new avatar replaces the old one (201). Per day (the profile's time zone) at most 20 meal, 5 progress and 10 avatar photos, and 2000 photos per account: 429 `photo_quota_exceeded` with `limit`, checked before the body is read |
 | GET | `/photos?kind=&from=&to=` | Photos, newest first (default 90 days, max 366); `kind=avatar` without dates gives the current profile picture |
 | GET | `/photos/{id}/image?size=full\|thumb` | The JPEG (never cached) |
 | DELETE | `/photos/{id}` | Delete a photo and its files (204) |
@@ -125,6 +125,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `invalid_code` | 400 | The e-mailed code is wrong, expired, used or burned; ask for a new one |
 | `not_found` | 404 | Missing, or not yours |
 | `payload_too_large` | 413 | Upload larger than the endpoint accepts (photos and FIT files: 10 MB) |
+| `photo_quota_exceeded` | 429 | A photo limit is reached: the day's limit of this kind (20 meal, 5 progress, 10 avatar photos) or 2000 photos per account; `limit` is the number reached |
 | `recognition_busy` | 429 | Your previous photo is still being recognised |
 | `recognition_unavailable` | 503 | Food recognition is busy with other photos; try again in a minute |
 | `provider_error` | 502 | A connected service or the vision model failed or answered unusably; trying again later may work |

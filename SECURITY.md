@@ -36,4 +36,19 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   and per account (429 with `Retry-After`, no lockout); the limiter stores HMACs, never IP
   addresses or e-mails. No third-party CAPTCHA.
 
+## Photos encrypted at rest: what it protects
+
+Photo files are encrypted with AES-256-GCM under `BUDDY_MEDIA_KEY` (ADR-0013); uploads are
+limited per user and day.
+
+- **Protects:** photos on a disk, volume or server snapshot that leaks or is thrown away, in the
+  encrypted backups even if their age key leaks, and in a future object store; a file moved to
+  another user, photo or size, or changed by one byte, does not decrypt.
+- **Does not protect against** someone who controls the running server: the key is in the
+  server's `.env` and the API's memory, so whoever can read those can read every photo. The
+  database is not encrypted by this.
+- **The key** is kept outside the server and the backups, in the owner's password manager and on
+  paper with the age private key. Losing it loses every photo; there is no rotation yet
+  (`docs/backlog.md`).
+
 The product is a wellness and coaching tool, not a medical device: no diagnoses, and red-flag symptoms always lead to "see a professional".

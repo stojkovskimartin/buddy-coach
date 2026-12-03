@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
 # Restore drill, on your laptop: downloads a backup from B2, decrypts it with the PRIVATE age
 # key, restores it into a fresh, throwaway PostgreSQL container and checks it (rows per table,
-# a file for every photo). Needs docker, age and rclone, and infra/production/.env.backup with
-# AGE_IDENTITY set. Usage:
+# a file for every photo, one random photo decrypted with the media key). Needs docker, age,
+# rclone and uv, infra/production/.env.backup with AGE_IDENTITY set, and the media key in
+# BUDDY_MEDIA_KEY (from the password manager; never in .env.backup):
+#   read -rs BUDDY_MEDIA_KEY && export BUDDY_MEDIA_KEY   # paste the key; it is not shown
+# Usage:
 #   infra/production/scripts/restore.sh                 # the newest daily backup
 #   infra/production/scripts/restore.sh weekly/buddy-2026-12-06T0315Z.tar.age
 #   KEEP=1 infra/production/scripts/restore.sh          # leave the database running to look at
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo="$(cd "$here/../.." && pwd)"
 container=buddy-restore-drill-db
+
+if [[ -z "${BUDDY_MEDIA_KEY:-}" ]]; then
+  echo "Set BUDDY_MEDIA_KEY first (the photo key from your password manager):" >&2
+  echo "  read -rs BUDDY_MEDIA_KEY && export BUDDY_MEDIA_KEY" >&2
+  exit 1
+fi
 
 if [[ ! -f "$here/.env.backup" ]]; then
   echo "Missing $here/.env.backup: copy .env.backup.example and fill it in." >&2
@@ -87,6 +97,43 @@ if [[ "$missing" -ne 0 ]]; then
   echo "RESTORE CHECK FAILED: $missing photo file(s) missing." >&2
   exit 1
 fi
+echo "== Decrypting one random photo"
+pick="$(psql -c "SELECT user_id || ' ' || id FROM media_photos ORDER BY random() LIMIT 1")"
+if [[ -z "$pick" ]]; then
+  echo "The backup has no photos: nothing to decrypt."
+else
+  read -r photo_user photo_id <<<"$pick"
+  tar -x -C "$work" -f "$work/photos.tar" "./$photo_user/$photo_id.jpg"
+  # The app's own code reads the file, so the drill checks exactly what the server does.
+  if ! uv run --quiet --project "$repo/services/api" python - \
+      "$work/$photo_user/$photo_id.jpg" "$photo_user" "$photo_id" <<'PY'
+import base64, io, os, sys, uuid
+
+from PIL import Image
+
+from buddy_coach.media.storage import JPEG_MAGIC, PhotoUnreadableError, decrypt_photo
+
+path, user_id, photo_id = sys.argv[1], uuid.UUID(sys.argv[2]), uuid.UUID(sys.argv[3])
+text = os.environ["BUDDY_MEDIA_KEY"].strip()
+key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+with open(path, "rb") as file:
+    data = file.read()
+if data.startswith(JPEG_MAGIC):
+    print("The photo is a plain JPEG from before encryption: deploy.sh encrypts it.")
+else:
+    try:
+        data = decrypt_photo(key, user_id, photo_id, "full", data)
+    except (PhotoUnreadableError, ValueError):
+        sys.exit("The photo does not decrypt: BUDDY_MEDIA_KEY is not the server's key.")
+Image.open(io.BytesIO(data), formats=("JPEG",)).verify()
+print("One photo decrypted and read as a JPEG.")
+PY
+  then
+    echo "RESTORE CHECK FAILED: the photo could not be decrypted. Without the right media key every photo is lost." >&2
+    exit 1
+  fi
+fi
+
 echo "== Restore drill passed for $backup. Write today's date in docs/hosting.md, step 11."
 if [[ "${KEEP:-0}" == 1 ]]; then
   echo "The database keeps running: docker exec -it $container psql -U buddy -d buddy"

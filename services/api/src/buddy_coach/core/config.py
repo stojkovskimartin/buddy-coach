@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import ipaddress
 from enum import StrEnum
 from functools import lru_cache
@@ -14,6 +16,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 MIN_SECRET_LENGTH = 32
 DEV_DATABASE_PASSWORD = "buddy"  # noqa: S105  # the local Docker stack's, refused in production
+DEV_MEDIA_KEY = "YnVkZHktY29hY2gtZGV2ZWxvcG1lbnQtb25seS1rZXk="
+"""Photo key for development and tests (in .env.example too); production and staging refuse it."""
+MEDIA_KEY_BYTES = 32
 
 
 class Environment(StrEnum):
@@ -91,6 +96,20 @@ def _is_https_or_local(value: str | None) -> bool:
     return address.is_loopback or address.is_private
 
 
+def _decode_media_key(value: str) -> bytes:
+    """32 bytes from base64url (with or without padding), else ``ValueError``."""
+    text = value.strip()
+    try:
+        key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except (binascii.Error, ValueError) as exc:
+        msg = "media_key must be 32 random bytes in base64url (docs/running.md)"
+        raise ValueError(msg) from exc
+    if len(key) != MEDIA_KEY_BYTES:
+        msg = "media_key must be 32 random bytes in base64url (docs/running.md)"
+        raise ValueError(msg)
+    return key
+
+
 class Settings(BaseSettings):
     """All runtime configuration. Values come from the environment or a ``.env`` file."""
 
@@ -121,6 +140,9 @@ class Settings(BaseSettings):
     vision_model: str | None = None  # openai_compatible, e.g. qwen2.5vl:7b
     vision_api_key: SecretStr | None = None  # local servers need none
     media_dir: str = "./media"  # photos on local disk; an S3-compatible store later
+    media_key: SecretStr = SecretStr(DEV_MEDIA_KEY)
+    """Encrypts photo files at rest (AES-256-GCM, ADR-0013): 32 bytes, base64url. Losing it
+    loses every photo."""
     meal_photo_retention_days: int = Field(default=90, ge=1, le=3650)
     # Direct account connections: tokens are encrypted with this Fernet key; a provider is
     # offered only when its client id and secret are set too.
@@ -176,6 +198,12 @@ class Settings(BaseSettings):
             except ValueError as exc:
                 msg = "integrations_key must be a Fernet key (Fernet.generate_key())"
                 raise ValueError(msg) from exc
+        return value
+
+    @field_validator("media_key")
+    @classmethod
+    def _media_key_is_32_bytes(cls, value: SecretStr) -> SecretStr:
+        _decode_media_key(value.get_secret_value())
         return value
 
     @model_validator(mode="after")
@@ -292,6 +320,19 @@ class Settings(BaseSettings):
             )
             raise ValueError(msg)
         return self
+
+    def _media_key_is_not_the_development_key(self) -> Settings:
+        if self.environment in {
+            Environment.PRODUCTION,
+            Environment.STAGING,
+        } and self.media_key_bytes() == _decode_media_key(DEV_MEDIA_KEY):
+            msg = "media_key must be set to its own key in production and staging (docs/hosting.md)"
+            raise ValueError(msg)
+        return self
+
+    def media_key_bytes(self) -> bytes:
+        """The photo encryption key as 32 raw bytes."""
+        return _decode_media_key(self.media_key.get_secret_value())
 
     @property
     def is_production(self) -> bool:

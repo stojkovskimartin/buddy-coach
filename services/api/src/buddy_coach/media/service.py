@@ -15,7 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
-from buddy_coach.media.domain import PhotoKind, process_photo, shrink_for_model, validate_range
+from buddy_coach.media.domain import (
+    PhotoKind,
+    check_quota,
+    process_photo,
+    shrink_for_model,
+    validate_range,
+)
 from buddy_coach.media.models import Photo
 from buddy_coach.media.repository import PhotoRepository
 from buddy_coach.media.schemas import PhotoRecord
@@ -78,6 +84,21 @@ class PhotoService:
             raise
         await self._delete_files(user_id, replaced)
         return photo
+
+    async def check_quota(self, user_id: uuid.UUID, kind: PhotoKind) -> None:
+        """429 ``photo_quota_exceeded`` when the user has the day's limit of this kind (their
+        local day) or the most photos an account keeps. Checked before an upload is read; two
+        uploads at the same moment can both pass (a photo or two over the limit)."""
+        today = await self.today(user_id)
+        check_quota(
+            kind,
+            of_kind_today=await self._repo.count(user_id, kind, today),
+            total=await self._repo.count(user_id),
+        )
+
+    async def exists(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> bool:
+        """True if the user has this photo record (for encrypt-photos)."""
+        return await self._repo.get(user_id, photo_id) is not None
 
     async def purge_expired_meals(self) -> int:
         """Remove every user's meal photos past the retention period (the nightly job); returns

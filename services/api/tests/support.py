@@ -14,6 +14,7 @@ from buddy_coach.core.events import DomainEvent, Handler, InProcessEventBus
 from buddy_coach.core.mail import CapturingMailer
 
 TEST_JWT_SECRET = "test-secret-" + "x" * 40
+PRODUCTION_MEDIA_KEY = "cHJvZHVjdGlvbi1tZWRpYS1rZXktZm9yLXRlc3RzLTE="  # 32 bytes, tests only
 UNREACHABLE_DB_URL = "postgresql+asyncpg://nobody@127.0.0.1:1/none"
 DEFAULT_PASSWORD = "correct-horse-battery"
 
@@ -44,6 +45,7 @@ def production_settings(**overrides: Any) -> Settings:
             "smtp_port": 587,
             "smtp_tls": "starttls",
             "smtp_from": "Buddy Coach <no-reply@example.ch>",
+            "media_key": PRODUCTION_MEDIA_KEY,
             **overrides,
         },
     )

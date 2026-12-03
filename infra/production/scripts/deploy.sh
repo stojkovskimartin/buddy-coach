@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Updates the server to the latest main: git pull, a database dump (migrations run when the API
-# starts), build, restart, health check. Run on the server from anywhere:
+# starts), build, restart, health check, then encrypts photo files stored before encryption at
+# rest (safe to repeat). Run on the server from anywhere:
 #   ~/buddy-coach/infra/production/scripts/deploy.sh               # builds the web app here
 #   ~/buddy-coach/infra/production/scripts/deploy.sh --no-web-build # web image loaded from a laptop
 set -euo pipefail
@@ -39,6 +40,9 @@ main() {
   "${compose[@]}" up -d
 
   check_health
+
+  echo "== Encrypting photos stored before encryption at rest"
+  "${compose[@]}" exec -T api python -m buddy_coach.maintenance encrypt-photos
   echo "== Deployed: https://$(domain)"
 }
 

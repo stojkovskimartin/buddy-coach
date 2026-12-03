@@ -347,6 +347,7 @@ const en = {
     too_many_attempts: "",
     provider_error: "",
     reconnect_required: "",
+    photo_quota_exceeded: "",
     server_outdated: "",
     network: "",
     unknown: "Something went wrong. Please try again.",
@@ -703,6 +704,8 @@ const mk: Messages = {
     too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
+    photo_quota_exceeded:
+      "Го достигна ограничувањето за фотографии (дневното за овој вид или вкупното за сметката). Избриши некои или обиди се повторно утре.",
     server_outdated:
       "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
     network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",

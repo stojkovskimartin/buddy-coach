@@ -9,8 +9,12 @@ from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.media import domain
 from buddy_coach.media.domain import (
     FULL_EDGE,
+    MAX_PHOTOS_PER_USER,
     MODEL_EDGE,
     THUMB_EDGE,
+    PhotoKind,
+    PhotoQuotaExceededError,
+    check_quota,
     process_photo,
     shrink_for_model,
 )
@@ -80,3 +84,23 @@ def test_a_photo_for_the_vision_model_is_at_most_768_px_and_has_no_metadata() ->
 def test_a_small_photo_for_the_vision_model_keeps_its_size() -> None:
     with Image.open(io.BytesIO(shrink_for_model(_image("JPEG", (400, 300))))) as image:
         assert image.size == (400, 300)
+
+
+@pytest.mark.parametrize(
+    ("kind", "limit"),
+    [(PhotoKind.MEAL, 20), (PhotoKind.PROGRESS, 5), (PhotoKind.AVATAR, 10)],
+)
+def test_the_daily_limit_per_kind(kind: PhotoKind, limit: int) -> None:
+    check_quota(kind, of_kind_today=limit - 1, total=limit - 1)
+    with pytest.raises(PhotoQuotaExceededError) as refused:
+        check_quota(kind, of_kind_today=limit, total=limit)
+    assert refused.value.problem_extra() == {"limit": limit}
+    assert refused.value.status_code == 429
+    assert refused.value.code == "photo_quota_exceeded"
+
+
+def test_the_total_per_account() -> None:
+    check_quota(PhotoKind.PROGRESS, of_kind_today=0, total=MAX_PHOTOS_PER_USER - 1)
+    with pytest.raises(PhotoQuotaExceededError) as refused:
+        check_quota(PhotoKind.PROGRESS, of_kind_today=0, total=MAX_PHOTOS_PER_USER)
+    assert refused.value.problem_extra() == {"limit": 2000}

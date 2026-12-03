@@ -592,6 +592,7 @@ const en = {
     reconnect_required: "",
     recognition_busy: "",
     recognition_unavailable: "",
+    photo_quota_exceeded: "",
     server_outdated: "",
     network: "",
     unknown: "Something went wrong. Please try again.",
@@ -1193,6 +1194,8 @@ const mk: Messages = {
     reconnect_required: "Поврзи ја сметката повторно.",
     recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
     recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
+    photo_quota_exceeded:
+      "Го достигна ограничувањето за фотографии (дневното за овој вид или вкупното за сметката). Избриши некои или обиди се повторно утре.",
     server_outdated:
       "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
     network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",

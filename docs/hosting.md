@@ -199,11 +199,18 @@ Fill in `.env` as its comments say. Generate each secret on the server:
 ```bash
 openssl rand -hex 32   # POSTGRES_PASSWORD
 openssl rand -hex 48   # BUDDY_JWT_SECRET
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # BUDDY_MEDIA_KEY
 ```
 
 Copy each value into `.env` and nowhere else (no chat, no e-mail). Save `.env`'s content in your
 password manager too: without the database password the backups still restore, but the running
 server would have to be set up again.
+
+**The media key** (`BUDDY_MEDIA_KEY`) encrypts every photo file, on the server and in the
+backups. Store it like the age private key (step 10): in your password manager as "Buddy Coach
+media key" and on paper with your important documents. **Losing it loses every photo**, and
+nobody can recover them. Never change it on a server that has photos, and never put it in
+`.env.backup` or anywhere near the backups: then a stolen backup or disk shows no photos.
 
 ### AI coach
 
@@ -349,25 +356,31 @@ on; on macOS or Linux a terminal is enough.
 
 ```bash
 sudo apt-get install -y age rclone   # macOS: brew install age rclone
+curl -LsSf https://astral.sh/uv/install.sh | sh   # uv (decrypts a photo with the app's code)
 git clone https://github.com/stojkovskimartin/buddy-coach.git && cd buddy-coach
 cp infra/production/.env.backup.example infra/production/.env.backup
 chmod 600 infra/production/.env.backup
 ```
 
 Fill in `.env.backup` like on the server, and set `AGE_IDENTITY` to a file holding your private
-key (paste it from the password manager into e.g. `~/buddy-backup-key.txt`, `chmod 600`). Then:
+key (paste it from the password manager into e.g. `~/buddy-backup-key.txt`, `chmod 600`). Then
+paste the media key from the password manager when asked (it is not shown) and run the drill:
 
 ```bash
+read -rs BUDDY_MEDIA_KEY && export BUDDY_MEDIA_KEY
 infra/production/scripts/restore.sh
 ```
 
 It downloads the newest backup, decrypts it, restores it into a throwaway database container and
-prints the rows per table and a photo check; it ends with "Restore drill passed" or a clear
-failure. Afterwards delete the key file from the laptop (`rm ~/buddy-backup-key.txt`).
+prints the rows per table and a photo check, then decrypts one random photo with the media key;
+it ends with "Restore drill passed" or a clear failure. A failed photo decryption means the
+media key in your password manager is not the server's: fix that now, while the server still
+has it. Afterwards delete the key file from the laptop (`rm ~/buddy-backup-key.txt`).
 
 Last successful restore drill: ____________ (write the date here when it passes)
 
-**Real disaster** (server gone): set up a new server with steps 3 to 10, then on the laptop, in
+**Real disaster** (server gone): set up a new server with steps 3 to 10, with the same
+`BUDDY_MEDIA_KEY` as before (from the password manager; a new key cannot read the photos), then on the laptop, in
 the repository, download the newest backup, decrypt it and copy it over:
 
 ```bash
@@ -398,8 +411,9 @@ rm -f backup.tar db.dump photos.tar
 ```
 
 It pulls the latest `main`, saves a database dump in `infra/production/backups/` (the five
-newest are kept), rebuilds, restarts (database changes run as the API starts) and checks the
-API and the HTTPS page. The site is unavailable for a minute or so.
+newest are kept), rebuilds, restarts (database changes run as the API starts), checks the API
+and the HTTPS page, and encrypts photo files stored before encryption at rest
+(`encrypt-photos: 0 encrypted, ...` once all are). The site is unavailable for a minute or so.
 
 ### When a deploy fails
 

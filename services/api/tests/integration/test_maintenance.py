@@ -14,9 +14,9 @@ from fastapi import FastAPI
 from PIL import Image
 
 from buddy_coach.core.deps import get_clock
-from buddy_coach.maintenance import purge_meal_photos, sweep_photo_folders
+from buddy_coach.maintenance import encrypt_photos, purge_meal_photos, sweep_photo_folders
 from buddy_coach.media.deps import get_photo_storage
-from buddy_coach.media.storage import LocalPhotoStorage
+from buddy_coach.media.storage import MAGIC, EncryptedPhotoStorage, LocalPhotoStorage
 from tests.support import VALID_PROFILE, register_and_login
 
 pytestmark = pytest.mark.integration
@@ -26,8 +26,10 @@ UPLOADED_AT = datetime(2026, 11, 18, 23, 30, tzinfo=UTC)  # 19 Nov in Zurich
 
 
 @pytest.fixture(autouse=True)
-def storage(app: FastAPI, tmp_path: Path) -> Iterator[LocalPhotoStorage]:
-    store = LocalPhotoStorage(str(tmp_path))
+def storage(app: FastAPI, tmp_path: Path) -> Iterator[EncryptedPhotoStorage]:
+    store = EncryptedPhotoStorage(
+        LocalPhotoStorage(str(tmp_path)), app.state.settings.media_key_bytes()
+    )
     app.dependency_overrides[get_clock] = lambda: lambda: UPLOADED_AT
     app.dependency_overrides[get_photo_storage] = lambda: store
     yield store
@@ -75,7 +77,7 @@ async def _ids(client: httpx.AsyncClient, headers: dict[str, str]) -> set[str]:
 
 
 async def test_purge_removes_only_meal_photos_past_the_retention_period(
-    app: FastAPI, client: httpx.AsyncClient, storage: LocalPhotoStorage, tmp_path: Path
+    app: FastAPI, client: httpx.AsyncClient, storage: EncryptedPhotoStorage, tmp_path: Path
 ) -> None:
     headers = await _athlete(client, "athlete@example.com")
     meal = await _upload(client, headers, "meal")
@@ -95,7 +97,7 @@ async def test_purge_removes_only_meal_photos_past_the_retention_period(
 
 
 async def test_sweep_removes_folders_without_an_account_only(
-    app: FastAPI, client: httpx.AsyncClient, storage: LocalPhotoStorage, tmp_path: Path
+    app: FastAPI, client: httpx.AsyncClient, storage: EncryptedPhotoStorage, tmp_path: Path
 ) -> None:
     headers = await _athlete(client, "athlete@example.com")
     kept = await _upload(client, headers, "progress")
@@ -113,7 +115,7 @@ async def test_sweep_removes_folders_without_an_account_only(
 
 
 async def test_a_folder_that_cannot_be_removed_is_not_counted(
-    app: FastAPI, storage: LocalPhotoStorage, tmp_path: Path
+    app: FastAPI, storage: EncryptedPhotoStorage, tmp_path: Path
 ) -> None:
     class Stuck(LocalPhotoStorage):
         async def delete_user(self, user_id: uuid.UUID) -> None:
@@ -124,3 +126,39 @@ async def test_a_folder_that_cannot_be_removed_is_not_counted(
     stuck = Stuck(str(tmp_path))
     assert await sweep_photo_folders(app.state.settings, app.state.db, stuck) == 0
     assert len(_files(tmp_path)) == 2
+
+
+async def test_encrypt_photos_encrypts_plain_files_of_existing_photos_once(
+    app: FastAPI, client: httpx.AsyncClient, storage: EncryptedPhotoStorage, tmp_path: Path
+) -> None:
+    headers = await _athlete(client, "athlete@example.com")
+    legacy = await _upload(client, headers, "progress")
+    current = await _upload(client, headers, "meal")
+    (user_id,) = _folders(tmp_path)
+    plain = LocalPhotoStorage(str(tmp_path))
+    jpeg = _jpeg()
+    # Files from before encryption: plain JPEGs, with a record and without one.
+    await plain.put(uuid.UUID(user_id), uuid.UUID(legacy), jpeg, jpeg)
+    orphan = uuid.uuid4()
+    await plain.put(uuid.UUID(user_id), orphan, jpeg, jpeg)
+    settings, database = app.state.settings, app.state.db
+
+    first = await encrypt_photos(settings, database, storage)
+    assert dict(first) == {"encrypted": 2, "already": 2, "skipped": 2}
+    second = await encrypt_photos(settings, database, storage)
+    assert dict(second) == {"already": 4, "skipped": 2}
+
+    folder = tmp_path / user_id
+    for photo_id in (legacy, current):
+        assert (folder / f"{photo_id}.jpg").read_bytes().startswith(MAGIC)
+        assert (folder / f"{photo_id}_thumb.jpg").read_bytes().startswith(MAGIC)
+    assert (folder / f"{orphan}.jpg").read_bytes() == jpeg  # no record: left alone
+    assert not list(folder.glob("*.tmp"))
+    image = await client.get(f"{URL}/{legacy}/image", headers=headers)
+    assert image.content == jpeg
+
+
+async def test_encrypt_photos_with_nothing_stored(
+    app: FastAPI, storage: EncryptedPhotoStorage
+) -> None:
+    assert sum((await encrypt_photos(app.state.settings, app.state.db, storage)).values()) == 0

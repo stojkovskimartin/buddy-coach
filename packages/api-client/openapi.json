@@ -4886,7 +4886,7 @@
         ]
       },
       "post": {
-        "description": "Upload a JPEG, PNG or WebP photo (max 10 MB). It is shrunk to 1280 px, stored without\nEXIF/GPS data, and a new avatar replaces the old one.",
+        "description": "Upload a JPEG, PNG or WebP photo (max 10 MB). It is shrunk to 1280 px, stored without\nEXIF/GPS data and encrypted, and a new avatar replaces the old one. Per day (the user's\nlocal day) at most 20 meal, 5 progress and 10 profile photos, and 2000 photos in all.",
         "operationId": "upload_photo_api_v1_photos_post",
         "parameters": [
           {
@@ -4944,6 +4944,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "A daily limit of this kind or the account's total was reached (photo_quota_exceeded, with `limit`)"
           }
         },
         "security": [

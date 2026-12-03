@@ -1,23 +1,31 @@
-"""Nightly clean-up jobs, run on the server by a timer (infra/production).
+"""Maintenance jobs, run on the server by a timer or by deploy.sh (infra/production).
 
 Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (in production:
 ``docker compose exec api python -m buddy_coach.maintenance ...``).
 
-- ``purge-photos`` removes meal photos past ``BUDDY_MEAL_PHOTO_RETENTION_DAYS`` for every user.
+- ``purge-photos`` removes meal photos past ``BUDDY_MEAL_PHOTO_RETENTION_DAYS`` for every user
+  (nightly).
 - ``sweep-photo-folders`` removes photo folders whose account no longer exists (a failed folder
-  removal or an upload in flight while the account was deleted).
-- ``purge-unverified`` deletes accounts whose e-mail address was not confirmed within 7 days.
-- ``purge-attempts`` deletes expired e-mail codes and attempt counts whose window has ended.
+  removal or an upload in flight while the account was deleted) (nightly).
+- ``purge-unverified`` deletes accounts whose e-mail address was not confirmed within 7 days
+  (nightly).
+- ``purge-attempts`` deletes expired e-mail codes and attempt counts whose window has ended
+  (nightly).
+- ``encrypt-photos`` encrypts photo files stored before encryption at rest (ADR-0013); run by
+  every deploy, safe to repeat.
 
-Each prints only a count: no ids, no content.
+They print only counts: no ids, no content.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from functools import partial
 
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.config import Settings, get_settings
@@ -27,8 +35,16 @@ from buddy_coach.core.events import InProcessEventBus
 from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
 from buddy_coach.identity.service import IdentityService
 from buddy_coach.media.service import PhotoService
-from buddy_coach.media.storage import LocalPhotoStorage, PhotoStorage
+from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
 from buddy_coach.profile.service import ProfileService
+
+COMMANDS = (
+    "purge-photos",
+    "sweep-photo-folders",
+    "purge-unverified",
+    "purge-attempts",
+    "encrypt-photos",
+)
 
 
 async def purge_meal_photos(
@@ -94,14 +110,69 @@ async def purge_attempts(settings: Settings, database: Database, now: Clock) -> 
         return await accounts.purge_expired_records(now())
 
 
-async def _run(command: str, settings: Settings) -> int:
+async def encrypt_photos(
+    settings: Settings, database: Database, storage: EncryptedPhotoStorage
+) -> Counter[str]:
+    """Encrypt every plain photo file whose photo record exists; files without a record are left
+    alone (the purge and the sweep remove them). Returns counts per outcome: ``encrypted``,
+    ``already`` (encrypted before), ``skipped`` (no record, or deleted meanwhile) and
+    ``unreadable`` (neither format; left as it is)."""
+    counts: Counter[str] = Counter()
+
+    async def has_record(user_id: uuid.UUID, photo_id: uuid.UUID) -> bool:
+        # A fresh session per check, so a photo deleted a moment ago is seen as gone.
+        async with database.session_factory() as session:
+            return await PhotoService(
+                session,
+                storage,
+                ProfileService(session, InProcessEventBus()),
+                now=get_clock(),
+                meal_retention_days=settings.meal_photo_retention_days,
+            ).exists(user_id, photo_id)
+
+    for user_id in await storage.owners():
+        for photo_id, size in await storage.files_of(user_id):
+            if not await has_record(user_id, photo_id):
+                counts["skipped"] += 1
+                continue
+            outcome = await storage.encrypt_in_place(
+                user_id, photo_id, size, partial(has_record, user_id, photo_id)
+            )
+            counts["skipped" if outcome == "gone" else outcome] += 1
+    return counts
+
+
+async def _run(command: str, settings: Settings) -> str:
     database = Database(settings.database_url, pool_size=1)
-    storage = LocalPhotoStorage(settings.media_dir)
-    jobs: dict[str, Callable[[], Awaitable[int]]] = {
-        "purge-photos": lambda: purge_meal_photos(settings, database, storage, get_clock()),
-        "sweep-photo-folders": lambda: sweep_photo_folders(settings, database, storage),
-        "purge-unverified": lambda: purge_unverified_accounts(settings, database, get_clock()),
-        "purge-attempts": lambda: purge_attempts(settings, database, get_clock()),
+    storage = EncryptedPhotoStorage(
+        LocalPhotoStorage(settings.media_dir), settings.media_key_bytes()
+    )
+
+    async def purge() -> str:
+        return f"{await purge_meal_photos(settings, database, storage, get_clock())} removed"
+
+    async def sweep() -> str:
+        return f"{await sweep_photo_folders(settings, database, storage)} removed"
+
+    async def unverified() -> str:
+        return f"{await purge_unverified_accounts(settings, database, get_clock())} removed"
+
+    async def attempts() -> str:
+        return f"{await purge_attempts(settings, database, get_clock())} removed"
+
+    async def encrypt() -> str:
+        counts = await encrypt_photos(settings, database, storage)
+        return ", ".join(
+            f"{counts[outcome]} {outcome}"
+            for outcome in ("encrypted", "already", "skipped", "unreadable")
+        )
+
+    jobs: dict[str, Callable[[], Awaitable[str]]] = {
+        "purge-photos": purge,
+        "sweep-photo-folders": sweep,
+        "purge-unverified": unverified,
+        "purge-attempts": attempts,
+        "encrypt-photos": encrypt,
     }
     try:
         return await jobs[command]()
@@ -112,13 +183,10 @@ async def _run(command: str, settings: Settings) -> int:
 def main() -> None:
     """Command line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "command",
-        choices=["purge-photos", "sweep-photo-folders", "purge-unverified", "purge-attempts"],
-    )
+    parser.add_argument("command", choices=COMMANDS)
     args = parser.parse_args()
-    count = asyncio.run(_run(args.command, get_settings()))
-    print(f"{args.command}: {count} removed")
+    report = asyncio.run(_run(args.command, get_settings()))
+    print(f"{args.command}: {report}")
 
 
 if __name__ == "__main__":

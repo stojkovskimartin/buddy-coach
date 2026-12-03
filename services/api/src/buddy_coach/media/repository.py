@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.media.domain import PhotoKind
@@ -41,6 +41,17 @@ class PhotoRepository:
             select(Photo).where(Photo.user_id == user_id, Photo.kind == kind)
         )
         return result.scalars().all()
+
+    async def count(
+        self, user_id: uuid.UUID, kind: PhotoKind | None = None, day: date | None = None
+    ) -> int:
+        """How many photos the user has, optionally of one kind on one day."""
+        query = select(func.count()).select_from(Photo).where(Photo.user_id == user_id)
+        if kind is not None:
+            query = query.where(Photo.kind == kind)
+        if day is not None:
+            query = query.where(Photo.day == day)
+        return (await self._session.execute(query)).scalar_one()
 
     async def expired_meals(self, user_id: uuid.UUID, before: date) -> Sequence[Photo]:
         """Meal photos of days before ``before``."""
