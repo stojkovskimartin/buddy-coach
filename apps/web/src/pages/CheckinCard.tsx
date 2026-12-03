@@ -15,10 +15,13 @@ type Load = { state: "loading" } | { state: "failed"; error: string } | { state:
 export function CheckinCard({
   onSaved,
   onToday,
+  openRequest = 0,
 }: {
   onSaved?: () => void;
   /** Today's check-in (null: none yet) after each load and save. */
   onToday?: (checkin: Checkin | null) => void;
+  /** A new value (a quick action) opens the form, even after "Not now", and focuses it. */
+  openRequest?: number;
 } = {}) {
   const { api } = useSession();
   const { t } = useI18n();
@@ -32,6 +35,8 @@ export function CheckinCard({
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const request = useRef(0);
+  const card = useRef<HTMLElement>(null);
+  const [focusForm, setFocusForm] = useState(false);
 
   const fetchToday = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
@@ -71,6 +76,22 @@ export function CheckinCard({
     if (skipped) checkInButton.current?.focus();
     else heading.current?.focus();
   }, [skipped]);
+
+  useEffect(() => {
+    if (!openRequest) return;
+    skipCheckinToday(false);
+    setSkipped(false);
+    setFocusForm(true);
+  }, [openRequest]);
+
+  useEffect(() => {
+    // Once the form is on screen (it may still be loading), focus its first answer.
+    if (!focusForm) return;
+    const first = card.current?.querySelector<HTMLElement>("form input");
+    if (!first) return;
+    first.focus();
+    setFocusForm(false);
+  }, [focusForm, load, skipped]);
 
   function skip(value: boolean) {
     skipCheckinToday(value);
@@ -132,7 +153,7 @@ export function CheckinCard({
   }
 
   return (
-    <section className="card" aria-labelledby="checkin-title">
+    <section className="card" aria-labelledby="checkin-title" ref={card}>
       <div className="card-header">
         <h2 id="checkin-title" ref={heading} tabIndex={-1}>
           {t.checkinPrompt[part]}

@@ -1,6 +1,6 @@
 import type { Checkin, CheckinIn, Readiness } from "@buddy/api-client";
 import { SCALE_VALUES, parseSleepHours, type CheckinScale } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -17,7 +17,8 @@ import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 import { Button, Card, ErrorBanner } from "./ui";
 
-const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: string }> = {
+/** Background and text colour per readiness level (also used for the ramp check on Today). */
+export const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: string }> = {
   green: { background: "#dcfce7", text: "#14532d" },
   amber: { background: "#fef3c7", text: "#78350f" },
   red: { background: colors.dangerSurface, text: colors.danger },
@@ -30,9 +31,12 @@ type Load = { state: "loading" } | { state: "failed"; error: string } | { state:
 export function CheckinCard({
   reloadKey = 0,
   onToday,
+  headingRef,
 }: {
   reloadKey?: number;
   onToday?: (checkin: Checkin | null) => void;
+  /** The card's heading, for moving screen-reader focus to it. */
+  headingRef?: Ref<ComponentRef<typeof Text>>;
 }) {
   const { api } = useSession();
   const { t, s } = useI18n();
@@ -103,7 +107,7 @@ export function CheckinCard({
 
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text ref={headingRef} accessibilityRole="header" style={styles.title}>
         {t.checkin.title}
       </Text>
       {body}

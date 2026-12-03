@@ -41,7 +41,8 @@ describe("ProgressScreen", () => {
     const api = fakeApi();
     await render(<App {...appProps(api, true)} />);
     await screen.findByRole("tab", { name: "Progress" });
-    expect(api.getTrainingLoad).not.toHaveBeenCalledWith(28); // Today asks for its 7 days only
+    await screen.findByText(/^This week's load is/); // Today's training card has loaded
+    expect(api.getTrainingLoad.mock.calls).toEqual([[7]]); // Today's week only; Progress waits
 
     await fireEvent.press(screen.getByRole("tab", { name: "Progress" }));
     expect(await screen.findByText("No weights in this period yet.")).toBeTruthy();

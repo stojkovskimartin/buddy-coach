@@ -39,11 +39,11 @@ async function renderCard(
   source: HealthSource | null,
   state = memoryState(),
   api = fakeApi(),
-  onNewWeights?: () => void,
+  onSynced?: () => void,
 ) {
   await renderWithI18n(
     <SessionProvider createApi={() => api} tokens={memoryTokenStore()} restore={async () => true}>
-      <HealthSyncCard source={source} state={state} onNewWeights={onNewWeights} />
+      <HealthSyncCard source={source} state={state} onSynced={onSynced} />
     </SessionProvider>,
   );
   return api;
@@ -75,11 +75,29 @@ describe("HealthSyncCard", () => {
       importWorkouts: jest.fn().mockResolvedValue({ created: 0, updated: 2 }),
       importWeights: jest.fn().mockResolvedValue({ created: 1, updated: 0, skipped: 0 }),
     });
-    const onNewWeights = jest.fn();
-    await renderCard(source, memoryState(), api, onNewWeights);
+    const onSynced = jest.fn();
+    await renderCard(source, memoryState(), api, onSynced);
     await fireEvent.press(await screen.findByRole("button", { name: "Connect Apple Health" }));
     expect(await screen.findByText("0 new workouts, 2 updated, 1 new weight.")).toBeTruthy();
-    expect(onNewWeights).toHaveBeenCalledTimes(1);
+    expect(onSynced).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the screen refresh after a sync with workouts only", async () => {
+    const api = fakeApi({ importWorkouts: jest.fn().mockResolvedValue({ created: 2, updated: 0 }) });
+    const onSynced = jest.fn();
+    await renderCard(fakeSource(), memoryState(), api, onSynced);
+    await fireEvent.press(await screen.findByRole("button", { name: "Connect Apple Health" }));
+    expect(await screen.findByText("2 new workouts.")).toBeTruthy();
+    expect(onSynced).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the screen alone when a sync changed nothing", async () => {
+    const api = fakeApi({ importWorkouts: jest.fn().mockResolvedValue({ created: 0, updated: 0 }) });
+    const onSynced = jest.fn();
+    await renderCard(fakeSource(), memoryState(), api, onSynced);
+    await fireEvent.press(await screen.findByRole("button", { name: "Connect Apple Health" }));
+    expect(await screen.findByRole("button", { name: "Sync now" })).toBeTruthy();
+    expect(onSynced).not.toHaveBeenCalled();
   });
 
   it("connects, syncs right away and reports what was added", async () => {

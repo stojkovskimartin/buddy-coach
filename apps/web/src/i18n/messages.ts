@@ -726,7 +726,7 @@ const mk: Messages = {
   },
   targets: { title: "Денешни цели за исхрана" },
   today: {
-    quickActions: "Брзи дејства",
+    quickActions: "Брзи акции",
     logMeal: "Внеси оброк",
     logWorkout: "Внеси тренинг",
     logWeight: "Внеси тежина",

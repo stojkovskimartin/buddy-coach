@@ -626,7 +626,7 @@ const mk: Messages = {
     stop: (store) => `Прекини ја синхронизацијата со ${store}`,
   },
   today: {
-    quickActions: "Брзи дејства",
+    quickActions: "Брзи акции",
     checkIn: "Пополни проверка",
     mealPhoto: "Фото од оброк",
     searchFood: "Пребарај храна",

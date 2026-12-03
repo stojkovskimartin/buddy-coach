@@ -1,6 +1,6 @@
 import type { WeightHistory } from "@buddy/api-client";
 import { parseWeightKg, scaleSeries } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
@@ -18,8 +18,11 @@ type Load = { state: "loading" } | { state: "failed"; error: string } | { state:
 export function WeightCard({
   reloadKey = 0,
   onLatestDay,
+  headingRef,
 }: {
   reloadKey?: number;
+  /** The card's heading, for moving screen-reader focus to it. */
+  headingRef?: Ref<ComponentRef<typeof Text>>;
   /** The day of the newest measurement (null: none) after each load. */
   onLatestDay?: (day: string | null) => void;
 }) {
@@ -138,7 +141,7 @@ export function WeightCard({
 
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text ref={headingRef} accessibilityRole="header" style={styles.title}>
         {t.weight.title}
       </Text>
       {body}

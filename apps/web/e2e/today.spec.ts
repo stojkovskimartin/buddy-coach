@@ -22,7 +22,7 @@ test("quick actions lead to each flow and the dashboard shows what was done", as
   const today = session.getByRole("list", { name: "Workouts logged today" });
   await expect(today.getByRole("listitem")).toHaveCount(1);
   await expect(today).toContainText(/Running 40 min · load \d+/);
-  await expect(session).not.toContainText("This week's load is 0,");
+  await expect(session).toContainText(/This week's load is [1-9]\d*,/);
 
   // Weight: the action moves the focus to the field and goes away once today's weight is saved.
   await actions.getByRole("button", { name: "Log weight" }).click();
@@ -32,10 +32,12 @@ test("quick actions lead to each flow and the dashboard shows what was done", as
   await page.getByRole("button", { name: "Save weight" }).click();
   await expect(actions.getByRole("button", { name: "Log weight" })).toHaveCount(0);
 
-  // Check-in: the same.
-  await actions.getByRole("button", { name: "Daily check-in" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: /^How / })).toBeFocused();
+  // Check-in: "Not now" folds it away; the action opens the form again with the first answer focused.
   const checkin = page.getByRole("form", { name: "Daily check-in" });
+  await checkin.getByRole("button", { name: "Not now" }).click();
+  await expect(checkin).toHaveCount(0);
+  await actions.getByRole("button", { name: "Daily check-in" }).click();
+  await expect(checkin.getByRole("radio").first()).toBeFocused();
   for (const question of ["How did you sleep?", "How do your muscles feel?", "How do you feel?"]) {
     await checkin.getByRole("group", { name: question }).getByRole("radio", { name: /^4 of 5/ }).check();
   }

@@ -1,31 +1,31 @@
 import type { TrainingLoad, Workout } from "@buddy/api-client";
-import { mkNumber } from "@buddy/shared";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import { CheckIcon, CoachIcon, FoodIcon, ProgressIcon, TrainingIcon } from "../lib/icons";
 import { errorMessage, useSession } from "../lib/session";
-
-/** Focus a control further down the dashboard (it scrolls into view with the focus). */
-function focusOn(id: string) {
-  document.getElementById(id)?.focus();
-}
+import { distanceText } from "./TrainingPage";
 
 /**
  * Shortcuts to the day's logging flows. Check-in and weight are on the dashboard itself, so
- * their buttons move the focus there, and they are left out once done today.
+ * their buttons open the form there; they are shown only once known to be not done today, after
+ * the fixed links so the row does not shift while loading.
  */
-export function QuickActions({ checkedIn, weighedToday }: { checkedIn: boolean; weighedToday: boolean }) {
+export function QuickActions({
+  checkedIn,
+  weighedToday,
+  onCheckIn,
+}: {
+  /** False only when known that there is no check-in today (else the action is hidden). */
+  checkedIn: boolean;
+  /** False only when known that there is no weight today. */
+  weighedToday: boolean;
+  onCheckIn: () => void;
+}) {
   const { t } = useI18n();
   return (
     <div className="quick-actions" role="group" aria-label={t.today.quickActions}>
-      {!checkedIn && (
-        <button type="button" className="secondary" onClick={() => focusOn("checkin-title")}>
-          <CheckIcon />
-          {t.today.checkIn}
-        </button>
-      )}
       <Link to="/food" className="button secondary">
         <FoodIcon />
         {t.today.logMeal}
@@ -34,16 +34,23 @@ export function QuickActions({ checkedIn, weighedToday }: { checkedIn: boolean; 
         <TrainingIcon />
         {t.today.logWorkout}
       </Link>
-      {!weighedToday && (
-        <button type="button" className="secondary" onClick={() => focusOn("weight-input")}>
-          <ProgressIcon />
-          {t.today.logWeight}
-        </button>
-      )}
       <Link to="/coach" className="button secondary">
         <CoachIcon />
         {t.dashboard.askCoach}
       </Link>
+      {!checkedIn && (
+        <button type="button" className="secondary" onClick={onCheckIn}>
+          <CheckIcon />
+          {t.today.checkIn}
+        </button>
+      )}
+      {!weighedToday && (
+        // Focusing the field scrolls it into view.
+        <button type="button" className="secondary" onClick={() => document.getElementById("weight-input")?.focus()}>
+          <ProgressIcon />
+          {t.today.logWeight}
+        </button>
+      )}
     </div>
   );
 }
@@ -52,14 +59,15 @@ type Session = { load: TrainingLoad; workouts: Workout[] };
 
 /**
  * Today's training as logged or synced (there are no planned sessions) and this week's ramp
- * check. `onDay` receives the athlete's today as the server counts it (the profile's time zone).
+ * check. `onDay` receives the athlete's today as the server counts it (the profile's time zone),
+ * or null while unknown: a failed refresh clears the card, so yesterday's workouts never show as
+ * today's.
  */
-export function SessionCard({ version, onDay }: { version: number; onDay: (day: string) => void }) {
+export function SessionCard({ version, onDay }: { version: number; onDay: (day: string | null) => void }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const number = (value: number) => (locale === "mk" ? mkNumber(value) : String(value));
 
   useEffect(() => {
     let active = true;
@@ -71,7 +79,12 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
         setError(null);
         onDay(load.today.day);
       },
-      (e: unknown) => active && setError(errorMessage(e)),
+      (e: unknown) => {
+        if (!active) return;
+        setSession(null);
+        setError(errorMessage(e));
+        onDay(null);
+      },
     );
     return () => {
       active = false;
@@ -99,7 +112,7 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
                   <span className="muted">
                     {[
                       t.training.duration(Math.round(w.duration_min)),
-                      w.distance_km != null ? t.training.km(number(Math.round(w.distance_km * 100) / 100)) : null,
+                      w.distance_km != null ? distanceText(w.distance_km, locale, t) : null,
                       w.load > 0 ? t.training.load(Math.round(w.load)) : null,
                     ]
                       .filter(Boolean)

@@ -3,7 +3,8 @@ import { SCALE_VALUES, localToday, mkNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { useI18n } from "../i18n";
+import { useI18n, type Locale } from "../i18n";
+import type { Messages } from "../i18n/messages";
 import { shortDay } from "../lib/greeting";
 import { errorMessage, useSession } from "../lib/session";
 import { localStartedAt, localTime, monthOf, monthRange, shiftMonth } from "../lib/training";
@@ -125,6 +126,12 @@ export function TrainingPage() {
       </section>
     </main>
   );
+}
+
+/** "12.35 km" ("12,35 км"), rounded to 10 m. */
+export function distanceText(km: number, locale: Locale, t: Messages): string {
+  const value = Math.round(km * 100) / 100;
+  return t.training.km(locale === "mk" ? mkNumber(value) : String(value));
 }
 
 /** "November 2026" ("ноември 2026") for "2026-11". */
@@ -359,13 +366,12 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
   const [busy, setBusy] = useState(false);
   const name = s.activityLabel[workout.activity];
   const day = shortDay(workout.day, t.dateLocale);
-  const number = (value: number) => (locale === "mk" ? mkNumber(value) : String(value));
   const time = new Date(workout.started_at).toLocaleTimeString(t.dateLocale, { hour: "2-digit", minute: "2-digit" });
   const details = [
     t.training.sources[workout.source],
     t.training.duration(Math.round(workout.duration_min)),
     workout.distance_km !== null && workout.distance_km !== undefined
-      ? t.training.km(number(Math.round(workout.distance_km * 100) / 100))
+      ? distanceText(workout.distance_km, locale, t)
       : null,
     workout.load > 0 ? t.training.load(Math.round(workout.load)) : null,
     workout.pain ? t.training.painNoted : null,

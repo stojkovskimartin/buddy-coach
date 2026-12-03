@@ -39,6 +39,7 @@ import {
   type WeightImportResult,
   type WeightIn,
   type WeightSourceSummary,
+  type Workout,
   type WorkoutSourceSummary,
 } from "@buddy/api-client";
 import {
@@ -86,6 +87,7 @@ export interface CoachApi {
   deleteMeal(id: string): Promise<void>;
   listDailyTotals(range?: { from?: string; to?: string }): Promise<DailyTotals[]>;
   getTrainingLoad(days?: number): Promise<TrainingLoad>;
+  listWorkouts(range?: { from?: string; to?: string }): Promise<Workout[]>;
   listCheckins(range?: { from?: string; to?: string }): Promise<Checkin[]>;
   uploadPhoto(kind: PhotoKind, image: Blob): Promise<Photo>;
   listPhotos(query?: { kind?: PhotoKind; from?: string; to?: string }): Promise<Photo[]>;

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 
 import App from "../App";
 import { appProps, checkin, fakeApi, profile, trainingLoad, weight, workout } from "../test/fakeApi";
@@ -32,6 +33,44 @@ describe("Today: quick actions", () => {
     expect(within(group).queryByRole("button", { name: "Check in" })).toBeNull();
     expect(within(group).queryByRole("button", { name: "Log weight" })).toBeNull();
     expect(within(group).getByRole("button", { name: "Meal photo" })).toBeTruthy();
+  });
+
+  it("hides check-in and weight while the server's day is loading", async () => {
+    const group = await quickActions(fakeApi({ getTrainingLoad: jest.fn(() => new Promise(() => undefined)) }));
+    await screen.findByText(/connect a smart scale/);
+    expect(within(group).queryByRole("button", { name: "Check in" })).toBeNull();
+    expect(within(group).queryByRole("button", { name: "Log weight" })).toBeNull();
+  });
+
+  it("hides check-in and weight when the server's day could not be loaded", async () => {
+    const group = await quickActions(fakeApi({ getTrainingLoad: jest.fn().mockRejectedValue(new Error("offline")) }));
+    await screen.findByText("offline");
+    expect(within(group).queryByRole("button", { name: "Check in" })).toBeNull();
+    expect(within(group).queryByRole("button", { name: "Log weight" })).toBeNull();
+  });
+
+  it("puts check-in and weight after the fixed actions", async () => {
+    const group = await quickActions(fakeApi());
+    await within(group).findByRole("button", { name: "Log weight" });
+    expect(within(group).getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual([
+      "Meal photo",
+      "Search food",
+      "Scan barcode",
+      "Ask your coach",
+      "Check in",
+      "Log weight",
+    ]);
+  });
+
+  it("scrolls to the card and moves the screen reader to its heading", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    const group = await quickActions(fakeApi());
+    await fireEvent.press(await within(group).findByRole("button", { name: "Log weight" }));
+    await fireEvent.press(within(group).getByRole("button", { name: "Check in" }));
+    expect(focus).toHaveBeenCalledTimes(2);
+    expect(focus.mock.calls.map(([, event]) => event)).toEqual(["focus", "focus"]);
+    expect(focus.mock.calls[0]![0]).not.toBe(focus.mock.calls[1]![0]); // the weight, then the check-in heading
+    focus.mockRestore();
   });
 
   it("opens the barcode scanner on the Food tab", async () => {
@@ -81,6 +120,19 @@ describe("Today: today's training", () => {
     expect(within(list).queryByText(/Running/)).toBeNull();
     expect(screen.getByText(/rising faster than is safe \(up to 1300\)/)).toBeTruthy();
     expect(api.getTrainingLoad).toHaveBeenCalledWith(7);
+  });
+
+  it("clears today's workouts when a refresh fails, instead of showing an old day", async () => {
+    const api = fakeApi({
+      getTrainingLoad: jest.fn().mockResolvedValueOnce(trainingLoad([TODAY])).mockRejectedValue(new Error("offline")),
+      listWorkouts: jest.fn().mockResolvedValue([workout()]),
+    });
+    await render(<App {...appProps(api, true)} />);
+    expect(await screen.findByLabelText("Workouts today")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("tab", { name: "Coach" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Today" }));
+    expect(await screen.findByText("offline")).toBeTruthy();
+    expect(screen.queryByLabelText("Workouts today")).toBeNull();
   });
 
   it("shows an error when the training cannot be loaded", async () => {

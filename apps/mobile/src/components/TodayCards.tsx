@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { errorMessage, useSession, type CoachApi } from "../lib/session";
+import { errorMessage, useSession } from "../lib/session";
 import { colors, font, radius, space } from "../theme";
+import { LEVEL_COLORS } from "./CheckinCard";
 import { Button, Card, ErrorBanner } from "./ui";
 
 /** What the Food tab opens with from a quick action. */
@@ -12,7 +13,8 @@ export type MealAction = "photo" | "search" | "scan";
 
 /**
  * Shortcuts to the day's logging flows. Check-in and weight live on Today itself (the screen
- * scrolls to them) and are left out once done today.
+ * scrolls to them); they are shown only once known to be not done today, after the fixed
+ * actions so the grid does not shift while loading.
  */
 export function QuickActions({
   checkedIn,
@@ -22,7 +24,9 @@ export function QuickActions({
   onLogWeight,
   onAskCoach,
 }: {
+  /** False only when known that there is no check-in today (else the action is hidden). */
   checkedIn: boolean;
+  /** False only when known that there is no weight today. */
   weighedToday: boolean;
   onCheckIn: () => void;
   onLogMeal: (action: MealAction) => void;
@@ -31,12 +35,12 @@ export function QuickActions({
 }) {
   const { t } = useI18n();
   const actions = [
-    checkedIn ? null : { label: t.today.checkIn, onPress: onCheckIn },
     { label: t.today.mealPhoto, onPress: () => onLogMeal("photo") },
     { label: t.today.searchFood, onPress: () => onLogMeal("search") },
     { label: t.today.scanBarcode, onPress: () => onLogMeal("scan") },
-    weighedToday ? null : { label: t.today.logWeight, onPress: onLogWeight },
     { label: t.home.askCoach, onPress: onAskCoach },
+    checkedIn ? null : { label: t.today.checkIn, onPress: onCheckIn },
+    weighedToday ? null : { label: t.today.logWeight, onPress: onLogWeight },
   ].filter((a) => a !== null);
   return (
     <View accessibilityLabel={t.today.quickActions} style={styles.grid}>
@@ -51,15 +55,19 @@ export function QuickActions({
 
 type Session = { load: TrainingLoad; workouts: Workout[] };
 
-/** The client (`BuddyClient`) lists workouts; `CoachApi` in lib/session.tsx does not declare the
- * call yet (that file is being changed elsewhere; see docs/backlog.md). */
-type WorkoutsApi = CoachApi & { listWorkouts(range?: { from?: string; to?: string }): Promise<Workout[]> };
-
 /**
  * Today's workouts as synced or logged (there are no planned sessions) and this week's ramp
- * check. `onDay` receives the athlete's today as the server counts it (the profile's time zone).
+ * check. `onDay` receives the athlete's today as the server counts it (the profile's time zone),
+ * or null while unknown: a failed refresh clears the card, so yesterday's workouts never show as
+ * today's.
  */
-export function SessionCard({ reloadKey = 0, onDay }: { reloadKey?: number; onDay: (day: string) => void }) {
+export function SessionCard({
+  reloadKey = 0,
+  onDay,
+}: {
+  reloadKey?: number;
+  onDay: (day: string | null) => void;
+}) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
@@ -68,14 +76,19 @@ export function SessionCard({ reloadKey = 0, onDay }: { reloadKey?: number; onDa
   useEffect(() => {
     let active = true;
     // The default list (last 28 days) always holds today; the load says which day that is.
-    Promise.all([api.getTrainingLoad(7), (api as WorkoutsApi).listWorkouts()]).then(
+    Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
       ([load, recent]) => {
         if (!active) return;
         setSession({ load, workouts: recent.filter((w) => w.day === load.today.day) });
         setError(null);
         onDay(load.today.day);
       },
-      (e: unknown) => active && setError(errorMessage(e)),
+      (e: unknown) => {
+        if (!active) return;
+        setSession(null);
+        setError(errorMessage(e));
+        onDay(null);
+      },
     );
     return () => {
       active = false;
@@ -83,6 +96,7 @@ export function SessionCard({ reloadKey = 0, onDay }: { reloadKey?: number; onDa
   }, [api, reloadKey, onDay]);
 
   const ramp = session?.load.ramp;
+  const rampColors = LEVEL_COLORS[ramp?.verdict === "too_steep" ? "amber" : "green"];
   return (
     <Card>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -105,8 +119,8 @@ export function SessionCard({ reloadKey = 0, onDay }: { reloadKey?: number; onDa
         </View>
       )}
       {ramp && (
-        <View style={[styles.ramp, ramp.verdict === "ok" ? styles.ok : styles.steep]}>
-          <Text style={[styles.body, ramp.verdict === "ok" ? styles.okText : styles.steepText]}>
+        <View style={[styles.ramp, { backgroundColor: rampColors.background }]}>
+          <Text style={[styles.body, { color: rampColors.text }]}>
             {s.rampText[ramp.verdict](Math.round(ramp.this_week_load), Math.round(ramp.max_allowed_load))}
           </Text>
         </View>
@@ -122,9 +136,4 @@ const styles = StyleSheet.create({
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.body, color: colors.muted },
   ramp: { borderRadius: radius.sm, padding: space.md },
-  // The readiness colours of the check-in card.
-  ok: { backgroundColor: "#dcfce7" },
-  okText: { color: "#14532d" },
-  steep: { backgroundColor: "#fef3c7" },
-  steepText: { color: "#78350f" },
 });

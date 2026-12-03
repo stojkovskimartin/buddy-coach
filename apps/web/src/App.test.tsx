@@ -744,7 +744,74 @@ describe("web app", () => {
       await userEvent.click(await within(group).findByRole("button", { name: "Log weight" }));
       expect(screen.getByLabelText("Weight now (kg)")).toHaveFocus();
       await userEvent.click(within(group).getByRole("button", { name: "Daily check-in" }));
-      expect(screen.getByRole("heading", { name: /^How / })).toHaveFocus();
+      expect(within(screen.getByRole("form", { name: "Daily check-in" })).getAllByRole("radio")[0]).toHaveFocus();
+    });
+
+    it("puts check-in and weight after the fixed actions", async () => {
+      renderAt("/", fakeApi(), true);
+      const group = await actions();
+      await within(group).findByRole("button", { name: "Log weight" });
+      expect([...group.querySelectorAll("a, button")].map((e) => e.textContent)).toEqual([
+        "Log a meal",
+        "Log a workout",
+        "Ask your coach",
+        "Daily check-in",
+        "Log weight",
+      ]);
+    });
+
+    it("opens the check-in form after 'Not now' and focuses the first answer", async () => {
+      skipCheckinToday(true);
+      renderAt("/", fakeApi(), true);
+      expect(await screen.findByText(/Skipped for today/)).toBeInTheDocument();
+      await userEvent.click(await within(await actions()).findByRole("button", { name: "Daily check-in" }));
+      const form = await screen.findByRole("form", { name: "Daily check-in" });
+      expect(within(form).getAllByRole("radio")[0]).toHaveFocus();
+    });
+
+    it("hides check-in and weight while the server's day is loading or could not be loaded", async () => {
+      const { unmount } = renderAt("/", fakeApi({ getTrainingLoad: vi.fn(() => new Promise<TrainingLoad>(() => undefined)) }), true);
+      expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument();
+      expect(await screen.findByText(/connect a smart scale/)).toBeInTheDocument();
+      expect(within(await actions()).queryAllByRole("button")).toHaveLength(0);
+      unmount();
+
+      renderAt("/", fakeApi({ getTrainingLoad: vi.fn(async () => Promise.reject(new Error("offline"))) }), true);
+      expect(await within(await screen.findByRole("region", { name: "Today's training" })).findByRole("alert")).toBeInTheDocument();
+      expect(within(await actions()).queryAllByRole("button")).toHaveLength(0);
+    });
+
+    it("clears today's workouts when a refresh fails, instead of showing an old day", async () => {
+      const getTrainingLoad = vi
+        .fn<CoachApi["getTrainingLoad"]>()
+        .mockResolvedValueOnce(LOAD)
+        .mockRejectedValue(new Error("offline"));
+      renderAt(
+        "/",
+        fakeApi({ getTrainingLoad, listWorkouts: vi.fn(async () => [workoutOf({ day: "2026-11-19" })]) }),
+        true,
+      );
+      const card = await screen.findByRole("region", { name: "Today's training" });
+      expect(await within(card).findByRole("list", { name: "Workouts logged today" })).toBeInTheDocument();
+      expect(await within(await actions()).findByRole("button", { name: "Log weight" })).toBeInTheDocument();
+
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      expect(await within(card).findByRole("alert")).toHaveTextContent("offline");
+      expect(within(card).queryByRole("list")).not.toBeInTheDocument();
+      expect(within(await actions()).queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument();
+    });
+
+    it("does not reload today's training when the check-in is saved", async () => {
+      const api = fakeApi();
+      renderAt("/", api, true);
+      const form = await screen.findByRole("form", { name: "Daily check-in" });
+      await screen.findByText("No workout logged today yet.");
+      for (const g of within(form).getAllByRole("group")) {
+        await userEvent.click(within(g).getByRole("radio", { name: /^4 of 5/ }));
+      }
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      expect(await screen.findByText(/Readiness 81\/100/)).toBeInTheDocument();
+      expect(api.getTrainingLoad).toHaveBeenCalledTimes(1);
     });
 
     it("leaves out check-in and weight once done today (the server's day)", async () => {

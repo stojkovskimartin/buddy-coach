@@ -99,7 +99,9 @@ export function FoodScreen({
       if (picked === null) setToday(d.day);
       setError(null);
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id !== request.current) return;
+      setError(errorMessage(e));
+      setPending(null); // a quick action must not fire later, on a day the athlete did not ask for
     } finally {
       if (id === request.current) setLoading(false);
     }

@@ -1,7 +1,8 @@
 import type { Checkin, Goal, Profile } from "@buddy/api-client";
-import { daysUntil, localToday } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { daysUntil, weighedToday } from "@buddy/shared";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
+  AccessibilityInfo,
   Alert,
   KeyboardAvoidingView,
   RefreshControl,
@@ -54,6 +55,14 @@ export function HomeScreen({
   const [serverToday, setServerToday] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef({ checkin: 0, weight: 0 });
+  const checkinHeading = useRef<ComponentRef<typeof Text>>(null);
+  const weightHeading = useRef<ComponentRef<typeof Text>>(null);
+
+  /** Scroll to a card on this screen and move the screen reader to its heading. */
+  function goTo(y: number, heading: ComponentRef<typeof Text> | null) {
+    scroll.current?.scrollTo({ y });
+    if (heading) AccessibilityInfo.sendAccessibilityEvent(heading, "focus");
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,23 +170,24 @@ export function HomeScreen({
         </Text>
         <ErrorBanner message={error} />
         <QuickActions
-          // Unknown (still loading or failed) counts as done: the cards below are there anyway.
-          checkedIn={checkin !== null}
-          weighedToday={weighedOn === undefined || weighedOn === (serverToday ?? localToday())}
-          onCheckIn={() => scroll.current?.scrollTo({ y: positions.current.checkin })}
+          // Unknown (still loading, failed, or the server's day not known) counts as done: the
+          // cards below are there anyway.
+          checkedIn={checkin !== null || serverToday === null}
+          weighedToday={weighedToday(weighedOn, serverToday) !== false}
+          onCheckIn={() => goTo(positions.current.checkin, checkinHeading.current)}
           onLogMeal={onLogMeal}
-          onLogWeight={() => scroll.current?.scrollTo({ y: positions.current.weight })}
+          onLogWeight={() => goTo(positions.current.weight, weightHeading.current)}
           onAskCoach={onOpenCoach}
         />
         <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
-          <CheckinCard reloadKey={reloads} onToday={setCheckin} />
+          <CheckinCard reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
         <SessionCard reloadKey={reloads} onDay={setServerToday} />
         {profile && <TargetsCard reloadKey={reloads} />}
         <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
-          <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} />
+          <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} headingRef={weightHeading} />
         </View>
-        <HealthSyncCard onNewWeights={reload} />
+        <HealthSyncCard onSynced={reload} />
         {!loading && !error && !profile && (
           <Card>
             <Text style={styles.body}>{t.home.setUpText}</Text>
