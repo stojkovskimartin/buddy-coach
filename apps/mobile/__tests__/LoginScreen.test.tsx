@@ -56,9 +56,8 @@ describe("LoginScreen", () => {
 
     expect(await screen.findByRole("header", { name: "Check your inbox" })).toBeTruthy();
     expect(api.login).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Send a new code" }));
-    await waitFor(() => expect(api.resendVerification).toHaveBeenCalledWith("ana@example.com", "en"));
-    expect(await screen.findByText(/a new code is on its way/)).toBeTruthy();
+    // A code was just sent: the next one can be asked for in a minute.
+    expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
 
     expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "04 2317");
@@ -82,6 +81,11 @@ describe("LoginScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The code is wrong or has expired.");
     expect(api.verify).toHaveBeenCalledWith("ana@example.com", "111111", "a long password");
+    // No code was sent by logging in, so a new one can be asked for at once, then not for a minute.
+    await fireEvent.press(screen.getByRole("button", { name: "Send a new code" }));
+    await waitFor(() => expect(api.resendVerification).toHaveBeenCalledWith("ana@example.com", "en"));
+    expect(await screen.findByText(/a new code is on its way/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
     await fireEvent.press(screen.getByRole("button", { name: "Back to log in" }));
     expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();
   });
@@ -113,5 +117,130 @@ describe("LoginScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Log in" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong email or password");
+  });
+
+  describe("forgotten password", () => {
+    async function openForgot(api = fakeApi()) {
+      await renderLoggedOut(api);
+      await fireEvent.changeText(screen.getByLabelText("Email"), " ana@example.com ");
+      await fireEvent.press(screen.getByRole("button", { name: "Forgot password?" }));
+      expect(await screen.findByRole("header", { name: "Reset your password" })).toBeTruthy();
+      return api;
+    }
+
+    async function enterCodeAndPassword(code: string, password: string) {
+      await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), code);
+      await fireEvent.changeText(screen.getByLabelText("New password"), password);
+    }
+
+    it("sets a new password with the e-mailed code and goes back to log in", async () => {
+      const api = await openForgot();
+      expect(screen.getByLabelText("Email")).toHaveProp("value", "ana@example.com");
+      await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+      await waitFor(() => expect(api.forgotPassword).toHaveBeenCalledWith("ana@example.com", "en"));
+
+      expect(await screen.findByText(/If ana@example.com has an account/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
+      expect(screen.getByLabelText("New password")).toHaveProp("maxLength", 128);
+      await enterCodeAndPassword("04 23-17", "new-long-password");
+      await fireEvent.press(screen.getByRole("button", { name: "Set new password" }));
+
+      expect(await screen.findByText(/Log in with the new password/)).toBeTruthy();
+      expect(api.resetPassword).toHaveBeenCalledWith("ana@example.com", "042317", "new-long-password");
+      expect(api.login).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Email")).toHaveProp("value", "ana@example.com");
+      expect(screen.getByLabelText("Password")).toHaveProp("value", "");
+    });
+
+    it("asks for 10 characters and a 6-digit code, like sign-up", async () => {
+      const api = await openForgot();
+      await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+      await screen.findByLabelText("New password");
+      await enterCodeAndPassword("123456", "123456789");
+
+      expect(screen.getByText("At least 10 characters.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Set new password" })).toBeDisabled();
+      await enterCodeAndPassword("12345", "1234567890");
+      expect(screen.getByRole("button", { name: "Set new password" })).toBeDisabled();
+      await enterCodeAndPassword("123456", "1234567890");
+      expect(screen.getByRole("button", { name: "Set new password" })).toBeEnabled();
+      expect(api.resetPassword).not.toHaveBeenCalled();
+    });
+
+    it("shows a wrong code's error and stays on the code step", async () => {
+      const api = await openForgot(
+        fakeApi({
+          resetPassword: jest
+            .fn()
+            .mockRejectedValue(new ApiError(400, "invalid_code", "The code is wrong or has expired. Ask for a new one.")),
+        }),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+      await screen.findByLabelText("New password");
+      await enterCodeAndPassword("111111", "new-long-password");
+      await fireEvent.press(screen.getByRole("button", { name: "Set new password" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/The code is wrong or has expired/);
+      expect(api.resetPassword).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Set new password" })).toBeEnabled();
+    });
+
+    it("waits as long as the server says after too many attempts", async () => {
+      const api = await openForgot(
+        fakeApi({
+          forgotPassword: jest
+            .fn()
+            .mockRejectedValueOnce(new ApiError(429, "too_many_attempts", "Too many attempts.", undefined, 1))
+            .mockResolvedValue(undefined),
+        }),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts.");
+      expect(screen.getByRole("button", { name: "Try again in 1 second" })).toBeDisabled();
+      await fireEvent.press(await screen.findByRole("button", { name: "Send code" }, { timeout: 3000 }));
+      expect(await screen.findByText(/If ana@example.com has an account/)).toBeTruthy();
+      expect(api.forgotPassword).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks for a new code once the minute is over", async () => {
+      // The countdown reads the clock: move it a minute ahead instead of waiting.
+      const realNow = Date.now.bind(Date);
+      let ahead = 0;
+      const clock = jest.spyOn(Date, "now").mockImplementation(() => realNow() + ahead);
+      try {
+        const api = await openForgot();
+        await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+        expect(await screen.findByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
+        ahead = 60_000;
+        await fireEvent.press(await screen.findByRole("button", { name: "Send a new code" }, { timeout: 3000 }));
+
+        expect(await screen.findByText(/If the address has an account, a new code is on its way/)).toBeTruthy();
+        expect(api.forgotPassword).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("goes back to log in from either step", async () => {
+      const api = await openForgot();
+      await fireEvent.press(screen.getByRole("button", { name: "Back to log in" }));
+      expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Forgot password?" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+      await screen.findByLabelText("New password");
+      await fireEvent.press(screen.getByRole("button", { name: "Back to log in" }));
+      expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();
+      expect(api.resetPassword).not.toHaveBeenCalled();
+    });
+
+    it("is offered on the log-in form only", async () => {
+      await renderLoggedOut();
+      expect(screen.getByRole("button", { name: "Forgot password?" })).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
+      expect(screen.queryByRole("button", { name: "Forgot password?" })).toBeNull();
+    });
   });
 });

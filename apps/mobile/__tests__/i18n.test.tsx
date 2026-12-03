@@ -93,6 +93,28 @@ describe("Macedonian", () => {
     expect(screen.queryByText(/incorrect/)).toBeNull();
   });
 
+  it("resets a forgotten password in Macedonian and counts the wait with Macedonian plurals", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const forgotPassword = jest
+      .fn()
+      .mockRejectedValue(new ApiError(429, "too_many_attempts", "Too many attempts.", undefined, 1260));
+    await render(<App {...appProps(fakeApi({ forgotPassword }), false)} />);
+    await fireEvent.changeText(await screen.findByLabelText("Е-пошта"), "a@b.mk");
+    await fireEvent.press(screen.getByRole("button", { name: "Ја заборави лозинката?" }));
+    expect(screen.getByRole("header", { name: "Обнови ја лозинката" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Испрати код" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Премногу обиди\./);
+    expect(screen.getByRole("button", { name: "Обиди се повторно за 21 минута" })).toBeDisabled();
+    expect(forgotPassword).toHaveBeenCalledWith("a@b.mk", "mk");
+    expect(screen.queryByText(/Too many/)).toBeNull();
+    expect(MESSAGES.mk.verify.resendIn(60)).toBe("Испрати нов код за 1 минута");
+    expect(MESSAGES.mk.verify.retryIn(45)).toBe("Обиди се повторно за 45 секунди");
+    expect(MESSAGES.mk.verify.retryIn(1500)).toBe("Обиди се повторно за 25 минути");
+    expect(MESSAGES.mk.reset.sent("a@b.mk")).toContain("код од 6 цифри");
+    expect(MESSAGES.en.verify.retryIn(61)).toBe("Try again in 2 minutes");
+  });
+
   it("asks for the AI coach consent in Macedonian", async () => {
     deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
     const api = fakeApi({ getConsents: jest.fn().mockResolvedValue(consents(false)) });

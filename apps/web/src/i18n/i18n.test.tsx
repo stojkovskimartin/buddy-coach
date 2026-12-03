@@ -237,6 +237,27 @@ describe("Macedonian details", () => {
     }
   });
 
+  it("resets a forgotten password in Macedonian and counts the wait with Macedonian plurals", async () => {
+    const client = api({
+      forgotPassword: vi.fn(async () => {
+        throw new ApiError(429, "too_many_attempts", "Too many attempts.", undefined, 1260);
+      }),
+    });
+    renderIn("/login", client, false, "mk");
+    await userEvent.click(screen.getByRole("button", { name: "Ја заборави лозинката?" }));
+    const form = screen.getByRole("form", { name: "Побарај код" });
+    await userEvent.type(within(form).getByLabelText("Е-пошта"), "a@b.mk");
+    await userEvent.click(within(form).getByRole("button", { name: "Испрати код" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Премногу обиди.");
+    expect(within(form).getByRole("button", { name: "Обиди се повторно за 21 минута" })).toBeDisabled();
+    expect(client.forgotPassword).toHaveBeenCalledWith("a@b.mk", "mk");
+    expect(MESSAGES.mk.verify.resendIn(60)).toBe("Испрати нов код за 1 минута");
+    expect(MESSAGES.mk.verify.retryIn(45)).toBe("Обиди се повторно за 45 секунди");
+    expect(MESSAGES.mk.verify.retryIn(1500)).toBe("Обиди се повторно за 25 минути");
+    expect(MESSAGES.en.verify.retryIn(61)).toBe("Try again in 2 minutes");
+  });
+
   it("writes weights with a decimal comma", async () => {
     const weight = { id: "w1", day: "2026-11-20", weight_kg: 77.4, source: "manual" };
     renderIn("/", api({ listWeights: vi.fn(async () => ({ weights: [weight], trend: [] })) as never }), true, "mk");

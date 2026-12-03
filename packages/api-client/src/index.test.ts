@@ -554,11 +554,19 @@ describe("BuddyClient", () => {
   it("reports too many attempts with its code", async () => {
     const api = fakeApi({
       "POST /api/v1/auth/login": () =>
-        json(429, { code: "too_many_attempts", detail: "Too many attempts. Please wait a few minutes and try again." }),
+        json(429, {
+          code: "too_many_attempts",
+          detail: "Too many attempts. Please wait a few minutes and try again.",
+          retry_after: 840,
+        }),
     });
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
 
-    await expect(client.login("a@b.ch", "pw")).rejects.toMatchObject({ status: 429, code: "too_many_attempts" });
+    await expect(client.login("a@b.ch", "pw")).rejects.toMatchObject({
+      status: 429,
+      code: "too_many_attempts",
+      retryAfter: 840,
+    });
   });
 
   it("reads consents and sets one by purpose", async () => {

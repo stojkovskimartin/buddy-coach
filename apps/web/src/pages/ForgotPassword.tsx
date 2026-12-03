@@ -1,0 +1,148 @@
+import { useState, type FormEvent } from "react";
+
+import { useI18n } from "../i18n";
+import { errorMessage, useSession } from "../lib/session";
+import {
+  CodeField,
+  PasswordField,
+  RESEND_WAIT_SECONDS,
+  ResendButton,
+  retryAfter,
+  useCountdown,
+} from "./AuthParts";
+
+/**
+ * A forgotten password: the e-mail address, then the e-mailed code with a new password. The first
+ * step answers the same whether or not the address has an account. Address, code and password
+ * stay in this component's state: never in the URL or in storage.
+ */
+export function ForgotPassword({
+  initialEmail,
+  onBack,
+  onDone,
+}: {
+  initialEmail: string;
+  onBack: () => void;
+  /** The password is set; every session was ended, so the user logs in again. */
+  onDone: (email: string) => void;
+}) {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [email, setEmail] = useState(initialEmail);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.forgotPassword(email, locale);
+      setSent(true);
+    } catch (e) {
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sent) return <ResetPassword email={email} onBack={onBack} onDone={() => onDone(email)} />;
+
+  return (
+    <>
+      <h1>{t.reset.title}</h1>
+      <p className="muted">{t.reset.text}</p>
+      <form onSubmit={submit} aria-label={t.reset.requestForm}>
+        <label>
+          {t.login.email}
+          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={busy || wait > 0} className="block">
+          {busy ? t.login.busy : wait > 0 ? t.verify.retryIn(wait) : t.reset.send}
+        </button>
+      </form>
+      <button type="button" className="ghost" onClick={onBack}>
+        {t.verify.back}
+      </button>
+    </>
+  );
+}
+
+/** The code from the e-mail and the new password, under the same rules as at sign-up. */
+function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () => void; onDone: () => void }) {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+  const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setStatus(null);
+    setBusy(true);
+    try {
+      await api.resetPassword(email, code, password);
+      onDone();
+    } catch (e) {
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setError(null);
+    setStatus(null);
+    try {
+      await api.forgotPassword(email, locale);
+      setStatus(t.reset.resent);
+      startResendWait(RESEND_WAIT_SECONDS);
+    } catch (e) {
+      startResendWait(retryAfter(e) ?? 0);
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <>
+      <h1>{t.verify.title}</h1>
+      <p className="muted">{t.reset.sent(email)}</p>
+      <form onSubmit={submit} aria-label={t.reset.form}>
+        <CodeField value={code} onChange={setCode} />
+        <PasswordField label={t.reset.newPassword} value={password} onChange={setPassword} isNew />
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {status && (
+          <p role="status" className="notice">
+            {status}
+          </p>
+        )}
+        <button type="submit" disabled={busy || wait > 0} className="block">
+          {busy ? t.login.busy : wait > 0 ? t.verify.retryIn(wait) : t.reset.save}
+        </button>
+      </form>
+      <ResendButton wait={resendWait} onResend={() => void resend()} />
+      <button type="button" className="ghost" onClick={onBack}>
+        {t.verify.back}
+      </button>
+    </>
+  );
+}

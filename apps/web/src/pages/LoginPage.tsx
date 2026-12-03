@@ -6,10 +6,17 @@ import { useI18n } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { BrandMark } from "../lib/icons";
 import { errorMessage, useSession } from "../lib/session";
+import {
+  CodeField,
+  PasswordField,
+  RESEND_WAIT_SECONDS,
+  ResendButton,
+  retryAfter,
+  useCountdown,
+} from "./AuthParts";
+import { ForgotPassword } from "./ForgotPassword";
 
 type Mode = "login" | "register";
-
-const MIN_PASSWORD = 10;
 
 export function LoginPage() {
   const { login, register, notice } = useSession();
@@ -18,22 +25,25 @@ export function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Set once a code is on its way (sign-up) or the address still needs confirming (login). */
   const [verifying, setVerifying] = useState<"sent" | "unverified" | null>(null);
+  const [forgot, setForgot] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(false);
   const registering = mode === "register";
 
   function choose(next: Mode) {
     setMode(next);
     setError(null);
+    setPasswordReset(false);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    setPasswordReset(false);
     setBusy(true);
     try {
       if (registering) {
@@ -49,6 +59,23 @@ export function LoginPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (forgot) {
+    return (
+      <AuthLayout>
+        <ForgotPassword
+          initialEmail={email}
+          onBack={() => setForgot(false)}
+          onDone={(address) => {
+            setForgot(false);
+            setEmail(address);
+            setPassword("");
+            setPasswordReset(true);
+          }}
+        />
+      </AuthLayout>
+    );
   }
 
   if (verifying) {
@@ -72,6 +99,11 @@ export function LoginPage() {
     <AuthLayout>
       <h1>{registering ? t.login.create : t.login.welcome}</h1>
       <p className="muted">{registering ? t.login.createText : t.login.welcomeText}</p>
+      {passwordReset && (
+        <p role="status" className="notice">
+          {t.reset.done}
+        </p>
+      )}
       {notice === "accountDeleted" && (
         <p role="status" className="notice">
           {t.login.accountDeleted}
@@ -90,31 +122,20 @@ export function LoginPage() {
           {t.login.email}
           <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <div className="password-field">
-          <label>
-            {t.login.password}
-            <input
-              type={showPassword ? "text" : "password"}
-              autoComplete={registering ? "new-password" : "current-password"}
-              minLength={registering ? MIN_PASSWORD : 1}
-              required
-              aria-describedby={registering ? "password-hint" : undefined}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="ghost reveal"
-            aria-pressed={showPassword}
-            onClick={() => setShowPassword((shown) => !shown)}
-          >
-            {t.login.showPassword}
-          </button>
-        </div>
-        {registering && (
-          <p id="password-hint" className="muted small">
-            {t.login.passwordHint(MIN_PASSWORD)}
+        <PasswordField label={t.login.password} value={password} onChange={setPassword} isNew={registering} />
+        {!registering && (
+          <p className="small">
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setError(null);
+                setPasswordReset(false);
+                setForgot(true);
+              }}
+            >
+              {t.reset.link}
+            </button>
           </p>
         )}
         {registering && (
@@ -179,6 +200,9 @@ function VerifyEmail({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+  // After a sign-up a code was just sent; after a login none was.
+  const [resendWait, startResendWait] = useCountdown(reason === "sent" ? RESEND_WAIT_SECONDS : 0);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -186,9 +210,11 @@ function VerifyEmail({
     setStatus(null);
     setBusy(true);
     try {
-      await verify(email, code.trim(), password);
+      await verify(email, code, password);
       navigate("/");
     } catch (e) {
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
       setError(errorMessage(e));
     } finally {
       setBusy(false);
@@ -201,7 +227,9 @@ function VerifyEmail({
     try {
       await api.resendVerification(email, locale);
       setStatus(t.verify.resent);
+      startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
+      startResendWait(retryAfter(e) ?? 0);
       setError(errorMessage(e));
     }
   }
@@ -211,19 +239,7 @@ function VerifyEmail({
       <h1>{t.verify.title}</h1>
       <p className="muted">{reason === "sent" ? t.verify.sent(email) : t.verify.unverified}</p>
       <form onSubmit={submit} aria-label={t.verify.form}>
-        <label>
-          {t.verify.code}
-          <input
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-          />
-        </label>
-
+        <CodeField value={code} onChange={setCode} />
         {error && (
           <p role="alert" className="error">
             {error}
@@ -234,13 +250,11 @@ function VerifyEmail({
             {status}
           </p>
         )}
-        <button type="submit" disabled={busy} className="block">
-          {busy ? t.login.busy : t.verify.confirm}
+        <button type="submit" disabled={busy || wait > 0} className="block">
+          {busy ? t.login.busy : wait > 0 ? t.verify.retryIn(wait) : t.verify.confirm}
         </button>
       </form>
-      <button type="button" className="ghost" onClick={() => void resend()}>
-        {t.verify.resend}
-      </button>
+      <ResendButton wait={resendWait} onResend={() => void resend()} />
       <button type="button" className="ghost" onClick={onBack}>
         {t.verify.back}
       </button>

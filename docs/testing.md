@@ -26,7 +26,9 @@ See [running.md](running.md#3-run-the-tests).
 
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
 health-data consent, the e-mailed code (a wrong one refused, a new one asked for, login before
-confirming) and onboarding (also in Macedonian, and refused under 18), login, daily
+confirming) and onboarding (also in Macedonian, and refused under 18), login, a forgotten
+password (reset with the e-mailed code, old password refused, unknown address answered alike, wrong
+code refused), daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
 reactivated), typed-in food, switching the food day, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in), weight, training (log a workout,

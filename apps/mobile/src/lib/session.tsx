@@ -59,6 +59,8 @@ export interface CoachApi {
   login(email: string, password: string): Promise<void>;
   verify(email: string, code: string, password: string): Promise<void>;
   resendVerification(email: string, locale?: MailLocale): Promise<void>;
+  forgotPassword(email: string, locale?: MailLocale): Promise<void>;
+  resetPassword(email: string, code: string, newPassword: string): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;

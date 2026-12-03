@@ -11,6 +11,17 @@ type RampVerdict = "ok" | "too_steep";
 type Sport = NonNullable<GoalIn["sport"]>;
 type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
 
+/** A wait in whole seconds, as minutes (rounded up) from one minute on: "42 seconds", "14 minutes". */
+function enWait(seconds: number): string {
+  if (seconds < 60) return seconds === 1 ? "1 second" : `${seconds} seconds`;
+  const minutes = Math.ceil(seconds / 60);
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+
+function mkWait(seconds: number): string {
+  return seconds < 60 ? mkCount(seconds, "секунда", "секунди") : mkCount(Math.ceil(seconds / 60), "минута", "минути");
+}
+
 const en = {
   dateLocale: "en-GB",
   loading: "Loading…",
@@ -451,8 +462,24 @@ const en = {
     code: "Code from the e-mail",
     confirm: "Confirm",
     resend: "Send a new code",
+    resendIn: (seconds: number) => `Send a new code in ${enWait(seconds)}`,
     resent: "If the address still needs confirming, a new code is on its way.",
+    retryIn: (seconds: number) => `Try again in ${enWait(seconds)}`,
     back: "Back to log in",
+  },
+  reset: {
+    link: "Forgot password?",
+    title: "Reset your password",
+    text: "Enter the e-mail address of your account and we will send you a code to set a new password.",
+    requestForm: "Request a code",
+    send: "Send code",
+    sent: (email: string) =>
+      `If ${email} has an account, we sent a 6-digit code to it. Enter it with your new password.`,
+    form: "Set a new password",
+    newPassword: "New password",
+    save: "Set new password",
+    resent: "If the address has an account, a new code is on its way.",
+    done: "Your password is changed and every device was logged out. Log in with the new password.",
   },
   settings: {
     title: "Settings",
@@ -1043,8 +1070,24 @@ const mk: Messages = {
     code: "Код од пораката",
     confirm: "Потврди",
     resend: "Испрати нов код",
+    resendIn: (seconds) => `Испрати нов код за ${mkWait(seconds)}`,
     resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
+    retryIn: (seconds) => `Обиди се повторно за ${mkWait(seconds)}`,
     back: "Назад кон најава",
+  },
+  reset: {
+    link: "Ја заборави лозинката?",
+    title: "Обнови ја лозинката",
+    text: "Внеси ја е-поштата на твојата сметка и ќе ти испратиме код за да поставиш нова лозинка.",
+    requestForm: "Побарај код",
+    send: "Испрати код",
+    sent: (email) =>
+      `Ако ${email} има сметка, на неа испративме код од 6 цифри. Внеси го заедно со новата лозинка.`,
+    form: "Постави нова лозинка",
+    newPassword: "Нова лозинка",
+    save: "Постави нова лозинка",
+    resent: "Ако адресата има сметка, нов код е на пат.",
+    done: "Лозинката е сменета и сите уреди се одјавени. Најави се со новата лозинка.",
   },
   settings: {
     title: "Поставки",
