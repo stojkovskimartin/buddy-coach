@@ -731,6 +731,97 @@ describe("web app", () => {
     });
   });
 
+  describe("today", () => {
+    const actions = async () => screen.findByRole("group", { name: "Quick actions" });
+
+    it("offers quick actions that lead to each flow", async () => {
+      renderAt("/", fakeApi(), true);
+      const group = await actions();
+      expect(within(group).getByRole("link", { name: "Log a meal" })).toHaveAttribute("href", "/food");
+      expect(within(group).getByRole("link", { name: "Log a workout" })).toHaveAttribute("href", "/training");
+      expect(within(group).getByRole("link", { name: "Ask your coach" })).toHaveAttribute("href", "/coach");
+
+      await userEvent.click(await within(group).findByRole("button", { name: "Log weight" }));
+      expect(screen.getByLabelText("Weight now (kg)")).toHaveFocus();
+      await userEvent.click(within(group).getByRole("button", { name: "Daily check-in" }));
+      expect(screen.getByRole("heading", { name: /^How / })).toHaveFocus();
+    });
+
+    it("leaves out check-in and weight once done today (the server's day)", async () => {
+      const today = checkinFor("2026-11-19", { sleep_quality: 4, soreness: 4, mood: 4 });
+      renderAt(
+        "/",
+        fakeApi({
+          getTodayCheckin: vi.fn(async () => today),
+          listWeights: vi.fn(async () => ({ weights: [weightOf(77.6)], trend: [] })),
+        }),
+        true,
+      );
+      expect(await screen.findByText(/Readiness 81\/100/)).toBeInTheDocument();
+      expect(await screen.findByText("77.6")).toBeInTheDocument();
+      const group = await actions();
+      await waitFor(() => expect(within(group).queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument());
+      expect(within(group).queryByRole("button", { name: "Daily check-in" })).not.toBeInTheDocument();
+    });
+
+    it("offers weight again when the last one is from an earlier day", async () => {
+      renderAt(
+        "/",
+        fakeApi({ listWeights: vi.fn(async () => ({ weights: [weightOf(77.6, { day: "2026-11-18" })], trend: [] })) }),
+        true,
+      );
+      expect(await screen.findByText("77.6")).toBeInTheDocument();
+      expect(await within(await actions()).findByRole("button", { name: "Log weight" })).toBeInTheDocument();
+    });
+
+    it("hides the check-in action after the check-in is saved", async () => {
+      renderAt("/", fakeApi(), true);
+      const group = await actions();
+      expect(await within(group).findByRole("button", { name: "Daily check-in" })).toBeInTheDocument();
+      const form = await screen.findByRole("form", { name: "Daily check-in" });
+      for (const g of within(form).getAllByRole("group")) {
+        await userEvent.click(within(g).getByRole("radio", { name: /^4 of 5/ }));
+      }
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      expect(await screen.findByText(/Readiness 81\/100/)).toBeInTheDocument();
+      expect(within(group).queryByRole("button", { name: "Daily check-in" })).not.toBeInTheDocument();
+    });
+
+    it("shows only today's workouts and this week's ramp check", async () => {
+      const api = fakeApi({
+        listWorkouts: vi.fn(async () => [
+          workoutOf({ id: "today", activity: "cycling", day: "2026-11-19", distance_km: 40, load: 180.4 }),
+          workoutOf({ id: "yesterday", activity: "running", day: "2026-11-18" }),
+        ]),
+      });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Today's training" });
+      const list = await within(card).findByRole("list", { name: "Workouts logged today" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+      expect(list).toHaveTextContent("Cycling 50 min · 40 km · load 180");
+      expect(card).toHaveTextContent("This week's load is 1700, within a safe step up from last week (up to 1800).");
+      expect(within(card).getByRole("link", { name: "Workouts and feedback" })).toHaveAttribute("href", "/training");
+      expect(api.getTrainingLoad).toHaveBeenCalledWith(7);
+    });
+
+    it("says when nothing is logged today and warns about a steep week", async () => {
+      renderAt(
+        "/",
+        fakeApi({ getTrainingLoad: vi.fn(async () => ({ ...LOAD, ramp: { ...LOAD.ramp, verdict: "too_steep" as const } })) }),
+        true,
+      );
+      const card = await screen.findByRole("region", { name: "Today's training" });
+      expect(await within(card).findByText("No workout logged today yet.")).toBeInTheDocument();
+      expect(card).toHaveTextContent("rising faster than is safe (up to 1800). Plan an easier day.");
+    });
+
+    it("shows the error when the training cannot be loaded", async () => {
+      renderAt("/", fakeApi({ getTrainingLoad: vi.fn(async () => Promise.reject(new Error("offline"))) }), true);
+      const card = await screen.findByRole("region", { name: "Today's training" });
+      expect(await within(card).findByRole("alert")).toHaveTextContent("offline");
+    });
+  });
+
   describe("optional check-in", () => {
     afterEach(() => window.localStorage.clear());
 

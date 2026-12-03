@@ -67,3 +67,36 @@ export function readinessSummary(scores: readonly number[], days: number): strin
   const recent = days > CHECKIN_RANGE_DAYS ? ` (last ${CHECKIN_RANGE_DAYS} days)` : "";
   return `${plural(scores.length, "check-in")} · on average ${average(scores)} of 100${recent}`;
 }
+
+/** English names of the workout activities (the API's `ActivityType`). */
+export const ACTIVITY_LABEL = {
+  running: "Running",
+  trail_running: "Trail running",
+  cycling: "Cycling",
+  indoor_cycling: "Indoor cycling",
+  swimming: "Swimming",
+  walking: "Walking",
+  hiking: "Hiking",
+  ski_touring: "Ski touring",
+  cross_country_skiing: "Cross-country skiing",
+  alpine_skiing: "Alpine skiing",
+  rowing: "Rowing",
+  strength: "Strength training",
+  hiit: "HIIT",
+  climbing: "Climbing",
+  yoga: "Yoga",
+  team_sport: "Team sport",
+  other: "Other",
+} as const;
+
+export type Activity = keyof typeof ACTIVITY_LABEL;
+
+/** The weekly ramp check's verdict (`TrainingLoad.ramp.verdict`). */
+export type RampVerdict = "ok" | "too_steep";
+
+/** This week's load against the safe step up from last week. */
+export const RAMP_TEXT: Record<RampVerdict, (load: number, max: number) => string> = {
+  ok: (load, max) => `This week's load is ${load}, within a safe step up from last week (up to ${max}).`,
+  too_steep: (load, max) =>
+    `This week's load is ${load}, rising faster than is safe (up to ${max}). Plan an easier day.`,
+};

@@ -1,12 +1,22 @@
-import type { Goal, Profile } from "@buddy/api-client";
-import { daysUntil } from "@buddy/shared";
+import type { Checkin, Goal, Profile } from "@buddy/api-client";
+import { daysUntil, localToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CheckinCard } from "../components/CheckinCard";
 import { GoalForm } from "../components/GoalForm";
 import { HealthSyncCard } from "../components/HealthSyncCard";
+import { QuickActions, SessionCard, type MealAction } from "../components/TodayCards";
 import { PhotoStrip } from "../components/PhotoStrip";
 import { TargetsCard } from "../components/TargetsCard";
 import { WeightCard } from "../components/WeightCard";
@@ -18,7 +28,16 @@ import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
 
 /** `active` is true while the Today tab is shown; data reloads each time it becomes active. */
-export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => void; active?: boolean }) {
+export function HomeScreen({
+  onOpenCoach,
+  onLogMeal = () => undefined,
+  active = true,
+}: {
+  onOpenCoach: () => void;
+  /** Open the Food tab ready for a photo, a search or a barcode scan. */
+  onLogMeal?: (action: MealAction) => void;
+  active?: boolean;
+}) {
   const { api, logout } = useSession();
   const { t } = useI18n();
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -30,6 +49,11 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
   const [addingGoal, setAddingGoal] = useState(false);
   const [changing, setChanging] = useState<{ id: string; status: Goal["status"] } | null>(null);
   const insets = useSafeAreaInsets();
+  const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
+  const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
+  const [serverToday, setServerToday] = useState<string | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const positions = useRef({ checkin: 0, weight: 0 });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -127,6 +151,7 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
       <ScrollView
+        ref={scroll}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
@@ -135,9 +160,23 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
           {t.home.title}
         </Text>
         <ErrorBanner message={error} />
-        <CheckinCard reloadKey={reloads} />
+        <QuickActions
+          // Unknown (still loading or failed) counts as done: the cards below are there anyway.
+          checkedIn={checkin !== null}
+          weighedToday={weighedOn === undefined || weighedOn === (serverToday ?? localToday())}
+          onCheckIn={() => scroll.current?.scrollTo({ y: positions.current.checkin })}
+          onLogMeal={onLogMeal}
+          onLogWeight={() => scroll.current?.scrollTo({ y: positions.current.weight })}
+          onAskCoach={onOpenCoach}
+        />
+        <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
+          <CheckinCard reloadKey={reloads} onToday={setCheckin} />
+        </View>
+        <SessionCard reloadKey={reloads} onDay={setServerToday} />
         {profile && <TargetsCard reloadKey={reloads} />}
-        <WeightCard reloadKey={reloads} />
+        <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
+          <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} />
+        </View>
         <HealthSyncCard onNewWeights={reload} />
         {!loading && !error && !profile && (
           <Card>
@@ -194,7 +233,6 @@ export function HomeScreen({ onOpenCoach, active = true }: { onOpenCoach: () => 
         {profile && (
           <Button variant="secondary" label={t.home.editProfile} onPress={() => setEditingProfile(true)} />
         )}
-        <Button label={t.home.askCoach} onPress={onOpenCoach} />
         <Button variant="secondary" label={t.home.logout} onPress={() => void logout()} />
         <LanguageSwitch onProfileSaved={setProfile} />
       </ScrollView>

@@ -12,7 +12,14 @@ type Load = { state: "loading" } | { state: "failed"; error: string } | { state:
  * Daily check-in: three taps, then today's readiness. Optional: "Not now" folds it away for the
  * day. Asks about the day so far after the morning. Reloads when the tab is shown again.
  */
-export function CheckinCard({ onSaved }: { onSaved?: () => void } = {}) {
+export function CheckinCard({
+  onSaved,
+  onToday,
+}: {
+  onSaved?: () => void;
+  /** Today's check-in (null: none yet) after each load and save. */
+  onToday?: (checkin: Checkin | null) => void;
+} = {}) {
   const { api } = useSession();
   const { t } = useI18n();
   const [part, setPart] = useState(dayPart);
@@ -33,6 +40,7 @@ export function CheckinCard({ onSaved }: { onSaved?: () => void } = {}) {
       if (id !== request.current) return;
       setToday(checkin);
       setLoad({ state: "ready" });
+      onToday?.(checkin);
     } catch (e) {
       if (id !== request.current) return;
       // After a first successful load, a failed background refresh keeps what is on screen
@@ -41,7 +49,7 @@ export function CheckinCard({ onSaved }: { onSaved?: () => void } = {}) {
       setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: message }));
       setSaveError((current) => current ?? message);
     }
-  }, [api]);
+  }, [api, onToday]);
 
   useEffect(() => {
     void fetchToday();
@@ -114,6 +122,7 @@ export function CheckinCard({ onSaved }: { onSaved?: () => void } = {}) {
             setToday(saved);
             setEditing(false);
             onSaved?.();
+            onToday?.(saved);
           }}
           onError={setSaveError}
           {...(today ? {} : { onSkip: () => skip(true) })}

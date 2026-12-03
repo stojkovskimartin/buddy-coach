@@ -11,7 +11,7 @@ const RECENT = 5;
 type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready"; history: WeightHistory };
 
 /** Latest weight, its 90-day trend, quick entry and the last few measurements. */
-export function WeightCard() {
+export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null) => void } = {}) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const kg = (value: number) => (locale === "mk" ? mkNumber(value.toFixed(1)) : value.toFixed(1));
@@ -25,12 +25,14 @@ export function WeightCard() {
     const id = ++request.current; // only the newest request may update the card
     try {
       const history = await api.listWeights();
-      if (id === request.current) setLoad({ state: "ready", history });
+      if (id !== request.current) return;
+      setLoad({ state: "ready", history });
+      onLatestDay?.(history.weights[0]?.day ?? null);
     } catch (e) {
       if (id === request.current)
         setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: errorMessage(e) }));
     }
-  }, [api]);
+  }, [api, onLatestDay]);
 
   useEffect(() => {
     void fetchHistory();
@@ -151,7 +153,7 @@ export function WeightCard() {
       <form className="inline" onSubmit={submit} aria-label={t.weight.form}>
         <label>
           {t.weight.input}
-          <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+          <input id="weight-input" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <button type="submit" disabled={busy || !text.trim()}>
           {t.weight.save}

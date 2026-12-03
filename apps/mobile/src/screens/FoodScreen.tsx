@@ -27,6 +27,7 @@ import {
 import { BarcodeScanner } from "../components/BarcodeScanner";
 import { PhotoRecognition } from "../components/PhotoRecognition";
 import { PhotoStrip } from "../components/PhotoStrip";
+import type { MealAction } from "../components/TodayCards";
 import { Button, Card, ErrorBanner, Field } from "../components/ui";
 import { LocalizedError, useI18n } from "../i18n";
 import { useRecognitionStatus } from "../lib/recognition";
@@ -47,8 +48,15 @@ interface Prefill {
 
 /** The food diary of one day: totals against today's targets, entries per meal, and adding food
  * from Open Food Facts (search or barcode scan) or typed in; where the server has it on, the food
- * on today's meal photos can be recognised and handed to "Add food". Loads when first shown. */
-export function FoodScreen({ active = true }: { active?: boolean }) {
+ * on today's meal photos can be recognised and handed to "Add food". Loads when first shown. A new
+ * `start` (a quick action on Today) goes to today and opens the camera, the search or the scanner. */
+export function FoodScreen({
+  active = true,
+  start = null,
+}: {
+  active?: boolean;
+  start?: { action: MealAction } | null;
+}) {
   const { api } = useSession();
   const { t, s, num } = useI18n();
   const [picked, setPicked] = useState<string | null>(null); // null = today on the server
@@ -67,6 +75,14 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
     setPrefill((p) => ({ mode, name, grams, id: (p?.id ?? 0) + 1 }));
     scroll.current?.scrollToEnd({ animated: true }); // "Add food" is the last card
   };
+  const [pending, setPending] = useState<MealAction | null>(null);
+  const started = useCallback(() => setPending(null), []);
+
+  useEffect(() => {
+    if (!start) return;
+    setPicked(null);
+    setPending(start.action);
+  }, [start]);
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the screen
@@ -198,6 +214,8 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
                   )
                 : undefined
             }
+            takePhoto={pending === "photo"}
+            onTakePhoto={started}
           />
           {recognising && canRecognise && (
             <PhotoRecognition
@@ -212,7 +230,14 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
           <Text style={styles.muted}>{t.food.photosNote}</Text>
         </Card>
       )}
-      {day && isToday && <AddFood onAdded={load} prefill={prefill} />}
+      {day && isToday && (
+        <AddFood
+          onAdded={load}
+          prefill={prefill}
+          start={pending === "photo" ? null : pending}
+          onStarted={started}
+        />
+      )}
     </ScrollView>
   );
 }
@@ -248,7 +273,17 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
   );
 }
 
-function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: Prefill | null }) {
+function AddFood({
+  onAdded,
+  prefill,
+  start,
+  onStarted,
+}: {
+  onAdded: () => Promise<void>;
+  prefill: Prefill | null;
+  start: "search" | "scan" | null;
+  onStarted: () => void;
+}) {
   const { api } = useSession();
   const { t, s, num } = useI18n();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
@@ -260,6 +295,15 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchFocus, setSearchFocus] = useState(0);
+
+  useEffect(() => {
+    if (!start) return;
+    onStarted();
+    setManual(false);
+    if (start === "scan") setScanning(true);
+    else setSearchFocus((n) => n + 1); // a new field with the keyboard open
+  }, [start, onStarted]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -368,6 +412,8 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
       ) : (
         <>
           <Field
+            key={searchFocus}
+            autoFocus={searchFocus > 0}
             label={t.food.search}
             placeholder={t.food.placeholder}
             value={query}

@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import type { TokenStore } from "@buddy/api-client";
 
+import type { MealAction } from "./src/components/TodayCards";
 import { I18nProvider, useI18n } from "./src/i18n";
 import { SessionProvider, useSession, type CreateApi } from "./src/lib/session";
 import { CoachScreen } from "./src/screens/CoachScreen";
@@ -64,14 +65,22 @@ function Root() {
  * when first shown. */
 function LoggedIn() {
   const [tab, setTab] = useState<Tab>("home");
+  const [mealAction, setMealAction] = useState<{ action: MealAction } | null>(null);
   const { t } = useI18n();
   return (
     <SafeAreaView style={styles.fill} edges={["top", "left", "right", "bottom"]}>
       <View style={[styles.fill, tab !== "home" && styles.hidden]}>
-        <HomeScreen active={tab === "home"} onOpenCoach={() => setTab("coach")} />
+        <HomeScreen
+          active={tab === "home"}
+          onOpenCoach={() => setTab("coach")}
+          onLogMeal={(action) => {
+            setMealAction({ action }); // a new object each time, so the same action works again
+            setTab("food");
+          }}
+        />
       </View>
       <View style={[styles.fill, tab !== "food" && styles.hidden]}>
-        <FoodScreen active={tab === "food"} />
+        <FoodScreen active={tab === "food"} start={mealAction} />
       </View>
       <View style={[styles.fill, tab !== "progress" && styles.hidden]}>
         <ProgressScreen active={tab === "progress"} />
