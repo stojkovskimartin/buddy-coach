@@ -5,11 +5,30 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from buddy_coach.identity.domain import CODE_DIGITS
+
 PASSWORD_MIN_LENGTH = 10
 PASSWORD_MAX_LENGTH = 128
+CODE_PATTERN = rf"^\s*[0-9]{{{CODE_DIGITS}}}\s*$"
+
+MailLanguage = Literal["en", "mk"]
+_LOCALE_DESCRIPTION = "Language of the e-mail; without it, the request's Accept-Language"
+
+
+class CheckEmailOut(BaseModel):
+    """The same answer whether or not the address has an account: look in the inbox."""
+
+    status: Literal["check_email"] = "check_email"
+
+
+class StatusOut(BaseModel):
+    """The request was carried out."""
+
+    status: Literal["ok"] = "ok"
 
 
 class RegisterRequest(BaseModel):
@@ -20,6 +39,7 @@ class RegisterRequest(BaseModel):
     health_data_consent: bool = Field(
         strict=True, description="Explicit consent to processing health data; must be true"
     )
+    locale: MailLanguage | None = Field(default=None, description=_LOCALE_DESCRIPTION)
 
     @field_validator("health_data_consent")
     @classmethod
@@ -35,6 +55,33 @@ class LoginRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+
+
+class VerifyRequest(BaseModel):
+    """Confirm the e-mail address with the code sent to it and the password chosen at sign-up."""
+
+    email: EmailStr
+    code: str = Field(pattern=CODE_PATTERN, description="The 6-digit code from the e-mail")
+    password: str = Field(
+        min_length=1,
+        max_length=PASSWORD_MAX_LENGTH,
+        description="The password of the newest sign-up with this address",
+    )
+
+
+class EmailRequest(BaseModel):
+    """Ask for a code by e-mail (a new verification code, or one to reset the password)."""
+
+    email: EmailStr
+    locale: MailLanguage | None = Field(default=None, description=_LOCALE_DESCRIPTION)
+
+
+class ResetPasswordRequest(BaseModel):
+    """Set a new password with the code from the reset e-mail."""
+
+    email: EmailStr
+    code: str = Field(pattern=CODE_PATTERN, description="The 6-digit code from the e-mail")
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
 class RefreshRequest(BaseModel):
@@ -78,6 +125,7 @@ class AccountRecord(BaseModel):
 
     email: str
     created_at: datetime
+    email_verified_at: datetime | None
 
 
 class DeleteAccountIn(BaseModel):

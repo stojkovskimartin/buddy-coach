@@ -109,6 +109,8 @@ async def _rows(app: FastAPI, user_id: uuid.UUID) -> dict[str, int]:
 async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlete, Athlete]:
     a = await _seeded(app, client, "a@example.com")
     await _with_photo_and_connection(client, a)
+    forgot = await client.post("/api/v1/auth/password/forgot", json={"email": "a@example.com"})
+    assert forgot.status_code == 202  # an e-mail code: a row in identity_email_codes
     b = await _seeded(app, client, "b@example.com")
     return a, b
 
@@ -229,7 +231,9 @@ async def test_the_export_has_every_section_and_no_secrets(
     assert data["account"] == {
         "email": "a@example.com",
         "created_at": data["account"]["created_at"],
+        "email_verified_at": data["account"]["email_verified_at"],
     }
+    assert data["account"]["email_verified_at"] is not None
     assert data["profile"]["locale"] == "en"
     assert len(data["goals"]) == counts["profile_goals"]
     assert len(data["checkins"]) == counts["checkin_daily"]

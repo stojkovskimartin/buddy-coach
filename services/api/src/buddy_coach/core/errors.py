@@ -30,6 +30,10 @@ class DomainError(Exception):
         """Extra members of the problem body; none by default (context stays in the server)."""
         return {}
 
+    def headers(self) -> dict[str, str]:
+        """Extra response headers; none by default."""
+        return {}
+
 
 class NotFoundError(DomainError):
     """A requested resource does not exist (or is not visible to the caller)."""
@@ -94,7 +98,34 @@ class ConsentRequiredError(PermissionDeniedError):
         return {"purpose": self.purpose}
 
 
-def _problem(status_code: int, title: str, detail: str, code: str, **extra: Any) -> JSONResponse:
+class TooManyAttemptsError(DomainError):
+    """Too many attempts in a short time; the client waits ``retry_after`` seconds."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "too_many_attempts"
+    title = "Too many attempts"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__("Too many attempts. Please wait a few minutes and try again.")
+        self.retry_after = max(1, retry_after)
+
+    def problem_extra(self) -> dict[str, Any]:
+        """The wait in seconds, also in the ``Retry-After`` header."""
+        return {"retry_after": self.retry_after}
+
+    def headers(self) -> dict[str, str]:
+        """``Retry-After`` in seconds."""
+        return {"Retry-After": str(self.retry_after)}
+
+
+def _problem(
+    status_code: int,
+    title: str,
+    detail: str,
+    code: str,
+    headers: dict[str, str] | None = None,
+    **extra: Any,
+) -> JSONResponse:
     body: dict[str, Any] = {
         "type": f"https://errors.buddy-coach.app/{code}",
         "title": title,
@@ -103,15 +134,24 @@ def _problem(status_code: int, title: str, detail: str, code: str, **extra: Any)
         "code": code,
         **extra,
     }
-    headers = (
-        {"WWW-Authenticate": "Bearer"} if status_code == status.HTTP_401_UNAUTHORIZED else None
+    all_headers = dict(headers or {})
+    if status_code == status.HTTP_401_UNAUTHORIZED:
+        all_headers["WWW-Authenticate"] = "Bearer"
+    return JSONResponse(
+        body, status_code=status_code, media_type=PROBLEM_JSON, headers=all_headers or None
     )
-    return JSONResponse(body, status_code=status_code, media_type=PROBLEM_JSON, headers=headers)
 
 
 async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)  # noqa: S101  # registered only for DomainError
-    return _problem(exc.status_code, exc.title, exc.detail, exc.code, **exc.problem_extra())
+    return _problem(
+        exc.status_code,
+        exc.title,
+        exc.detail,
+        exc.code,
+        headers=exc.headers(),
+        **exc.problem_extra(),
+    )
 
 
 async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:

@@ -15,7 +15,8 @@ export interface paths {
         put?: never;
         /**
          * Delete Account
-         * @description Delete the account and all its data for good. Needs the current password.
+         * @description Delete the account and all its data for good. Needs the current password (with attempt
+         *     limits, so it cannot be guessed here).
          */
         post: operations["delete_account_api_v1_account_delete_post"];
         delete?: never;
@@ -64,6 +65,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description E-mail a code to set a new password, if the address has an account. Always 202.
+         */
+        post: operations["forgot_password_api_v1_auth_password_forgot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password
+         * @description Set a new password with the code from the e-mail; logs out every device. The address
+         *     counts as confirmed.
+         */
+        post: operations["reset_password_api_v1_auth_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -95,10 +137,53 @@ export interface paths {
         put?: never;
         /**
          * Register
-         * @description Create an account. Needs explicit consent to processing health data, which is stored
-         *     with the account in one transaction.
+         * @description Start a sign-up: the same 202 whether or not the address has an account. A new account
+         *     gets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.
+         *     Needs explicit consent to processing health data, which is stored with a new account in
+         *     one transaction.
          */
         post: operations["register_api_v1_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify
+         * @description Confirm the e-mail address with the 6-digit code sent to it and the password of the
+         *     newest sign-up, and log in. Any mismatch is 400 ``invalid_code``.
+         */
+        post: operations["verify_api_v1_auth_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Verification
+         * @description Send a new code to an unverified account (at most one a minute). Always 202.
+         */
+        post: operations["resend_verification_api_v1_auth_verify_resend_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -925,6 +1010,8 @@ export interface components {
             created_at: string;
             /** Email */
             email: string;
+            /** Email Verified At */
+            email_verified_at: string | null;
         };
         /**
          * ActivityType
@@ -982,6 +1069,18 @@ export interface components {
         ChatRequest: {
             /** Message */
             message: string;
+        };
+        /**
+         * CheckEmailOut
+         * @description The same answer whether or not the address has an account: look in the inbox.
+         */
+        CheckEmailOut: {
+            /**
+             * Status
+             * @default check_email
+             * @constant
+             */
+            status?: "check_email";
         };
         /**
          * CheckinIn
@@ -1274,6 +1373,22 @@ export interface components {
         DeleteAccountIn: {
             /** Password */
             password: string;
+        };
+        /**
+         * EmailRequest
+         * @description Ask for a code by e-mail (a new verification code, or one to reset the password).
+         */
+        EmailRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Locale
+             * @description Language of the e-mail; without it, the request's Accept-Language
+             */
+            locale?: ("en" | "mk") | null;
         };
         /**
          * EnergyGoal
@@ -1844,8 +1959,31 @@ export interface components {
              * @description Explicit consent to processing health data; must be true
              */
             health_data_consent: boolean;
+            /**
+             * Locale
+             * @description Language of the e-mail; without it, the request's Accept-Language
+             */
+            locale?: ("en" | "mk") | null;
             /** Password */
             password: string;
+        };
+        /**
+         * ResetPasswordRequest
+         * @description Set a new password with the code from the reset e-mail.
+         */
+        ResetPasswordRequest: {
+            /**
+             * Code
+             * @description The 6-digit code from the e-mail
+             */
+            code: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** New Password */
+            new_password: string;
         };
         /**
          * SafetyCategory
@@ -1865,6 +2003,18 @@ export interface components {
          * @enum {string}
          */
         Sport: "running" | "cycling" | "swimming" | "triathlon" | "hiking" | "ski_touring" | "alpine_skiing" | "climbing" | "strength" | "other";
+        /**
+         * StatusOut
+         * @description The request was carried out.
+         */
+        StatusOut: {
+            /**
+             * Status
+             * @default ok
+             * @constant
+             */
+            status?: "ok";
+        };
         /**
          * SyncOut
          * @description Weights brought in. ``synced`` is false when the last sync was under 10 minutes ago, or
@@ -1978,6 +2128,27 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VerifyRequest
+         * @description Confirm the e-mail address with the code sent to it and the password chosen at sign-up.
+         */
+        VerifyRequest: {
+            /**
+             * Code
+             * @description The 6-digit code from the e-mail
+             */
+            code: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Password
+             * @description The password of the newest sign-up with this address
+             */
+            password: string;
         };
         /**
          * VisionProviderName
@@ -2273,6 +2444,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     login_api_v1_auth_login_post: {
@@ -2297,6 +2475,13 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPair"];
                 };
             };
+            /** @description Correct password, e-mail not confirmed yet (email_not_verified) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2305,6 +2490,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2336,6 +2528,95 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    forgot_password_api_v1_auth_password_forgot_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckEmailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reset_password_api_v1_auth_password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2375,7 +2656,9 @@ export interface operations {
     register_api_v1_auth_register_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2386,12 +2669,12 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["CheckEmailOut"];
                 };
             };
             /** @description This server takes no new accounts (registration_closed) */
@@ -2403,6 +2686,102 @@ export interface operations {
             };
             /** @description Invalid input, or health_data_consent missing or false */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    verify_api_v1_auth_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resend_verification_api_v1_auth_verify_resend_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckEmailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

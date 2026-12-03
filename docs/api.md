@@ -6,25 +6,54 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 
 ## Authentication
 
-1. `POST /auth/register` `{email, password, health_data_consent: true}` → the account (password
-   10–128 characters). Without `health_data_consent: true` it is 422 and no account is created;
-   the consent is stored with the account in one transaction. A server with
+1. `POST /auth/register` `{email, password, health_data_consent: true, locale?}` → 202
+   `{status: "check_email"}` (password 10–128 characters). The answer is the same whether or not
+   the address has an account; only the inbox tells: a new account gets a 6-digit code, an existing
+   (verified) one an "account already exists, reset your password?" mail and its password stays;
+   an unconfirmed one takes the new password and consent and gets a code (at most once a minute). Without `health_data_consent: true` it is 422 and no account is created; the
+   consent is stored with a new account in one transaction. A server with
    `BUDDY_REGISTRATION_OPEN=false` answers 403 `registration_closed` and creates nothing.
-2. `POST /auth/login` `{email, password}` → `{access_token, refresh_token, expires_in}`.
-3. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
-4. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
+2. `POST /auth/verify` `{email, code, password}` → `{access_token, refresh_token, expires_in}`:
+   the address is confirmed and the user is logged in. `password` is the one of the newest sign-up
+   (the apps keep it from the form); another password is the same 400 `invalid_code`. A code is valid 15 minutes, works once and is burned
+   after 5 wrong tries; wrong, expired and unknown all answer 400 `invalid_code`.
+   `POST /auth/verify/resend` `{email, locale?}` → always 202; a new code goes out only to an
+   unconfirmed account and at most once a minute.
+3. `POST /auth/login` `{email, password}` → `{access_token, refresh_token, expires_in}`. With the
+   right password but an unconfirmed address: 403 `email_not_verified` (the client shows the code
+   step). A wrong password or unknown address is 401 with the same message.
+4. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
+5. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
    revoked. Reusing it later revokes all of the user's sessions (theft detection); reuse within
    10 seconds is tolerated for parallel refreshes from mobile apps.
-5. `POST /auth/logout` `{refresh_token}` revokes the session.
+6. `POST /auth/logout` `{refresh_token}` revokes the session.
+7. Forgotten password: `POST /auth/password/forgot` `{email, locale?}` → always 202 (a code goes
+   out only if the address has an account, at most once a minute); then
+   `POST /auth/password/reset` `{email, code, new_password}` → `{status: "ok"}`: the password is
+   set, the address counts as confirmed and every refresh token is revoked (log in again; access
+   tokens already issued run out within 15 minutes).
 
-The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automatically.
+Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
+request's `Accept-Language`, else English.
+
+**Attempt limits** (per IP address and per account, in fixed windows): login 30 / 10 per 15 min,
+register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
+hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min. Over a limit: 429
+`too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
+ends; there is no lockout.
+
+The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automatically.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/auth/register` | Create an account; needs `health_data_consent: true` |
-| POST | `/auth/login` | Get tokens |
+| POST | `/auth/register` | Start a sign-up (202, a code by e-mail); needs `health_data_consent: true` |
+| POST | `/auth/verify` | Confirm the address with the code; get tokens |
+| POST | `/auth/verify/resend` | A new verification code (202) |
+| POST | `/auth/login` | Get tokens (403 `email_not_verified` before confirming) |
+| POST | `/auth/password/forgot` | A password-reset code by e-mail (202) |
+| POST | `/auth/password/reset` | Set a new password with the code; logs out every device |
 | POST | `/auth/refresh` | Rotate tokens |
 | POST | `/auth/logout` | Revoke a refresh token |
 | GET | `/users/me` | The current account |
@@ -69,8 +98,8 @@ The shared TypeScript client (`@buddy/api-client`) does steps 3–4 automaticall
 | POST | `/coach/chat` | Ask the coach (single message, max 2000 characters). Without the current `health_data` or `ai_coach` consent: 403 `consent_required` with the missing `purpose` (`health_data` first), and no model is called; red-flag messages still get the Safety Guard's fixed reply |
 | GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`, `food_photos_ai`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
 | PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Withdrawing `health_data` is 422 `validation_failed` (delete the account instead); giving it is allowed (accounts from before consents existed) |
-| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
-| POST | `/account/delete` | `{password}` → 204: the account and all its rows, photo files and connections are deleted for good. A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing |
+| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
+| POST | `/account/delete` | `{password}` → 204: the account and all its rows, photo files and connections are deleted for good. A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing; attempt limits apply |
 | GET | `/health/live`, `/health/ready` | Probes for load balancers (no `/api/v1` prefix) |
 
 ## Errors
@@ -90,14 +119,17 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
 | `invalid_password` | 403 | The password confirming a sensitive action (account deletion) is wrong |
+| `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |
 | `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (e.g. `ai_coach`) |
+| `invalid_code` | 400 | The e-mailed code is wrong, expired, used or burned; ask for a new one |
 | `not_found` | 404 | Missing, or not yours |
 | `payload_too_large` | 413 | Upload larger than the endpoint accepts (photos and FIT files: 10 MB) |
 | `recognition_busy` | 429 | Your previous photo is still being recognised |
 | `recognition_unavailable` | 503 | Food recognition is busy with other photos; try again in a minute |
 | `provider_error` | 502 | A connected service or the vision model failed or answered unusably; trying again later may work |
-| `conflict` | 409 | Duplicate (e.g. email already registered) |
+| `conflict` | 409 | Duplicate |
+| `too_many_attempts` | 429 | Too many attempts; wait `Retry-After` seconds (also `retry_after` in the body) |
 | `internal_error` | 500 | Unexpected; details are only in the server logs (by `X-Request-ID`) |
 
 Every response carries `X-Request-ID`; send your own to correlate client and server logs.

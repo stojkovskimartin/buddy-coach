@@ -4,13 +4,12 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 
 | Item | From | Target |
 | --- | --- | --- |
-| Email verification, uniform 202 on register, rate limiting on `/auth/*` (ADR-0004) | PR #2 review | Before public launch |
 | Scheduled cleanup of expired and revoked refresh tokens | PR #2 review | Milestone 2 |
 | CI workflow running every PR on a clean checkout | PR #1, #2 review | PR #6 |
 | Store and send coach chat history (endpoint is single-turn) | PR #4 review | Milestone 2 |
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
 | Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
-| Web: move tokens from localStorage to httpOnly, SameSite cookies (needs a backend cookie auth mode); CSP mitigates meanwhile | feat/clients review | Before public launch |
+| Web: move tokens from localStorage to httpOnly, SameSite cookies (needs a backend cookie auth mode); CSP mitigates meanwhile | feat/clients review | Accounts v2 PR C |
 | Safety Guard dose-pattern edge cases: dose after a semicolon ("Take vitamin D; 5000 IU daily"), alternatives ("5000 or 10000 IU"), space-grouped numbers read as one ("Session 3 200 mg" = 3200 mg, safe side). Replace with the AI safety classifier | #7 re-review round 4 | Milestone 3 |
 | Mobile: check `EXPO_PUBLIC_API_BASE_URL` is https at build time (app.config.ts or CI), so a wrong value never crashes a release app on launch | #13 re-review | Before app store builds |
 | Mobile: verify keyboard layout on a real Android device (edge-to-edge) | #13 re-review | Before beta |
@@ -33,7 +32,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Web: an error or status message already on screen stays in the old language after switching; the next one uses the new language | #55 review | When it bites |
 | Phone: Macedonian dates use Intl `mk-MK`, which Hermes on Android may lack; check or fall back to month names from the catalog in the phone PR | #55 review | Languages on the phone |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
-| Account deletion: share the login rate limiter (once it exists) with `POST /account/delete`, so the password cannot be guessed through it | #57 | Accounts v2 |
 | Account deletion: revoke Buddy Coach's access at Withings and WHOOP before the connection is erased (today only our copy of the tokens goes) | #57 | With revoking on disconnect |
 | Data export: the photos themselves (a ZIP with the JSON and the images) | #57 | Photos hardened |
 | Account deletion: a sweep of rows whose account no longer exists (a request in flight during deletion); photo folders are swept nightly since #61 | #57 | Before beta |
@@ -46,6 +44,8 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
 | Phone: food recognition on meal photos (the phone has no meal photos yet); the web has it since #64 | 12.11 | With phone meal photos |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
-| Hosting: uptime monitoring with an alert, and e-mail sending (both left out of docs/hosting.md) | #61 | Before beta |
+| Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |
 | Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |
 | E2E: upload the Playwright traces and report as a CI artifact once `actions/upload-artifact` is pinned by SHA (the failure snapshots go to the log meanwhile) | #62 | Next CI change |
+| Web and phone: "Forgot password" and "New password" screens on top of `POST /auth/password/forgot` and `/reset` (the API and client methods exist) | #63 | Accounts v2 PR B |
+| Sign-up spam: a self-hosted proof-of-work challenge on register (no third-party CAPTCHA), if spam appears | #63 (ADR-0011) | When it bites |

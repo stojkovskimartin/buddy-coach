@@ -120,8 +120,10 @@ export function consents(ai = true, recipient = "Anthropic (USA)"): Consents {
 
 export function fakeApi(overrides: Partial<Record<keyof CoachApi, jest.Mock>> = {}) {
   const api = {
-    register: jest.fn().mockResolvedValue({}),
+    register: jest.fn().mockResolvedValue({ status: "check_email" }),
     login: jest.fn().mockResolvedValue(undefined),
+    verify: jest.fn().mockResolvedValue(undefined),
+    resendVerification: jest.fn().mockResolvedValue(undefined),
     logout: jest.fn().mockResolvedValue(undefined),
     getProfile: jest.fn().mockResolvedValue({} as Profile),
     saveProfile: jest.fn(async (p: ProfileIn) => profile(p)),

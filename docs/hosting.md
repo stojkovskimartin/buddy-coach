@@ -231,8 +231,21 @@ It builds the images (the first time takes several minutes), starts everything, 
 API is healthy and opens `https://<your domain>/`. Caddy gets the HTTPS certificate from Let's
 Encrypt by itself on the first visit.
 
-`BUDDY_REGISTRATION_OPEN=false` keeps strangers from creating accounts until Accounts v2 (e-mail
-verification, login limits) is done. To create your own account once:
+`BUDDY_REGISTRATION_OPEN=false` keeps strangers from creating accounts. Sign-ups confirm their
+e-mail address with a 6-digit code, so the server needs an e-mail provider before registration
+opens (it refuses to start with `true` and no provider).
+
+### E-mail
+
+1. Choose a provider in Switzerland or the EU that signs a data processing agreement (DPA), for
+   example Infomaniak (Swiss) or Brevo (French, free tier). Not Gmail: no DPA, and its mails often
+   land in spam. A domain of your own (about CHF 10 a year) makes delivery reliable; the provider's
+   guide shows the DNS records (SPF, DKIM) to add.
+2. Create an SMTP login for the sending address at the provider.
+3. In `infra/production/.env`, remove the `#` in front of the `BUDDY_SMTP_*` lines and fill them in:
+   host and port from the provider (587 with `starttls`, or 465 with `ssl`), the login, and the
+   sender, e.g. `Buddy Coach <no-reply@your-domain>`.
+4. Only then set registration open and restart:
 
 ```bash
 cd ~/buddy-coach/infra/production
@@ -240,15 +253,16 @@ sed -i 's/^BUDDY_REGISTRATION_OPEN=false/BUDDY_REGISTRATION_OPEN=true/' .env
 docker compose -f compose.prod.yml up -d
 ```
 
-Sign up at `https://<your domain>/`, then close registration again:
+Sign up at `https://<your domain>/` and enter the code from the e-mail. If no mail arrives,
+`docker compose -f compose.prod.yml logs api | grep mail_send_failed` shows that sending failed
+(the log names the error type only, never the address); check the `BUDDY_SMTP_*` values.
 
-```bash
-sed -i 's/^BUDDY_REGISTRATION_OPEN=true/BUDDY_REGISTRATION_OPEN=false/' .env
-docker compose -f compose.prod.yml up -d
-```
+To stop new sign-ups later, set `BUDDY_REGISTRATION_OPEN=false` again; existing accounts keep
+logging in and resetting their password. Login, password reset by code and
+account deletion have attempt limits per IP address and per account (429 with `Retry-After`);
+accounts that never confirmed their address are deleted after 7 days by the nightly job.
 
-Check that `https://<your domain>/` shows the login page with a padlock and that a new sign-up
-is refused.
+Check that `https://<your domain>/` shows the login page with a padlock.
 
 ## 10. Backups
 
@@ -419,8 +433,8 @@ journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days 
 
 ## 14. What is not included
 
-- **E-mail:** the server sends none (no verification, no password reset); Accounts v2 adds it,
-  and reliable delivery needs a domain of your own (open decision in `PROGRESS.md`).
+- **E-mail provider:** you choose and set it up (step 9, "E-mail"; open decision in
+  `PROGRESS.md`). Bounces and complaints are only visible at the provider.
 - **Monitoring and alerts:** nothing tells you when the site is down, a backup failed or the
   disk is full. Look at the site and at `journalctl -u buddy-backup.service` weekly.
 - **Backups that stop are not noticed:** if the nightly backup fails for weeks, the old ones

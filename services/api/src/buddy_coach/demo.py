@@ -4,7 +4,8 @@ Run ``uv run --env-file .env python -m buddy_coach.demo`` in ``services/api``.
 
 Creates one demo athlete with about four months of check-ins, workouts, weigh-ins and meals. All
 data goes through the public HTTP API in-process, with the app's clock set to each past day, so
-every rule applies exactly as for a real user. Refuses to run in production.
+every rule applies exactly as for a real user. The verification code is read from a mailer kept
+in memory while the account is created, so no e-mail is sent. Refuses to run in production.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import argparse
 import asyncio
 import logging
 import random
+import re
 import sys
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -24,6 +26,7 @@ from fastapi import FastAPI
 
 from buddy_coach.core.config import Environment, get_settings
 from buddy_coach.core.deps import get_clock
+from buddy_coach.core.mail import CapturingMailer
 from buddy_coach.main import API_PREFIX, create_app
 
 DEFAULT_EMAIL = "demo@example.com"
@@ -113,19 +116,29 @@ class Demo:
         return response
 
     async def account(self, email: str, password: str) -> bool:
-        """Register and log in; False when the account exists already."""
+        """Register and confirm the address (logs in); False when the account exists already."""
         self._clock(_at(self._today, 8))
-        registered = await self._client.post(
-            f"{API_PREFIX}/auth/register",
-            json={"email": email, "password": password, "health_data_consent": True},
-        )
-        if registered.status_code == httpx.codes.CONFLICT:
-            return False
-        if registered.status_code != httpx.codes.CREATED:
+        mailbox = CapturingMailer()
+        real_mailer = self._app.state.mailer
+        self._app.state.mailer = mailbox  # the code stays in memory
+        try:
+            registered = await self._client.post(
+                f"{API_PREFIX}/auth/register",
+                json={"email": email, "password": password, "health_data_consent": True},
+            )
+        finally:
+            self._app.state.mailer = real_mailer
+        if registered.status_code != httpx.codes.ACCEPTED:
             msg = f"registering the demo athlete failed: {registered.text}"
             raise RuntimeError(msg)
+        codes = [c for m in mailbox.sent for c in re.findall(r"\b\d{6}\b", m.body)]
+        if not codes:  # an "account exists" mail: nothing to do
+            return False
+        code = codes[-1]
         tokens = (
-            await self._call("POST", "/auth/login", json={"email": email, "password": password})
+            await self._call(
+                "POST", "/auth/verify", json={"email": email, "code": code, "password": password}
+            )
         ).json()
         self._headers = {"Authorization": f"Bearer {tokens['access_token']}"}
         await self._call("PUT", "/privacy/consents/ai_coach", json={"granted": True})

@@ -441,6 +441,19 @@ const en = {
       "wellbeing) to coach me.",
     noticeLink: "Read the privacy notice",
   },
+  verify: {
+    title: "Check your inbox",
+    sent: (email: string) =>
+      `We sent an e-mail to ${email}. Enter the 6-digit code from it to finish. If you already have an ` +
+      "account, the e-mail says so: go back and log in.",
+    unverified: "Your e-mail address is not confirmed yet. Enter the code we sent, or ask for a new one.",
+    form: "Confirm e-mail",
+    code: "Code from the e-mail",
+    confirm: "Confirm",
+    resend: "Send a new code",
+    resent: "If the address still needs confirming, a new code is on its way.",
+    back: "Back to log in",
+  },
   settings: {
     title: "Settings",
     lookTitle: "Language and theme",
@@ -572,6 +585,9 @@ const en = {
     invalid_password: "",
     consent_required: "",
     registration_closed: "",
+    email_not_verified: "",
+    invalid_code: "",
+    too_many_attempts: "",
     provider_error: "",
     reconnect_required: "",
     recognition_busy: "",
@@ -1016,6 +1032,19 @@ const mk: Messages = {
       "тренинг, сон и самочувство) за да ме тренира.",
     noticeLink: "Прочитај ја политиката за приватност",
   },
+  verify: {
+    title: "Провери ја поштата",
+    sent: (email) =>
+      `Испративме порака на ${email}. Внеси го кодот од 6 цифри од неа за да завршиш. Ако веќе имаш ` +
+      "сметка, тоа пишува во пораката: врати се назад и најави се.",
+    unverified: "Твојата е-пошта уште не е потврдена. Внеси го кодот што ти го испративме или побарај нов.",
+    form: "Потврди е-пошта",
+    code: "Код од пораката",
+    confirm: "Потврди",
+    resend: "Испрати нов код",
+    resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
+    back: "Назад кон најава",
+  },
   settings: {
     title: "Поставки",
     lookTitle: "Јазик и изглед",
@@ -1157,6 +1186,9 @@ const mk: Messages = {
     invalid_password: "Лозинката не е точна.",
     consent_required: "За ова е потребна твоја согласност.",
     registration_closed: "Овој сервер моментално не прима нови сметки.",
+    email_not_verified: "Твојата е-пошта уште не е потврдена. Внеси го кодот од пораката.",
+    invalid_code: "Кодот не е точен или истекол. Побарај нов.",
+    too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
     recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",

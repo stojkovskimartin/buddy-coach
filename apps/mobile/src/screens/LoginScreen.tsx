@@ -1,3 +1,4 @@
+import { ApiError } from "@buddy/api-client";
 import { useState } from "react";
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -16,13 +17,15 @@ export const MAX_PASSWORD_LENGTH = 128;
 export function LoginScreen() {
   const { login, register, expired } = useSession();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Set once a code is on its way (sign-up) or the address still needs confirming (login). */
+  const [verifying, setVerifying] = useState<"sent" | "unverified" | null>(null);
 
   const registering = mode === "register";
   const passwordTooShort = registering && password.length < MIN_PASSWORD_LENGTH;
@@ -33,13 +36,33 @@ export function LoginScreen() {
     setError(null);
     setBusy(true);
     try {
-      if (registering) await register(email.trim(), password, consent);
-      else await login(email.trim(), password);
+      if (registering) {
+        await register(email.trim(), password, consent, locale);
+        setVerifying("sent");
+      } else await login(email.trim(), password);
     } catch (e) {
-      setError(errorMessage(e));
+      if (e instanceof ApiError && e.code === "email_not_verified") setVerifying("unverified");
+      else setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  if (verifying) {
+    return (
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.screen}>
+        <VerifyEmail
+          email={email.trim()}
+          password={password}
+          reason={verifying}
+          onBack={() => {
+            setVerifying(null);
+            setMode("login");
+            setError(null);
+          }}
+        />
+      </KeyboardAvoidingView>
+    );
   }
 
   return (
@@ -111,6 +134,75 @@ export function LoginScreen() {
         <LanguageSwitch />
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/** Enter the 6-digit code from the e-mail; with the password from the sign-up or login form
+ * before it (kept in memory only), a correct code logs in. The step is reached only from those
+ * forms, so the password is always known: after reopening the app, logging in leads here again. */
+function VerifyEmail({
+  email,
+  password,
+  reason,
+  onBack,
+}: {
+  email: string;
+  password: string;
+  reason: "sent" | "unverified";
+  onBack: () => void;
+}) {
+  const { api, verify } = useSession();
+  const { t, locale } = useI18n();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+    try {
+      await verify(email, code, password);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setError(null);
+    setInfo(null);
+    try {
+      await api.resendVerification(email, locale);
+      setInfo(t.verify.resent);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <View style={styles.form}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {t.verify.title}
+      </Text>
+      <Text style={styles.subtitle}>{reason === "sent" ? t.verify.sent(email) : t.verify.unverified}</Text>
+      <Field
+        label={t.verify.code}
+        keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        maxLength={6}
+        value={code}
+        onChangeText={(text) => setCode(text.replace(/\D/g, ""))}
+      />
+      <InfoBanner message={info} />
+      <ErrorBanner message={error} />
+      <Button label={t.verify.confirm} onPress={() => void confirm()} disabled={code.length !== 6} busy={busy} />
+      <Button variant="secondary" label={t.verify.resend} onPress={() => void resend()} />
+      <Button variant="secondary" label={t.verify.back} onPress={onBack} />
+    </View>
   );
 }
 

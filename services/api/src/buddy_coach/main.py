@@ -21,6 +21,7 @@ from buddy_coach.core.db import Database
 from buddy_coach.core.errors import register_error_handlers
 from buddy_coach.core.events import EventBus, InProcessEventBus
 from buddy_coach.core.logging import configure_logging
+from buddy_coach.core.mail import Mailer, build_mailer
 from buddy_coach.core.middleware import RequestContextMiddleware
 from buddy_coach.health.router import router as health_router
 from buddy_coach.identity.router import router as identity_router
@@ -45,9 +46,10 @@ def create_app(
     event_bus: EventBus | None = None,
     llm_provider: LLMProvider | None = None,
     vision_provider: VisionProvider | None = None,
+    mailer: Mailer | None = None,
 ) -> FastAPI:
-    """Build the FastAPI app. Tests pass their own settings, database, event bus, LLM and
-    vision model."""
+    """Build the FastAPI app. Tests pass their own settings, database, event bus, LLM, vision
+    model and mailer."""
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -71,6 +73,7 @@ def create_app(
         settings.database_url, pool_size=settings.database_pool_size
     )
     app.state.event_bus = event_bus or InProcessEventBus()
+    app.state.mailer = mailer or build_mailer(settings)
     # One pooled client for calls to connected services and the vision model, closed on shutdown.
     app.state.http = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
     install_coach(app, settings, llm_provider)

@@ -4,8 +4,9 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 
 ## Screens
 
-- **Login / register** – same password rule as the API (10 to 128 characters); a notice when
-  the session expired.
+- **Login / register** – same password rule as the API (10 to 128 characters); after signing up
+  (or logging in before confirming) the 6-digit code from the e-mail, with "Send a new code"; a
+  notice when the session expired.
 - **Today** – main goal with countdown, other goals, pull to refresh, log out; "New goal" (the
   fields follow the goal type, like the web's form) and "Achieved" / "Abandon" per goal after a
   confirmation.

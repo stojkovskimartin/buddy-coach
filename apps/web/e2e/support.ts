@@ -1,9 +1,11 @@
 /** Shared steps for the end-to-end tests: accounts made through the API, login through the UI. */
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 import { expect, request, type Page } from "@playwright/test";
 
-import { API_URL } from "../playwright.config";
+import { API_URL, MAIL_DIR } from "../playwright.config";
 
 /** Seeded by global-setup.ts with four months of data (and the AI coach allowed). */
 export const DEMO = { email: "e2e@example.com", password: "demo-password-2026" } as const;
@@ -28,7 +30,30 @@ export const PROFILE = {
   locale: "en",
 } as const;
 
-/** A new account with the health-data consent and, unless `profile` is false, a profile. */
+/** The 6-digit code of the newest e-mail to an address (the API writes mails as files here). The
+ * mail is sent just after the response, so this waits a moment for it. */
+export async function mailedCode(email: string): Promise<string> {
+  let code: string | undefined;
+  await expect
+    .poll(
+      () => {
+        const mails = readdirSync(MAIL_DIR, { withFileTypes: true })
+          .filter((f) => f.isFile() && f.name.endsWith(".json"))
+          .map((f) => join(MAIL_DIR, f.name))
+          .map((path) => ({ path, at: statSync(path).mtimeMs }))
+          .sort((a, b) => a.at - b.at)
+          .map(({ path }) => JSON.parse(readFileSync(path, "utf-8")) as { to: string; body: string })
+          .filter((mail) => mail.to === email.toLowerCase());
+        code = mails.at(-1)?.body.match(/\b\d{6}\b/)?.[0];
+        return code;
+      },
+      { message: `a code mailed to ${email}`, timeout: 10_000 },
+    )
+    .toBeTruthy();
+  return code as string;
+}
+
+/** A new, confirmed account with the health-data consent and, unless `profile` is false, a profile. */
 export async function createAthlete(prefix: string, { profile = true } = {}): Promise<string> {
   const email = uniqueEmail(prefix);
   const api = await request.newContext({ baseURL: `${API_URL}/api/v1/` });
@@ -36,10 +61,13 @@ export async function createAthlete(prefix: string, { profile = true } = {}): Pr
     const registered = await api.post("auth/register", {
       data: { email, password: PASSWORD, health_data_consent: true },
     });
-    expect(registered.status()).toBe(201);
+    expect(registered.status()).toBe(202);
+    const verified = await api.post("auth/verify", {
+      data: { email, code: await mailedCode(email), password: PASSWORD },
+    });
+    expect(verified.status()).toBe(200);
     if (profile) {
-      const login = await api.post("auth/login", { data: { email, password: PASSWORD } });
-      const { access_token } = (await login.json()) as { access_token: string };
+      const { access_token } = (await verified.json()) as { access_token: string };
       const saved = await api.put("profile", {
         data: PROFILE,
         headers: { Authorization: `Bearer ${access_token}` },

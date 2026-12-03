@@ -15,7 +15,7 @@ docker compose -f infra/docker-compose.yml up --build
 | Interactive API page | http://localhost:8000/docs |
 | Health check | http://localhost:8000/health/ready |
 | PostgreSQL (from your machine) | `127.0.0.1:5433`, user `buddy`, password `buddy`, database `buddy` |
-| Test mailbox (Mailpit), for e-mail once the API sends any | http://localhost:8025; SMTP on `127.0.0.1:1025` (from other containers `mail:1025`) |
+| Test mailbox (Mailpit): sign-up and password-reset codes | http://localhost:8025; SMTP on `127.0.0.1:1025` (from other containers `mail:1025`) |
 
 Walkthrough: README → "Try it in 5 minutes".
 
@@ -33,7 +33,7 @@ Needs Python 3.13 and [uv](https://docs.astral.sh/uv/getting-started/installatio
 Works the same in PowerShell, bash and zsh (one command per line):
 
 ```bash
-docker compose -f infra/docker-compose.yml up -d db
+docker compose -f infra/docker-compose.yml up -d db mail
 cd services/api
 uv sync
 cp .env.example .env
@@ -46,6 +46,11 @@ database on `127.0.0.1:5433`; set your own `BUDDY_JWT_SECRET` in `.env`. `--env-
 because neither uv nor Alembic reads `.env` by itself. Use `127.0.0.1`, not `localhost`, for the
 database: on Windows `localhost` tries IPv6 first and every new connection waits about 2 seconds.
 The API runs on http://localhost:8000/docs.
+
+**E-mail.** A sign-up is finished with a 6-digit code sent by e-mail (also the password reset).
+In development every mail goes to Mailpit (`mail` above): open http://localhost:8025 to read the
+code. Without Mailpit running, sending fails (the log shows `mail_send_failed`) and the account
+stays unconfirmed; `python -m buddy_coach.demo` needs no mail.
 
 PyCharm: open the repo root, set the interpreter to `services/api/.venv`, mark
 `services/api/src` as Sources Root and `services/api/tests` as Test Sources Root.
@@ -152,6 +157,8 @@ The server runs these every night (docs/hosting.md); locally they run by hand in
 - `purge-photos` removes meal photos past `BUDDY_MEAL_PHOTO_RETENTION_DAYS` for every user
   (the API also removes a user's expired meal photos on their next upload).
 - `sweep-photo-folders` removes photo folders whose account no longer exists.
+- `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
+- `purge-attempts` deletes expired e-mail codes and attempt counts whose window has ended.
 
 ## Connect a Withings account
 
@@ -294,7 +301,13 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |
 | `BUDDY_WHOOP_CLIENT_ID`, `BUDDY_WHOOP_CLIENT_SECRET` | – | from your WHOOP developer app |
 | `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings and WHOOP without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
-| `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); the public server keeps it `false` until Accounts v2 (e-mail verification, login limits) |
+| `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); `true` in staging and production needs the SMTP settings below with a real provider and TLS |
+| `BUDDY_SMTP_HOST`, `BUDDY_SMTP_PORT` | `localhost`, `1025` | the mail server; Mailpit in development (Docker: `mail`) |
+| `BUDDY_SMTP_USER`, `BUDDY_SMTP_PASSWORD` | – | the provider's SMTP login |
+| `BUDDY_SMTP_FROM` | `Buddy Coach <no-reply@buddy-coach.localhost>` | the sender; production needs a real address |
+| `BUDDY_SMTP_TLS` | `none` | `none` (Mailpit only, refused in staging and production with open registration), `starttls` (587) or `ssl` (465) |
+| `BUDDY_MAIL_BACKEND`, `BUDDY_MAIL_DIR` | `smtp`, `./mail` | `file` writes each mail as JSON into the folder instead (development and the end-to-end tests only) |
+| `BUDDY_ATTEMPT_LIMITS` | `true` | `false` turns off the attempt limits (development and the end-to-end tests only) |
 | `BUDDY_LOG_LEVEL` | `INFO` | logs are JSON lines |
 
 ## Troubleshooting

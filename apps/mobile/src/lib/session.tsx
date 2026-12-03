@@ -19,6 +19,7 @@ import {
   type ImportedWorkout,
   type ImportResult,
   type IntegrationProvider,
+  type MailLocale,
   type MealDay,
   type MealEntry,
   type MealEntryIn,
@@ -54,8 +55,10 @@ import { restoreSession, secureTokenStore } from "./tokenStore";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
-  register(email: string, password: string, healthDataConsent: boolean): Promise<unknown>;
+  register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
   login(email: string, password: string): Promise<void>;
+  verify(email: string, code: string, password: string): Promise<void>;
+  resendVerification(email: string, locale?: MailLocale): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;
@@ -102,7 +105,10 @@ interface SessionValue {
   /** True after the server ended the session (refresh token expired or revoked). */
   expired: boolean;
   login(email: string, password: string): Promise<void>;
-  register(email: string, password: string, healthDataConsent: boolean): Promise<void>;
+  /** Start a sign-up; the e-mailed code then goes to `verify`. */
+  register(email: string, password: string, healthDataConsent: boolean, locale: MailLocale): Promise<void>;
+  /** Confirm the address with the e-mailed code and the sign-up password, and log in. */
+  verify(email: string, code: string, password: string): Promise<void>;
   logout(): Promise<void>;
 }
 
@@ -170,11 +176,18 @@ export function SessionProvider({
     [client],
   );
   const register = useCallback(
-    async (email: string, password: string, healthDataConsent: boolean) => {
-      await client.register(email, password, healthDataConsent);
-      await login(email, password);
+    async (email: string, password: string, healthDataConsent: boolean, locale: MailLocale) => {
+      await client.register(email, password, healthDataConsent, locale);
     },
-    [client, login],
+    [client],
+  );
+  const verify = useCallback(
+    async (email: string, code: string, password: string) => {
+      await client.verify(email, code, password);
+      setExpired(false);
+      setStatus("loggedIn");
+    },
+    [client],
   );
   const logout = useCallback(async () => {
     try {
@@ -189,8 +202,8 @@ export function SessionProvider({
   }, [client, tokens]);
 
   const value = useMemo(
-    () => ({ api: client, status, expired, login, register, logout }),
-    [client, status, expired, login, register, logout],
+    () => ({ api: client, status, expired, login, register, verify, logout }),
+    [client, status, expired, login, register, verify, logout],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
+from buddy_coach.core.mail import CapturingMailer
 from buddy_coach.main import create_app
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import LocalPhotoStorage
@@ -25,7 +26,13 @@ from buddy_coach.models_registry import Base
 from buddy_coach.recognition import service
 from buddy_coach.recognition.domain import RecognitionFailedError
 from buddy_coach.recognition.providers import DEV_ANSWER
-from tests.support import VALID_PROFILE, RecordingEventBus, make_settings, register_and_login
+from tests.support import (
+    VALID_PROFILE,
+    ApiClient,
+    RecordingEventBus,
+    make_settings,
+    register_and_login,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -62,7 +69,11 @@ def vision() -> FakeVision:
 
 @pytest.fixture
 async def app(
-    database_url: str, event_bus: RecordingEventBus, vision: FakeVision, tmp_path: Path
+    database_url: str,
+    event_bus: RecordingEventBus,
+    vision: FakeVision,
+    tmp_path: Path,
+    mailer: CapturingMailer,
 ) -> AsyncIterator[FastAPI]:
     """The app with the dev vision provider configured and the fake in its place."""
     database = Database(database_url, use_null_pool=True)
@@ -71,6 +82,7 @@ async def app(
         database=database,
         event_bus=event_bus,
         vision_provider=vision,
+        mailer=mailer,
     )
     application.dependency_overrides[get_clock] = lambda: lambda: NOW
     application.dependency_overrides[get_photo_storage] = lambda: LocalPhotoStorage(str(tmp_path))
@@ -328,15 +340,18 @@ async def test_a_request_waiting_too_long_for_the_model_gives_up(
 
 @pytest.fixture
 async def off_client(
-    database_url: str, event_bus: RecordingEventBus
+    database_url: str, event_bus: RecordingEventBus, mailer: CapturingMailer
 ) -> AsyncIterator[httpx.AsyncClient]:
     """An app with the default settings: food recognition off."""
     database = Database(database_url, use_null_pool=True)
     application = create_app(
-        make_settings(database_url=database_url), database=database, event_bus=event_bus
+        make_settings(database_url=database_url),
+        database=database,
+        event_bus=event_bus,
+        mailer=mailer,
     )
     transport = httpx.ASGITransport(app=application)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+    async with ApiClient(mailer, transport=transport, base_url="http://test") as http:
         yield http
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     async with database.engine.begin() as conn:

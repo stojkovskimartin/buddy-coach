@@ -7,7 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 
 from buddy_coach.core.deps import Clock, get_clock
-from buddy_coach.identity.deps import CurrentUserDep
+from buddy_coach.identity.deps import AttemptLimiterDep, ClientIpDep, CurrentUserDep
+from buddy_coach.identity.domain import AttemptAction
 from buddy_coach.identity.schemas import DeleteAccountIn
 from buddy_coach.privacy.deps import PrivacyServiceDep
 from buddy_coach.privacy.schemas import DataExport
@@ -42,11 +43,20 @@ async def export_data(
 @router.post(
     "/account/delete",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"}},
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "too_many_attempts (Retry-After)"},
+    },
 )
 async def delete_account(
-    body: DeleteAccountIn, current: CurrentUserDep, service: PrivacyServiceDep
+    body: DeleteAccountIn,
+    current: CurrentUserDep,
+    service: PrivacyServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
 ) -> Response:
-    """Delete the account and all its data for good. Needs the current password."""
+    """Delete the account and all its data for good. Needs the current password (with attempt
+    limits, so it cannot be guessed here)."""
+    await limiter.check(AttemptAction.DELETE_ACCOUNT, ip, str(current.id))
     await service.delete_account(current.id, body.password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
