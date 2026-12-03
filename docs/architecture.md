@@ -90,6 +90,16 @@ Smart scales take the same phone path to `POST /body/weights/import`, or come st
 connected Withings account (`integrations`, ADR-0008); the newest weight becomes the profile's
 weight, so targets and the coach always use it.
 
+The Connections hub (ADR-0015) shows per account its status (connected, last sync failed, sign in
+again), the last sync, what to import and the sync history. `integrations_sync_runs` keeps per
+sync only the time, trigger, outcome, counts and an error code (the newest 50 per connection,
+none older than 90 days; deleted with the connection); the switched-off data kinds live on the
+connection and gate what a sync passes to `body` and `workouts`. A refused connection is kept with
+blanked tokens (`needs_reauth`) until the athlete signs in again. Polar is a provider like
+Withings and WHOOP (workouts; deregistered on disconnect); Garmin, Strava and Oura are listed as
+not available with the reason; Apple Health and Health Connect stay on the phone (the web shows a
+QR code that opens the phone app).
+
 Imports are idempotent by (source, external_id); the athlete's own rating is never overwritten
 by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) bring data in.
 

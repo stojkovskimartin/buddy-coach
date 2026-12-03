@@ -34,6 +34,10 @@
   /* Charts */
   --chart-warm: light-dark(#c2410c, #fb923c);
 
+  /* QR codes stay dark on light in both themes, so phone cameras read them */
+  --qr-ink: light-dark(#000000, #000000);
+  --qr-paper: light-dark(#ffffff, #ffffff);
+
   --focus: var(--accent);
   --overlay: light-dark(rgb(19 32 27 / 0.06), rgb(0 0 0 / 0.35));
 

@@ -9,6 +9,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.service import BodyService
+from buddy_coach.consent.deps import ConsentServiceDep
 from buddy_coach.core.config import Settings
 from buddy_coach.core.db import get_session
 from buddy_coach.core.deps import Clock, get_app_settings, get_clock, get_event_bus
@@ -16,6 +17,7 @@ from buddy_coach.core.events import EventBus
 from buddy_coach.integrations.clients import ProviderClient
 from buddy_coach.integrations.domain import Provider
 from buddy_coach.integrations.fake import FakeClient
+from buddy_coach.integrations.polar import PolarClient
 from buddy_coach.integrations.service import IntegrationsService
 from buddy_coach.integrations.whoop import WhoopClient
 from buddy_coach.integrations.withings import WithingsClient
@@ -45,6 +47,13 @@ def get_provider_clients(
             settings.whoop_client_secret.get_secret_value(),
             redirect,
         )
+    if settings.polar_client_id and settings.polar_client_secret:
+        clients[Provider.POLAR] = PolarClient(
+            http,
+            settings.polar_client_id,
+            settings.polar_client_secret.get_secret_value(),
+            redirect,
+        )
     if settings.fake_providers:  # real keys win
         for provider in Provider:
             clients.setdefault(provider, FakeClient(provider, redirect))
@@ -57,12 +66,13 @@ def get_integrations_service(
     clock: Annotated[Clock, Depends(get_clock)],
     settings: Annotated[Settings, Depends(get_app_settings)],
     clients: Annotated[dict[Provider, ProviderClient], Depends(get_provider_clients)],
+    consents: ConsentServiceDep,
 ) -> IntegrationsService:
     """Build the service for one request; data goes through the owning modules' services."""
     profiles = ProfileService(session, events)
     body = BodyService(session, events, profiles, now=clock)
     workouts = WorkoutService(session, events, profiles, now=clock)
-    return IntegrationsService(session, settings, clients, body, workouts, now=clock)
+    return IntegrationsService(session, settings, clients, body, workouts, consents, now=clock)
 
 
 IntegrationsServiceDep = Annotated[IntegrationsService, Depends(get_integrations_service)]

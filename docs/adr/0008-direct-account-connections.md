@@ -31,8 +31,9 @@ Google Health are gated.
   paging and the meaning of its cursor: Withings' own "changed since" time; for WHOOP, which has
   none and rescores workouts for a while, the time of our last sync, read again from 7 days
   before it.
-- A refused token disconnects the account and asks the athlete to connect again (409
-  `reconnect_required`); other provider failures are 502 `provider_error` and change nothing.
+- A refused token asks the athlete to connect again (409 `reconnect_required`); since ADR-0015 the
+  connection is kept as `needs_reauth` with blanked tokens. Other provider failures are 502
+  `provider_error` and change nothing but the sync history.
 - A device that also writes to Apple Health or Health Connect would be counted twice; the
   Connections page tells the athlete to use one path per device.
 - For development without keys or internet, `BUDDY_FAKE_PROVIDERS` puts a `FakeClient` behind

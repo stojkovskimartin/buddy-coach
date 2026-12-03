@@ -91,6 +91,11 @@ describe("shared wording", () => {
       "Кондиција 42,5 · замор 55 · форма -12,5",
     );
     expect(mk.limitingText(["sleep", "pain"])).toBe("Ја намалуваат: сонот, болката.");
+    const run = { trigger: "manual", outcome: "ok", created: 21, updated: 1, skipped: 2, error_code: null } as const;
+    expect(mk.runText(run)).toBe("Синхронизирај сега · 21 нов, 1 ажуриран, 2 прескокнати");
+    expect(mk.runText({ ...run, outcome: "failed", error_code: "provider_error" })).toBe(
+      "Синхронизирај сега · не успеа: сервисот не одговори како што се очекува",
+    );
   });
 
   it("writes a weight change with a decimal comma and a Macedonian date", () => {

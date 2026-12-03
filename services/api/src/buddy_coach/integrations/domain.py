@@ -18,6 +18,10 @@ FUTURE_TOLERANCE = timedelta(hours=1)
 MAX_PAGES = 50
 """Bounds one sync; the cursor is only saved after the last page, so nothing is lost."""
 
+RUN_RETENTION = timedelta(days=90)
+MAX_RUNS = 50
+"""Sync history kept per connection: the newest 50 runs, none older than 90 days."""
+
 WITHINGS_WEIGHT = 1
 WITHINGS_AMBIGUOUS = 1
 """``attrib`` of a weigh-in the scale could not assign to one person (a guest on the scale)."""
@@ -28,6 +32,65 @@ class Provider(StrEnum):
 
     WITHINGS = "withings"  # smart-scale weights
     WHOOP = "whoop"  # workouts
+    POLAR = "polar"  # workouts
+
+
+class DataKind(StrEnum):
+    """What a provider can bring in; the athlete chooses per connection."""
+
+    WEIGHTS = "weights"
+    WORKOUTS = "workouts"
+
+
+PROVIDER_KINDS: dict[Provider, tuple[DataKind, ...]] = {
+    Provider.WITHINGS: (DataKind.WEIGHTS,),
+    Provider.WHOOP: (DataKind.WORKOUTS,),
+    Provider.POLAR: (DataKind.WORKOUTS,),
+}
+
+
+class ConnectionStatus(StrEnum):
+    """How a provider stands for the athlete."""
+
+    NOT_CONNECTED = "not_connected"
+    CONNECTED = "connected"
+    ERROR = "error"
+    """Connected, but the newest sync failed."""
+    NEEDS_REAUTH = "needs_reauth"
+    """The provider refused the connection: sign in again."""
+
+
+class SyncTrigger(StrEnum):
+    """What started a sync."""
+
+    CONNECT = "connect"
+    MANUAL = "manual"
+
+
+class SyncOutcome(StrEnum):
+    """How a sync ended."""
+
+    OK = "ok"
+    FAILED = "failed"
+    REAUTH = "reauth"
+
+
+def connection_status(
+    *, connected: bool, needs_reauth: bool, last_outcome: SyncOutcome | None
+) -> ConnectionStatus:
+    """The status shown for a provider, from its connection and its newest sync run."""
+    if not connected:
+        return ConnectionStatus.NOT_CONNECTED
+    if needs_reauth:
+        return ConnectionStatus.NEEDS_REAUTH
+    if last_outcome is SyncOutcome.FAILED:
+        return ConnectionStatus.ERROR
+    return ConnectionStatus.CONNECTED
+
+
+def chosen_kinds(provider: Provider, excluded: list[str] | None) -> list[DataKind]:
+    """The provider's kinds the athlete imports: all but those switched off."""
+    return [k for k in PROVIDER_KINDS[provider] if k.value not in (excluded or [])]
 
 
 class ProviderError(DomainError):

@@ -15,7 +15,18 @@ import {
   type CheckinScale,
   type ReadinessLevel,
 } from "./checkin";
-import { importText, syncText } from "./connections";
+import {
+  CONNECTION_STATUS_LABEL,
+  DATA_KIND_LABEL,
+  UNAVAILABLE_REASON,
+  importText,
+  runText,
+  syncText,
+  type ConnectionStatus,
+  type DataKind,
+  type SyncRunSummary,
+  type UnavailableSource,
+} from "./connections";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
 import {
   ACTIVITY_LABEL,
@@ -90,6 +101,10 @@ export interface SharedText {
     result: { synced: boolean; created: number; updated: number },
     what: "weight" | "workout",
   ) => string;
+  dataKindLabel: Record<DataKind, string>;
+  connectionStatusLabel: Record<ConnectionStatus, string>;
+  unavailableReason: Record<UnavailableSource, string>;
+  runText: (run: SyncRunSummary) => string;
   weightEmpty: string;
   weightInputError: string;
   trendChangeText: (trend: readonly { day: string; weight_kg: number }[]) => string | null;
@@ -121,6 +136,10 @@ const en: SharedText = {
   noTargets: NO_TARGETS_TEXT,
   importText,
   syncText,
+  dataKindLabel: DATA_KIND_LABEL,
+  connectionStatusLabel: CONNECTION_STATUS_LABEL,
+  unavailableReason: UNAVAILABLE_REASON,
+  runText,
   weightEmpty: WEIGHT_EMPTY_TEXT,
   weightInputError: WEIGHT_INPUT_ERROR,
   trendChangeText,
@@ -203,6 +222,44 @@ const mk: SharedText = {
         ? `${result.created} ${one ? "ново мерење" : "нови мерења"}`
         : `${result.created} ${one ? "нов тренинг" : "нови тренинзи"}`;
     return result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added;
+  },
+  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи" },
+  connectionStatusLabel: {
+    not_connected: "Не е поврзано",
+    connected: "Поврзано",
+    error: "Последната синхронизација не успеа",
+    needs_reauth: "Најави се повторно",
+  },
+  unavailableReason: {
+    garmin:
+      "Garmin го отвора пристапот до сметките само за одобрени деловни партнери. Користи ја " +
+      "здравствената апликација на телефонот или прикачи датотеки од часовникот (.fit).",
+    strava:
+      "Условите на Strava API забрануваат нејзините податоци да се користат со вештачка интелигенција, " +
+      "што го вклучува и твојот тренер. Тренинзите од Strava стигнуваат преку здравствената апликација " +
+      "на телефонот или датотеки од часовникот.",
+    oura:
+      "Условите на Oura API дозволуваат нејзините податоци со модел на вештачка интелигенција само преку " +
+      "сопствениот AI-сервер на Oura и може да наплатуваат пристап. Тренинзите снимени со Oura " +
+      "стигнуваат преку здравствената апликација на телефонот.",
+  },
+  runText: (run) => {
+    const how = run.trigger === "connect" ? "При поврзување" : "Синхронизирај сега";
+    if (run.outcome === "reauth") return `${how} · одбиено: најави се повторно`;
+    if (run.outcome === "failed") {
+      const reasons: Record<string, string> = {
+        provider_error: "сервисот не одговори како што се очекува",
+        reconnect_required: "сервисот ја одби врската",
+        consent_required: "недостасува согласноста за здравствени податоци",
+      };
+      return `${how} · не успеа: ${reasons[run.error_code ?? ""] ?? "грешка кај нас"}`;
+    }
+    const created = mkPlural(run.created) === "one" ? `${run.created} нов` : `${run.created} нови`;
+    return `${how} · ${created}, ${mkCount(run.updated, "ажуриран", "ажурирани")}, ${mkCount(
+      run.skipped,
+      "прескокнат",
+      "прескокнати",
+    )}`;
   },
   weightEmpty: "Внеси ја тежината или поврзи паметна вага преку Apple Health или Health Connect.",
   weightInputError: "Внеси тежина помеѓу 30 и 300 кг.",

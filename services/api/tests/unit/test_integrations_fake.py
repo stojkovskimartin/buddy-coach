@@ -12,6 +12,7 @@ from starlette.requests import Request
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import Provider, ProviderError
 from buddy_coach.integrations.fake import FAKE_CODE, FakeClient
+from buddy_coach.integrations.polar import PolarClient
 from buddy_coach.integrations.withings import WithingsClient
 from tests.support import make_settings
 
@@ -59,7 +60,16 @@ async def test_workouts_come_every_other_day_and_never_after_now() -> None:
     assert len(pulled.workouts) == 15
     assert all(w.started_at <= early for w in pulled.workouts)
     assert {w.activity for w in pulled.workouts} == {"running", "cycling"}
+    assert {w.source for w in pulled.workouts} == {"whoop"}
     assert not pulled.weights
+
+
+async def test_the_fake_polar_brings_workouts_marked_as_polar_and_revokes_nothing() -> None:
+    client = FakeClient(Provider.POLAR, REDIRECT)
+    pulled = await client.pull("fake-access", NOW, None)
+    assert pulled.workouts
+    assert {w.source for w in pulled.workouts} == {"polar"}
+    await client.revoke("fake-access", None)
 
 
 async def test_the_same_day_gives_the_same_data_so_a_resync_updates_instead_of_adding() -> None:
@@ -83,3 +93,17 @@ async def test_real_keys_win_over_the_fake() -> None:
         clients = get_provider_clients(request, settings)
     assert isinstance(clients[Provider.WITHINGS], WithingsClient)
     assert isinstance(clients[Provider.WHOOP], FakeClient)
+    assert isinstance(clients[Provider.POLAR], FakeClient)
+
+
+async def test_polar_is_offered_with_its_keys() -> None:
+    settings = make_settings(
+        integrations_key=Fernet.generate_key().decode(),
+        polar_client_id="id",
+        polar_client_secret="secret",
+    )
+    async with httpx.AsyncClient() as http:
+        app = SimpleNamespace(state=SimpleNamespace(http=http))
+        clients = get_provider_clients(Request({"type": "http", "app": app}), settings)
+    assert isinstance(clients[Provider.POLAR], PolarClient)
+    assert set(clients) == {Provider.POLAR}

@@ -15,6 +15,7 @@
   "dependencies": {
     "@buddy/api-client": "workspace:*",
     "@buddy/shared": "workspace:*",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-router-dom": "^7.6.0"

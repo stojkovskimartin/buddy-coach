@@ -61,7 +61,11 @@ async def test_both_accounts_connect_and_sync_without_keys(
         await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
     ).status_code == 200
     providers = (await client.get(URL, headers=headers)).json()
-    assert {p["provider"]: p["available"] for p in providers} == {"withings": True, "whoop": True}
+    assert {p["provider"]: p["available"] for p in providers} == {
+        "withings": True,
+        "whoop": True,
+        "polar": True,
+    }
 
     withings = await _connect(client, headers, "withings")
     whoop = await _connect(client, headers, "whoop")
@@ -96,4 +100,5 @@ async def test_without_fake_providers_nothing_is_offered(
     assert {p["provider"]: p["available"] for p in providers} == {
         "withings": False,
         "whoop": False,
+        "polar": False,
     }

@@ -1,4 +1,5 @@
-"""Stand-in for Withings and WHOOP: connect and sync without keys or internet (development only).
+"""Stand-in for Withings, WHOOP and Polar: connect and sync without keys or internet (development
+only).
 
 The consent page is skipped: ``authorize_url`` sends the browser straight back to the callback
 page, which posts the code and the signed ``state`` as usual. Data is deterministic per day and
@@ -61,8 +62,12 @@ class FakeClient:
         if self._provider is Provider.WITHINGS:
             weights = [w for d in days if (w := _weight(d)).measured_at <= now]
             return Pulled(cursor=next_cursor, weights=weights)
-        workouts = [s for d in days if (s := _workout(d)) and s.started_at <= now]
+        source = WorkoutSource(self._provider.value)  # whoop, polar
+        workouts = [s for d in days if (s := _workout(d, source)) and s.started_at <= now]
         return Pulled(cursor=next_cursor, workouts=workouts)
+
+    async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
+        """Nothing to end: there is no account."""
 
     @staticmethod
     def _tokens(now: datetime) -> Tokens:
@@ -78,13 +83,13 @@ def _weight(day: date) -> ImportedWeight:
     )
 
 
-def _workout(day: date) -> ImportedWorkout | None:
+def _workout(day: date, source: WorkoutSource) -> ImportedWorkout | None:
     """A run or a ride every other day."""
     if day.toordinal() % 2:
         return None
     run = day.toordinal() % 4 == 0
     return ImportedWorkout(
-        source=WorkoutSource.WHOOP,
+        source=source,
         external_id=f"fake-{day.isoformat()}",
         activity=ActivityType.RUNNING if run else ActivityType.CYCLING,
         started_at=datetime.combine(day, WORKOUT),

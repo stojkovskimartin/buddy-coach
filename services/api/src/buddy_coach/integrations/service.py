@@ -1,12 +1,14 @@
-"""Connection use cases: connect with OAuth, sync, disconnect.
+"""Connection use cases: connect with OAuth, sync, choose what to import, history, disconnect.
 
 Tokens are encrypted at rest. A sync claims the connection under a row lock (so two syncs never
 refresh the same token), commits the claim and any rotated token at once, and saves the cursor
-only after every page was imported.
+only after every page was imported. Every sync leaves a run with counts and an error code only
+(ADR-0015).
 """
 
 from __future__ import annotations
 
+import logging
 import secrets
 import uuid
 from collections.abc import Mapping, Sequence
@@ -20,26 +22,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.domain import MAX_IMPORT_BATCH as MAX_WEIGHTS
 from buddy_coach.body.schemas import ImportedWeight, WeightImportResult
+from buddy_coach.consent.domain import ConsentPurpose
 from buddy_coach.core.config import Settings
 from buddy_coach.core.deps import Clock
-from buddy_coach.core.errors import NotFoundError, ValidationFailedError
+from buddy_coach.core.errors import (
+    ConsentRequiredError,
+    DomainError,
+    NotFoundError,
+    ValidationFailedError,
+)
 from buddy_coach.integrations.clients import ProviderClient, Tokens
 from buddy_coach.integrations.domain import (
+    PROVIDER_KINDS,
     REFRESH_MARGIN,
     SYNC_INTERVAL,
+    DataKind,
     Provider,
     ProviderError,
     ReconnectRequiredError,
     SyncCounts,
+    SyncOutcome,
+    SyncTrigger,
+    chosen_kinds,
+    connection_status,
 )
-from buddy_coach.integrations.models import Connection
+from buddy_coach.integrations.models import Connection, SyncRun
 from buddy_coach.integrations.repository import ConnectionRepository
-from buddy_coach.integrations.schemas import ConnectionRecord, ProviderOut, SyncOut
+from buddy_coach.integrations.schemas import ConnectionRecord, ProviderOut, SyncOut, SyncRunOut
 from buddy_coach.workouts.domain import MAX_IMPORT_BATCH as MAX_WORKOUTS
 from buddy_coach.workouts.schemas import ImportedWorkout, ImportResult
 
 STATE_AUDIENCE = "buddy-coach-oauth-state"
 STATE_TTL = timedelta(minutes=10)
+NOT_SYNCED = SyncOut(synced=False, last_sync_at=None, created=0, updated=0, skipped=0)
+
+logger = logging.getLogger(__name__)
 
 
 class WeightImporter(Protocol):
@@ -58,6 +75,12 @@ class WorkoutImporter(Protocol):
     ) -> ImportResult: ...
 
 
+class ConsentCheck(Protocol):
+    """Whether the user allowed a purpose (implemented by the consent module)."""
+
+    async def has_consent(self, user_id: uuid.UUID, purpose: ConsentPurpose) -> bool: ...
+
+
 class IntegrationsService:
     """Commits its own transactions."""
 
@@ -68,6 +91,7 @@ class IntegrationsService:
         clients: Mapping[Provider, ProviderClient],
         weights: WeightImporter,
         workouts: WorkoutImporter,
+        consents: ConsentCheck,
         now: Clock,
     ) -> None:
         self._session = session
@@ -76,25 +100,41 @@ class IntegrationsService:
         self._clients = clients
         self._weights = weights
         self._workouts = workouts
+        self._consents = consents
         self._now = now
         key = settings.integrations_key
         self._fernet = Fernet(key.get_secret_value()) if key else None
 
     async def providers(self, user_id: uuid.UUID) -> list[ProviderOut]:
-        """Every provider, whether this server offers it and whether it is connected."""
+        """Every provider: offered on this server, its status, data kinds and import choices."""
         connected = {c.provider: c for c in await self._repo.list(user_id)}
-        return [
-            ProviderOut(
-                provider=p,
-                available=self._available(p) is not None,
-                connected=p in connected,
-                last_sync_at=connected[p].last_sync_at if p in connected else None,
+        latest = await self._repo.latest_runs([c.id for c in connected.values()])
+        result = []
+        for p in Provider:
+            connection = connected.get(p)
+            run = latest.get(connection.id) if connection else None
+            status = connection_status(
+                connected=connection is not None,
+                needs_reauth=bool(connection and connection.needs_reauth),
+                last_outcome=run.outcome if run else None,
             )
-            for p in Provider
-        ]
+            result.append(
+                ProviderOut(
+                    provider=p,
+                    available=self._available(p) is not None,
+                    connected=status in {"connected", "error"},
+                    status=status,
+                    last_sync_at=connection.last_sync_at if connection else None,
+                    last_error=run.error_code if run and status == "error" else None,
+                    kinds=list(PROVIDER_KINDS[p]),
+                    imports=chosen_kinds(p, connection.excluded_kinds if connection else None),
+                )
+            )
+        return result
 
-    def authorize_url(self, user_id: uuid.UUID, provider: Provider) -> str:
+    async def authorize_url(self, user_id: uuid.UUID, provider: Provider) -> str:
         """The provider's consent page; ``state`` binds the answer to this user for 10 minutes."""
+        await self._check_consent(user_id)
         return self._client(provider).authorize_url(self._state(user_id, provider))
 
     async def finish(
@@ -102,15 +142,18 @@ class IntegrationsService:
     ) -> SyncOut:
         """Store the tokens for the code the provider sent back, then run the first sync."""
         self._check_state(state, user_id, provider)
+        await self._check_consent(user_id)
         now = self._now()
         tokens = await self._client(provider).exchange(code, now)
         for attempt in range(2):  # a second tab may insert the same connection at the same time
             connection = await self._repo.get(user_id, provider, lock=True)
             if connection is None:
-                connection = Connection(user_id=user_id, provider=provider)
+                connection = Connection(user_id=user_id, provider=provider, excluded_kinds=[])
                 self._repo.add(connection)
             connection.cursor = None  # possibly another account: start over
             connection.last_sync_at = None
+            connection.needs_reauth = False
+            connection.provider_user_id = tokens.provider_user_id
             self._store(connection, tokens)
             try:
                 await self._session.commit()
@@ -120,64 +163,128 @@ class IntegrationsService:
                 if attempt:
                     raise
         try:
-            return await self.sync(user_id, provider)
+            return await self.sync(user_id, provider, SyncTrigger.CONNECT)
         except ProviderError:  # connected; the athlete can sync again at once
-            return SyncOut(synced=False, last_sync_at=None, created=0, updated=0, skipped=0)
+            return NOT_SYNCED
 
-    async def sync(self, user_id: uuid.UUID, provider: Provider) -> SyncOut:
-        """Bring in what changed since the last sync; at most one sync every 10 minutes."""
+    async def sync(
+        self, user_id: uuid.UUID, provider: Provider, trigger: SyncTrigger = SyncTrigger.MANUAL
+    ) -> SyncOut:
+        """Bring in what changed since the last sync, of the kinds the athlete chose; at most one
+        sync every 10 minutes."""
+        await self._check_consent(user_id)
         client = self._client(provider)
         now = self._now()
         connection = await self._repo.get(user_id, provider, lock=True)
         if connection is None:
             raise NotFoundError("This account is not connected.")
+        if connection.needs_reauth:
+            await self._session.rollback()
+            raise ReconnectRequiredError("Connect the account again.")
         previous = connection.last_sync_at
         if previous is not None and now - previous < SYNC_INTERVAL:
             await self._session.rollback()
             return SyncOut(synced=False, last_sync_at=previous, created=0, updated=0, skipped=0)
         cursor = connection.cursor
+        kinds = chosen_kinds(provider, connection.excluded_kinds)
         try:
             if connection.access_expires_at - now < REFRESH_MARGIN:
                 refresh_token = self._decrypt(connection.refresh_token)
                 self._store(connection, await client.refresh(refresh_token, now))
             access_token = self._decrypt(connection.access_token)
         except ReconnectRequiredError:
-            await self._repo.remove(connection)
-            await self._session.commit()
+            await self._needs_reauth(connection, now, trigger)
             raise
         connection.last_sync_at = now  # claims this sync; the lock ends with the commit
         await self._session.commit()
         try:
-            result, new_cursor = await self._import(client, user_id, access_token, now, cursor)
+            result, new_cursor = await self._import(
+                client, user_id, access_token, now, cursor, kinds
+            )
         except ReconnectRequiredError:
-            await self._drop(user_id, provider)
+            await self._session.rollback()
+            if connection := await self._repo.get(user_id, provider, lock=True):
+                await self._needs_reauth(connection, now, trigger)
             raise
-        except Exception:
+        except Exception as exc:
             # Release the claim, so "Sync now" works again at once.
             await self._session.rollback()
             if connection := await self._repo.get(user_id, provider, lock=True):
                 connection.last_sync_at = previous
+                code = exc.code if isinstance(exc, DomainError) else "internal_error"
+                await self._run(connection, now, trigger, SyncOutcome.FAILED, error_code=code)
             await self._session.commit()
             raise
         if connection := await self._repo.get(user_id, provider, lock=True):
             connection.cursor = new_cursor
+            await self._run(connection, now, trigger, SyncOutcome.OK, counts=result)
         await self._session.commit()
         return SyncOut(synced=True, last_sync_at=now, **result.as_dict())
 
-    async def disconnect(self, user_id: uuid.UUID, provider: Provider) -> None:
-        """Forget the tokens. Data already brought in stays."""
+    async def set_imports(
+        self, user_id: uuid.UUID, provider: Provider, imports: Sequence[DataKind]
+    ) -> ProviderOut:
+        """Choose the kinds to import from now on. A kind switched on again is read from the
+        start of the provider's window on the next sync (imports are idempotent)."""
+        supported = PROVIDER_KINDS[provider]
+        if any(kind not in supported for kind in imports):
+            raise ValidationFailedError("This account cannot bring in that kind of data.")
         connection = await self._repo.get(user_id, provider, lock=True)
         if connection is None:
             raise NotFoundError("This account is not connected.")
+        before = chosen_kinds(provider, connection.excluded_kinds)
+        if any(kind not in before for kind in imports):
+            connection.cursor = None
+        connection.excluded_kinds = [k.value for k in supported if k not in imports]
+        await self._session.commit()
+        return next(p for p in await self.providers(user_id) if p.provider == provider)
+
+    async def runs(self, user_id: uuid.UUID, provider: Provider) -> list[SyncRunOut]:
+        """The connection's recent syncs, newest first (none when not connected)."""
+        connection = await self._repo.get(user_id, provider)
+        if connection is None:
+            return []
+        return [SyncRunOut.model_validate(r) for r in await self._repo.runs([connection.id])]
+
+    async def disconnect(self, user_id: uuid.UUID, provider: Provider) -> None:
+        """End the access at the provider where it offers that, forget the tokens and the
+        history. Data already brought in stays."""
+        connection = await self._repo.get(user_id, provider, lock=True)
+        if connection is None:
+            raise NotFoundError("This account is not connected.")
+        client = self._available(provider)
+        if client is not None and not connection.needs_reauth:
+            try:
+                access_token = self._decrypt(connection.access_token)
+                await client.revoke(access_token, connection.provider_user_id)
+            except (ProviderError, ReconnectRequiredError) as exc:
+                # Our copy goes anyway; the provider's side is left to the athlete.
+                logger.warning(
+                    "integration_revoke_failed",
+                    extra={"provider": provider.value, "error": type(exc).__name__},
+                )
         await self._repo.remove(connection)
         await self._session.commit()
 
     async def export_user(self, user_id: uuid.UUID) -> list[ConnectionRecord]:
-        """Every connection of the user, for the data export."""
-        return [ConnectionRecord.model_validate(row) for row in await self._repo.list(user_id)]
+        """Every connection of the user with its sync history, for the data export."""
+        connections = await self._repo.list(user_id)
+        runs = await self._repo.runs([c.id for c in connections])
+        return [
+            ConnectionRecord(
+                provider=c.provider,
+                created_at=c.created_at,
+                last_sync_at=c.last_sync_at,
+                needs_reauth=c.needs_reauth,
+                imports=chosen_kinds(c.provider, c.excluded_kinds),
+                runs=[SyncRunOut.model_validate(r) for r in runs if r.connection_id == c.id],
+            )
+            for c in connections
+        ]
 
     async def erase_user(self, user_id: uuid.UUID) -> None:
-        """Delete every connection of the user. Joins the caller's transaction (no commit)."""
+        """Delete every connection of the user and, with them, their sync history. Joins the
+        caller's transaction (no commit)."""
         await self._repo.erase(user_id)
 
     async def _import(
@@ -187,25 +294,63 @@ class IntegrationsService:
         access_token: str,
         now: datetime,
         cursor: int | None,
+        kinds: Sequence[DataKind],
     ) -> tuple[SyncCounts, int | None]:
+        if not kinds:  # paused: nothing is asked of the provider
+            return SyncCounts(), cursor
         pulled = await client.pull(access_token, now, cursor)
         counts = SyncCounts(skipped=pulled.skipped)
-        for start in range(0, len(pulled.weights), MAX_WEIGHTS):
-            weights = pulled.weights[start : start + MAX_WEIGHTS]
+        chosen_weights = pulled.weights if DataKind.WEIGHTS in kinds else []
+        chosen_workouts = pulled.workouts if DataKind.WORKOUTS in kinds else []
+        for start in range(0, len(chosen_weights), MAX_WEIGHTS):
+            weights = chosen_weights[start : start + MAX_WEIGHTS]
             result = await self._weights.import_weights(user_id, weights)
             counts = counts.add(result.created, result.updated, result.skipped)
-        for start in range(0, len(pulled.workouts), MAX_WORKOUTS):
-            workouts = pulled.workouts[start : start + MAX_WORKOUTS]
+        for start in range(0, len(chosen_workouts), MAX_WORKOUTS):
+            workouts = chosen_workouts[start : start + MAX_WORKOUTS]
             done = await self._workouts.import_workouts(user_id, workouts)
             counts = counts.add(done.created, done.updated, done.skipped)
         return counts, pulled.cursor
 
-    async def _drop(self, user_id: uuid.UUID, provider: Provider) -> None:
-        await self._session.rollback()
-        connection = await self._repo.get(user_id, provider, lock=True)
-        if connection is not None:
-            await self._repo.remove(connection)
+    async def _needs_reauth(
+        self, connection: Connection, now: datetime, trigger: SyncTrigger
+    ) -> None:
+        """The provider refused the tokens: blank them, keep the connection and its history,
+        and ask for a new sign-in. Commits."""
+        connection.needs_reauth = True
+        connection.access_token = ""
+        connection.refresh_token = ""
+        await self._run(
+            connection, now, trigger, SyncOutcome.REAUTH, error_code=ReconnectRequiredError.code
+        )
         await self._session.commit()
+
+    async def _run(
+        self,
+        connection: Connection,
+        now: datetime,
+        trigger: SyncTrigger,
+        outcome: SyncOutcome,
+        *,
+        counts: SyncCounts | None = None,
+        error_code: str | None = None,
+    ) -> None:
+        counts = counts or SyncCounts()
+        run = SyncRun(
+            connection_id=connection.id,
+            started_at=now,
+            trigger=trigger,
+            outcome=outcome,
+            created=counts.created,
+            updated=counts.updated,
+            skipped=counts.skipped,
+            error_code=error_code,
+        )
+        await self._repo.add_run(run, now)
+
+    async def _check_consent(self, user_id: uuid.UUID) -> None:
+        if not await self._consents.has_consent(user_id, ConsentPurpose.HEALTH_DATA):
+            raise ConsentRequiredError(ConsentPurpose.HEALTH_DATA.value)
 
     def _available(self, provider: Provider) -> ProviderClient | None:
         return self._clients.get(provider) if self._fernet else None

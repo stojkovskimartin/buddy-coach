@@ -3,7 +3,7 @@
  * readiness, meals, summaries) comes from SHARED_TEXT in @buddy/shared. `Messages` is the English
  * shape, so a missing Macedonian text fails the typecheck.
  */
-import type { Goal, GoalIn, WorkoutSource } from "@buddy/api-client";
+import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
 import { mkCount, mkNumber } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
@@ -348,16 +348,29 @@ const en = {
     accountsTitle: "Accounts",
     accountsText:
       "Connect an account directly, without the phone. If that app already sends the same data to Apple " +
-      "Health or Health Connect, use only one of the two, or everything shows up twice. Strava and Polar " +
-      "come next.",
-    what: { withings: "weight from Withings smart scales", whoop: "workouts from WHOOP" },
+      "Health or Health Connect, use only one of the two, or everything shows up twice.",
+    what: {
+      withings: "weight from Withings smart scales",
+      whoop: "workouts from WHOOP",
+      polar: "workouts from Polar watches (uploaded after connecting)",
+    } satisfies Record<IntegrationProvider, string>,
     connect: (name: string) => `Connect ${name}`,
+    reconnect: (name: string) => `Sign in to ${name} again`,
     sync: (name: string) => `Sync ${name} now`,
     disconnect: (name: string) => `Disconnect ${name}`,
-    connected: "Connected",
-    connectedSynced: (when: string) => `Connected, last sync ${when}`,
-    notConnected: "Not connected",
+    lastSync: (when: string) => `last sync ${when}`,
     notSetUp: "Not set up on this server yet",
+    reauthText: "The service refused the connection. Sign in again; your choices and history are kept.",
+    imports: (name: string) => `What to import from ${name}`,
+    paused: "Nothing chosen: syncing is paused.",
+    importsSaved: "Saved. The next sync brings in what is chosen.",
+    history: "Sync history",
+    noHistory: "No syncs yet.",
+    unavailableTitle: "Not available",
+    unavailableText: "These cannot be connected directly. Why, and what to use instead:",
+    openApp: "Open the Buddy Coach app",
+    qrLabel: "QR code that opens the Buddy Coach app on your phone",
+    qrText: "Scan it with your phone's camera to open the Buddy Coach app, then go to Today → Watch and scale.",
     workouts: (n: number, when: string) => `${n} ${n === 1 ? "workout" : "workouts"}, latest ${when}`,
     weights: (n: number, when: string) => `${n} ${n === 1 ? "weight" : "weights"}, latest ${when}`,
     nothingYet: "Nothing yet",
@@ -489,7 +502,7 @@ const en = {
       "check-ins, workouts and weights",
       "your food diary",
       "all photos",
-      "connected accounts (Withings, WHOOP)",
+      "connected accounts (Withings, WHOOP, Polar) and their sync history",
     ],
     deleteHint:
       "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings " +
@@ -574,8 +587,10 @@ const en = {
       "Open Food Facts: food searches and barcodes go from your device straight to Open Food Facts, with " +
       "your device's IP address and the search term, and no account data.",
     connected:
-      "Connected accounts (Withings, WHOOP): if you connect them, they are sources: Buddy Coach reads your " +
-      "weigh-ins or workouts from them.",
+      "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
+      "your weigh-ins or workouts from them, only the kinds you choose. For each sync it keeps the time and how " +
+      "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
+      "deletes this history, and disconnecting Polar also ends Buddy Coach's access at Polar.",
     retentionTitle: "How long data is kept",
     retention:
       "Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
@@ -942,16 +957,32 @@ const mk: Messages = {
     accountsTitle: "Сметки",
     accountsText:
       "Поврзи сметка директно, без телефонот. Ако таа апликација веќе ги праќа истите податоци во " +
-      "Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати. Strava и " +
-      "Polar доаѓаат следно.",
-    what: { withings: "тежина од паметните ваги Withings", whoop: "тренинзи од WHOOP" },
+      "Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати.",
+    what: {
+      withings: "тежина од паметните ваги Withings",
+      whoop: "тренинзи од WHOOP",
+      polar: "тренинзи од часовниците Polar (прикачени по поврзувањето)",
+    },
     connect: (name) => `Поврзи ${name}`,
+    reconnect: (name) => `Најави се повторно во ${name}`,
     sync: (name) => `Синхронизирај ${name} сега`,
     disconnect: (name) => `Исклучи ${name}`,
-    connected: "Поврзано",
-    connectedSynced: (when) => `Поврзано, последна синхронизација ${when}`,
-    notConnected: "Не е поврзано",
+    lastSync: (when) => `последна синхронизација ${when}`,
     notSetUp: "Сè уште не е поставено на овој сервер",
+    reauthText:
+      "Сервисот ја одби врската. Најави се повторно; твоите избори и историјата остануваат.",
+    imports: (name) => `Што да се внесува од ${name}`,
+    paused: "Ништо не е избрано: синхронизацијата е паузирана.",
+    importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",
+    history: "Историја на синхронизации",
+    noHistory: "Сè уште нема синхронизации.",
+    unavailableTitle: "Не е достапно",
+    unavailableText: "Овие не можат да се поврзат директно. Зошто и што да користиш наместо тоа:",
+    openApp: "Отвори ја апликацијата Buddy Coach",
+    qrLabel: "QR-код што ја отвора апликацијата Buddy Coach на телефонот",
+    qrText:
+      "Скенирај го со камерата на телефонот за да ја отвориш апликацијата Buddy Coach, потоа оди на " +
+      "Денес → Часовник и вага.",
     workouts: (n, when) => `${mkCount(n, "тренинг", "тренинзи")}, последен ${when}`,
     weights: (n, when) => `${mkCount(n, "мерење", "мерења")}, последно ${when}`,
     nothingYet: "Сè уште ништо",
@@ -1084,7 +1115,7 @@ const mk: Messages = {
       "дневните проверки, тренинзите и мерењата на тежина",
       "дневникот за исхрана",
       "сите фотографии",
-      "поврзаните сметки (Withings, WHOOP)",
+      "поврзаните сметки (Withings, WHOOP, Polar) и нивната историја на синхронизации",
     ],
     deleteHint:
       "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings " +
@@ -1179,8 +1210,11 @@ const mk: Messages = {
       "Open Food Facts: пребарувањата на храна и баркодовите одат директно од твојот уред до Open Food Facts, " +
       "со IP-адресата на уредот и поимот за пребарување, без податоци од сметката.",
     connected:
-      "Поврзани сметки (Withings, WHOOP): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата на " +
-      "тежина или тренинзите од нив.",
+      "Поврзани сметки (Withings, WHOOP, Polar): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата " +
+      "на тежина или тренинзите од нив, само видовите што ќе ги избереш. За секоја синхронизација го чува " +
+      "времето и колку записи стигнале, никогаш вредностите, најмногу 90 дена (последните 50 " +
+      "синхронизации); исклучувањето ја брише оваа историја, а исклучувањето на Polar го прекинува и " +
+      "пристапот на Buddy Coach кај Polar.",
     retentionTitle: "Колку долго се чуваат податоците",
     retention:
       "Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +

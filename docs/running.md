@@ -192,6 +192,12 @@ with the redirect URL `http://localhost:5173/connections/callback` and the scope
 and `offline`, then add `BUDDY_WHOOP_CLIENT_ID` and `BUDDY_WHOOP_CLIENT_SECRET` (the key from
 step 2 is shared). WHOOP needs an active WHOOP membership on the account being connected.
 
+**Polar** (workouts from Polar watches): sign in with a Polar Flow account at
+https://admin.polaraccesslink.com, create an API client (free) with the redirect URL
+`http://localhost:5173/connections/callback`, then add `BUDDY_POLAR_CLIENT_ID` and
+`BUDDY_POLAR_CLIENT_SECRET`. Polar lists only exercises uploaded after connecting (its API's
+rule), so the first sync brings in nothing older; disconnecting deregisters the user at Polar.
+
 Changing the key later disconnects every account; they connect again with one click. If the
 Withings app already sends weights to Apple Health or Health Connect, use one of the two paths,
 or each weigh-in appears twice.
@@ -205,9 +211,9 @@ BUDDY_INTEGRATIONS_KEY=<a key from step 2 above>
 BUDDY_FAKE_PROVIDERS=true
 ```
 
-and restart the API. Withings and WHOOP are then offered; "Connect" returns at once without a
-provider page, and the first sync brings 30 days of made-up weigh-ins (Withings) or a run or ride
-every other day (WHOOP). Syncing again the same day updates those records. The API refuses to
+and restart the API. Withings, WHOOP and Polar are then offered; "Connect" returns at once without
+a provider page, and the first sync brings 30 days of made-up weigh-ins (Withings) or a run or ride
+every other day (WHOOP, Polar). Syncing again the same day updates those records. The API refuses to
 start with this on unless `BUDDY_ENVIRONMENT` is `development` or `test`. Real keys, when set, win over the fake.
 
 Fake data counts like real data (weight trend, targets, training load), so use the demo athlete
@@ -315,7 +321,8 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_OAUTH_REDIRECT_URL` | `http://localhost:5173/connections/callback` | where providers send the browser back; https in production |
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |
 | `BUDDY_WHOOP_CLIENT_ID`, `BUDDY_WHOOP_CLIENT_SECRET` | – | from your WHOOP developer app |
-| `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings and WHOOP without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
+| `BUDDY_POLAR_CLIENT_ID`, `BUDDY_POLAR_CLIENT_SECRET` | – | from your Polar AccessLink API client |
+| `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings, WHOOP and Polar without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
 | `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); `true` in staging and production needs the SMTP settings below with a real provider and TLS |
 | `BUDDY_SMTP_HOST`, `BUDDY_SMTP_PORT` | `localhost`, `1025` | the mail server; Mailpit in development (Docker: `mail`) |
 | `BUDDY_SMTP_USER`, `BUDDY_SMTP_PASSWORD` | – | the provider's SMTP login |

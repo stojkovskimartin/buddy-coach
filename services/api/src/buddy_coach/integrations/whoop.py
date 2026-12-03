@@ -135,6 +135,9 @@ class WhoopClient:
             params["nextToken"] = next_token
         return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
 
+    async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
+        """Nothing yet: our copy of the tokens is deleted (revoking at WHOOP: backlog)."""
+
     async def _token(self, params: dict[str, str], now: datetime, *, on_refused: str) -> Tokens:
         data = {"client_id": self._client_id, "client_secret": self._client_secret, **params}
         try:

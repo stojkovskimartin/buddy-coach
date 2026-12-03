@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
 import App from "../App";
-import { appProps, fakeApi } from "../test/fakeApi";
+import { account, appProps, fakeApi } from "../test/fakeApi";
 
 async function openConnections(api: ReturnType<typeof fakeApi>) {
   await render(<App {...appProps(api, true)} />);
@@ -17,8 +17,8 @@ describe("ConnectionsScreen", () => {
       workoutSources: jest.fn().mockResolvedValue([{ source: "fit_file", workouts: 1, last_at: "2026-11-18T07:00:00Z" }]),
       weightSources: jest.fn().mockResolvedValue([{ source: "withings", weights: 12, last_at: "2026-11-19T06:00:00Z" }]),
       integrations: jest.fn().mockResolvedValue([
-        { provider: "withings", available: true, connected: true, last_sync_at: null },
-        { provider: "whoop", available: false, connected: false, last_sync_at: null },
+        account({ provider: "withings", kinds: ["weights"], imports: ["weights"] }),
+        account({ available: false, connected: false, status: "not_connected" }),
       ]),
     });
     await openConnections(api);
@@ -32,7 +32,7 @@ describe("ConnectionsScreen", () => {
 
   it("syncs, and disconnects after confirming", async () => {
     const api = fakeApi({
-      integrations: jest.fn().mockResolvedValue([{ provider: "whoop", available: true, connected: true, last_sync_at: null }]),
+      integrations: jest.fn().mockResolvedValue([account()]),
       syncIntegration: jest.fn().mockResolvedValue({ synced: true, last_sync_at: null, created: 2, updated: 0, skipped: 0 }),
     });
     jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
@@ -47,11 +47,59 @@ describe("ConnectionsScreen", () => {
 
   it("shows a failed sync", async () => {
     const api = fakeApi({
-      integrations: jest.fn().mockResolvedValue([{ provider: "whoop", available: true, connected: true, last_sync_at: null }]),
+      integrations: jest.fn().mockResolvedValue([account()]),
       syncIntegration: jest.fn().mockRejectedValue(new Error("WHOOP could not answer right now.")),
     });
     await openConnections(api);
     await fireEvent.press(await screen.findByRole("button", { name: "Sync WHOOP now" }));
     expect(await screen.findByText("WHOOP could not answer right now.")).toBeTruthy();
+  });
+
+  it("switches what to import and says when syncing is paused", async () => {
+    const api = fakeApi({ integrations: jest.fn().mockResolvedValue([account()]) });
+    await openConnections(api);
+
+    const toggle = await screen.findByLabelText("Import workouts from WHOOP");
+    await fireEvent(toggle, "valueChange", false);
+
+    expect(api.setIntegrationImports).toHaveBeenCalledWith("whoop", []);
+    expect(await screen.findByText("Nothing chosen: syncing is paused.")).toBeTruthy();
+  });
+
+  it("shows the sync history when asked", async () => {
+    const api = fakeApi({
+      integrations: jest.fn().mockResolvedValue([account({ status: "error", last_error: "provider_error" })]),
+      integrationRuns: jest.fn().mockResolvedValue([
+        {
+          started_at: "2026-11-19T07:00:00Z",
+          trigger: "manual",
+          outcome: "failed",
+          created: 0,
+          updated: 0,
+          skipped: 0,
+          error_code: "provider_error",
+        },
+      ]),
+    });
+    await openConnections(api);
+    expect(await screen.findByText(/^Last sync failed/)).toBeTruthy();
+    expect(api.integrationRuns).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Sync history of WHOOP" }));
+
+    expect(await screen.findByText(/Sync now · failed: the service did not answer as expected$/)).toBeTruthy();
+    expect(api.integrationRuns).toHaveBeenCalledWith("whoop");
+  });
+
+  it("asks to sign in again on the web and explains unavailable sources", async () => {
+    const api = fakeApi({
+      integrations: jest.fn().mockResolvedValue([account({ status: "needs_reauth", connected: false })]),
+    });
+    await openConnections(api);
+
+    expect(await screen.findByText(/Sign in again in the web app/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sync WHOOP now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Disconnect WHOOP" })).toBeTruthy();
+    expect(screen.getByText(/Strava's API terms forbid using its data with AI/)).toBeTruthy();
   });
 });

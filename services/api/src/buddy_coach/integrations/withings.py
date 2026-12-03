@@ -133,6 +133,9 @@ class WithingsClient:
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("Withings did not answer as expected. Try again later.") from exc
 
+    async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
+        """Nothing yet: our copy of the tokens is deleted (revoking at Withings: backlog)."""
+
     async def _token_call(self, params: dict[str, str], *, on_error: str) -> dict[str, Any]:
         payload = await self._post(
             TOKEN_URL,

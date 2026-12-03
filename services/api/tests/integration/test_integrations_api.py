@@ -199,9 +199,32 @@ async def test_connecting_imports_the_last_year_and_keeps_tokens_encrypted(
             "provider": "withings",
             "available": True,
             "connected": True,
+            "status": "connected",
             "last_sync_at": "2026-11-18T23:30:00Z",
+            "last_error": None,
+            "kinds": ["weights"],
+            "imports": ["weights"],
         },
-        {"provider": "whoop", "available": False, "connected": False, "last_sync_at": None},
+        {
+            "provider": "whoop",
+            "available": False,
+            "connected": False,
+            "status": "not_connected",
+            "last_sync_at": None,
+            "last_error": None,
+            "kinds": ["workouts"],
+            "imports": ["workouts"],
+        },
+        {
+            "provider": "polar",
+            "available": False,
+            "connected": False,
+            "status": "not_connected",
+            "last_sync_at": None,
+            "last_error": None,
+            "kinds": ["workouts"],
+            "imports": ["workouts"],
+        },
     ]
     async with app.state.db.engine.connect() as conn:
         stored = (

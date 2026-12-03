@@ -3,7 +3,7 @@
  * readiness, meals, weight, summaries) comes from SHARED_TEXT in @buddy/shared. `Messages` is the
  * English shape, so a missing Macedonian text fails the typecheck.
  */
-import type { ChatReply, Goal, GoalIn } from "@buddy/api-client";
+import type { ChatReply, Goal, GoalIn, IntegrationProvider } from "@buddy/api-client";
 import { mkCount, mkPlural } from "@buddy/shared";
 
 /** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
@@ -392,22 +392,33 @@ const en = {
   },
   connections: {
     title: "Connections",
-    what: { withings: "weight from Withings smart scales", whoop: "workouts from WHOOP" },
+    what: {
+      withings: "weight from Withings smart scales",
+      whoop: "workouts from WHOOP",
+      polar: "workouts from Polar watches (uploaded after connecting)",
+    } satisfies Record<IntegrationProvider, string>,
     watchFiles: "Watch files",
     confirmDisconnect: (name: string) => `Disconnect ${name}?`,
-    dataStays: "Data already brought in stays.",
+    dataStays: "Data already brought in stays; the sync history is deleted.",
     disconnectButton: "Disconnect",
     workouts: (n: number, when: string) => `${n} ${n === 1 ? "workout" : "workouts"}, latest ${when}`,
     weights: (n: number, when: string) => `${n} ${n === 1 ? "weight" : "weights"}, latest ${when}`,
     accounts: "Accounts",
     accountsText:
       "Connecting an account opens its sign-in page, so it is done once in the Buddy Coach web app in a " +
-      "browser (Connections → Accounts). Here you can sync or disconnect it. If that app already sends the " +
-      "same data to Apple Health or Health Connect, use one of the two, or everything shows up twice.",
-    connectedSynced: (when: string) => `Connected, last sync ${when}`,
-    connected: "Connected",
-    notConnected: "Not connected",
+      "browser (Connections → Accounts). Here you can sync it, choose what it brings in, see its history or " +
+      "disconnect it. If that app already sends the same data to Apple Health or Health Connect, use one of " +
+      "the two, or everything shows up twice.",
+    lastSync: (when: string) => `last sync ${when}`,
     notSetUp: "Not set up on this server yet",
+    reauthText: "The service refused the connection. Sign in again in the web app (Connections); your choices and history are kept.",
+    importKind: (kind: string, name: string) => `Import ${kind} from ${name}`,
+    paused: "Nothing chosen: syncing is paused.",
+    importsSaved: "Saved. The next sync brings in what is chosen.",
+    showHistory: (name: string) => `Sync history of ${name}`,
+    hideHistory: (name: string) => `Hide the sync history of ${name}`,
+    noHistory: "No syncs yet.",
+    unavailable: "Not available",
     sync: (name: string) => `Sync ${name} now`,
     disconnect: (name: string) => `Disconnect ${name}`,
     dataSoFar: "Data so far",
@@ -416,6 +427,7 @@ const en = {
       "Watches and smart scales sync through the phone's health app on Today. Watch files (.fit) are " +
       "uploaded in the web app.",
   },
+
   /**
    * Only used in Macedonian. English shows the server's own message, which is already English, so
    * these stay empty; only `unknown` (no message at all) needs a text.
@@ -822,23 +834,35 @@ const mk: Messages = {
   },
   connections: {
     title: "Поврзувања",
-    what: { withings: "тежина од паметните ваги Withings", whoop: "тренинзи од WHOOP" },
+    what: {
+      withings: "тежина од паметните ваги Withings",
+      whoop: "тренинзи од WHOOP",
+      polar: "тренинзи од часовниците Polar (прикачени по поврзувањето)",
+    },
     watchFiles: "Датотеки од часовник",
     confirmDisconnect: (name) => `Да се исклучи ${name}?`,
-    dataStays: "Веќе внесените податоци остануваат.",
+    dataStays: "Веќе внесените податоци остануваат; историјата на синхронизации се брише.",
     disconnectButton: "Исклучи",
     workouts: (n, when) => `${mkCount(n, "тренинг", "тренинзи")}, последен ${when}`,
     weights: (n, when) => `${mkCount(n, "мерење", "мерења")}, последно ${when}`,
     accounts: "Сметки",
     accountsText:
       "Поврзувањето сметка ја отвора нејзината страница за најава, па се прави еднаш во веб-апликацијата " +
-      "Buddy Coach во прелистувач (Поврзувања → Сметки). Овде можеш да ја синхронизираш или исклучиш. Ако " +
-      "таа апликација веќе ги праќа истите податоци во Apple Health или Health Connect, користи само едното, " +
-      "инаку сè ќе се појави двапати.",
-    connectedSynced: (when) => `Поврзано, последна синхронизација ${when}`,
-    connected: "Поврзано",
-    notConnected: "Не е поврзано",
+      "Buddy Coach во прелистувач (Поврзувања → Сметки). Овде можеш да ја синхронизираш, да избереш што " +
+      "внесува, да ја видиш историјата или да ја исклучиш. Ако таа апликација веќе ги праќа истите податоци " +
+      "во Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати.",
+    lastSync: (when) => `последна синхронизација ${when}`,
     notSetUp: "Сè уште не е поставено на овој сервер",
+    reauthText:
+      "Сервисот ја одби врската. Најави се повторно во веб-апликацијата (Поврзувања); твоите избори и " +
+      "историјата остануваат.",
+    importKind: (kind, name) => `Внесувај ${kind} од ${name}`,
+    paused: "Ништо не е избрано: синхронизацијата е паузирана.",
+    importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",
+    showHistory: (name) => `Историја на синхронизации на ${name}`,
+    hideHistory: (name) => `Скриј ја историјата на синхронизации на ${name}`,
+    noHistory: "Сè уште нема синхронизации.",
+    unavailable: "Не е достапно",
     sync: (name) => `Синхронизирај ${name} сега`,
     disconnect: (name) => `Исклучи ${name}`,
     dataSoFar: "Досегашни податоци",
@@ -847,6 +871,7 @@ const mk: Messages = {
       "Часовниците и паметните ваги се синхронизираат преку здравствената апликација на телефонот, на екранот Денес. " +
       "Датотеките од часовник (.fit) се прикачуваат во веб-апликацијата.",
   },
+
   errors: {
     unauthenticated: "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
     conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",

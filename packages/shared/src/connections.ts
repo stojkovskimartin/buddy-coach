@@ -19,3 +19,65 @@ export function syncText(
   const added = result.created === 1 ? `1 new ${what}` : `${result.created} new ${what}s`;
   return result.updated ? `${added}, ${result.updated} updated` : added;
 }
+
+/** What an account can bring in (the API's `DataKind`). */
+export type DataKind = "weights" | "workouts";
+/** How an account stands (the API's `ConnectionStatus`). */
+export type ConnectionStatus = "not_connected" | "connected" | "error" | "needs_reauth";
+/** Sources shown in the hub that cannot be connected directly, with the reason. */
+export type UnavailableSource = "garmin" | "strava" | "oura";
+/** One sync of an account: counts and an error code only. */
+export interface SyncRunSummary {
+  trigger: "connect" | "manual";
+  outcome: "ok" | "failed" | "reauth";
+  created: number;
+  updated: number;
+  skipped: number;
+  error_code: string | null;
+}
+
+/** Brand names of the sources in the hub; the same in every language. */
+export const SOURCE_NAME: Record<"withings" | "whoop" | "polar" | UnavailableSource, string> = {
+  withings: "Withings",
+  whoop: "WHOOP",
+  polar: "Polar",
+  garmin: "Garmin",
+  strava: "Strava",
+  oura: "Oura",
+};
+
+export const DATA_KIND_LABEL: Record<DataKind, string> = { weights: "Weights", workouts: "Workouts" };
+
+export const CONNECTION_STATUS_LABEL: Record<ConnectionStatus, string> = {
+  not_connected: "Not connected",
+  connected: "Connected",
+  error: "Last sync failed",
+  needs_reauth: "Sign in again",
+};
+
+export const UNAVAILABLE_REASON: Record<UnavailableSource, string> = {
+  garmin:
+    "Garmin opens its account access only to approved business partners. Use the phone health app or " +
+    "upload watch files (.fit).",
+  strava:
+    "Strava's API terms forbid using its data with AI, which includes your coach. Strava workouts " +
+    "come in through the phone health app or watch files.",
+  oura:
+    "Oura's API terms allow its data with an AI model only through Oura's own AI server and may " +
+    "charge for access. Workouts recorded with Oura come in through the phone health app.",
+};
+
+const ERROR_TEXT: Record<string, string> = {
+  provider_error: "the service did not answer as expected",
+  reconnect_required: "the service refused the connection",
+  consent_required: "the health-data consent is missing",
+};
+
+/** "Sync now · 3 new, 1 updated, 2 skipped" or why it failed, for the sync history. */
+export function runText(run: SyncRunSummary): string {
+  const how = run.trigger === "connect" ? "On connecting" : "Sync now";
+  if (run.outcome === "reauth") return `${how} · refused: sign in again`;
+  if (run.outcome === "failed")
+    return `${how} · failed: ${ERROR_TEXT[run.error_code ?? ""] ?? "an error on our side"}`;
+  return `${how} · ${run.created} new, ${run.updated} updated, ${run.skipped} skipped`;
+}

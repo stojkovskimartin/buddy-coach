@@ -1,10 +1,20 @@
-"""Reading Withings measurements."""
+"""Reading Withings measurements; connection status and import choices."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from buddy_coach.integrations.domain import parse_withings_measures
+import pytest
+
+from buddy_coach.integrations.domain import (
+    ConnectionStatus,
+    DataKind,
+    Provider,
+    SyncOutcome,
+    chosen_kinds,
+    connection_status,
+    parse_withings_measures,
+)
 
 NOW = datetime(2026, 11, 19, 7, 0, tzinfo=UTC)
 
@@ -54,3 +64,30 @@ def test_guests_and_readings_from_the_future_are_left_out() -> None:
 
     assert [r.external_id for r in page.readings] == ["3"]
     assert (page.update_time, page.more, page.offset) == (None, False, 0)
+
+
+@pytest.mark.parametrize(
+    ("connected", "needs_reauth", "last", "status"),
+    [
+        (False, False, None, ConnectionStatus.NOT_CONNECTED),
+        (True, False, None, ConnectionStatus.CONNECTED),
+        (True, False, SyncOutcome.OK, ConnectionStatus.CONNECTED),
+        (True, False, SyncOutcome.FAILED, ConnectionStatus.ERROR),
+        (True, True, SyncOutcome.REAUTH, ConnectionStatus.NEEDS_REAUTH),
+        (True, True, SyncOutcome.FAILED, ConnectionStatus.NEEDS_REAUTH),
+    ],
+)
+def test_the_status_follows_the_connection_and_its_newest_run(
+    connected: bool, needs_reauth: bool, last: SyncOutcome | None, status: ConnectionStatus
+) -> None:
+    assert (
+        connection_status(connected=connected, needs_reauth=needs_reauth, last_outcome=last)
+        is status
+    )
+
+
+def test_every_kind_is_imported_unless_switched_off() -> None:
+    assert chosen_kinds(Provider.WITHINGS, None) == [DataKind.WEIGHTS]
+    assert chosen_kinds(Provider.WITHINGS, []) == [DataKind.WEIGHTS]
+    assert chosen_kinds(Provider.WITHINGS, ["weights"]) == []
+    assert chosen_kinds(Provider.POLAR, ["weights"]) == [DataKind.WORKOUTS]

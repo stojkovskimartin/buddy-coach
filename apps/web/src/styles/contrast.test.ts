@@ -53,6 +53,7 @@ const PAIRS: [string, string, number][] = [
   ["border-strong", "surface", UI],
   ["accent", "surface-2", UI],
   ["chart-warm", "surface", UI],
+  ["qr-ink", "qr-paper", TEXT],
 ];
 
 describe.each([
