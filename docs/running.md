@@ -277,6 +277,9 @@ Docker database running): `pnpm e2e`. Setup and options: [testing.md](testing.md
 ## 4. Web and mobile apps
 
 - **Web:** `pnpm --filter @buddy/web dev`, then open http://localhost:5173 (with the API running).
+  The session is an httpOnly cookie for the API, so open the web app on `localhost` like the API
+  (`VITE_API_BASE_URL`, default `http://localhost:8000`): `127.0.0.1` against `localhost` is another
+  site, and the browser drops the cookie (you are logged out after each reload).
 - **Mobile (iOS and Android), with the API running:** install Expo Go on your phone,
   `cp apps/mobile/.env.example apps/mobile/.env` and set `EXPO_PUBLIC_API_BASE_URL` there to
   your computer's Wi-Fi address (e.g. `http://192.168.1.20:8000`), then run
@@ -294,7 +297,7 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_JWT_SECRET` | – (required) | at least 32 characters |
 | `BUDDY_ACCESS_TOKEN_TTL_MINUTES` | 15 | |
 | `BUDDY_REFRESH_TOKEN_TTL_DAYS` | 30 | |
-| `BUDDY_CORS_ORIGINS` | `http://localhost:5173` | comma-separated (a JSON list works too) |
+| `BUDDY_CORS_ORIGINS` | `http://localhost:5173` | comma-separated (a JSON list works too); the web app's origins, also when it is served from the API's own origin (production): web logins and the session cookie are refused from any other `Origin`. `*` is refused |
 | `BUDDY_LLM_PROVIDER` | `dev` | `dev`, `anthropic` or `openai_compatible` (see "Real AI answers") |
 | `BUDDY_ANTHROPIC_API_KEY` | – | required for `anthropic` |
 | `BUDDY_LLM_MODEL` | `claude-sonnet-5-5` | required for `openai_compatible` |

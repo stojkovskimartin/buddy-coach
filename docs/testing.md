@@ -26,7 +26,9 @@ See [running.md](running.md#3-run-the-tests).
 
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
 health-data consent, the e-mailed code (a wrong one refused, a new one asked for, login before
-confirming) and onboarding (also in Macedonian, and refused under 18), login, a forgotten
+confirming) and onboarding (also in Macedonian, and refused under 18), login, the web session
+(a reload keeps you signed in, logout and a reload sign you out, the httpOnly cookie and no token
+visible to the page's scripts or in web storage), a forgotten
 password (reset with the e-mailed code, old password refused, unknown address answered alike, wrong
 code refused), daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
@@ -55,7 +57,8 @@ privacy notice. Food search and barcodes need Open Food Facts on the internet an
   for login and the progress charts. Every other test signs up its own new account, so tests never
   depend on each other.
 - **Web app**: a production build (with its Content Security Policy) served by `vite preview` on
-  port 4180, pointed at the API.
+  port 4180, pointed at the API as `http://localhost:8100` (the same site as the web app, so the
+  SameSite=Strict session cookie is kept).
 
 One worker, Chromium only, browser time zone Europe/Zurich. A failure prints the error and an
 accessibility snapshot of the page; the trace and screenshot stay in `apps/web/test-results/`

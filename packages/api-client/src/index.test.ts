@@ -702,3 +702,139 @@ describe("BuddyClient", () => {
     expect(await store.get()).toEqual(tokens(1));
   });
 });
+
+describe("BuddyClient with the web cookie session", () => {
+  const access = (n: number) => ({ access_token: `access-${n}`, token_type: "bearer", expires_in: 900 });
+  const cookieClient = (api: ReturnType<typeof fakeApi>, onSessionExpired?: () => void) =>
+    new BuddyClient({
+      baseUrl: BASE,
+      transport: "cookie",
+      fetch: api.fetch,
+      ...(onSessionExpired ? { onSessionExpired } : {}),
+    });
+
+  it("logs in on the web endpoint with the cookie and keeps only the access token, in memory", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/login": () => json(200, access(1)),
+      "GET /api/v1/goals": () => json(200, []),
+    });
+    const client = cookieClient(api);
+
+    await client.login("a@b.ch", "long-password");
+    await client.listGoals();
+
+    expect(api.calls[0]?.credentials).toBe("include");
+    expect(await api.calls[0]?.json()).toEqual({ email: "a@b.ch", password: "long-password" });
+    expect(api.calls[1]?.headers.get("Authorization")).toBe("Bearer access-1");
+  });
+
+  it("confirms a sign-up on the web endpoint", async () => {
+    const api = fakeApi({ "POST /api/v1/auth/web/verify": () => json(200, access(1)) });
+    await cookieClient(api).verify("a@b.ch", "123456", "long-password");
+    expect(api.calls[0]?.credentials).toBe("include");
+  });
+
+  it("restores a session from the cookie on load, without a body", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/session/refresh": () => json(200, access(2)),
+      "GET /api/v1/goals": () => json(200, []),
+    });
+    const client = cookieClient(api);
+
+    await expect(client.restoreSession()).resolves.toBe(true);
+    await client.listGoals();
+
+    expect(api.calls[0]?.credentials).toBe("include");
+    expect(await api.calls[0]?.text()).toBe("");
+    expect(api.calls[1]?.headers.get("Authorization")).toBe("Bearer access-2");
+  });
+
+  it("has no session when the cookie is missing or rejected", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/session/refresh": () => json(401, { code: "unauthenticated", detail: "No session." }),
+    });
+    await expect(cookieClient(api).restoreSession()).resolves.toBe(false);
+  });
+
+  it("has no session when the server cannot be reached, without ending it", async () => {
+    const onSessionExpired = vi.fn();
+    const api = fakeApi({
+      "POST /api/v1/auth/web/session/refresh": () => {
+        throw new TypeError("network down");
+      },
+    });
+    await expect(cookieClient(api, onSessionExpired).restoreSession()).resolves.toBe(false);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("refreshes with the cookie once for parallel 401s and retries them", async () => {
+    let refreshes = 0;
+    const api = fakeApi({
+      "GET /api/v1/goals": (req) =>
+        req.headers.get("Authorization") === "Bearer access-2"
+          ? json(200, [])
+          : json(401, { code: "unauthenticated", detail: "expired" }),
+      "POST /api/v1/auth/web/session/refresh": () => {
+        refreshes += 1;
+        return json(200, access(2));
+      },
+    });
+    const client = cookieClient(api);
+
+    await expect(Promise.all([client.listGoals(), client.listGoals()])).resolves.toEqual([[], []]);
+    expect(refreshes).toBe(1);
+  });
+
+  it("ends the session when the cookie is rejected on a 401", async () => {
+    const onSessionExpired = vi.fn();
+    const api = fakeApi({
+      "GET /api/v1/goals": () => json(401, { code: "unauthenticated", detail: "expired" }),
+      "POST /api/v1/auth/web/session/refresh": () => json(401, { code: "unauthenticated", detail: "revoked" }),
+    });
+
+    await expect(cookieClient(api, onSessionExpired).listGoals()).rejects.toMatchObject({ status: 401 });
+    expect(onSessionExpired).toHaveBeenCalledOnce();
+  });
+
+  it("takes the browser-wide lock for a refresh, so tabs never rotate the cookie at once", async () => {
+    const request = vi.fn((_name: string, task: () => Promise<unknown>) => task());
+    vi.stubGlobal("navigator", { locks: { request } });
+    try {
+      const api = fakeApi({ "POST /api/v1/auth/web/session/refresh": () => json(200, access(2)) });
+      await expect(cookieClient(api).restoreSession()).resolves.toBe(true);
+      expect(request).toHaveBeenCalledWith("buddy-coach-session", expect.any(Function));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("logs out on the web endpoint and forgets the access token", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/login": () => json(200, access(1)),
+      "POST /api/v1/auth/web/session/logout": () => new Response(null, { status: 204 }),
+      "GET /api/v1/goals": () => json(401, { code: "unauthenticated", detail: "no token" }),
+      "POST /api/v1/auth/web/session/refresh": () => json(401, { code: "unauthenticated", detail: "No session." }),
+    });
+    const client = cookieClient(api);
+    await client.login("a@b.ch", "long-password");
+
+    await client.logout();
+    await expect(client.listGoals()).rejects.toMatchObject({ status: 401 });
+
+    expect(api.calls[1]?.credentials).toBe("include");
+    expect(api.calls[2]?.headers.get("Authorization")).toBeNull();
+  });
+
+  it("sends the cookie with a password reset and an account deletion, which clear it", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/password/reset": () => json(200, { status: "ok" }),
+      "POST /api/v1/account/delete": () => new Response(null, { status: 204 }),
+    });
+    const client = cookieClient(api);
+
+    await client.resetPassword("a@b.ch", "123456", "a-new-password");
+    await client.deleteAccount("long-password");
+
+    expect(api.calls.map((call) => call.credentials)).toEqual(["include", "include"]);
+  });
+});

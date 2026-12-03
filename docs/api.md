@@ -44,6 +44,22 @@ ends; there is no lockout.
 
 The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automatically.
 
+**Web sessions** (ADR-0014): the web app uses `/auth/web/*` instead of steps 2, 3, 5 and 6, so the
+refresh token never reaches the page.
+
+- `POST /auth/web/login` and `POST /auth/web/verify` take the same bodies, limits and errors as
+  `/auth/login` and `/auth/verify` and answer `{access_token, token_type, expires_in}`; the
+  refresh token comes as the cookie `buddy_refresh` (`HttpOnly; SameSite=Strict;
+  Path=/api/v1/auth/web/session`, `Secure` in staging and production, 30 days).
+- `POST /auth/web/session/refresh` (no body) rotates the cookie and answers a new access token;
+  401 without a valid cookie. Rotation, the 10-second grace and theft detection are those of step 5.
+- `POST /auth/web/session/logout` (no body) revokes the cookie's token and clears it; 204.
+- Every `/auth/web/*` request needs an `Origin` listed in `BUDDY_CORS_ORIGINS`, else 403
+  `origin_not_allowed`. Cross-origin calls (development) send `credentials: "include"`.
+- `POST /auth/password/reset` and `POST /account/delete` also clear the cookie.
+- The access token is sent as in step 4 and kept in memory only; after a reload the app calls the
+  refresh endpoint.
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -56,6 +72,10 @@ The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automaticall
 | POST | `/auth/password/reset` | Set a new password with the code; logs out every device |
 | POST | `/auth/refresh` | Rotate tokens |
 | POST | `/auth/logout` | Revoke a refresh token |
+| POST | `/auth/web/login` | Web login: the access token, the refresh token as an httpOnly cookie |
+| POST | `/auth/web/verify` | Web: confirm the address with the code; same answer and cookie |
+| POST | `/auth/web/session/refresh` | Web: rotate the session cookie, get a new access token |
+| POST | `/auth/web/session/logout` | Web: revoke the session and clear the cookie |
 | GET | `/users/me` | The current account |
 | GET | `/profile` | Body data and preferences (404 before onboarding) |
 | PUT | `/profile` | Create or replace the profile (adults only) |
@@ -99,7 +119,7 @@ The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automaticall
 | GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`, `food_photos_ai`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
 | PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Withdrawing `health_data` is 422 `validation_failed` (delete the account instead); giving it is allowed (accounts from before consents existed) |
 | GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
-| POST | `/account/delete` | `{password}` → 204: the account and all its rows, photo files and connections are deleted for good. A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing; attempt limits apply |
+| POST | `/account/delete` | `{password}` → 204 (clears the web session cookie): the account and all its rows, photo files and connections are deleted for good. A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing; attempt limits apply |
 | GET | `/health/live`, `/health/ready` | Probes for load balancers (no `/api/v1` prefix) |
 
 ## Errors
@@ -118,6 +138,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `validation_failed` | 422 | A business rule failed (e.g. under 18, target weight in the wrong direction) |
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
+| `origin_not_allowed` | 403 | A `/auth/web/*` request without the `Origin` of a configured web app |
 | `invalid_password` | 403 | The password confirming a sensitive action (account deletion) is wrong |
 | `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |

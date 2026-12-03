@@ -103,7 +103,9 @@ export default defineConfig({
       // A production build (with its Content Security Policy), kept apart from dist/.
       command: `pnpm exec vite build --outDir ${WEB_DIST} && pnpm exec vite preview --outDir ${WEB_DIST} --port ${WEB_PORT} --strictPort`,
       url: WEB_URL,
-      env: { VITE_API_BASE_URL: API_URL },
+      // "localhost" like the web app: the same site, so the SameSite=Strict session cookie is
+      // set and sent (127.0.0.1 would be another site). The tests' own API calls use API_URL.
+      env: { VITE_API_BASE_URL: `http://localhost:${API_PORT}` },
       timeout: 180_000,
       reuseExistingServer: false,
     },

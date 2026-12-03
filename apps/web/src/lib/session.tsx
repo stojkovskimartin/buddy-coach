@@ -28,8 +28,6 @@ import {
   type Recognition,
   type RecognitionStatus,
   type SyncResult,
-  type TokenPair,
-  type TokenStore,
   type TrainingLoad,
   type Weight,
   type WeightSourceSummary,
@@ -40,7 +38,7 @@ import {
   type WorkoutFeedback,
   type WorkoutIn,
 } from "@buddy/api-client";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { errorText } from "../i18n";
 
@@ -52,6 +50,8 @@ export interface CoachApi {
   resendVerification(email: string, locale?: MailLocale): Promise<void>;
   forgotPassword(email: string, locale?: MailLocale): Promise<void>;
   resetPassword(email: string, code: string, newPassword: string): Promise<void>;
+  /** Whether the browser has a session (a silent refresh with the httpOnly cookie). */
+  restoreSession(): Promise<boolean>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;
@@ -96,41 +96,24 @@ export interface CoachApi {
   setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent>;
 }
 
-const STORAGE_KEY = "buddy-coach.tokens";
+/** Where tokens were kept before sessions moved to an httpOnly cookie (ADR-0014); removed on load. */
+const LEGACY_TOKENS_KEY = "buddy-coach.tokens";
 
-/**
- * Tokens in localStorage: a trade-off for the web MVP, mitigated by a strict Content Security
- * Policy on production builds (see vite.config.ts). Mobile uses the OS keychain/keystore.
- * Moving web sessions to httpOnly cookies is tracked in docs/backlog.md.
- */
-export function localTokenStore(storage: Storage = window.localStorage): TokenStore {
-  return {
-    get: async () => {
-      const raw = storage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      try {
-        return JSON.parse(raw) as TokenPair;
-      } catch {
-        storage.removeItem(STORAGE_KEY);
-        return null;
-      }
-    },
-    set: async (tokens) => {
-      if (tokens) storage.setItem(STORAGE_KEY, JSON.stringify(tokens));
-      else storage.removeItem(STORAGE_KEY);
-    },
-  };
-}
+/** Tells the other tabs of this browser that the session ended (logout, account deleted). */
+const SESSION_CHANNEL = "buddy-coach-session";
 
-export function hasStoredSession(storage: Storage = window.localStorage): boolean {
-  return storage.getItem(STORAGE_KEY) !== null;
+function announceLogout(): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(SESSION_CHANNEL);
+  channel.postMessage("logout");
+  channel.close();
 }
 
 /** Device choices (language, theme) that are not account data and stay after a deletion. */
 const DEVICE_KEYS = new Set(["buddy-locale", "buddy-theme"]);
 
-/** Remove the session and account data this app keeps on the device (its keys start with
- * "buddy"); the language and theme of the device stay. */
+/** Remove the account data this app keeps on the device (its keys start with "buddy"); the
+ * language and theme of the device stay. */
 export function clearAppStorage(storage: Storage = window.localStorage): void {
   try {
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
@@ -159,9 +142,19 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
+/**
+ * The web session: the refresh token is in an httpOnly cookie that scripts cannot read, and the
+ * access token only in this client's memory. Nothing of the session is in localStorage or
+ * sessionStorage; a reload restores it with a silent refresh.
+ */
 export function createDefaultApi(onSessionExpired: () => void): CoachApi {
+  try {
+    window.localStorage.removeItem(LEGACY_TOKENS_KEY);
+  } catch {
+    // Storage blocked: nothing stored to remove.
+  }
   const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
-  return new BuddyClient({ baseUrl, tokens: localTokenStore(), onSessionExpired });
+  return new BuddyClient({ baseUrl, transport: "cookie", onSessionExpired });
 }
 
 export function SessionProvider({
@@ -173,9 +166,33 @@ export function SessionProvider({
   api?: CoachApi;
   initiallyLoggedIn?: boolean;
 }) {
-  const [loggedIn, setLoggedIn] = useState(initiallyLoggedIn ?? hasStoredSession());
+  /** null until the silent refresh on load has answered. */
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(initiallyLoggedIn ?? null);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
   const client = useMemo(() => api ?? createDefaultApi(() => setLoggedIn(false)), [api]);
+
+  useEffect(() => {
+    if (initiallyLoggedIn !== undefined) return;
+    let current = true;
+    client
+      .restoreSession()
+      .catch(() => false)
+      .then((restored) => {
+        if (current) setLoggedIn((known) => known ?? restored);
+      });
+    return () => {
+      current = false;
+    };
+  }, [client, initiallyLoggedIn]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(SESSION_CHANNEL);
+    channel.onmessage = (event) => {
+      if (event.data === "logout") setLoggedIn(false);
+    };
+    return () => channel.close();
+  }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -203,8 +220,9 @@ export function SessionProvider({
     try {
       await client.logout();
     } catch {
-      // Tokens are already cleared locally; a failed server-side revoke must not keep the user in.
+      // The access token is already forgotten; a failed server-side revoke must not keep the user in.
     } finally {
+      announceLogout();
       setLoggedIn(false);
     }
   }, [client]);
@@ -213,6 +231,7 @@ export function SessionProvider({
     async (password: string) => {
       await client.deleteAccount(password);
       clearAppStorage();
+      announceLogout();
       setNotice("accountDeleted");
       setLoggedIn(false);
     },
@@ -220,9 +239,11 @@ export function SessionProvider({
   );
 
   const value = useMemo(
-    () => ({ api: client, loggedIn, login, register, verify, logout, deleteAccount, notice }),
+    () => ({ api: client, loggedIn: loggedIn ?? false, login, register, verify, logout, deleteAccount, notice }),
     [client, loggedIn, login, register, verify, logout, deleteAccount, notice],
   );
+  // Nothing is shown until the session is known, so a signed-in reload never flashes the login page.
+  if (loggedIn === null) return null;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

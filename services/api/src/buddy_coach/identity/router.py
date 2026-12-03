@@ -1,5 +1,9 @@
 """HTTP endpoints for authentication and the current account.
 
+The phone app gets both tokens in the body and sends the access token as a bearer header. The
+web app uses ``/auth/web/*``: the refresh token lives in an httpOnly cookie and only the access
+token reaches the page (ADR-0014).
+
 ``POST /auth/register`` lives in the consent router: it records the health-data consent given
 at sign-up in the same transaction, and identity stays unaware of the consent module.
 """
@@ -8,17 +12,24 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Cookie, Depends, Header, Response, status
 
+from buddy_coach.core.errors import AuthenticationError
 from buddy_coach.core.mail import mail_locale
 from buddy_coach.identity.deps import (
+    SESSION_COOKIE,
     AttemptLimiterDep,
     ClientIpDep,
     CurrentUserDep,
+    SettingsDep,
+    clear_session_cookie,
     get_identity_service,
+    require_web_origin,
+    set_session_cookie,
 )
 from buddy_coach.identity.domain import AttemptAction, normalise_email
 from buddy_coach.identity.schemas import (
+    AccessTokenOut,
     CheckEmailOut,
     EmailRequest,
     LoginRequest,
@@ -32,27 +43,30 @@ from buddy_coach.identity.schemas import (
 from buddy_coach.identity.service import IdentityService
 
 router = APIRouter(tags=["auth"])
+web = APIRouter(prefix="/auth/web", tags=["auth"], dependencies=[Depends(require_web_origin)])
 ServiceDep = Annotated[IdentityService, Depends(get_identity_service)]
 AcceptLanguage = Annotated[str | None, Header()]
 
 TOO_MANY: dict[int | str, dict[str, Any]] = {
     status.HTTP_429_TOO_MANY_REQUESTS: {"description": "too_many_attempts (Retry-After)"}
 }
+NOT_VERIFIED: dict[int | str, dict[str, Any]] = {
+    status.HTTP_403_FORBIDDEN: {
+        "description": "Correct password, e-mail not confirmed yet (email_not_verified)"
+    }
+}
+WEB_ORIGIN: dict[int | str, dict[str, Any]] = {
+    status.HTTP_403_FORBIDDEN: {
+        "description": "Origin is not a configured web app (origin_not_allowed); on login also "
+        "email_not_verified"
+    }
+}
 INVALID_CODE: dict[int | str, dict[str, Any]] = {
     status.HTTP_400_BAD_REQUEST: {"description": "Wrong, expired or used-up code (invalid_code)"}
 }
 
 
-@router.post(
-    "/auth/login",
-    response_model=TokenPair,
-    responses={
-        status.HTTP_403_FORBIDDEN: {
-            "description": "Correct password, e-mail not confirmed yet (email_not_verified)"
-        },
-        **TOO_MANY,
-    },
-)
+@router.post("/auth/login", response_model=TokenPair, responses={**NOT_VERIFIED, **TOO_MANY})
 async def login(
     body: LoginRequest, service: ServiceDep, limiter: AttemptLimiterDep, ip: ClientIpDep
 ) -> TokenPair:
@@ -113,12 +127,18 @@ async def forgot_password(
     "/auth/password/reset", response_model=StatusOut, responses={**INVALID_CODE, **TOO_MANY}
 )
 async def reset_password(
-    body: ResetPasswordRequest, service: ServiceDep, limiter: AttemptLimiterDep, ip: ClientIpDep
+    body: ResetPasswordRequest,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    response: Response,
+    settings: SettingsDep,
 ) -> StatusOut:
-    """Set a new password with the code from the e-mail; logs out every device. The address
-    counts as confirmed."""
+    """Set a new password with the code from the e-mail; logs out every device (and clears this
+    browser's session cookie). The address counts as confirmed."""
     await limiter.check(AttemptAction.RESET, ip, normalise_email(body.email))
     await service.reset_password(body.email, body.code, body.new_password)
+    clear_session_cookie(response, settings)
     return StatusOut()
 
 
@@ -132,6 +152,73 @@ async def refresh(body: RefreshRequest, service: ServiceDep) -> TokenPair:
 async def logout(body: RefreshRequest, service: ServiceDep) -> None:
     """Revoke a refresh token."""
     await service.logout(body.refresh_token)
+
+
+def _web_session(response: Response, pair: TokenPair, settings: SettingsDep) -> AccessTokenOut:
+    set_session_cookie(response, pair.refresh_token, settings)
+    return AccessTokenOut(access_token=pair.access_token, expires_in=pair.expires_in)
+
+
+SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE, max_length=2048)]
+
+
+@web.post("/login", response_model=AccessTokenOut, responses={**WEB_ORIGIN, **TOO_MANY})
+async def web_login(
+    body: LoginRequest,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    response: Response,
+    settings: SettingsDep,
+) -> AccessTokenOut:
+    """Log in from the web app: the refresh token goes into an httpOnly cookie."""
+    await limiter.check(AttemptAction.LOGIN, ip, normalise_email(body.email))
+    return _web_session(response, await service.login(body.email, body.password), settings)
+
+
+@web.post(
+    "/verify", response_model=AccessTokenOut, responses={**WEB_ORIGIN, **INVALID_CODE, **TOO_MANY}
+)
+async def web_verify(
+    body: VerifyRequest,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    response: Response,
+    settings: SettingsDep,
+) -> AccessTokenOut:
+    """``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie."""
+    await limiter.check(AttemptAction.VERIFY, ip, normalise_email(body.email))
+    pair = await service.verify_email(body.email, body.code, body.password)
+    return _web_session(response, pair, settings)
+
+
+@web.post("/session/refresh", response_model=AccessTokenOut, responses=WEB_ORIGIN)
+async def web_refresh(
+    service: ServiceDep,
+    response: Response,
+    settings: SettingsDep,
+    refresh_token: SessionCookie = None,
+) -> AccessTokenOut:
+    """Rotate the session cookie and get a new access token (401 without a valid session)."""
+    if not refresh_token:
+        raise AuthenticationError("No session.")
+    return _web_session(response, await service.refresh(refresh_token), settings)
+
+
+@web.post("/session/logout", status_code=status.HTTP_204_NO_CONTENT, responses=WEB_ORIGIN)
+async def web_logout(
+    service: ServiceDep, settings: SettingsDep, refresh_token: SessionCookie = None
+) -> Response:
+    """Revoke the session's refresh token and clear the cookie."""
+    if refresh_token:
+        await service.logout(refresh_token)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_session_cookie(response, settings)
+    return response
+
+
+router.include_router(web)
 
 
 @router.get("/users/me", response_model=UserOut, tags=["users"])
