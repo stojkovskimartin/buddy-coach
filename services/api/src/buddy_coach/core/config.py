@@ -274,6 +274,12 @@ class Settings(BaseSettings):
         ):
             msg = "vision_base_url must be https in production unless the model runs locally"
             raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _open_registration_has_real_mail(self) -> Settings:
+        if self.environment not in {Environment.STAGING, Environment.PRODUCTION}:
+            return self
         # Sign-ups need the verification code to arrive: a real provider over TLS.
         if self.registration_open and (
             self.smtp_host.strip().lower() in LOCAL_SMTP_HOSTS
@@ -281,8 +287,8 @@ class Settings(BaseSettings):
             or "localhost" in self.smtp_from
         ):
             msg = (
-                "registration_open needs an e-mail provider in production: smtp_host, smtp_from "
-                "and smtp_tls (starttls or ssl), not Mailpit"
+                "registration_open needs an e-mail provider in staging and production: "
+                "smtp_host, smtp_from and smtp_tls (starttls or ssl), not Mailpit"
             )
             raise ValueError(msg)
         return self

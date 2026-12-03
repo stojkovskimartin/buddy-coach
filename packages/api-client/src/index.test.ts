@@ -511,9 +511,9 @@ describe("BuddyClient", () => {
     const store = memoryTokenStore();
     const client = new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch });
 
-    await client.verify("a@b.ch", "042317");
+    await client.verify("a@b.ch", "042317", "long-password");
 
-    expect(await api.calls[0]?.json()).toEqual({ email: "a@b.ch", code: "042317" });
+    expect(await api.calls[0]?.json()).toEqual({ email: "a@b.ch", code: "042317", password: "long-password" });
     expect(api.calls[0]?.headers.get("Authorization")).toBeNull();
     expect(await store.get()).toEqual(tokens(2));
   });
@@ -546,7 +546,7 @@ describe("BuddyClient", () => {
     const onSessionExpired = vi.fn();
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch, onSessionExpired });
 
-    await expect(client.verify("a@b.ch", "123456")).rejects.toBeInstanceOf(ApiError);
+    await expect(client.verify("a@b.ch", "123456", "pw")).rejects.toBeInstanceOf(ApiError);
     expect(onSessionExpired).not.toHaveBeenCalled();
     expect(api.calls).toHaveLength(1);
   });

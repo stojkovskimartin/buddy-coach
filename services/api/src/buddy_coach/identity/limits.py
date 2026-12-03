@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.core.config import Settings
 from buddy_coach.core.errors import TooManyAttemptsError
 from buddy_coach.core.security import derived_key, keyed_hash
-from buddy_coach.identity.domain import LIMITS, AttemptAction, Limit
+from buddy_coach.identity.domain import DAILY_ACCOUNT_LIMITS, LIMITS, AttemptAction, Limit
 from buddy_coach.identity.repository import IdentityRepository
 
 KEY_LABEL = "buddy-coach/attempt-limits/v1"
@@ -55,6 +55,8 @@ class AttemptLimiter:
         keys = [(f"{action}|ip|{ip}", per_ip)]
         if account:
             keys.append((f"{action}|account|{account}", per_account))
+            if daily := DAILY_ACCOUNT_LIMITS.get(action):
+                keys.append((f"{action}|account-day|{account}", daily))
         now = self._now()
         wait = 0
         for key, limit in keys:

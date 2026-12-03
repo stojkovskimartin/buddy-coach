@@ -301,11 +301,11 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |
 | `BUDDY_WHOOP_CLIENT_ID`, `BUDDY_WHOOP_CLIENT_SECRET` | – | from your WHOOP developer app |
 | `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings and WHOOP without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
-| `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); `true` in production needs the SMTP settings below with a real provider and TLS |
+| `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); `true` in staging and production needs the SMTP settings below with a real provider and TLS |
 | `BUDDY_SMTP_HOST`, `BUDDY_SMTP_PORT` | `localhost`, `1025` | the mail server; Mailpit in development (Docker: `mail`) |
 | `BUDDY_SMTP_USER`, `BUDDY_SMTP_PASSWORD` | – | the provider's SMTP login |
 | `BUDDY_SMTP_FROM` | `Buddy Coach <no-reply@buddy-coach.localhost>` | the sender; production needs a real address |
-| `BUDDY_SMTP_TLS` | `none` | `none` (Mailpit only, refused in production with open registration), `starttls` (587) or `ssl` (465) |
+| `BUDDY_SMTP_TLS` | `none` | `none` (Mailpit only, refused in staging and production with open registration), `starttls` (587) or `ssl` (465) |
 | `BUDDY_MAIL_BACKEND`, `BUDDY_MAIL_DIR` | `smtp`, `./mail` | `file` writes each mail as JSON into the folder instead (development and the end-to-end tests only) |
 | `BUDDY_ATTEMPT_LIMITS` | `true` | `false` turns off the attempt limits (development and the end-to-end tests only) |
 | `BUDDY_LOG_LEVEL` | `INFO` | logs are JSON lines |

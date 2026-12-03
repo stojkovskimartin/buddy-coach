@@ -49,4 +49,3 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | E2E: upload the Playwright traces and report as a CI artifact once `actions/upload-artifact` is pinned by SHA (the failure snapshots go to the log meanwhile) | #62 | Next CI change |
 | Web and phone: "Forgot password" and "New password" screens on top of `POST /auth/password/forgot` and `/reset` (the API and client methods exist) | #63 | Accounts v2 PR B |
 | Sign-up spam: a self-hosted proof-of-work challenge on register (no third-party CAPTCHA), if spam appears | #63 (ADR-0011) | When it bites |
-| Forgot password and resend take a little longer for an existing account (a database write) than for an unknown one; equalise if timing probes matter | #63 | When it bites |

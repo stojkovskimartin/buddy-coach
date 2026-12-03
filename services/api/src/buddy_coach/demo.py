@@ -136,7 +136,9 @@ class Demo:
             return False
         code = codes[-1]
         tokens = (
-            await self._call("POST", "/auth/verify", json={"email": email, "code": code})
+            await self._call(
+                "POST", "/auth/verify", json={"email": email, "code": code, "password": password}
+            )
         ).json()
         self._headers = {"Authorization": f"Bearer {tokens['access_token']}"}
         await self._call("PUT", "/privacy/consents/ai_coach", json={"granted": True})

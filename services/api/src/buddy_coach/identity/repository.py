@@ -70,25 +70,28 @@ class IdentityRepository:
             select(EmailCode)
             .where(EmailCode.user_id == user_id, EmailCode.purpose == purpose)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 
     async def replace_code(
         self, user_id: uuid.UUID, purpose: str, code_hmac: str, created_at: datetime, ttl: timedelta
     ) -> None:
-        """Store a new code for a purpose, replacing the old one (one active code each)."""
-        await self.delete_code(user_id, purpose)
-        self._session.add(
-            EmailCode(
-                user_id=user_id,
-                purpose=purpose,
-                code_hmac=code_hmac,
-                expires_at=created_at + ttl,
-                attempts=0,
-                created_at=created_at,
+        """Store a new code for a purpose, replacing the old one (one active code each; an
+        upsert, so two requests at once cannot collide)."""
+        values = {
+            "code_hmac": code_hmac,
+            "expires_at": created_at + ttl,
+            "attempts": 0,
+            "created_at": created_at,
+        }
+        await self._session.execute(
+            insert(EmailCode)
+            .values(id=uuid.uuid4(), user_id=user_id, purpose=purpose, **values)
+            .on_conflict_do_update(
+                index_elements=[EmailCode.user_id, EmailCode.purpose], set_=values
             )
         )
-        await self._session.flush()
 
     async def delete_code(self, user_id: uuid.UUID, purpose: str) -> None:
         """Delete the user's code for a purpose, if any."""
@@ -109,6 +112,16 @@ class IdentityRepository:
         )
         result = await self._session.execute(statement)
         return int(result.scalar_one())
+
+    async def delete_if_unverified(self, user_id: uuid.UUID) -> bool:
+        """Delete the account only if it is still unverified (its codes and tokens go with it by
+        the foreign keys); False when it was verified in the meantime or is gone."""
+        result = await self._session.execute(
+            delete(User)
+            .where(User.id == user_id, User.email_verified_at.is_(None))
+            .returning(User.id)
+        )
+        return result.scalar_one_or_none() is not None
 
     async def unverified_before(self, cutoff: datetime) -> list[uuid.UUID]:
         """Accounts created before ``cutoff`` whose e-mail was never verified."""

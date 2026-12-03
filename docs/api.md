@@ -9,12 +9,13 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 1. `POST /auth/register` `{email, password, health_data_consent: true, locale?}` → 202
    `{status: "check_email"}` (password 10–128 characters). The answer is the same whether or not
    the address has an account; only the inbox tells: a new account gets a 6-digit code, an existing
-   one an "account already exists, reset your password?" mail (an unconfirmed one a new code), and
-   its password stays. Without `health_data_consent: true` it is 422 and no account is created; the
+   (verified) one an "account already exists, reset your password?" mail and its password stays;
+   an unconfirmed one takes the new password and consent and gets a code (at most once a minute). Without `health_data_consent: true` it is 422 and no account is created; the
    consent is stored with a new account in one transaction. A server with
    `BUDDY_REGISTRATION_OPEN=false` answers 403 `registration_closed` and creates nothing.
-2. `POST /auth/verify` `{email, code}` → `{access_token, refresh_token, expires_in}`: the address
-   is confirmed and the user is logged in. A code is valid 15 minutes, works once and is burned
+2. `POST /auth/verify` `{email, code, password}` → `{access_token, refresh_token, expires_in}`:
+   the address is confirmed and the user is logged in. `password` is the one of the newest sign-up
+   (the apps keep it from the form); another password is the same 400 `invalid_code`. A code is valid 15 minutes, works once and is burned
    after 5 wrong tries; wrong, expired and unknown all answer 400 `invalid_code`.
    `POST /auth/verify/resend` `{email, locale?}` → always 202; a new code goes out only to an
    unconfirmed account and at most once a minute.
@@ -29,14 +30,15 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 7. Forgotten password: `POST /auth/password/forgot` `{email, locale?}` → always 202 (a code goes
    out only if the address has an account, at most once a minute); then
    `POST /auth/password/reset` `{email, code, new_password}` → `{status: "ok"}`: the password is
-   set, the address counts as confirmed and every refresh token is revoked (log in again).
+   set, the address counts as confirmed and every refresh token is revoked (log in again; access
+   tokens already issued run out within 15 minutes).
 
 Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
 request's `Accept-Language`, else English.
 
 **Attempt limits** (per IP address and per account, in fixed windows): login 30 / 10 per 15 min,
 register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
-hour, reset 30 / 10 per 15 min, `POST /account/delete` 10 / 5 per 15 min. Over a limit: 429
+hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min. Over a limit: 429
 `too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
 ends; there is no lockout.
 

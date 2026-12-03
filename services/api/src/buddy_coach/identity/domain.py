@@ -55,7 +55,14 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     AttemptAction.RESET: (Limit(30, _QUARTER), Limit(10, _QUARTER)),
     AttemptAction.DELETE_ACCOUNT: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
 }
-LONGEST_WINDOW = max(limit.window for pair in LIMITS.values() for limit in pair)
+# A second, daily limit per account where guessing pays most: a reset code sets the password.
+DAILY_ACCOUNT_LIMITS: dict[AttemptAction, Limit] = {
+    AttemptAction.RESET: Limit(20, timedelta(days=1)),
+}
+LONGEST_WINDOW = max(
+    [limit.window for pair in LIMITS.values() for limit in pair]
+    + [limit.window for limit in DAILY_ACCOUNT_LIMITS.values()]
+)
 
 
 def normalise_email(email: str) -> str:

@@ -10,7 +10,7 @@ _MINUTES = int(CODE_TTL.total_seconds() // 60)
 _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
     "en": {
         "verify": (
-            "Your Buddy Coach code: {code}",
+            "Your Buddy Coach code",
             "Welcome to Buddy Coach!\n\n"
             "Enter this code in the app to confirm your e-mail address:\n\n"
             "    {code}\n\n"
@@ -19,7 +19,7 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "after 7 days.\n",
         ),
         "reset": (
-            "Reset your Buddy Coach password: {code}",
+            "Your Buddy Coach password reset code",
             "Enter this code in the app to choose a new password:\n\n"
             "    {code}\n\n"
             "The code is valid for {minutes} minutes. Choosing a new password logs you out on "
@@ -37,7 +37,7 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
     },
     "mk": {
         "verify": (
-            "Твојот код за Buddy Coach: {code}",
+            "Твојот код за Buddy Coach",
             "Добредојде во Buddy Coach!\n\n"
             "Внеси го овој код во апликацијата за да ја потврдиш својата е-пошта:\n\n"
             "    {code}\n\n"
@@ -46,7 +46,7 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "7 дена.\n",
         ),
         "reset": (
-            "Нова лозинка за Buddy Coach: {code}",
+            "Код за нова лозинка за Buddy Coach",
             "Внеси го овој код во апликацијата за да избереш нова лозинка:\n\n"
             "    {code}\n\n"
             "Кодот важи {minutes} минути. Со новата лозинка се одјавуваш на сите уреди.\n\n"
@@ -68,7 +68,7 @@ def _mail(kind: str, to: str, locale: MailLocale, code: str = "") -> MailMessage
     subject, body = _TEXTS[locale][kind]
     return MailMessage(
         to=to,
-        subject=subject.format(code=code),
+        subject=subject,
         body=body.format(code=code, minutes=_MINUTES),
     )
 

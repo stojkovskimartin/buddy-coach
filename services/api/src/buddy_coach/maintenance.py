@@ -79,10 +79,11 @@ async def purge_unverified_accounts(settings: Settings, database: Database, now:
         accounts = IdentityService(session, settings, InProcessEventBus())
         consents = ConsentService(session, now=now)
         for user_id in await accounts.unverified_before(cutoff):
-            await consents.erase_user(user_id)
-            await accounts.erase_user(user_id)
+            # Deleted only if still unverified (it may have been confirmed since the list was read).
+            if await accounts.delete_if_unverified(user_id):
+                await consents.erase_user(user_id)
+                removed += 1
             await session.commit()
-            removed += 1
     return removed
 
 

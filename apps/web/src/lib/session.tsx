@@ -48,7 +48,7 @@ import { errorText } from "../i18n";
 export interface CoachApi {
   register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
   login(email: string, password: string): Promise<void>;
-  verify(email: string, code: string): Promise<void>;
+  verify(email: string, code: string, password: string): Promise<void>;
   resendVerification(email: string, locale?: MailLocale): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
@@ -147,8 +147,8 @@ interface SessionValue {
   login(email: string, password: string): Promise<void>;
   /** Start a sign-up; the e-mailed code then goes to `verify`. */
   register(email: string, password: string, healthDataConsent: boolean, locale: MailLocale): Promise<void>;
-  /** Confirm the address with the e-mailed code and log in. */
-  verify(email: string, code: string): Promise<void>;
+  /** Confirm the address with the e-mailed code and the sign-up password, and log in. */
+  verify(email: string, code: string, password: string): Promise<void>;
   logout(): Promise<void>;
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
@@ -190,8 +190,8 @@ export function SessionProvider({
     [client],
   );
   const verify = useCallback(
-    async (email: string, code: string) => {
-      await client.verify(email, code);
+    async (email: string, code: string, password: string) => {
+      await client.verify(email, code, password);
       setNotice(null);
       setLoggedIn(true);
     },

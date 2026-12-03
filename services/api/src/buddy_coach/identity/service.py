@@ -117,12 +117,13 @@ class IdentityService:
         locale: MailLocale = "en",
     ) -> None:
         """Start a sign-up. The answer is the same whether or not the address has an account,
-        and only the inbox tells: a new account gets a verification code; an existing one an
-        "account exists" mail (or a new code while it is still unverified). Raises
-        RegistrationClosedError if this server takes no new accounts.
+        and only the inbox tells: a new account gets a verification code; a verified one an
+        "account exists" mail. An unverified account takes the new password and consent and gets
+        a code (at most one a minute): whoever registered an address first cannot keep it
+        without its inbox. Raises RegistrationClosedError if this server takes no new accounts.
 
-        ``before_commit`` runs with the new account's id in the same transaction, so what it
-        stores (the consent given at sign-up) exists exactly when the account does.
+        ``before_commit`` runs with the account's id in the same transaction, so what it stores
+        (the consent given at sign-up) exists exactly when the account does.
         """
         if not self._settings.registration_open:
             raise RegistrationClosedError("This server does not take new accounts.")
@@ -130,7 +131,7 @@ class IdentityService:
         password_hash = hash_password(password)  # also for a taken address: same timing
         existing = await self._repo.get_user_by_email(normalised)
         if existing is not None:
-            await self._notify_existing(existing, locale)
+            await self._register_existing(existing, password_hash, before_commit, locale)
             return
         try:
             user = await self._repo.add_user(normalised, password_hash)  # flushes
@@ -138,11 +139,12 @@ class IdentityService:
             await self._session.rollback()
             existing = await self._repo.get_user_by_email(normalised)
             if existing is not None:
-                await self._notify_existing(existing, locale)
+                await self._register_existing(existing, password_hash, before_commit, locale)
             return
         try:
             if before_commit is not None:
                 await before_commit(user.id)
+            await self._repo.get_code(user.id, CodePurpose.VERIFY)  # same work as for a taken one
             code = await self._new_code(user.id, CodePurpose.VERIFY)
             await self._session.commit()
         except BaseException:  # nothing of the account stays; the caller sees the real error
@@ -152,10 +154,16 @@ class IdentityService:
         await self._events.publish(UserRegistered(user_id=user.id))
         logger.info("user_registered", extra={"user_id": str(user.id)})
 
-    async def verify_email(self, email: str, code: str) -> TokenPair:
-        """Confirm the address with its code and log in. Raises InvalidCodeError."""
+    async def verify_email(self, email: str, code: str, password: str) -> TokenPair:
+        """Confirm the address with its code and the account's password, and log in. Raises
+        InvalidCodeError (also for a wrong password: one answer for every failure)."""
         user = await self._repo.get_user_by_email(normalise_email(email))
         if user is None or not user.is_active:
+            verify_password(password, DUMMY_PASSWORD_HASH)  # equalise timing
+            await self._look_up_code_anyway(CodePurpose.VERIFY)
+            raise InvalidCodeError(INVALID_CODE)
+        if not verify_password(password, user.password_hash):
+            await self._repo.get_code(user.id, CodePurpose.VERIFY)
             raise InvalidCodeError(INVALID_CODE)
         if not await self._use_code(user.id, CodePurpose.VERIFY, code):
             await self._session.commit()  # the counted attempt
@@ -171,6 +179,7 @@ class IdentityService:
         per minute). Says nothing either way."""
         user = await self._repo.get_user_by_email(normalise_email(email))
         if user is None or not user.is_active or user.email_verified_at is not None:
+            await self._look_up_code_anyway(CodePurpose.VERIFY)
             return
         code = await self._new_code_after_cooldown(user.id, CodePurpose.VERIFY)
         await self._session.commit()
@@ -182,6 +191,7 @@ class IdentityService:
         nothing either way."""
         user = await self._repo.get_user_by_email(normalise_email(email))
         if user is None or not user.is_active:
+            await self._look_up_code_anyway(CodePurpose.RESET)
             return
         code = await self._new_code_after_cooldown(user.id, CodePurpose.RESET)
         await self._session.commit()
@@ -193,6 +203,7 @@ class IdentityService:
         reached it) and every refresh token is revoked. Raises InvalidCodeError."""
         user = await self._repo.get_user_by_email(normalise_email(email))
         if user is None or not user.is_active:
+            await self._look_up_code_anyway(CodePurpose.RESET)
             raise InvalidCodeError(INVALID_CODE)
         if not await self._use_code(user.id, CodePurpose.RESET, code):
             await self._session.commit()
@@ -311,22 +322,44 @@ class IdentityService:
         """Accounts created before ``cutoff`` that never confirmed their address."""
         return await self._repo.unverified_before(cutoff)
 
+    async def delete_if_unverified(self, user_id: uuid.UUID) -> bool:
+        """Delete an account (with its codes and tokens) only if it is still unverified; False
+        when it was confirmed in the meantime. Joins the caller's transaction (no commit)."""
+        return await self._repo.delete_if_unverified(user_id)
+
     async def purge_expired_records(self, now: datetime) -> int:
         """Delete expired codes and ended attempt windows; commits. Returns how many rows."""
         removed = await self._repo.purge_expired(now, now - LONGEST_WINDOW)
         await self._session.commit()
         return removed
 
-    async def _notify_existing(self, user: User, locale: MailLocale) -> None:
+    async def _register_existing(
+        self,
+        user: User,
+        password_hash: str,
+        before_commit: Callable[[uuid.UUID], Awaitable[None]] | None,
+        locale: MailLocale,
+    ) -> None:
         if not user.is_active:
+            await self._look_up_code_anyway(CodePurpose.VERIFY)
             return
-        if user.email_verified_at is None:  # signing up again: send a fresh code
-            code = await self._new_code_after_cooldown(user.id, CodePurpose.VERIFY)
-            await self._session.commit()
-            if code:
-                self._send(verify_mail(user.email, code, locale))
+        if user.email_verified_at is not None:
+            await self._repo.get_code(user.id, CodePurpose.VERIFY)  # same work as the others
+            self._send(account_exists_mail(user.email, locale))
             return
-        self._send(account_exists_mail(user.email, locale))
+        # Unverified: the newest sign-up's password and consent count, so someone who signed up
+        # with another person's address first cannot take the account over after it is verified.
+        user.password_hash = password_hash
+        if before_commit is not None:
+            await before_commit(user.id)
+        code = await self._new_code_after_cooldown(user.id, CodePurpose.VERIFY)
+        await self._session.commit()
+        if code:
+            self._send(verify_mail(user.email, code, locale))
+
+    async def _look_up_code_anyway(self, purpose: CodePurpose) -> None:
+        """The database read a real account would cost, so timing tells little."""
+        await self._repo.get_code(uuid.uuid4(), purpose)
 
     def _code_hmac(self, user_id: uuid.UUID, purpose: CodePurpose, code: str) -> str:
         return keyed_hash(self._code_key, f"{user_id}|{purpose.value}|{code}")

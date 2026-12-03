@@ -66,13 +66,18 @@ class RecordingEventBus(InProcessEventBus):
         await super().publish(event)
 
 
+class ApiClient(httpx.AsyncClient):
+    """The tests' HTTP client, carrying the app's capturing mailer (the ``mailer`` fixture)."""
+
+    def __init__(self, mailer: CapturingMailer, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.mailer = mailer
+
+
 def mailbox(client: httpx.AsyncClient) -> CapturingMailer:
-    """The capturing mailer of the app a test client talks to (see conftest)."""
-    transport = client._transport  # the in-process app behind the client
-    assert isinstance(transport, httpx.ASGITransport)
-    mailer = transport.app.state.mailer  # type: ignore[attr-defined]
-    assert isinstance(mailer, CapturingMailer)
-    return mailer
+    """The mailer handed to the test client by the ``client`` fixture."""
+    assert isinstance(client, ApiClient), "use the client fixture"
+    return client.mailer
 
 
 def last_code(client: httpx.AsyncClient, email: str) -> str:
@@ -103,7 +108,8 @@ async def register_and_login(
     code and return auth headers for it."""
     await register(client, email, password)
     tokens = await client.post(
-        "/api/v1/auth/verify", json={"email": email, "code": last_code(client, email)}
+        "/api/v1/auth/verify",
+        json={"email": email, "code": last_code(client, email), "password": password},
     )
     assert tokens.status_code == 200, tokens.text
     return {"Authorization": f"Bearer {tokens.json()['access_token']}"}

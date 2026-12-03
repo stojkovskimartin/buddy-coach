@@ -2414,7 +2414,7 @@
         "type": "object"
       },
       "VerifyRequest": {
-        "description": "Confirm the e-mail address with the code sent to it.",
+        "description": "Confirm the e-mail address with the code sent to it and the password chosen at sign-up.",
         "properties": {
           "code": {
             "description": "The 6-digit code from the e-mail",
@@ -2426,11 +2426,19 @@
             "format": "email",
             "title": "Email",
             "type": "string"
+          },
+          "password": {
+            "description": "The password of the newest sign-up with this address",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
           }
         },
         "required": [
           "email",
-          "code"
+          "code",
+          "password"
         ],
         "title": "VerifyRequest",
         "type": "object"
@@ -3436,7 +3444,7 @@
     },
     "/api/v1/auth/verify": {
       "post": {
-        "description": "Confirm the e-mail address with the 6-digit code sent to it, and log in.",
+        "description": "Confirm the e-mail address with the 6-digit code sent to it and the password of the\nnewest sign-up, and log in. Any mismatch is 400 ``invalid_code``.",
         "operationId": "verify_api_v1_auth_verify_post",
         "requestBody": {
           "content": {

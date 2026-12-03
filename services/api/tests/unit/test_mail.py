@@ -43,7 +43,7 @@ def test_mail_language(explicit: str | None, header: str | None, expected: str) 
 @pytest.mark.parametrize("locale", ["en", "mk"])
 def test_code_mails_carry_the_code(make: Any, locale: Any) -> None:
     message = make("a@example.com", "042317", locale)
-    assert "042317" in message.subject
+    assert not any(c.isdigit() for c in message.subject)  # the code only in the body
     assert "    042317\n" in message.body
     assert "15" in message.body
 
@@ -122,10 +122,13 @@ def test_the_file_mailer_and_switched_off_limits_stay_local(switch: dict[str, An
         {"smtp_from": "Buddy Coach <no-reply@buddy-coach.localhost>"},
     ],
 )
-def test_production_with_open_registration_needs_a_real_mail_provider(
+def test_staging_and_production_with_open_registration_need_a_real_mail_provider(
     overrides: dict[str, str],
 ) -> None:
     with pytest.raises(ValidationError, match="needs an e-mail provider"):
         production_settings(**overrides)
+    with pytest.raises(ValidationError, match="needs an e-mail provider"):
+        make_settings(environment=Environment.STAGING, **overrides)
+    assert make_settings(environment=Environment.DEVELOPMENT, **overrides)
     closed = production_settings(registration_open=False, **overrides)
     assert not closed.registration_open

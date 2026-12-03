@@ -299,7 +299,7 @@ describe("web app", () => {
     const form = screen.getByRole("form", { name: "Confirm e-mail" });
     await userEvent.type(within(form).getByLabelText("Code from the e-mail"), "04 23-17");
     await userEvent.click(within(form).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(api.verify).toHaveBeenCalledWith("new@example.com", "042317"));
+    await waitFor(() => expect(api.verify).toHaveBeenCalledWith("new@example.com", "042317", "long-password-1"));
     expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
   });
 
@@ -327,6 +327,9 @@ describe("web app", () => {
       login: vi.fn(async () => {
         throw new ApiError(403, "email_not_verified", "Confirm your e-mail address with the code we sent.");
       }),
+      verify: vi.fn(async () => {
+        throw new ApiError(400, "invalid_code", "The code is wrong or has expired. Ask for a new one.");
+      }),
     });
     renderAt("/login", api, false);
     await userEvent.type(screen.getByLabelText("Email"), "late@example.com");
@@ -334,7 +337,11 @@ describe("web app", () => {
     await userEvent.click(screen.getByRole("button", { name: "Log in" }));
 
     expect(await screen.findByText(/not confirmed yet/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Back to log in" }));
+    await userEvent.type(screen.getByLabelText("Code from the e-mail"), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    // The password typed to log in goes with the code.
+    await waitFor(() => expect(api.verify).toHaveBeenCalledWith("late@example.com", "123456", "long-password-1"));
+    await userEvent.click(await screen.findByRole("button", { name: "Back to log in" }));
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
 

@@ -58,10 +58,15 @@ class LoginRequest(BaseModel):
 
 
 class VerifyRequest(BaseModel):
-    """Confirm the e-mail address with the code sent to it."""
+    """Confirm the e-mail address with the code sent to it and the password chosen at sign-up."""
 
     email: EmailStr
     code: str = Field(pattern=CODE_PATTERN, description="The 6-digit code from the e-mail")
+    password: str = Field(
+        min_length=1,
+        max_length=PASSWORD_MAX_LENGTH,
+        description="The password of the newest sign-up with this address",
+    )
 
 
 class EmailRequest(BaseModel):

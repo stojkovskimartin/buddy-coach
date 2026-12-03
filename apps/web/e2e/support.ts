@@ -62,7 +62,9 @@ export async function createAthlete(prefix: string, { profile = true } = {}): Pr
       data: { email, password: PASSWORD, health_data_consent: true },
     });
     expect(registered.status()).toBe(202);
-    const verified = await api.post("auth/verify", { data: { email, code: await mailedCode(email) } });
+    const verified = await api.post("auth/verify", {
+      data: { email, code: await mailedCode(email), password: PASSWORD },
+    });
     expect(verified.status()).toBe(200);
     if (profile) {
       const { access_token } = (await verified.json()) as { access_token: string };

@@ -160,7 +160,8 @@ export interface paths {
         put?: never;
         /**
          * Verify
-         * @description Confirm the e-mail address with the 6-digit code sent to it, and log in.
+         * @description Confirm the e-mail address with the 6-digit code sent to it and the password of the
+         *     newest sign-up, and log in. Any mismatch is 400 ``invalid_code``.
          */
         post: operations["verify_api_v1_auth_verify_post"];
         delete?: never;
@@ -2130,7 +2131,7 @@ export interface components {
         };
         /**
          * VerifyRequest
-         * @description Confirm the e-mail address with the code sent to it.
+         * @description Confirm the e-mail address with the code sent to it and the password chosen at sign-up.
          */
         VerifyRequest: {
             /**
@@ -2143,6 +2144,11 @@ export interface components {
              * Format: email
              */
             email: string;
+            /**
+             * Password
+             * @description The password of the newest sign-up with this address
+             */
+            password: string;
         };
         /**
          * VisionProviderName

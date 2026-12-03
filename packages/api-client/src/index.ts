@@ -148,10 +148,10 @@ export class BuddyClient {
     await this.options.tokens.set(tokens);
   }
 
-  /** Confirm the address with the e-mailed code; logs in (stores the tokens). A wrong or expired
-   * code fails with `invalid_code`. */
-  async verify(email: string, code: string): Promise<void> {
-    const tokens = unwrap(await this.raw.POST("/api/v1/auth/verify", { body: { email, code } }));
+  /** Confirm the address with the e-mailed code and the password chosen at sign-up; logs in
+   * (stores the tokens). A wrong or expired code, or another password, fails with `invalid_code`. */
+  async verify(email: string, code: string, password: string): Promise<void> {
+    const tokens = unwrap(await this.raw.POST("/api/v1/auth/verify", { body: { email, code, password } }));
     await this.options.tokens.set(tokens);
   }
 

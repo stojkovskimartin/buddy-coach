@@ -3,7 +3,9 @@ nightly clean-up of unconfirmed accounts."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -11,7 +13,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from buddy_coach.core.errors import TooManyAttemptsError
 from buddy_coach.core.mail import CapturingMailer, MailMessage
+from buddy_coach.identity.domain import AttemptAction
+from buddy_coach.identity.limits import AttemptLimiter
+from buddy_coach.identity.service import IdentityService
 from buddy_coach.maintenance import purge_attempts, purge_unverified_accounts
 from tests.support import DEFAULT_PASSWORD, last_code, register, register_and_login
 
@@ -25,8 +31,12 @@ async def _login(client: httpx.AsyncClient, password: str = DEFAULT_PASSWORD) ->
     return await client.post("/api/v1/auth/login", json={"email": EMAIL, "password": password})
 
 
-async def _verify(client: httpx.AsyncClient, code: str, email: str = EMAIL) -> httpx.Response:
-    return await client.post("/api/v1/auth/verify", json={"email": email, "code": code})
+async def _verify(
+    client: httpx.AsyncClient, code: str, email: str = EMAIL, password: str = DEFAULT_PASSWORD
+) -> httpx.Response:
+    return await client.post(
+        "/api/v1/auth/verify", json={"email": email, "code": code, "password": password}
+    )
 
 
 def _wrong(code: str) -> str:
@@ -73,6 +83,34 @@ async def test_login_before_verification_says_so_only_after_a_correct_password(
     assert right.json()["code"] == "email_not_verified"
 
 
+async def test_verifying_needs_the_password_of_the_newest_sign_up(
+    client: httpx.AsyncClient,
+) -> None:
+    await register(client)
+    code = last_code(client, EMAIL)
+    wrong = await _verify(client, code, password="not-the-password")
+    assert wrong.status_code == 400
+    assert wrong.json()["code"] == "invalid_code"
+    assert (await _verify(client, code)).status_code == 200  # the code was not used up
+
+
+async def test_signing_up_first_with_someone_elses_address_does_not_take_the_account(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    attacker_password, victim_password = "attacker-password-1", "victim-password-12"
+    await register(client, EMAIL, attacker_password)  # the attacker cannot read the inbox
+    await register(client, EMAIL, victim_password)  # the owner signs up later
+    code = last_code(client, EMAIL)  # still the first code (resend cooldown), in the inbox
+
+    assert (await _verify(client, code, password=attacker_password)).status_code == 400
+    assert (await _verify(client, code, password=victim_password)).status_code == 200
+    assert (await _login(client, attacker_password)).status_code == 401
+    assert (await _login(client, victim_password)).status_code == 200
+    async with app.state.db.engine.connect() as conn:
+        consents = await conn.scalar(text("SELECT count(*) FROM consent_records"))
+    assert consents == 1  # the same decision again adds no row
+
+
 async def test_wrong_unknown_and_expired_codes_get_one_answer(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
@@ -115,7 +153,7 @@ async def test_resend_sends_a_new_code_after_a_minute_and_says_nothing_otherwise
     )
     assert response.status_code == 202
     assert response.json() == {"status": "check_email"}
-    assert mailer.to(EMAIL)[-1].subject.startswith("Твојот код за Buddy Coach")
+    assert mailer.to(EMAIL)[-1].subject == "Твојот код за Buddy Coach"
     assert (await _verify(client, last_code(client, EMAIL))).status_code == 200
 
     unknown = await client.post("/api/v1/auth/verify/resend", json={"email": "ghost@example.com"})
@@ -137,7 +175,7 @@ async def test_forgot_password_mails_only_existing_accounts(
         assert response.status_code == 202
         assert response.json() == {"status": "check_email"}
     assert mailer.to("ghost@example.com") == []
-    assert mailer.to(EMAIL)[-1].subject.startswith("Reset your Buddy Coach password")
+    assert mailer.to(EMAIL)[-1].subject == "Your Buddy Coach password reset code"
 
 
 async def test_reset_sets_the_password_and_logs_out_every_device(
@@ -258,7 +296,7 @@ async def test_sign_up_codes_and_reset_are_limited_per_account(
         ("/api/v1/auth/register", 5, {"password": DEFAULT_PASSWORD, "health_data_consent": True}),
         ("/api/v1/auth/verify/resend", 5, {}),
         ("/api/v1/auth/password/forgot", 5, {}),
-        ("/api/v1/auth/verify", 10, {"code": "000000"}),
+        ("/api/v1/auth/verify", 10, {"code": "000000", "password": DEFAULT_PASSWORD}),
         ("/api/v1/auth/password/reset", 10, {"code": "000000", "new_password": NEW_PASSWORD}),
     ]
     for index, (path, limit, extra) in enumerate(cases):
@@ -266,6 +304,40 @@ async def test_sign_up_codes_and_reset_are_limited_per_account(
         for _ in range(limit):
             assert (await client.post(path, json=body)).status_code != 429, path
         assert (await client.post(path, json=body)).status_code == 429, path
+
+
+async def test_reset_codes_have_a_daily_cap_per_account(app: FastAPI) -> None:
+    day = datetime(2026, 12, 3, 0, 0, tzinfo=UTC)
+    async with app.state.db.session_factory() as session:
+        for n in range(21):  # every 20 minutes from a new address: only the daily cap applies
+            at = day + timedelta(minutes=20 * n)
+            limiter = AttemptLimiter(session, app.state.settings, now=lambda at=at: at)
+            check = limiter.check(AttemptAction.RESET, f"192.0.2.{n}", EMAIL)
+            if n < 20:
+                await check
+            else:
+                with pytest.raises(TooManyAttemptsError) as raised:
+                    await check
+                assert raised.value.retry_after > 3600  # until the day's window ends
+
+
+async def test_parallel_sign_ups_and_resends_do_not_fail(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    body = {"email": EMAIL, "password": DEFAULT_PASSWORD, "health_data_consent": True}
+    sign_ups = await asyncio.gather(
+        *(client.post("/api/v1/auth/register", json=body) for _ in range(3))
+    )
+    assert [r.status_code for r in sign_ups] == [202, 202, 202]
+    await _age_codes(app, timedelta(minutes=2))
+    resends = await asyncio.gather(
+        *(client.post("/api/v1/auth/verify/resend", json={"email": EMAIL}) for _ in range(3))
+    )
+    assert [r.status_code for r in resends] == [202, 202, 202]
+    async with app.state.db.engine.connect() as conn:
+        codes = await conn.scalar(text("SELECT count(*) FROM identity_email_codes"))
+    assert codes == 1
+    assert (await _verify(client, last_code(client, EMAIL))).status_code == 200
 
 
 async def test_account_deletion_is_limited_so_the_password_cannot_be_guessed(
@@ -334,6 +406,25 @@ async def test_unconfirmed_accounts_are_deleted_after_seven_days(
     assert codes == 1  # the recent account's
 
 
+async def test_an_account_verified_after_the_purge_listed_it_stays(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await register_and_login(client)  # verified, so the purge must keep it
+    user_id = uuid.UUID((await client.get("/api/v1/users/me", headers=headers)).json()["id"])
+
+    async def stale_list(self: IdentityService, cutoff: datetime) -> list[uuid.UUID]:
+        return [user_id]  # read while it was still unverified
+
+    monkeypatch.setattr(IdentityService, "unverified_before", stale_list)
+    now = datetime.now(UTC)
+
+    assert await purge_unverified_accounts(app.state.settings, app.state.db, lambda: now) == 0
+    async with app.state.db.engine.connect() as conn:
+        users = await conn.scalar(text("SELECT count(*) FROM identity_users"))
+        consents = await conn.scalar(text("SELECT count(*) FROM consent_records"))
+    assert (users, consents) == (1, 1)
+
+
 async def test_expired_codes_and_ended_windows_are_purged(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
@@ -351,6 +442,6 @@ async def test_expired_codes_and_ended_windows_are_purged(
     assert await purge_attempts(app.state.settings, app.state.db, lambda: now) == 2
     assert await counts() == (0, 3)  # the windows are still running: one IP, two accounts
 
-    later = now + timedelta(hours=2)
+    later = now + timedelta(hours=25)  # past the longest window (a day)
     assert await purge_attempts(app.state.settings, app.state.db, lambda: later) == 3
     assert await counts() == (0, 0)

@@ -25,7 +25,7 @@ from buddy_coach.core.db import Database
 from buddy_coach.core.mail import CapturingMailer
 from buddy_coach.main import create_app
 from buddy_coach.models_registry import Base
-from tests.support import RecordingEventBus, make_settings
+from tests.support import ApiClient, RecordingEventBus, make_settings
 
 API_ROOT = Path(__file__).resolve().parents[1]
 
@@ -111,8 +111,9 @@ async def app(
 
 
 @pytest.fixture
-async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    """HTTP client talking to the app in-process."""
+async def client(app: FastAPI, mailer: CapturingMailer) -> AsyncIterator[httpx.AsyncClient]:
+    """HTTP client talking to the app in-process; it carries the app's mailer for the helpers
+    that read codes (``tests.support.last_code``)."""
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+    async with ApiClient(mailer, transport=transport, base_url="http://test") as http:
         yield http

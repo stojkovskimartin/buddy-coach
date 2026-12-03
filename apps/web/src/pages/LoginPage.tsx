@@ -56,6 +56,7 @@ export function LoginPage() {
       <AuthLayout>
         <VerifyEmail
           email={email}
+          password={password}
           reason={verifying}
           onBack={() => {
             setVerifying(null);
@@ -157,8 +158,20 @@ function AuthLayout({ children }: { children: ReactNode }) {
   );
 }
 
-/** Enter the 6-digit code from the e-mail; a correct code logs in. */
-function VerifyEmail({ email, reason, onBack }: { email: string; reason: "sent" | "unverified"; onBack: () => void }) {
+/** Enter the 6-digit code from the e-mail; with the password from the sign-up or login form
+ * before it (kept in memory only), a correct code logs in. The step is reached only from those
+ * forms, so the password is always known: after reopening the app, logging in leads here again. */
+function VerifyEmail({
+  email,
+  password,
+  reason,
+  onBack,
+}: {
+  email: string;
+  password: string;
+  reason: "sent" | "unverified";
+  onBack: () => void;
+}) {
   const { api, verify } = useSession();
   const { t, locale } = useI18n();
   const navigate = useNavigate();
@@ -173,7 +186,7 @@ function VerifyEmail({ email, reason, onBack }: { email: string; reason: "sent" 
     setStatus(null);
     setBusy(true);
     try {
-      await verify(email, code.trim());
+      await verify(email, code.trim(), password);
       navigate("/");
     } catch (e) {
       setError(errorMessage(e));
@@ -210,6 +223,7 @@ function VerifyEmail({ email, reason, onBack }: { email: string; reason: "sent" 
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
           />
         </label>
+
         {error && (
           <p role="alert" className="error">
             {error}

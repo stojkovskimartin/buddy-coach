@@ -49,7 +49,8 @@ async def test_register_answers_check_email_and_mails_a_code(
     assert any(isinstance(e, UserRegistered) for e in event_bus.published)
     [mail] = mailer.to("new.athlete@example.com")
     assert "Enter this code" in mail.body
-    assert last_code(client, "new.athlete@example.com") in mail.subject
+    assert mail.subject == "Your Buddy Coach code"
+    assert last_code(client, "new.athlete@example.com") not in mail.subject
 
 
 async def test_register_answers_the_same_for_a_taken_email_and_changes_nothing(
@@ -96,11 +97,13 @@ async def test_registering_again_while_unverified_mails_a_new_code(
     second = last_code(client, "slow@example.com")
     assert first != second  # (one chance in a million to be equal)
     old = await client.post(
-        "/api/v1/auth/verify", json={"email": "slow@example.com", "code": first}
+        "/api/v1/auth/verify",
+        json={"email": "slow@example.com", "code": first, "password": DEFAULT_PASSWORD},
     )
     assert old.status_code == 400  # only the newest code is valid
     new = await client.post(
-        "/api/v1/auth/verify", json={"email": "slow@example.com", "code": second}
+        "/api/v1/auth/verify",
+        json={"email": "slow@example.com", "code": second, "password": DEFAULT_PASSWORD},
     )
     assert new.status_code == 200
 

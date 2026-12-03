@@ -64,11 +64,11 @@ describe("LoginScreen", () => {
     await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "04 2317");
     await fireEvent.press(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByRole("header", { name: "Today" })).toBeTruthy();
-    expect(api.verify).toHaveBeenCalledWith("ana@example.com", "042317");
+    expect(api.verify).toHaveBeenCalledWith("ana@example.com", "042317", "1234567890");
   });
 
   it("asks for the code when an unconfirmed account logs in, and shows a wrong code's error", async () => {
-    await renderLoggedOut(
+    const api = await renderLoggedOut(
       fakeApi({
         login: jest.fn().mockRejectedValue(new ApiError(403, "email_not_verified", "Confirm your e-mail.")),
         verify: jest.fn().mockRejectedValue(new ApiError(400, "invalid_code", "The code is wrong or has expired.")),
@@ -81,6 +81,7 @@ describe("LoginScreen", () => {
     await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "111111");
     await fireEvent.press(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The code is wrong or has expired.");
+    expect(api.verify).toHaveBeenCalledWith("ana@example.com", "111111", "a long password");
     await fireEvent.press(screen.getByRole("button", { name: "Back to log in" }));
     expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();
   });

@@ -65,9 +65,10 @@ async def login(
 async def verify(
     body: VerifyRequest, service: ServiceDep, limiter: AttemptLimiterDep, ip: ClientIpDep
 ) -> TokenPair:
-    """Confirm the e-mail address with the 6-digit code sent to it, and log in."""
+    """Confirm the e-mail address with the 6-digit code sent to it and the password of the
+    newest sign-up, and log in. Any mismatch is 400 ``invalid_code``."""
     await limiter.check(AttemptAction.VERIFY, ip, normalise_email(body.email))
-    return await service.verify_email(body.email, body.code)
+    return await service.verify_email(body.email, body.code, body.password)
 
 
 @router.post(

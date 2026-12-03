@@ -53,6 +53,7 @@ export function LoginScreen() {
       <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.screen}>
         <VerifyEmail
           email={email.trim()}
+          password={password}
           reason={verifying}
           onBack={() => {
             setVerifying(null);
@@ -136,13 +137,17 @@ export function LoginScreen() {
   );
 }
 
-/** Enter the 6-digit code from the e-mail; a correct code logs in. */
+/** Enter the 6-digit code from the e-mail; with the password from the sign-up or login form
+ * before it (kept in memory only), a correct code logs in. The step is reached only from those
+ * forms, so the password is always known: after reopening the app, logging in leads here again. */
 function VerifyEmail({
   email,
+  password,
   reason,
   onBack,
 }: {
   email: string;
+  password: string;
   reason: "sent" | "unverified";
   onBack: () => void;
 }) {
@@ -158,7 +163,7 @@ function VerifyEmail({
     setInfo(null);
     setBusy(true);
     try {
-      await verify(email, code);
+      await verify(email, code, password);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

@@ -89,13 +89,14 @@ Accounts v2 (ADR-0011) lives in `identity`:
 
 - Sign-up answers 202 `check_email` whether or not the address has an account; a new account
   gets a 6-digit code (`identity_email_codes`: one active code per user and purpose, `verify` or
-  `reset`, stored as an HMAC-SHA256 with a key derived from `BUDDY_JWT_SECRET`; 15 minutes, 5
-  tries, a new one at most once a minute). `POST /auth/verify` confirms the address
-  (`identity_users.email_verified_at`) and logs in. Login refuses an unconfirmed address with 403
+  `reset`, upserted, stored as an HMAC-SHA256 with a key derived from `BUDDY_JWT_SECRET`; 15
+  minutes, 5 tries, a new one at most once a minute). Signing up again with an unverified address
+  replaces its password and consent. `POST /auth/verify` needs the code and that password, confirms
+  the address (`identity_users.email_verified_at`) and logs in. Login refuses an unconfirmed address with 403
   `email_not_verified`, only after a correct password. A password reset works the same way with a
   `reset` code and revokes every refresh token.
 - Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
-  account, counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
+  account (reset also per day), counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
   a count; upserted atomically, committed before the action runs so failures count). Over the
   limit: 429 `too_many_attempts` with `Retry-After`. The IP address is `request.client.host`; in
   production uvicorn takes it from forwarded headers sent by Caddy's fixed address only.
@@ -107,7 +108,8 @@ Accounts v2 (ADR-0011) lives in `identity`:
   type only; addresses, codes and bodies are never logged. Templates are plain text in English and
   Macedonian (`identity/mails.py`), chosen by the request's `locale` or `Accept-Language`.
 - Nightly: `python -m buddy_coach.maintenance purge-unverified` deletes accounts unconfirmed for
-  7 days (with their consent records; they never had a token, so they hold nothing else) and
+  7 days (only if still unconfirmed at the delete; then their consent records too; they never had
+  a token, so they hold nothing else) and
   `purge-attempts` deletes expired codes and ended windows.
 
 ## Consent
