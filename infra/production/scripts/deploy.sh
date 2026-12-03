@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Updates the server to the latest main: git pull, a database dump (migrations run when the API
-# starts), build, restart, health check. Run on the server from anywhere:
+# starts), build, restart, health check, then encrypts photo files stored before encryption at
+# rest (safe to repeat). Run on the server from anywhere:
 #   ~/buddy-coach/infra/production/scripts/deploy.sh               # builds the web app here
 #   ~/buddy-coach/infra/production/scripts/deploy.sh --no-web-build # web image loaded from a laptop
 set -euo pipefail
@@ -22,6 +23,11 @@ main() {
     echo "Missing $here/.env: copy .env.production.example and fill it in (docs/hosting.md)." >&2
     exit 1
   fi
+  # Without its own photo key the new API refuses to start: stop before anything changes.
+  if ! grep -Eq '^BUDDY_MEDIA_KEY=["'"'"']?[A-Za-z0-9_-]{40,}' "$here/.env"; then
+    echo "Set BUDDY_MEDIA_KEY in $here/.env first (docs/hosting.md, step 8): nothing was changed." >&2
+    exit 1
+  fi
 
   echo "== Pulling the latest code"
   git -C "$repo" pull --ff-only
@@ -39,6 +45,9 @@ main() {
   "${compose[@]}" up -d
 
   check_health
+
+  echo "== Encrypting photos stored before encryption at rest"
+  "${compose[@]}" exec -T api python -m buddy_coach.maintenance encrypt-photos
   echo "== Deployed: https://$(domain)"
 }
 

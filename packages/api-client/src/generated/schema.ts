@@ -634,7 +634,8 @@ export interface paths {
         /**
          * Upload Photo
          * @description Upload a JPEG, PNG or WebP photo (max 10 MB). It is shrunk to 1280 px, stored without
-         *     EXIF/GPS data, and a new avatar replaces the old one.
+         *     EXIF/GPS data and encrypted, and a new avatar replaces the old one. Per day (the user's
+         *     local day) at most 20 meal, 5 progress and 10 profile photos, and 2000 photos in all.
          */
         post: operations["upload_photo_api_v1_photos_post"];
         delete?: never;
@@ -3664,6 +3665,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description A daily limit of this kind or the account's total was reached (photo_quota_exceeded, with `limit`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

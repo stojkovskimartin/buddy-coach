@@ -319,6 +319,13 @@ describe("error texts", () => {
     expect(errorText(new TypeError("Failed to fetch"), "mk")).toBe(MESSAGES.mk.errors.network);
     expect(errorText("odd", "mk")).toBe(MESSAGES.mk.errors.unknown);
   });
+
+  it("explain a reached photo limit in both languages", () => {
+    const limit = new ApiError(429, "photo_quota_exceeded", "At most 20 meal photos per day. Try again tomorrow.");
+    expect(errorText(limit, "en")).toBe("At most 20 meal photos per day. Try again tomorrow.");
+    expect(errorText(limit, "mk")).toBe(MESSAGES.mk.errors.photo_quota_exceeded);
+    expect(MESSAGES.mk.errors.photo_quota_exceeded).toMatch(/фотографии/);
+  });
 });
 
 describe("catalogs", () => {

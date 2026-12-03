@@ -149,16 +149,26 @@ Then log in with `demo@example.com` / `demo-password-2026`. Running it again lea
 demo athlete as it is; `--email` creates another one (also the way out if a run stopped
 halfway). Nothing is dated after the moment you run it.
 
-## Clean-up jobs
+## Clean-up and photo jobs
 
-The server runs these every night (docs/hosting.md); locally they run by hand in
-`services/api` (`uv run --env-file .env python -m buddy_coach.maintenance ...`):
+The server runs `encrypt-photos` on every deploy and the others every night
+(docs/hosting.md); locally they run by hand in `services/api`
+(`uv run --env-file .env python -m buddy_coach.maintenance ...`):
 
 - `purge-photos` removes meal photos past `BUDDY_MEAL_PHOTO_RETENTION_DAYS` for every user
   (the API also removes a user's expired meal photos on their next upload).
 - `sweep-photo-folders` removes photo folders whose account no longer exists.
 - `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
 - `purge-attempts` deletes expired e-mail codes and attempt counts whose window has ended.
+- `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest, for
+  photos that still have a record (files without one are left to the jobs above). Each file is
+  written encrypted to a temporary file, synced and swapped in. Safe to repeat; it prints counts
+  (`encrypted`, `already`, `skipped`, `unreadable`).
+
+Photos are encrypted with `BUDDY_MEDIA_KEY`. Development and tests use the fixed key in
+`.env.example`; production and staging refuse it and refuse to start without their own key.
+Never change the key of a server that has photos: they no longer decrypt (no rotation yet,
+docs/backlog.md).
 
 ## Connect a Withings account
 
@@ -279,7 +289,7 @@ All backend settings are environment variables with the prefix `BUDDY_`
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `BUDDY_ENVIRONMENT` | `development` | `production` disables `/docs` and `/openapi.json` and refuses the dev LLM, the development database password and non-https CORS origins (the production compose file sets it, docs/hosting.md) |
+| `BUDDY_ENVIRONMENT` | `development` | `production` disables `/docs` and `/openapi.json` and refuses the dev LLM, the development database password, the development photo key and non-https CORS origins (the production compose file sets it, docs/hosting.md) |
 | `BUDDY_DATABASE_URL` | `postgresql+asyncpg://buddy:buddy@localhost:5432/buddy` | the Docker database is on port 5433 (set in `.env.example`) |
 | `BUDDY_JWT_SECRET` | – (required) | at least 32 characters |
 | `BUDDY_ACCESS_TOKEN_TTL_MINUTES` | 15 | |
@@ -295,6 +305,8 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_VISION_MODEL` | – | required for `openai_compatible`, e.g. `qwen2.5vl:7b` |
 | `BUDDY_VISION_API_KEY` | – | for vision servers that need a key |
 | `BUDDY_MEDIA_DIR` | `./media` | where photos are stored, relative to the API's folder (Docker: the `media` volume at `/app/media`) |
+| `BUDDY_MEDIA_KEY` | the development key | 32 random bytes in base64url that encrypt every photo file (AES-256-GCM); required in production and staging, which refuse the development key. Generate: `uv run python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`. Losing it loses every photo |
+| `BUDDY_MEDIA_READ_PLAINTEXT` | `true` | read photo files stored as plain JPEGs before encryption; set `false` once `encrypt-photos` reports `0 encrypted` (a plain file is then refused, 500 `photo_unreadable`) |
 | `BUDDY_MEAL_PHOTO_RETENTION_DAYS` | 90 | meal photos older than this are removed; food entries stay |
 | `BUDDY_INTEGRATIONS_KEY` | – | Fernet key that encrypts connected accounts' tokens; needed for any direct account (see "Connect a Withings account") |
 | `BUDDY_OAUTH_REDIRECT_URL` | `http://localhost:5173/connections/callback` | where providers send the browser back; https in production |

@@ -21,7 +21,6 @@ from buddy_coach.core.deps import get_clock
 from buddy_coach.core.mail import CapturingMailer
 from buddy_coach.main import create_app
 from buddy_coach.media.deps import get_photo_storage
-from buddy_coach.media.storage import LocalPhotoStorage
 from buddy_coach.models_registry import Base
 from buddy_coach.recognition import service
 from buddy_coach.recognition.domain import RecognitionFailedError
@@ -77,20 +76,27 @@ async def app(
 ) -> AsyncIterator[FastAPI]:
     """The app with the dev vision provider configured and the fake in its place."""
     database = Database(database_url, use_null_pool=True)
+    settings = make_settings(database_url=database_url, vision_provider="dev")
     application = create_app(
-        make_settings(database_url=database_url, vision_provider="dev"),
+        settings,
         database=database,
         event_bus=event_bus,
         vision_provider=vision,
         mailer=mailer,
     )
     application.dependency_overrides[get_clock] = lambda: lambda: NOW
-    application.dependency_overrides[get_photo_storage] = lambda: LocalPhotoStorage(str(tmp_path))
+    # The app's own storage (encrypted at rest), with its files in the temporary folder.
+    on_disk = settings.model_copy(update={"media_dir": str(tmp_path)})
+    application.dependency_overrides[get_photo_storage] = lambda: get_photo_storage(on_disk)
     yield application
     tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     async with database.engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE {tables} CASCADE"))
     await database.dispose()
+
+
+def _starts(root: Path) -> set[bytes]:
+    return {p.read_bytes()[:4] for p in root.rglob("*.jpg")}
 
 
 def _jpeg(size: tuple[int, int] = (2000, 1500)) -> bytes:
@@ -160,6 +166,18 @@ async def test_the_model_gets_the_photo_shrunk_to_768_px_without_metadata(
     with Image.open(io.BytesIO(image)) as sent:
         assert (sent.format, sent.size) == ("JPEG", (768, 576))
         assert not sent.getexif()
+
+
+async def test_an_encrypted_photo_is_decrypted_for_the_model(
+    client: httpx.AsyncClient, vision: FakeVision, tmp_path: Path
+) -> None:
+    headers = await _athlete(client)
+    photo_id = await _photo(client, headers)
+    assert _starts(tmp_path) == {b"BCE1"}  # full and thumbnail, both encrypted
+
+    assert (await client.post(_recognise(photo_id), headers=headers)).status_code == 200
+    (image,) = vision.images
+    assert image.startswith(b"\xff\xd8\xff")
 
 
 async def test_the_status_names_the_recipient(client: httpx.AsyncClient) -> None:

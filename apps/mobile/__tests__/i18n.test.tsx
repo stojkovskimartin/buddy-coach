@@ -114,6 +114,12 @@ describe("Macedonian", () => {
     expect(errorMessage(new ApiError(409, "conflict", "Email already registered."), "en")).toBe("Email already registered.");
   });
 
+  it("explains a reached photo limit in both languages", () => {
+    const limit = new ApiError(429, "photo_quota_exceeded", "At most 5 progress photos per day. Try again tomorrow.");
+    expect(errorMessage(limit, "en")).toBe("At most 5 progress photos per day. Try again tomorrow.");
+    expect(errorMessage(limit, "mk")).toMatch(/^Го достигна ограничувањето за фотографии/);
+  });
+
   it("uses Macedonian plurals and decimal commas", async () => {
     await AsyncStorage.setItem("buddy-locale", "mk");
     const api = fakeApi({

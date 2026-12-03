@@ -9,7 +9,7 @@ from enum import StrEnum
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from buddy_coach.core.errors import ValidationFailedError
+from buddy_coach.core.errors import DomainError, ValidationFailedError
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 25_000_000
@@ -29,6 +29,46 @@ class PhotoKind(StrEnum):
     MEAL = "meal"
     PROGRESS = "progress"
     AVATAR = "avatar"
+
+
+DAILY_LIMITS: dict[PhotoKind, int] = {
+    PhotoKind.MEAL: 20,
+    PhotoKind.PROGRESS: 5,
+    PhotoKind.AVATAR: 10,
+}
+"""Photos of one kind a user keeps per day (the user's local day)."""
+MAX_PHOTOS_PER_USER = 2000
+
+
+class PhotoQuotaExceededError(DomainError):
+    """The user reached a photo limit; the problem body carries the limit."""
+
+    status_code = 429
+    code = "photo_quota_exceeded"
+    title = "Photo limit reached"
+
+    def __init__(self, detail: str, limit: int) -> None:
+        super().__init__(detail)
+        self.limit = limit
+
+    def problem_extra(self) -> dict[str, int]:
+        """The limit that was reached."""
+        return {"limit": self.limit}
+
+
+def check_quota(kind: PhotoKind, of_kind_today: int, total: int) -> None:
+    """Refuse one more photo when the user has the day's limit of this kind or the total."""
+    if total >= MAX_PHOTOS_PER_USER:
+        raise PhotoQuotaExceededError(
+            f"You have {MAX_PHOTOS_PER_USER} photos, the most an account can keep. "
+            "Delete some to add new ones.",
+            MAX_PHOTOS_PER_USER,
+        )
+    limit = DAILY_LIMITS[kind]
+    if of_kind_today >= limit:
+        raise PhotoQuotaExceededError(
+            f"At most {limit} {kind.value} photos per day. Try again tomorrow.", limit
+        )
 
 
 @dataclass(frozen=True, slots=True)

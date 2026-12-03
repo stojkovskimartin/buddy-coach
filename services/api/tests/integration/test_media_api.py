@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
+import logging
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,6 +16,7 @@ from fastapi import FastAPI
 from PIL import Image
 
 from buddy_coach.core.deps import get_clock
+from buddy_coach.media import domain
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.domain import MAX_UPLOAD_BYTES
 from buddy_coach.media.storage import LocalPhotoStorage
@@ -28,7 +32,9 @@ def setup(app: FastAPI, tmp_path: Path) -> Iterator[Path]:
     now = {"at": datetime(2026, 11, 18, 23, 30, tzinfo=UTC)}
     app.state.now = now
     app.dependency_overrides[get_clock] = lambda: lambda: now["at"]
-    app.dependency_overrides[get_photo_storage] = lambda: LocalPhotoStorage(str(tmp_path))
+    # The app's own storage (encrypted), with its files in the temporary folder.
+    settings = app.state.settings.model_copy(update={"media_dir": str(tmp_path)})
+    app.dependency_overrides[get_photo_storage] = lambda: get_photo_storage(settings)
     yield tmp_path
     app.dependency_overrides.pop(get_clock, None)
     app.dependency_overrides.pop(get_photo_storage, None)
@@ -36,6 +42,15 @@ def setup(app: FastAPI, tmp_path: Path) -> Iterator[Path]:
 
 def _files(root: Path) -> list[str]:
     return sorted(p.name for p in root.rglob("*.jpg"))
+
+
+def _owner_folder(root: Path) -> str:
+    (folder,) = [p.name for p in root.iterdir() if p.is_dir()]
+    return folder
+
+
+def _contents(root: Path) -> list[bytes]:
+    return [p.read_bytes() for p in sorted(root.rglob("*.jpg"))]
 
 
 def _jpeg(size: tuple[int, int] = (2000, 1500)) -> bytes:
@@ -152,3 +167,123 @@ async def test_photos_need_authentication(
     client: httpx.AsyncClient, method: str, path: str
 ) -> None:
     assert (await client.request(method, path)).status_code == 401
+
+
+async def test_files_on_disk_are_encrypted_and_the_image_is_still_a_jpeg(
+    client: httpx.AsyncClient, setup: Path
+) -> None:
+    headers = await _athlete(client)
+    photo = (await _upload(client, headers, "progress", _jpeg((600, 400)))).json()
+
+    on_disk = _contents(setup)
+    assert len(on_disk) == 2
+    for data in on_disk:
+        assert not data.startswith(b"\xff\xd8")
+        assert data.startswith(b"BCE1\x01")
+
+    for size, edge in (("full", 600), ("thumb", 320)):
+        image = await client.get(
+            f"{URL}/{photo['id']}/image", params={"size": size}, headers=headers
+        )
+        assert image.status_code == 200
+        assert image.headers["content-type"] == "image/jpeg"
+        assert image.content.startswith(b"\xff\xd8\xff")
+        with Image.open(io.BytesIO(image.content)) as decoded:
+            assert max(decoded.size) == edge
+
+
+async def test_the_21st_meal_photo_of_a_day_is_refused_before_it_is_read(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    for _ in range(20):
+        assert (await _upload(client, headers, "meal", small)).status_code == 201
+
+    refused = await _upload(client, headers, "meal", b"not even a photo")  # never read: 429
+    assert refused.status_code == 429
+    assert refused.headers["content-type"] == "application/problem+json"
+    body = refused.json()
+    assert (body["code"], body["limit"]) == ("photo_quota_exceeded", 20)
+    assert "20 meal photos per day" in body["detail"]
+
+    # Other kinds have their own limit; the next day (in the user's time zone) starts afresh.
+    assert (await _upload(client, headers, "progress", small)).status_code == 201
+    app.state.now["at"] = datetime(2026, 11, 19, 23, 30, tzinfo=UTC)  # 20 Nov in Zurich
+    assert (await _upload(client, headers, "meal", small)).status_code == 201
+    # Another user is not affected.
+    other = await _athlete(client, "other@example.com")
+    app.state.now["at"] = datetime(2026, 11, 18, 23, 30, tzinfo=UTC)
+    assert (await _upload(client, other, "meal", small)).status_code == 201
+
+
+async def test_the_account_total_counts_every_kind_and_day(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(domain, "MAX_PHOTOS_PER_USER", 3)
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    assert (await _upload(client, headers, "meal", small)).status_code == 201
+    assert (await _upload(client, headers, "progress", small)).status_code == 201
+    app.state.now["at"] = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
+    assert (await _upload(client, headers, "meal", small)).status_code == 201
+
+    refused = await _upload(client, headers, "progress", small)
+    assert refused.status_code == 429
+    assert (refused.json()["code"], refused.json()["limit"]) == ("photo_quota_exceeded", 3)
+
+
+async def test_uploads_at_the_same_moment_cannot_pass_the_limit_together(
+    client: httpx.AsyncClient, setup: Path
+) -> None:
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    for _ in range(18):
+        assert (await _upload(client, headers, "meal", small)).status_code == 201
+
+    # All four pass the first check (18 of 20); the lock lets only two of them in.
+    results = await asyncio.gather(*(_upload(client, headers, "meal", small) for _ in range(4)))
+
+    assert sorted(r.status_code for r in results) == [201, 201, 429, 429]
+    assert len(_files(setup)) == 2 * 20  # the refused uploads' files are removed again
+    listed = (await client.get(URL, params={"kind": "meal"}, headers=headers)).json()
+    assert len(listed) == 20
+
+
+async def test_meal_photos_past_retention_do_not_count_towards_the_total(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(domain, "MAX_PHOTOS_PER_USER", 1)
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    assert (await _upload(client, headers, "meal", small)).status_code == 201
+    assert (await _upload(client, headers, "progress", small)).status_code == 429
+
+    # 91 days later the meal photo is past retention (still stored until the next upload).
+    app.state.now["at"] = datetime(2027, 2, 18, 12, 0, tzinfo=UTC)
+    assert (await _upload(client, headers, "progress", small)).status_code == 201
+
+
+async def test_a_plain_file_is_a_logged_500_once_plain_reads_are_off(
+    app: FastAPI, client: httpx.AsyncClient, setup: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    headers = await _athlete(client)
+    photo_id = (await _upload(client, headers, "progress", _jpeg((64, 64)))).json()["id"]
+    owner = uuid.UUID(_owner_folder(setup))
+    plain = _jpeg((64, 64))
+    await LocalPhotoStorage(str(setup)).put(owner, uuid.UUID(photo_id), plain, plain)
+    strict = app.state.settings.model_copy(
+        update={"media_dir": str(setup), "media_read_plaintext": False}
+    )
+    app.dependency_overrides[get_photo_storage] = lambda: get_photo_storage(strict)
+
+    with caplog.at_level(logging.ERROR):
+        response = await client.get(f"{URL}/{photo_id}/image", headers=headers)
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "photo_unreadable"
+    assert [
+        (r.message, r.__dict__.get("user_id"), r.__dict__.get("photo_id"))
+        for r in caplog.records
+        if r.message == "photo_unreadable"
+    ] == [("photo_unreadable", str(owner), photo_id)]

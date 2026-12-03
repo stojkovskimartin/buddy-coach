@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+import base64
+import os
+
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
-from buddy_coach.core.config import Environment, LLMProviderName, VisionProviderName
+from buddy_coach.core.config import (
+    DEV_MEDIA_KEY,
+    Environment,
+    LLMProviderName,
+    VisionProviderName,
+)
 from tests.support import make_settings, production_settings
 
 
@@ -239,3 +247,59 @@ def test_plain_http_to_a_remote_model_is_fine_outside_production() -> None:
         vision_model="m",
     )
     assert settings.vision_base_url == "http://api.example.com/v1"
+
+
+def test_the_media_key_defaults_to_the_development_key() -> None:
+    assert make_settings().media_key.get_secret_value() == DEV_MEDIA_KEY
+    assert make_settings().media_key_bytes() == b"buddy-coach-development-only-key"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "",
+        "not base64!",
+        base64.urlsafe_b64encode(os.urandom(16)).decode(),  # AES-128: too short
+        base64.urlsafe_b64encode(os.urandom(33)).decode(),
+    ],
+)
+def test_the_media_key_must_be_32_bytes_in_base64url(key: str) -> None:
+    with pytest.raises(ValidationError, match="media_key must be 32 random bytes"):
+        make_settings(media_key=key)
+
+
+def test_a_media_key_without_padding_is_accepted() -> None:
+    raw = os.urandom(32)
+    key = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    assert make_settings(media_key=key).media_key_bytes() == raw
+
+
+_PRODUCTION_WITHOUT_MEDIA_KEY = {
+    "llm_provider": "anthropic",
+    "anthropic_api_key": "test-key",
+    "database_url": "postgresql+asyncpg://buddy:prod-password@127.0.0.1:1/none",
+    "cors_origins": ["https://app.example.ch"],
+    "smtp_host": "mail.example.ch",
+    "smtp_tls": "starttls",
+    "smtp_from": "Buddy Coach <no-reply@example.ch>",
+}
+
+
+@pytest.mark.parametrize("environment", [Environment.STAGING, Environment.PRODUCTION])
+def test_production_and_staging_refuse_a_missing_media_key(environment: Environment) -> None:
+    with pytest.raises(ValidationError, match="media_key must be set to its own key"):
+        make_settings(environment=environment, **_PRODUCTION_WITHOUT_MEDIA_KEY)
+
+
+@pytest.mark.parametrize("environment", [Environment.STAGING, Environment.PRODUCTION])
+@pytest.mark.parametrize("key", [DEV_MEDIA_KEY, DEV_MEDIA_KEY.rstrip("=")])
+def test_production_and_staging_refuse_the_development_media_key(
+    environment: Environment, key: str
+) -> None:
+    with pytest.raises(ValidationError, match="media_key must be set to its own key"):
+        make_settings(environment=environment, media_key=key, **_PRODUCTION_WITHOUT_MEDIA_KEY)
+
+
+def test_production_accepts_its_own_media_key() -> None:
+    key = base64.urlsafe_b64encode(os.urandom(32)).decode()
+    assert production_settings(media_key=key).media_key.get_secret_value() == key
