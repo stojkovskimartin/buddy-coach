@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import tempfile
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -15,12 +16,11 @@ from anyio import to_thread
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from buddy_coach.core.errors import NotFoundError
+from buddy_coach.core.errors import NotFoundError, PhotoUnreadableError
 
 logger = logging.getLogger(__name__)
 
 Size = Literal["full", "thumb"]
-SIZES: tuple[Size, ...] = ("full", "thumb")
 
 
 class PhotoStorage(Protocol):
@@ -132,13 +132,8 @@ MAGIC = b"BCE1"
 KEY_ID = 1
 NONCE_BYTES = 12
 JPEG_MAGIC = b"\xff\xd8\xff"
-"""Files written before encryption are plain JPEGs; they are still read until encrypt-photos has
-run everywhere (docs/backlog.md)."""
-
-
-class PhotoUnreadableError(Exception):
-    """A stored photo file is neither a valid encrypted photo nor a plain JPEG (tampered,
-    moved, or encrypted with another key). The message carries no content."""
+"""Files written before encryption are plain JPEGs; they are read while
+``BUDDY_MEDIA_READ_PLAINTEXT`` is on (until encrypt-photos has run, docs/hosting.md)."""
 
 
 def _associated_data(user_id: uuid.UUID, photo_id: uuid.UUID, size: Size) -> bytes:
@@ -165,26 +160,30 @@ def decrypt_photo(
     """The JPEG of an encrypted photo file; ``PhotoUnreadableError`` if it does not decrypt."""
     header = len(MAGIC) + 1
     if not is_encrypted(data) or data[len(MAGIC)] != KEY_ID:
-        raise PhotoUnreadableError("Not an encrypted photo file of a known key.")
+        raise PhotoUnreadableError(user_id, photo_id)
     nonce = data[header : header + NONCE_BYTES]
     try:
         return AESGCM(key).decrypt(
             nonce, data[header + NONCE_BYTES :], _associated_data(user_id, photo_id, size)
         )
     except InvalidTag as exc:
-        raise PhotoUnreadableError("The photo file does not decrypt.") from exc
+        raise PhotoUnreadableError(user_id, photo_id) from exc
 
 
 class EncryptedPhotoStorage:
     """Encrypts every file written by the wrapped storage and decrypts on read (AES-256-GCM,
-    ADR-0013). Deleting and listing work on the wrapped storage unchanged."""
+    ADR-0013). Deleting and listing work on the wrapped storage unchanged. Plain JPEGs from
+    before encryption are read only while ``read_plaintext`` is true."""
 
-    def __init__(self, inner: LocalPhotoStorage, key: bytes) -> None:
+    def __init__(
+        self, inner: LocalPhotoStorage, key: bytes, *, read_plaintext: bool = True
+    ) -> None:
         if len(key) != 32:  # AES-256
             msg = "the media key must be 32 bytes"
             raise ValueError(msg)
         self._inner = inner
         self._key = key
+        self._read_plaintext = read_plaintext
 
     async def put(self, user_id: uuid.UUID, photo_id: uuid.UUID, full: bytes, thumb: bytes) -> None:
         await self._inner.put(
@@ -198,6 +197,8 @@ class EncryptedPhotoStorage:
         data = await self._inner.get(user_id, photo_id, size)
         if data.startswith(JPEG_MAGIC):
             # Written before encryption; encrypt-photos turns it into the encrypted format.
+            if not self._read_plaintext:
+                raise PhotoUnreadableError(user_id, photo_id)
             logger.warning("photo_plaintext_read", extra={"user_id": str(user_id)})
             return data
         return decrypt_photo(self._key, user_id, photo_id, size, data)
@@ -227,12 +228,11 @@ class EncryptedPhotoStorage:
         only if ``still_wanted()`` is true just before; a reader sees either file, never half of
         one. Repeating it changes nothing."""
         target = self._inner.path(user_id, photo_id, size)
-        temporary = target.with_name(target.name + ".tmp")
-        status = await to_thread.run_sync(
-            self._write_encrypted_copy, target, temporary, user_id, photo_id, size
+        temporary = await to_thread.run_sync(
+            self._write_encrypted_copy, target, user_id, photo_id, size
         )
-        if status != "written":
-            return status
+        if not isinstance(temporary, Path):
+            return temporary  # nothing to do: already encrypted, gone or unreadable
         try:
             if not await still_wanted():
                 return "gone"
@@ -242,8 +242,9 @@ class EncryptedPhotoStorage:
         return "encrypted"
 
     def _write_encrypted_copy(
-        self, target: Path, temporary: Path, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size
-    ) -> Literal["written", "already", "gone", "unreadable"]:
+        self, target: Path, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size
+    ) -> Path | Literal["already", "gone", "unreadable"]:
+        """The encrypted copy's temporary file, or why there is none."""
         try:
             data = target.read_bytes()
         except FileNotFoundError:
@@ -253,11 +254,18 @@ class EncryptedPhotoStorage:
         if not data.startswith(JPEG_MAGIC):
             return "unreadable"
         sealed = encrypt_photo(self._key, user_id, photo_id, size, data)
-        with temporary.open("wb") as out:
-            out.write(sealed)
-            out.flush()
-            os.fsync(out.fileno())
-        return "written"
+        # A unique name in the same folder (so os.replace stays one step on one file system);
+        # it does not end in .jpg, so listings and backups checks pass it by.
+        handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(sealed)
+                out.flush()
+                os.fsync(out.fileno())
+        except BaseException:
+            Path(name).unlink(missing_ok=True)
+            raise
+        return Path(name)
 
 
 def _replace(temporary: Path, target: Path) -> None:

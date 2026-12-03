@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Restore drill, on your laptop: downloads a backup from B2, decrypts it with the PRIVATE age
 # key, restores it into a fresh, throwaway PostgreSQL container and checks it (rows per table,
-# a file for every photo, one random photo decrypted with the media key). Needs docker, age,
-# rclone and uv, infra/production/.env.backup with AGE_IDENTITY set, and the media key in
-# BUDDY_MEDIA_KEY (from the password manager; never in .env.backup):
-#   read -rs BUDDY_MEDIA_KEY && export BUDDY_MEDIA_KEY   # paste the key; it is not shown
-# Usage:
+# a file for every photo, a few random photos decrypted with the media key). Needs docker, age,
+# rclone and uv, and infra/production/.env.backup with AGE_IDENTITY set. It asks for the media
+# key (paste it from the password manager; it is not shown and never stored, and only the
+# decryption step gets it). Usage:
 #   infra/production/scripts/restore.sh                 # the newest daily backup
 #   infra/production/scripts/restore.sh weekly/buddy-2026-12-06T0315Z.tar.age
 #   KEEP=1 infra/production/scripts/restore.sh          # leave the database running to look at
@@ -15,9 +14,16 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 container=buddy-restore-drill-db
 
-if [[ -z "${BUDDY_MEDIA_KEY:-}" ]]; then
-  echo "Set BUDDY_MEDIA_KEY first (the photo key from your password manager):" >&2
-  echo "  read -rs BUDDY_MEDIA_KEY && export BUDDY_MEDIA_KEY" >&2
+# The media key stays in a variable of this script that is not exported: docker, rclone and
+# age never see it; only the decryption step below gets it.
+media_key="${BUDDY_MEDIA_KEY:-}"
+unset BUDDY_MEDIA_KEY
+if [[ -z "$media_key" ]]; then
+  read -rsp "Media key (BUDDY_MEDIA_KEY, from the password manager): " media_key
+  echo
+fi
+if [[ -z "$media_key" ]]; then
+  echo "RESTORE CHECK FAILED: no media key given; without it the photos cannot be checked." >&2
   exit 1
 fi
 
@@ -29,6 +35,7 @@ set -a
 # shellcheck source=/dev/null
 source "$here/.env.backup"
 set +a
+unset BUDDY_MEDIA_KEY  # in case .env.backup sets it: the key is never exported
 : "${B2_BUCKET:?set B2_BUCKET in .env.backup}"
 : "${AGE_IDENTITY:?set AGE_IDENTITY (the private key file) in .env.backup}"
 
@@ -97,39 +104,55 @@ if [[ "$missing" -ne 0 ]]; then
   echo "RESTORE CHECK FAILED: $missing photo file(s) missing." >&2
   exit 1
 fi
-echo "== Decrypting one random photo"
-pick="$(psql -c "SELECT user_id || ' ' || id FROM media_photos ORDER BY random() LIMIT 1")"
-if [[ -z "$pick" ]]; then
-  echo "The backup has no photos: nothing to decrypt."
+echo "== Decrypting random photos"
+# Up to five random photo records; at least one must be encrypted and decrypt with the key.
+picks=()
+while read -r pick; do
+  [[ -n "$pick" ]] && picks+=("$pick")
+done < <(psql -c "SELECT user_id || ' ' || id FROM media_photos ORDER BY random() LIMIT 5")
+if [[ "${#picks[@]}" -eq 0 ]]; then
+  echo "The backup has no photos: the media key was NOT verified (run the drill again once it has)."
 else
-  read -r photo_user photo_id <<<"$pick"
-  tar -x -C "$work" -f "$work/photos.tar" "./$photo_user/$photo_id.jpg"
-  # The app's own code reads the file, so the drill checks exactly what the server does.
-  if ! uv run --quiet --project "$repo/services/api" python - \
-      "$work/$photo_user/$photo_id.jpg" "$photo_user" "$photo_id" <<'PY'
+  args=()
+  for pick in "${picks[@]}"; do
+    read -r photo_user photo_id <<<"$pick"
+    tar -x -C "$work" -f "$work/photos.tar" "./$photo_user/$photo_id.jpg"
+    args+=("$work/$photo_user/$photo_id.jpg" "$photo_user" "$photo_id")
+  done
+  # The app's own code reads the files, so the drill checks exactly what the server does.
+  if ! BUDDY_MEDIA_KEY="$media_key" uv run --quiet --project "$repo/services/api" python - \
+      "${args[@]}" <<'PY'
 import base64, io, os, sys, uuid
 
 from PIL import Image
 
-from buddy_coach.media.storage import JPEG_MAGIC, PhotoUnreadableError, decrypt_photo
+from buddy_coach.core.errors import PhotoUnreadableError
+from buddy_coach.media.storage import JPEG_MAGIC, decrypt_photo
 
-path, user_id, photo_id = sys.argv[1], uuid.UUID(sys.argv[2]), uuid.UUID(sys.argv[3])
-text = os.environ["BUDDY_MEDIA_KEY"].strip()
+text = os.environ.pop("BUDDY_MEDIA_KEY").strip()
 key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-with open(path, "rb") as file:
-    data = file.read()
-if data.startswith(JPEG_MAGIC):
-    print("The photo is a plain JPEG from before encryption: deploy.sh encrypts it.")
-else:
-    try:
-        data = decrypt_photo(key, user_id, photo_id, "full", data)
-    except (PhotoUnreadableError, ValueError):
-        sys.exit("The photo does not decrypt: BUDDY_MEDIA_KEY is not the server's key.")
-Image.open(io.BytesIO(data), formats=("JPEG",)).verify()
-print("One photo decrypted and read as a JPEG.")
+decrypted = plain = 0
+files = sys.argv[1:]
+for i in range(0, len(files), 3):
+    path, user_id, photo_id = files[i], uuid.UUID(files[i + 1]), uuid.UUID(files[i + 2])
+    with open(path, "rb") as file:
+        data = file.read()
+    if data.startswith(JPEG_MAGIC):
+        plain += 1  # from before encryption; deploy.sh encrypts it
+    else:
+        try:
+            data = decrypt_photo(key, user_id, photo_id, "full", data)
+        except (PhotoUnreadableError, ValueError):
+            sys.exit("A photo does not decrypt: the media key is not the server's key.")
+        decrypted += 1
+    Image.open(io.BytesIO(data), formats=("JPEG",)).verify()
+print(f"Photos checked: {decrypted} decrypted with the media key, {plain} still plain.")
+if decrypted == 0:
+    sys.exit("Only plain photos (from before encryption): the media key was NOT verified. "
+             "Deploy (it encrypts them), wait for the next backup and run the drill again.")
 PY
   then
-    echo "RESTORE CHECK FAILED: the photo could not be decrypted. Without the right media key every photo is lost." >&2
+    echo "RESTORE CHECK FAILED: the media key could not be verified on the photos. Without the right key every photo is lost." >&2
     exit 1
   fi
 fi

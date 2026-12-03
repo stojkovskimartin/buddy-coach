@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.media.domain import PhotoKind
@@ -42,15 +42,33 @@ class PhotoRepository:
         )
         return result.scalars().all()
 
-    async def count(
-        self, user_id: uuid.UUID, kind: PhotoKind | None = None, day: date | None = None
-    ) -> int:
-        """How many photos the user has, optionally of one kind on one day."""
-        query = select(func.count()).select_from(Photo).where(Photo.user_id == user_id)
-        if kind is not None:
-            query = query.where(Photo.kind == kind)
-        if day is not None:
-            query = query.where(Photo.day == day)
+    async def lock_user(self, user_id: uuid.UUID) -> None:
+        """Hold a per-user lock until the transaction ends, so two uploads of one user count and
+        add their photos one after the other."""
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:user_id))"), {"user_id": str(user_id)}
+        )
+
+    async def count_of_kind(self, user_id: uuid.UUID, kind: PhotoKind, day: date) -> int:
+        """How many photos of one kind the user has for one day."""
+        query = (
+            select(func.count())
+            .select_from(Photo)
+            .where(Photo.user_id == user_id, Photo.kind == kind, Photo.day == day)
+        )
+        return (await self._session.execute(query)).scalar_one()
+
+    async def count_kept(self, user_id: uuid.UUID, meals_since: date) -> int:
+        """How many photos the user keeps: meal photos of days before ``meals_since`` are past
+        the retention period (removed on the next upload or night) and do not count."""
+        query = (
+            select(func.count())
+            .select_from(Photo)
+            .where(
+                Photo.user_id == user_id,
+                (Photo.kind != PhotoKind.MEAL) | (Photo.day >= meals_since),
+            )
+        )
         return (await self._session.execute(query)).scalar_one()
 
     async def expired_meals(self, user_id: uuid.UUID, before: date) -> Sequence[Photo]:

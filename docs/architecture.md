@@ -71,10 +71,12 @@ on upload; the database holds only their records. Every file is encrypted at res
 `BUDDY_MEDIA_KEY`, a random nonce per file, and the owner, photo and size as associated data, so
 a file does not decrypt under another name; the layout is `BCE1`, a key id byte (1), the 12-byte
 nonce, then ciphertext and tag. Plain JPEGs from before encryption are still read (logged as
-`photo_plaintext_read` with the user id) until `encrypt-photos` has run everywhere. Uploads are
+`photo_plaintext_read` with the user id) until `BUDDY_MEDIA_READ_PLAINTEXT=false`; a file that
+does not decrypt is a 500 `photo_unreadable`, logged with the user and photo ids. Uploads are
 limited per user before the file is read: per day (the user's local day) 20 meal, 5 progress and
-10 profile photos, and 2000 photos in all, counted from the photo records (429
-`photo_quota_exceeded`; two uploads at the same moment can pass together). Meal photos expire
+10 profile photos, and 2000 photos in all (meal photos past retention not counted), counted from
+the photo records (429 `photo_quota_exceeded`), and counted again under a per-user advisory lock
+in the transaction that adds the photo, so uploads at the same moment cannot pass together. Meal photos expire
 after `BUDDY_MEAL_PHOTO_RETENTION_DAYS` (a nightly job, and on the user's next upload); food
 entries stay. The coach imports neither `media` nor `recognition`: photos never reach the
 coach's model. Only `recognition` sends a meal photo, re-encoded at 768 px without metadata, to

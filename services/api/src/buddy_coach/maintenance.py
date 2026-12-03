@@ -34,6 +34,7 @@ from buddy_coach.core.deps import Clock, get_clock
 from buddy_coach.core.events import InProcessEventBus
 from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
 from buddy_coach.identity.service import IdentityService
+from buddy_coach.media.repository import PhotoRepository
 from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
 from buddy_coach.profile.service import ProfileService
@@ -122,13 +123,7 @@ async def encrypt_photos(
     async def has_record(user_id: uuid.UUID, photo_id: uuid.UUID) -> bool:
         # A fresh session per check, so a photo deleted a moment ago is seen as gone.
         async with database.session_factory() as session:
-            return await PhotoService(
-                session,
-                storage,
-                ProfileService(session, InProcessEventBus()),
-                now=get_clock(),
-                meal_retention_days=settings.meal_photo_retention_days,
-            ).exists(user_id, photo_id)
+            return await PhotoRepository(session).get(user_id, photo_id) is not None
 
     for user_id in await storage.owners():
         for photo_id, size in await storage.files_of(user_id):
@@ -145,7 +140,9 @@ async def encrypt_photos(
 async def _run(command: str, settings: Settings) -> str:
     database = Database(settings.database_url, pool_size=1)
     storage = EncryptedPhotoStorage(
-        LocalPhotoStorage(settings.media_dir), settings.media_key_bytes()
+        LocalPhotoStorage(settings.media_dir),
+        settings.media_key_bytes(),
+        read_plaintext=settings.media_read_plaintext,
     )
 
     async def purge() -> str:

@@ -364,18 +364,24 @@ chmod 600 infra/production/.env.backup
 
 Fill in `.env.backup` like on the server, and set `AGE_IDENTITY` to a file holding your private
 key (paste it from the password manager into e.g. `~/buddy-backup-key.txt`, `chmod 600`). Then
-paste the media key from the password manager when asked (it is not shown) and run the drill:
+run the drill:
 
 ```bash
-read -rs BUDDY_MEDIA_KEY && export BUDDY_MEDIA_KEY
 infra/production/scripts/restore.sh
 ```
 
+It asks for the media key first: paste it from the password manager (it is not shown, not
+stored, and only the decryption step gets it; never type it on the command line, where it would
+stay in the shell history). If you put it in `BUDDY_MEDIA_KEY` yourself, run
+`unset BUDDY_MEDIA_KEY` afterwards.
+
 It downloads the newest backup, decrypts it, restores it into a throwaway database container and
-prints the rows per table and a photo check, then decrypts one random photo with the media key;
-it ends with "Restore drill passed" or a clear failure. A failed photo decryption means the
-media key in your password manager is not the server's: fix that now, while the server still
-has it. Afterwards delete the key file from the laptop (`rm ~/buddy-backup-key.txt`).
+prints the rows per table and a photo check, then decrypts up to five random photos with the
+media key; it ends with "Restore drill passed" or a clear failure. At least one photo must be
+encrypted and decrypt: a failure means the media key in your password manager is not the
+server's (fix that now, while the server still has it), and "NOT verified" means the backup
+holds only photos from before encryption (deploy, wait for the next backup, run the drill
+again). Afterwards delete the key file from the laptop (`rm ~/buddy-backup-key.txt`).
 
 Last successful restore drill: ____________ (write the date here when it passes)
 
@@ -415,7 +421,17 @@ newest are kept), rebuilds, restarts (database changes run as the API starts), c
 and the HTTPS page, and encrypts photo files stored before encryption at rest
 (`encrypt-photos: 0 encrypted, ...` once all are). The site is unavailable for a minute or so.
 
+**Updating to the version with encrypted photos:** before that `deploy.sh`, add
+`BUDDY_MEDIA_KEY` to `.env` (step 8; the deploy running from the older script does not check it,
+and the new API does not start without it). Once a deploy prints `encrypt-photos: 0 encrypted`,
+add `BUDDY_MEDIA_READ_PLAINTEXT=false` to `.env` and deploy again: from then on a plain photo file
+on the server is refused instead of shown.
+
 ### When a deploy fails
+
+Once a deploy has run `encrypt-photos`, the photo files are encrypted: going back to a commit
+before encryption at rest would show no photo. Go back only to the commit that added it
+(`git log --oneline --grep "photos encrypted at rest"`) or a later one.
 
 1. Read the API's log: `docker compose -f ~/buddy-coach/infra/production/compose.prod.yml logs --tail 50 api`.
 2. To go back to the previous version and the data before the update:

@@ -22,14 +22,20 @@ busy decoding images.
   `.env.example`; production and staging refuse to start without their own key. A key is never
   generated at startup and nothing is ever written unencrypted.
 - Files from before encryption are plain JPEGs (`FF D8 FF`) and are still read, logged as
-  `photo_plaintext_read` with the user id only; `python -m buddy_coach.maintenance encrypt-photos`
-  (run by every deploy) encrypts those whose record exists, through a synced temporary file and
-  `os.replace`, checking the record again just before. The read fallback goes in a later PR.
+  `photo_plaintext_read` with the user id only, while `BUDDY_MEDIA_READ_PLAINTEXT` is on (the
+  default); `python -m buddy_coach.maintenance encrypt-photos` (run by every deploy) encrypts
+  those whose record exists, through a synced temporary file and `os.replace`, checking the
+  record again just before. Once it reports 0 encrypted the owner turns the setting off, and a
+  plain file is refused like a file that does not decrypt (500 `photo_unreadable`, logged with
+  the user and photo ids). The fallback code goes in a later PR.
 - The media key is kept with the age private key (password manager and paper), never next to
-  the backups; the restore drill needs it and decrypts one random photo.
+  the backups; the restore drill asks for it and decrypts up to five random photos, at least one
+  of which must be encrypted. `deploy.sh` refuses to deploy without it in `.env`.
 - Uploads are counted from the photo records before the body is read: per day in the user's
-  time zone 20 meal, 5 progress and 10 avatar photos, and 2000 photos per account; above that 429
-  `photo_quota_exceeded` with the limit. Two uploads at the same moment may both pass.
+  time zone 20 meal, 5 progress and 10 avatar photos, and 2000 photos per account (meal photos
+  past the retention period not counted); above that 429 `photo_quota_exceeded` with the limit.
+  The count is repeated in the transaction that adds the photo, under a per-user advisory lock
+  (`pg_advisory_xact_lock`), so uploads at the same moment cannot pass the limit together.
 
 ## Consequences
 

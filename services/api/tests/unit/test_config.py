@@ -279,6 +279,9 @@ _PRODUCTION_WITHOUT_MEDIA_KEY = {
     "anthropic_api_key": "test-key",
     "database_url": "postgresql+asyncpg://buddy:prod-password@127.0.0.1:1/none",
     "cors_origins": ["https://app.example.ch"],
+    "smtp_host": "mail.example.ch",
+    "smtp_tls": "starttls",
+    "smtp_from": "Buddy Coach <no-reply@example.ch>",
 }
 
 

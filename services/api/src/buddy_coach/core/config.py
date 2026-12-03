@@ -143,6 +143,9 @@ class Settings(BaseSettings):
     media_key: SecretStr = SecretStr(DEV_MEDIA_KEY)
     """Encrypts photo files at rest (AES-256-GCM, ADR-0013): 32 bytes, base64url. Losing it
     loses every photo."""
+    media_read_plaintext: bool = True
+    """Read photo files stored as plain JPEGs before encryption; turn off once encrypt-photos
+    reports 0 encrypted (then a plain file is refused, 500 ``photo_unreadable``)."""
     meal_photo_retention_days: int = Field(default=90, ge=1, le=3650)
     # Direct account connections: tokens are encrypted with this Fernet key; a provider is
     # offered only when its client id and secret are set too.
@@ -321,6 +324,7 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
     def _media_key_is_not_the_development_key(self) -> Settings:
         if self.environment in {
             Environment.PRODUCTION,

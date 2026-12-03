@@ -11,12 +11,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from buddy_coach.media.storage import (
-    MAGIC,
-    EncryptedPhotoStorage,
-    LocalPhotoStorage,
-    PhotoUnreadableError,
-)
+from buddy_coach.core.errors import PhotoUnreadableError
+from buddy_coach.media.storage import MAGIC, EncryptedPhotoStorage, LocalPhotoStorage
 
 KEY = os.urandom(32)
 
@@ -29,6 +25,10 @@ def _jpeg() -> bytes:
 
 def _storage(root: Path, key: bytes = KEY) -> EncryptedPhotoStorage:
     return EncryptedPhotoStorage(LocalPhotoStorage(str(root)), key)
+
+
+def _temporary_files(folder: Path) -> list[str]:
+    return [p.name for p in folder.iterdir() if p.suffix == ".tmp"]
 
 
 async def _yes() -> bool:
@@ -133,6 +133,19 @@ async def test_a_plain_jpeg_from_before_encryption_is_still_read_and_logged_with
     assert str(photo) not in caplog.text
 
 
+async def test_a_plain_file_is_refused_once_plain_reads_are_off(tmp_path: Path) -> None:
+    user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await LocalPhotoStorage(str(tmp_path)).put(user, photo, jpeg, jpeg)
+    strict = EncryptedPhotoStorage(LocalPhotoStorage(str(tmp_path)), KEY, read_plaintext=False)
+
+    with pytest.raises(PhotoUnreadableError) as refused:
+        await strict.get(user, photo, "full")
+    assert (refused.value.user_id, refused.value.photo_id) == (str(user), str(photo))
+
+    await strict.put(user, photo, jpeg, jpeg)  # encrypted files are read as always
+    assert await strict.get(user, photo, "full") == jpeg
+
+
 def test_the_key_must_be_32_bytes(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="32 bytes"):
         _storage(tmp_path, os.urandom(16))
@@ -172,6 +185,7 @@ async def test_encrypt_in_place_encrypts_a_plain_file_once(tmp_path: Path) -> No
     sealed = path.read_bytes()
     assert sealed.startswith(MAGIC)
     assert await storage.get(user, photo, "full") == jpeg
+    assert _temporary_files(path.parent) == []
 
     assert await storage.encrypt_in_place(user, photo, "full", _yes) == "already"
     assert path.read_bytes() == sealed  # not touched again
@@ -188,7 +202,7 @@ async def test_encrypt_in_place_leaves_the_file_when_the_photo_was_deleted_meanw
 
     assert await storage.encrypt_in_place(user, photo, "full", _no) == "gone"
     assert path.read_bytes() == jpeg
-    assert not path.with_name(path.name + ".tmp").exists()
+    assert _temporary_files(path.parent) == []
     assert await storage.encrypt_in_place(user, uuid.uuid4(), "full", _yes) == "gone"
 
 
@@ -208,7 +222,7 @@ async def test_encrypt_in_place_never_leaves_half_a_file(
         await storage.encrypt_in_place(user, photo, "full", _yes)
 
     assert path.read_bytes() == jpeg  # the original, whole
-    assert not path.with_name(path.name + ".tmp").exists()
+    assert _temporary_files(path.parent) == []
 
 
 async def test_encrypt_in_place_leaves_an_unknown_file_alone(tmp_path: Path) -> None:

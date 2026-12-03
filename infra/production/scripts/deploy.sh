@@ -23,6 +23,11 @@ main() {
     echo "Missing $here/.env: copy .env.production.example and fill it in (docs/hosting.md)." >&2
     exit 1
   fi
+  # Without its own photo key the new API refuses to start: stop before anything changes.
+  if ! grep -Eq '^BUDDY_MEDIA_KEY=["'"'"']?[A-Za-z0-9_-]{40,}' "$here/.env"; then
+    echo "Set BUDDY_MEDIA_KEY in $here/.env first (docs/hosting.md, step 8): nothing was changed." >&2
+    exit 1
+  fi
 
   echo "== Pulling the latest code"
   git -C "$repo" pull --ff-only

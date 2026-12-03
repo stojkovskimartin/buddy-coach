@@ -18,7 +18,11 @@ from buddy_coach.profile.service import ProfileService
 
 def get_photo_storage(settings: Annotated[Settings, Depends(get_app_settings)]) -> PhotoStorage:
     """The photo storage of this deployment: local disk, every file encrypted (ADR-0013)."""
-    return EncryptedPhotoStorage(LocalPhotoStorage(settings.media_dir), settings.media_key_bytes())
+    return EncryptedPhotoStorage(
+        LocalPhotoStorage(settings.media_dir),
+        settings.media_key_bytes(),
+        read_plaintext=settings.media_read_plaintext,
+    )
 
 
 def get_photo_service(

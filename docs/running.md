@@ -306,6 +306,7 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_VISION_API_KEY` | – | for vision servers that need a key |
 | `BUDDY_MEDIA_DIR` | `./media` | where photos are stored, relative to the API's folder (Docker: the `media` volume at `/app/media`) |
 | `BUDDY_MEDIA_KEY` | the development key | 32 random bytes in base64url that encrypt every photo file (AES-256-GCM); required in production and staging, which refuse the development key. Generate: `uv run python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`. Losing it loses every photo |
+| `BUDDY_MEDIA_READ_PLAINTEXT` | `true` | read photo files stored as plain JPEGs before encryption; set `false` once `encrypt-photos` reports `0 encrypted` (a plain file is then refused, 500 `photo_unreadable`) |
 | `BUDDY_MEAL_PHOTO_RETENTION_DAYS` | 90 | meal photos older than this are removed; food entries stay |
 | `BUDDY_INTEGRATIONS_KEY` | – | Fernet key that encrypts connected accounts' tokens; needed for any direct account (see "Connect a Withings account") |
 | `BUDDY_OAUTH_REDIRECT_URL` | `http://localhost:5173/connections/callback` | where providers send the browser back; https in production |

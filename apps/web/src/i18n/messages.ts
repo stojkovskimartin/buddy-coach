@@ -267,7 +267,7 @@ const en = {
     fitness: "Fitness",
     fatigue: "Fatigue",
     photos: "Progress photos",
-    photosNote: "Only you can see them. They are stored without location data.",
+    photosNote: "Only you can see them. They are stored encrypted and without location data.",
     readiness: "Readiness",
     noCheckins: "No check-ins in this period yet.",
     readinessChart: "Readiness score per check-in, 0 to 100",
@@ -559,8 +559,8 @@ const en = {
       "weigh-ins or workouts from them.",
     retentionTitle: "How long data is kept",
     retention:
-      "Meal photos are deleted after 90 days. Everything else is kept while you have an account and is " +
-      "deleted with it.",
+      "Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
+      "Everything else is kept while you have an account and is deleted with it.",
     logs:
       "Server logs are kept for 14 days. They hold technical details (time, the part of the app used, errors, " +
       "internal account IDs) and no health data. The app and web server keep no access logs with IP addresses.",
@@ -857,7 +857,7 @@ const mk: Messages = {
     fitness: "Кондиција",
     fatigue: "Замор",
     photos: "Фотографии за напредокот",
-    photosNote: "Само ти можеш да ги видиш. Се чуваат без податоци за локацијата.",
+    photosNote: "Само ти можеш да ги видиш. Се чуваат шифрирани и без податоци за локацијата.",
     readiness: "Подготвеност",
     noCheckins: "Сè уште нема проверки во овој период.",
     readinessChart: "Подготвеност по проверка, од 0 до 100",
@@ -1162,7 +1162,8 @@ const mk: Messages = {
       "тежина или тренинзите од нив.",
     retentionTitle: "Колку долго се чуваат податоците",
     retention:
-      "Фотографиите од оброци се бришат по 90 дена. Сè друго се чува додека имаш сметка и се брише заедно со неа.",
+      "Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +
+      "Сè друго се чува додека имаш сметка и се брише заедно со неа.",
     logs:
       "Записите (логовите) на серверот се чуваат 14 дена. Содржат технички податоци (време, делот од апликацијата " +
       "што е користен, грешки, внатрешни броеви на сметки), без здравствени податоци. Апликацијата и веб-серверот " +

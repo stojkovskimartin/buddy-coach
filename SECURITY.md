@@ -43,7 +43,10 @@ limited per user and day.
 
 - **Protects:** photos on a disk, volume or server snapshot that leaks or is thrown away, in the
   encrypted backups even if their age key leaks, and in a future object store; a file moved to
-  another user, photo or size, or changed by one byte, does not decrypt.
+  another user, photo or size, or changed by one byte, does not decrypt. This holds for files
+  written since encryption; files from before stay plain until `encrypt-photos` has run (every
+  deploy), and a plain file is still served until `BUDDY_MEDIA_READ_PLAINTEXT=false`
+  (docs/hosting.md, step 12).
 - **Does not protect against** someone who controls the running server: the key is in the
   server's `.env` and the API's memory, so whoever can read those can read every photo. The
   database is not encrypted by this.

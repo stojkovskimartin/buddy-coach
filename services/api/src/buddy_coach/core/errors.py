@@ -118,6 +118,21 @@ class TooManyAttemptsError(DomainError):
         return {"Retry-After": str(self.retry_after)}
 
 
+class PhotoUnreadableError(DomainError):
+    """A stored photo file does not decrypt (changed, moved, another key) or is a plain file
+    while plain files are refused. A server fault (500, ``photo_unreadable``); logged with the
+    user and photo ids only, never content."""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    code = "photo_unreadable"
+    title = "Photo unreadable"
+
+    def __init__(self, user_id: object, photo_id: object) -> None:
+        super().__init__("This photo cannot be read.")
+        self.user_id = str(user_id)
+        self.photo_id = str(photo_id)
+
+
 def _problem(
     status_code: int,
     title: str,
@@ -144,6 +159,8 @@ def _problem(
 
 async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)  # noqa: S101  # registered only for DomainError
+    if isinstance(exc, PhotoUnreadableError):
+        logger.error("photo_unreadable", extra={"user_id": exc.user_id, "photo_id": exc.photo_id})
     return _problem(
         exc.status_code,
         exc.title,
