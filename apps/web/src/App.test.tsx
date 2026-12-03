@@ -25,7 +25,7 @@ import type {
   WorkoutSourceSummary,
 } from "@buddy/api-client";
 import { ApiError } from "@buddy/api-client";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -96,6 +96,8 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     login: vi.fn(async () => undefined),
     verify: vi.fn(async () => undefined),
     resendVerification: vi.fn(async () => undefined),
+    forgotPassword: vi.fn(async () => undefined),
+    resetPassword: vi.fn(async () => undefined),
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE),
     saveProfile: vi.fn(async (p: ProfileIn) => ({ ...PROFILE, ...p })),
@@ -292,9 +294,8 @@ describe("web app", () => {
     expect(api.register).toHaveBeenCalledWith("new@example.com", "long-password-1", true, "en");
     expect(api.login).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Send a new code" }));
-    expect(api.resendVerification).toHaveBeenCalledWith("new@example.com", "en");
-    expect(await screen.findByRole("status")).toHaveTextContent("a new code is on its way");
+    // A code was just sent: the next one can be asked for in a minute.
+    expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
 
     const form = screen.getByRole("form", { name: "Confirm e-mail" });
     await userEvent.type(within(form).getByLabelText("Code from the e-mail"), "04 23-17");
@@ -341,6 +342,11 @@ describe("web app", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     // The password typed to log in goes with the code.
     await waitFor(() => expect(api.verify).toHaveBeenCalledWith("late@example.com", "123456", "long-password-1"));
+    // No code was sent by logging in, so a new one can be asked for at once, then not for a minute.
+    await userEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    expect(api.resendVerification).toHaveBeenCalledWith("late@example.com", "en");
+    expect(await screen.findByRole("status")).toHaveTextContent("a new code is on its way");
+    expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
     await userEvent.click(await screen.findByRole("button", { name: "Back to log in" }));
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
@@ -798,6 +804,121 @@ describe("web app", () => {
       await userEvent.click(screen.getByRole("button", { name: "Show password" }));
       expect(password).toHaveAttribute("type", "text");
       expect(password).toHaveAttribute("autocomplete", "new-password");
+    });
+  });
+
+  describe("forgotten password", () => {
+    async function openForgot(api: CoachApi) {
+      renderAt("/login", api, false);
+      await userEvent.type(screen.getByLabelText("Email"), "ana@example.com");
+      await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+      return screen.getByRole("form", { name: "Request a code" });
+    }
+
+    it("sets a new password with the e-mailed code and goes back to log in", async () => {
+      const api = fakeApi();
+      const request = await openForgot(api);
+      expect(screen.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+      expect(within(request).getByLabelText("Email")).toHaveValue("ana@example.com");
+      await userEvent.click(within(request).getByRole("button", { name: "Send code" }));
+      expect(api.forgotPassword).toHaveBeenCalledWith("ana@example.com", "en");
+
+      expect(await screen.findByRole("heading", { name: "Check your inbox" })).toBeInTheDocument();
+      expect(screen.getByText(/If ana@example.com has an account/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
+      const form = screen.getByRole("form", { name: "Set a new password" });
+      const password = within(form).getByLabelText("New password");
+      expect(password).toHaveAccessibleDescription("At least 10 characters.");
+      expect(password).toHaveAttribute("minLength", "10");
+      expect(password).toHaveAttribute("maxLength", "128");
+      expect(password).toHaveAttribute("autocomplete", "new-password");
+      await userEvent.type(within(form).getByLabelText("Code from the e-mail"), "04 23-17");
+      await userEvent.type(password, "new-long-password");
+      await userEvent.click(within(form).getByRole("button", { name: "Set new password" }));
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Log in with the new password.");
+      expect(api.resetPassword).toHaveBeenCalledWith("ana@example.com", "042317", "new-long-password");
+      expect(api.login).not.toHaveBeenCalled();
+      const login = screen.getByRole("form", { name: "Log in" });
+      expect(within(login).getByLabelText("Email")).toHaveValue("ana@example.com");
+      expect(within(login).getByLabelText("Password")).toHaveValue("");
+      expect(window.location.search).toBe(""); // nothing typed ends up in the address
+    });
+
+    it("shows a wrong code's error and stays on the code step", async () => {
+      const api = fakeApi({
+        resetPassword: vi.fn(async () => {
+          throw new ApiError(400, "invalid_code", "The code is wrong or has expired. Ask for a new one.");
+        }),
+      });
+      await userEvent.click(within(await openForgot(api)).getByRole("button", { name: "Send code" }));
+      const form = await screen.findByRole("form", { name: "Set a new password" });
+      await userEvent.type(within(form).getByLabelText("Code from the e-mail"), "111111");
+      await userEvent.type(within(form).getByLabelText("New password"), "new-long-password");
+      await userEvent.click(within(form).getByRole("button", { name: "Set new password" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("The code is wrong or has expired.");
+      expect(within(form).getByRole("button", { name: "Set new password" })).toBeEnabled();
+    });
+
+    it("waits as long as the server says after too many attempts", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const api = fakeApi({
+          forgotPassword: vi
+            .fn()
+            .mockRejectedValueOnce(new ApiError(429, "too_many_attempts", "Too many attempts.", undefined, 2))
+            .mockResolvedValue(undefined),
+        });
+        const request = await openForgot(api);
+        await userEvent.click(within(request).getByRole("button", { name: "Send code" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts.");
+        expect(within(request).getByRole("button", { name: "Try again in 2 seconds" })).toBeDisabled();
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        await userEvent.click(within(request).getByRole("button", { name: "Send code" }));
+        expect(await screen.findByRole("heading", { name: "Check your inbox" })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("asks for a new code once the minute is over", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const api = fakeApi();
+        await userEvent.click(within(await openForgot(api)).getByRole("button", { name: "Send code" }));
+        await screen.findByRole("form", { name: "Set a new password" });
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        await userEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+
+        expect(api.forgotPassword).toHaveBeenCalledTimes(2);
+        expect(await screen.findByRole("status")).toHaveTextContent("a new code is on its way");
+        expect(screen.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("goes back to log in from either step", async () => {
+      const api = fakeApi();
+      await openForgot(api);
+      await userEvent.click(screen.getByRole("button", { name: "Back to log in" }));
+      expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+      await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+      await screen.findByRole("form", { name: "Set a new password" });
+      await userEvent.click(screen.getByRole("button", { name: "Back to log in" }));
+      expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+      expect(api.resetPassword).not.toHaveBeenCalled();
+    });
+
+    it("is offered on the log-in form only", async () => {
+      renderAt("/login", fakeApi(), false);
+      expect(screen.getByRole("button", { name: "Forgot password?" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
+      expect(screen.queryByRole("button", { name: "Forgot password?" })).not.toBeInTheDocument();
     });
   });
 

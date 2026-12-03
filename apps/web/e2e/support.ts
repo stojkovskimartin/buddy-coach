@@ -30,21 +30,33 @@ export const PROFILE = {
   locale: "en",
 } as const;
 
-/** The 6-digit code of the newest e-mail to an address (the API writes mails as files here). The
- * mail is sent just after the response, so this waits a moment for it. */
-export async function mailedCode(email: string): Promise<string> {
+/** The e-mails written to an address so far, oldest first (the API writes mails as files here). */
+export function mailsTo(email: string): { to: string; body: string }[] {
+  return readdirSync(MAIL_DIR, { withFileTypes: true })
+    .filter((f) => f.isFile() && f.name.endsWith(".json"))
+    .map((f) => join(MAIL_DIR, f.name))
+    .map((path) => ({ path, at: statSync(path).mtimeMs }))
+    .sort((a, b) => a.at - b.at)
+    .flatMap(({ path }) => {
+      try {
+        return [JSON.parse(readFileSync(path, "utf-8")) as { to: string; body: string }];
+      } catch {
+        return []; // still being written
+      }
+    })
+    .filter((mail) => mail.to === email.toLowerCase());
+}
+
+/** The 6-digit code of the newest e-mail to an address, once more than `earlier` mails went to it
+ * (pass the count from before the request, so an older code is never read). The mail is sent just
+ * after the response, so this waits a moment for it. */
+export async function mailedCode(email: string, earlier = 0): Promise<string> {
   let code: string | undefined;
   await expect
     .poll(
       () => {
-        const mails = readdirSync(MAIL_DIR, { withFileTypes: true })
-          .filter((f) => f.isFile() && f.name.endsWith(".json"))
-          .map((f) => join(MAIL_DIR, f.name))
-          .map((path) => ({ path, at: statSync(path).mtimeMs }))
-          .sort((a, b) => a.at - b.at)
-          .map(({ path }) => JSON.parse(readFileSync(path, "utf-8")) as { to: string; body: string })
-          .filter((mail) => mail.to === email.toLowerCase());
-        code = mails.at(-1)?.body.match(/\b\d{6}\b/)?.[0];
+        const mails = mailsTo(email);
+        code = mails.length > earlier ? mails.at(-1)?.body.match(/\b\d{6}\b/)?.[0] : undefined;
         return code;
       },
       { message: `a code mailed to ${email}`, timeout: 10_000 },

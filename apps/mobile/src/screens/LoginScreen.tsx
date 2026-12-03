@@ -4,15 +4,20 @@ import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-n
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import {
+  CodeField,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  RESEND_WAIT_SECONDS,
+  ResendButton,
+  retryAfter,
+  useCountdown,
+} from "../components/codeStep";
 import { Button, ErrorBanner, Field, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, space } from "../theme";
-
-/** Same rule as the API: 10 to 128 characters. */
-export const MIN_PASSWORD_LENGTH = 10;
-export const MAX_PASSWORD_LENGTH = 128;
 
 export function LoginScreen() {
   const { login, register, expired } = useSession();
@@ -26,6 +31,8 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   /** Set once a code is on its way (sign-up) or the address still needs confirming (login). */
   const [verifying, setVerifying] = useState<"sent" | "unverified" | null>(null);
+  const [forgot, setForgot] = useState(false);
+  const [passwordReset, setPasswordReset] = useState(false);
 
   const registering = mode === "register";
   const passwordTooShort = registering && password.length < MIN_PASSWORD_LENGTH;
@@ -34,6 +41,7 @@ export function LoginScreen() {
 
   async function submit() {
     setError(null);
+    setPasswordReset(false);
     setBusy(true);
     try {
       if (registering) {
@@ -46,6 +54,23 @@ export function LoginScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (forgot) {
+    return (
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.screen}>
+        <ForgotPassword
+          initialEmail={email.trim()}
+          onBack={() => setForgot(false)}
+          onDone={(address) => {
+            setForgot(false);
+            setEmail(address);
+            setPassword("");
+            setPasswordReset(true);
+          }}
+        />
+      </KeyboardAvoidingView>
+    );
   }
 
   if (verifying) {
@@ -78,7 +103,7 @@ export function LoginScreen() {
         <Text style={styles.subtitle}>
           {registering ? t.login.create : t.login.welcome}
         </Text>
-        <InfoBanner message={expired ? t.login.expired : null} />
+        <InfoBanner message={passwordReset ? t.reset.done : expired ? t.login.expired : null} />
         <Field
           label={t.login.email}
           autoCapitalize="none"
@@ -123,11 +148,23 @@ export function LoginScreen() {
           disabled={!canSubmit}
           busy={busy}
         />
+        {!registering && (
+          <Button
+            variant="secondary"
+            label={t.reset.link}
+            onPress={() => {
+              setError(null);
+              setPasswordReset(false);
+              setForgot(true);
+            }}
+          />
+        )}
         <Button
           variant="secondary"
           label={registering ? t.login.haveAccount : t.login.newAccount}
           onPress={() => {
             setError(null);
+            setPasswordReset(false);
             setMode(registering ? "login" : "register");
           }}
         />
@@ -157,6 +194,9 @@ function VerifyEmail({
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+  // After a sign-up a code was just sent; after a login none was.
+  const [resendWait, startResendWait] = useCountdown(reason === "sent" ? RESEND_WAIT_SECONDS : 0);
 
   async function confirm() {
     setError(null);
@@ -165,6 +205,8 @@ function VerifyEmail({
     try {
       await verify(email, code, password);
     } catch (e) {
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
       setError(errorMessage(e));
     } finally {
       setBusy(false);
@@ -177,7 +219,9 @@ function VerifyEmail({
     try {
       await api.resendVerification(email, locale);
       setInfo(t.verify.resent);
+      startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
+      startResendWait(retryAfter(e) ?? 0);
       setError(errorMessage(e));
     }
   }
@@ -188,19 +232,159 @@ function VerifyEmail({
         {t.verify.title}
       </Text>
       <Text style={styles.subtitle}>{reason === "sent" ? t.verify.sent(email) : t.verify.unverified}</Text>
-      <Field
-        label={t.verify.code}
-        keyboardType="number-pad"
-        autoComplete="one-time-code"
-        textContentType="oneTimeCode"
-        maxLength={6}
-        value={code}
-        onChangeText={(text) => setCode(text.replace(/\D/g, ""))}
-      />
+      <CodeField value={code} onChange={setCode} />
       <InfoBanner message={info} />
       <ErrorBanner message={error} />
-      <Button label={t.verify.confirm} onPress={() => void confirm()} disabled={code.length !== 6} busy={busy} />
-      <Button variant="secondary" label={t.verify.resend} onPress={() => void resend()} />
+      <Button
+        label={wait > 0 ? t.verify.retryIn(wait) : t.verify.confirm}
+        onPress={() => void confirm()}
+        disabled={code.length !== 6 || wait > 0}
+        busy={busy}
+      />
+      <ResendButton wait={resendWait} onResend={() => void resend()} />
+      <Button variant="secondary" label={t.verify.back} onPress={onBack} />
+    </View>
+  );
+}
+
+/**
+ * A forgotten password: the e-mail address, then the e-mailed code with a new password. The first
+ * step answers the same whether or not the address has an account. Address, code and password
+ * stay in memory only.
+ */
+export function ForgotPassword({
+  initialEmail,
+  onBack,
+  onDone,
+}: {
+  initialEmail: string;
+  onBack: () => void;
+  /** The password is set; every session was ended, so the user logs in again. */
+  onDone: (email: string) => void;
+}) {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [email, setEmail] = useState(initialEmail);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+  const address = email.trim();
+
+  async function submit() {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.forgotPassword(address, locale);
+      setSent(true);
+    } catch (e) {
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sent) return <ResetPassword email={address} onBack={onBack} onDone={() => onDone(address)} />;
+
+  return (
+    <View style={styles.form}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {t.reset.title}
+      </Text>
+      <Text style={styles.subtitle}>{t.reset.text}</Text>
+      <Field
+        label={t.login.email}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        value={email}
+        onChangeText={setEmail}
+      />
+      <ErrorBanner message={error} />
+      <Button
+        label={wait > 0 ? t.verify.retryIn(wait) : t.reset.send}
+        onPress={() => void submit()}
+        disabled={address.length === 0 || wait > 0}
+        busy={busy}
+      />
+      <Button variant="secondary" label={t.verify.back} onPress={onBack} />
+    </View>
+  );
+}
+
+/** The code from the e-mail and the new password, under the same rules as at sign-up. */
+function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () => void; onDone: () => void }) {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+  const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
+  const tooShort = password.length < MIN_PASSWORD_LENGTH;
+
+  async function save() {
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+    try {
+      await api.resetPassword(email, code, password);
+      onDone();
+    } catch (e) {
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setError(null);
+    setInfo(null);
+    try {
+      await api.forgotPassword(email, locale);
+      setInfo(t.reset.resent);
+      startResendWait(RESEND_WAIT_SECONDS);
+    } catch (e) {
+      startResendWait(retryAfter(e) ?? 0);
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <View style={styles.form}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {t.verify.title}
+      </Text>
+      <Text style={styles.subtitle}>{t.reset.sent(email)}</Text>
+      <CodeField value={code} onChange={setCode} />
+      <Field
+        label={t.reset.newPassword}
+        secureTextEntry
+        maxLength={MAX_PASSWORD_LENGTH}
+        accessibilityHint={t.login.passwordHint(MIN_PASSWORD_LENGTH)}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        value={password}
+        onChangeText={setPassword}
+      />
+      {tooShort && password.length > 0 && (
+        <Text style={styles.hint}>{t.login.passwordHint(MIN_PASSWORD_LENGTH)}</Text>
+      )}
+      <InfoBanner message={info} />
+      <ErrorBanner message={error} />
+      <Button
+        label={wait > 0 ? t.verify.retryIn(wait) : t.reset.save}
+        onPress={() => void save()}
+        disabled={code.length !== 6 || tooShort || wait > 0}
+        busy={busy}
+      />
+      <ResendButton wait={resendWait} onResend={() => void resend()} />
       <Button variant="secondary" label={t.verify.back} onPress={onBack} />
     </View>
   );
