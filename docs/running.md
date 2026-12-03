@@ -108,7 +108,7 @@ checks and the tools behave the same with every provider.
 
 ## Recognise food from photos
 
-Off by default. With it on, each of today's meal photos on the Food page gets "Recognise": a
+Off by default. With it on, each of today's meal photos on the Food page (web and phone) gets "Recognise": a
 vision model names the dish and the foods with estimated grams, and you add each one yourself
 (found in Open Food Facts or typed in). The first time, the app asks for your consent and names
 where the photo goes.

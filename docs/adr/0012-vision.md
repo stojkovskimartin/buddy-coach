@@ -45,5 +45,6 @@ until now no photo left the server and the coach never saw one.
   before production use; the local model keeps them on the server. In production, the model's
   URL (vision and coach alike) must be https unless it is on this machine or a private network.
 - Food names come from the model in English; Macedonian users see English names they can edit.
-- The phone app has no meal photos yet, so no recognition there (`docs/backlog.md`).
+- The phone app offers the same flow on its meal photos, with the same consent wording; the
+  switch to turn it off is in the profile (the phone has no Settings screen).
 - With several API workers, the per-user and per-process limits apply per worker.

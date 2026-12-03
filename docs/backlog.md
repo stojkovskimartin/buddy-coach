@@ -41,7 +41,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Web: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
 | Web: editing a goal (title, date, targets) – only Achieved / Abandon / Reactivate for now | #60 (deliberate cut) | When asked |
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
-| Phone: food recognition on meal photos (the phone has no meal photos yet); the web has it since #64 | 12.11 | With phone meal photos |
+| Phone: a privacy screen with every consent (the AI coach switch too); the food-photo switch sits in the profile for now | #70 | With phone settings |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
 | Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |
 | Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |

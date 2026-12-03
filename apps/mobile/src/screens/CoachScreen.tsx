@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { recipientLabel } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
@@ -30,18 +31,8 @@ interface Turn {
   degraded?: boolean;
 }
 
-/** The server's fixed `ai_recipient` values, by catalog key; any other value is a host name. */
-const RECIPIENTS: Record<string, keyof Messages["recipients"]> = {
-  "none: answers come from the app itself": "dev",
-  "none: a model on this server": "local",
-  "Anthropic (USA)": "anthropic",
-  "the AI provider this server uses": "unknown",
-};
-
-function recipientLabel(value: string | undefined, t: Messages): string {
-  if (value === undefined) return t.coach.recipientUnknown;
-  const key = RECIPIENTS[value];
-  return key ? t.recipients[key] : value;
+function aiRecipient(value: string | undefined, t: Messages): string {
+  return value === undefined ? t.coach.recipientUnknown : recipientLabel(value, t);
 }
 
 /** Same limit as the API. */
@@ -175,7 +166,7 @@ export function CoachScreen() {
             {t.coach.consentTitle}
           </Text>
           <Text style={styles.coachText}>
-            {t.coach.consentText(recipientLabel(consents?.ai_recipient, t))}
+            {t.coach.consentText(aiRecipient(consents?.ai_recipient, t))}
           </Text>
           <ErrorBanner message={allowError} />
           <Button label={t.coach.allow} onPress={() => void allow()} />

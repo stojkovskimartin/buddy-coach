@@ -267,6 +267,47 @@ const en = {
     fatField: "Fat (g)",
     back: "Back to search",
   },
+  recognition: {
+    recognise: "Recognise",
+    recogniseEntry: (n: number) => `Recognise the food on meal photo ${n}`,
+    title: "Food on the photo",
+    running: "Recognising the food…",
+    slow: "This can take up to a minute on a local model.",
+    devNote: "Development recogniser: a fixed example, not what is on your photo.",
+    intro:
+      "Check each food and its grams, then find it in Open Food Facts or type in its values. Nothing is " +
+      "added until you add it to a meal.",
+    name: "Food",
+    grams: "Grams (estimate — check it)",
+    nameOf: (n: number) => `Food ${n}`,
+    gramsOf: (n: number) => `Grams of food ${n} (estimate — check it)`,
+    find: "Find in Open Food Facts",
+    findEntry: (name: string) => `Find ${name} in Open Food Facts`,
+    type: "Type in values",
+    typeEntry: (name: string) => `Type in values for ${name}`,
+    failed: "Could not recognise the photo. Try again, or add the food yourself.",
+    busy: "A photo is already being recognised (a cancelled one may still be finishing). Try again in a minute.",
+    unavailable: "Food recognition is busy right now. Try again in a minute.",
+    offline: "The server cannot be reached. Check your connection and try again.",
+    consentTitle: "Allow food recognition on photos?",
+    consentText: (recipient: string) =>
+      `To recognise the food, the app sends this meal photo, made smaller and without location or camera ` +
+      `data, to: ${recipient}. Nothing else goes with it: no name, e-mail or other data. You can turn this ` +
+      `off in your profile (Today → Edit profile).`,
+    recipientUnknown: "the vision model this server uses",
+    allow: "Allow",
+    allowing: "Saving…",
+    notNow: "Not now",
+    stillOff: "Food recognition stays off until you allow it.",
+  },
+  /** Consents in the profile (the phone's Settings). */
+  privacy: {
+    title: "Privacy",
+    photosLabel: "Allow food recognition on meal photos",
+    photosGiven: (date: string) => `Allowed on ${date}.`,
+    photosOff: "Off: no meal photo is sent for recognition.",
+    photosRecipient: (recipient: string) => `Meal photos you choose go to: ${recipient}.`,
+  },
   progress: {
     title: "Progress",
     period: "Period",
@@ -379,6 +420,8 @@ const en = {
     too_many_attempts: "",
     provider_error: "",
     reconnect_required: "",
+    recognition_busy: "",
+    recognition_unavailable: "",
     photo_quota_exceeded: "",
     server_outdated: "",
     network: "",
@@ -641,6 +684,46 @@ const mk: Messages = {
     fatField: "Масти (г)",
     back: "Назад кон пребарувањето",
   },
+  recognition: {
+    recognise: "Препознај",
+    recogniseEntry: (n) => `Препознај ја храната на фотографијата од оброк ${n}`,
+    title: "Храна на фотографијата",
+    running: "Храната се препознава…",
+    slow: "Со локален модел ова може да трае до една минута.",
+    devNote: "Развојно препознавање: ова е фиксен пример, а не она што е на твојата фотографија.",
+    intro:
+      "Провери ја секоја храна и нејзините грамови, а потоа пронајди ја во Open Food Facts или внеси ги " +
+      "вредностите рачно. Ништо не се додава додека не го додадеш во оброк.",
+    name: "Храна",
+    grams: "Грамови (проценка — провери)",
+    nameOf: (n) => `Храна ${n}`,
+    gramsOf: (n) => `Грамови за храна ${n} (проценка — провери)`,
+    find: "Најди во Open Food Facts",
+    findEntry: (name) => `Најди ${name} во Open Food Facts`,
+    type: "Внеси вредности рачно",
+    typeEntry: (name) => `Внеси рачно вредности за ${name}`,
+    failed: "Фотографијата не можеше да се препознае. Обиди се повторно или внеси ја храната рачно.",
+    busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
+    offline: "Серверот не е достапен. Провери ја врската и обиди се повторно.",
+    consentTitle: "Да дозволиш препознавање храна од фотографии?",
+    consentText: (recipient) =>
+      `За да ја препознае храната, апликацијата ја испраќа оваа фотографија од оброкот, намалена и без ` +
+      `податоци за локација или камера, до: ${recipient}. Ништо друго не се испраќа со неа: ниту име, ниту ` +
+      `е-пошта, ниту други податоци. Ова можеш да го исклучиш во профилот (Денес → Уреди го профилот).`,
+    recipientUnknown: "моделот за слики што го користи овој сервер",
+    allow: "Дозволи",
+    allowing: "Се зачувува…",
+    notNow: "Не сега",
+    stillOff: "Препознавањето храна останува исклучено додека не го дозволиш.",
+  },
+  privacy: {
+    title: "Приватност",
+    photosLabel: "Дозволи препознавање храна од фотографии од оброци",
+    photosGiven: (date) => `Дозволено на ${date}.`,
+    photosOff: "Исклучено: ниедна фотографија од оброк не се испраќа на препознавање.",
+    photosRecipient: (recipient) => `Фотографиите од оброци што ќе ги избереш одат до: ${recipient}.`,
+  },
   progress: {
     title: "Напредок",
     period: "Период",
@@ -750,6 +833,8 @@ const mk: Messages = {
     too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
+    recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     photo_quota_exceeded:
       "Го достигна ограничувањето за фотографии (дневното за овој вид или вкупното за сметката). Избриши некои или обиди се повторно утре.",
     server_outdated:

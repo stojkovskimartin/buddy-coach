@@ -15,6 +15,10 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   language from the app; editing keeps both.
 - **Food** – the food diary of a day against today's targets, entries per meal, earlier days;
   add food by Open Food Facts search, by scanning the barcode with the camera, or typed in.
+  Where the server recognises food (ADR-0012), "Recognise" under each of today's meal photos
+  asks for the food-photo consent first (naming who receives the photo), then lists the dish's
+  foods with estimated grams to check; each leads to the search or the typed-in form, and
+  nothing is logged until you add it. The consent can be turned off in the profile.
 - **Progress** – weight, food against the target, fitness and fatigue, readiness over 4 weeks,
   3 months or a year, as charts described in words for screen readers.
 - **Photos** – meal photos on Food, progress photos on Progress, the profile picture on Today:

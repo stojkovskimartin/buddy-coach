@@ -13,20 +13,41 @@ import {
   type Food,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 
 import { BarcodeScanner } from "../components/BarcodeScanner";
+import { PhotoRecognition } from "../components/PhotoRecognition";
 import { PhotoStrip } from "../components/PhotoStrip";
 import { Button, Card, ErrorBanner, Field } from "../components/ui";
 import { LocalizedError, useI18n } from "../i18n";
+import { useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
 type Meal = MealEntry["meal"];
 const MEALS = Object.keys(MEAL_LABEL) as Meal[];
 
+/** A recognised food handed to "Add food": searched in Open Food Facts or typed in. */
+interface Prefill {
+  mode: "search" | "manual";
+  name: string;
+  grams: string;
+  /** Changes on every hand-over, so the same food can be handed over twice. */
+  id: number;
+}
+
 /** The food diary of one day: totals against today's targets, entries per meal, and adding food
- * from Open Food Facts (search or barcode scan) or typed in. Loads when first shown. */
+ * from Open Food Facts (search or barcode scan) or typed in; where the server has it on, the food
+ * on today's meal photos can be recognised and handed to "Add food". Loads when first shown. */
 export function FoodScreen({ active = true }: { active?: boolean }) {
   const { api } = useSession();
   const { t, s, num } = useI18n();
@@ -38,6 +59,14 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const shown = useRef(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const status = useRecognitionStatus();
+  const [recognising, setRecognising] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const handOver = (mode: Prefill["mode"]) => (name: string, grams: string) => {
+    setPrefill((p) => ({ mode, name, grams, id: (p?.id ?? 0) + 1 }));
+    scroll.current?.scrollToEnd({ animated: true }); // "Add food" is the last card
+  };
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the screen
@@ -67,12 +96,15 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
   }, [active, load]);
 
   const isToday = picked === null || picked === today;
+  const canRecognise = isToday && status?.enabled === true;
   // Page from the day asked for, not the one shown, so quick taps are not lost while loading.
-  const page = (step: number) =>
+  const page = (step: number) => {
+    setRecognising(null); // coming back to today never sends a photo again by itself
     setPicked((current) => {
       const next = daysBefore(current ?? today ?? day!.day, -step);
       return today !== null && next >= today ? null : next;
     });
+  };
 
   function remove(entry: MealEntry) {
     Alert.alert(t.food.confirmDelete(entry.name), undefined, [
@@ -88,6 +120,7 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
 
   return (
     <ScrollView
+      ref={scroll}
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
@@ -149,11 +182,35 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
             one={t.food.oneMealPhoto}
             range={{ from: day.day, to: day.day }}
             canAdd={isToday}
+            action={
+              canRecognise
+                ? (photo, n) => (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.recognition.recogniseEntry(n)}
+                      onPress={() => setRecognising(photo.id)}
+                      style={styles.linkButton}
+                    >
+                      <Text style={styles.link}>{t.recognition.recognise}</Text>
+                    </Pressable>
+                  )
+                : undefined
+            }
           />
+          {recognising && canRecognise && (
+            <PhotoRecognition
+              key={recognising}
+              photoId={recognising}
+              recipient={status.provider_label}
+              onFind={handOver("search")}
+              onType={handOver("manual")}
+              onClose={() => setRecognising(null)}
+            />
+          )}
           <Text style={styles.muted}>{t.food.photosNote}</Text>
         </Card>
       )}
-      {day && isToday && <AddFood onAdded={load} />}
+      {day && isToday && <AddFood onAdded={load} prefill={prefill} />}
     </ScrollView>
   );
 }
@@ -189,7 +246,7 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
   );
 }
 
-function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
+function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: Prefill | null }) {
   const { api } = useSession();
   const { t, s, num } = useI18n();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
@@ -214,13 +271,31 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
     }
   }
 
+  const find = (text: string) =>
+    run(async () => {
+      setFood(null);
+      setResults(await searchFoods(text, fetch));
+    });
+
   const search = () => {
     if (!query.trim()) return;
-    void run(async () => {
-      setFood(null);
-      setResults(await searchFoods(query, fetch));
-    });
+    void find(query);
   };
+
+  // A recognised food: search for its name, or open the typed-in form with name and grams.
+  const handled = useRef<number | null>(null);
+  useEffect(() => {
+    if (!prefill || handled.current === prefill.id) return;
+    handled.current = prefill.id;
+    if (parseGrams(prefill.grams) !== null) setGrams(prefill.grams);
+    if (prefill.mode === "manual") {
+      setManual(true);
+    } else {
+      setManual(false);
+      setQuery(prefill.name);
+      void find(prefill.name);
+    }
+  }, [prefill]); // only a new hand-over counts (`find` changes every render)
 
   const scanned = (code: string) => {
     setScanning(false);
@@ -278,6 +353,8 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
       <ErrorBanner message={error} />
       {manual ? (
         <ManualFood
+          key={prefill?.mode === "manual" ? prefill.id : 0}
+          initial={prefill?.mode === "manual" ? prefill : undefined}
           meal={meal}
           onDone={async () => {
             setManual(false);
@@ -356,17 +433,27 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
 }
 
 function ManualFood({
+  initial,
   meal,
   onDone,
   onCancel,
 }: {
+  /** A recognised food's name and grams. */
+  initial?: { name: string; grams: string } | undefined;
   meal: Meal;
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
   const { api } = useSession();
   const { t, s } = useI18n();
-  const [fields, setFields] = useState({ name: "", grams: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "" });
+  const [fields, setFields] = useState({
+    name: initial?.name ?? "",
+    grams: initial?.grams ?? "",
+    kcal: "",
+    protein_g: "",
+    carbs_g: "",
+    fat_g: "",
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
