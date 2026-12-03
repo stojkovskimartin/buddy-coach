@@ -7,6 +7,7 @@ import { createDefaultApi, SessionProvider, useSession, type CoachApi } from "./
 function fakeApi(restored: boolean | Promise<boolean>): CoachApi {
   return {
     restoreSession: vi.fn(async () => restored),
+    forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
   } as unknown as CoachApi;
 }
@@ -64,9 +65,10 @@ describe("web session", () => {
     expect(await screen.findByText("signed out")).toBeInTheDocument();
   });
 
-  it("logs out when another tab does", async () => {
+  it("logs out and forgets this tab's access token when another tab logs out", async () => {
+    const api = fakeApi(true);
     render(
-      <SessionProvider api={fakeApi(true)} initiallyLoggedIn>
+      <SessionProvider api={api} initiallyLoggedIn>
         <Status />
       </SessionProvider>,
     );
@@ -75,6 +77,7 @@ describe("web session", () => {
     otherTab.postMessage("logout");
     otherTab.close();
     expect(await screen.findByText("signed out")).toBeInTheDocument();
+    expect(api.forgetAccessToken).toHaveBeenCalledOnce();
   });
 
   it("keeps no session in web storage and removes tokens an older version stored", () => {

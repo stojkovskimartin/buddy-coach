@@ -52,6 +52,8 @@ export interface CoachApi {
   resetPassword(email: string, code: string, newPassword: string): Promise<void>;
   /** Whether the browser has a session (a silent refresh with the httpOnly cookie). */
   restoreSession(): Promise<boolean>;
+  /** Drop the in-memory access token (another tab logged out). */
+  forgetAccessToken(): void;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;
@@ -189,10 +191,12 @@ export function SessionProvider({
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(SESSION_CHANNEL);
     channel.onmessage = (event) => {
-      if (event.data === "logout") setLoggedIn(false);
+      if (event.data !== "logout") return;
+      client.forgetAccessToken();
+      setLoggedIn(false);
     };
     return () => channel.close();
-  }, []);
+  }, [client]);
 
   const login = useCallback(
     async (email: string, password: string) => {

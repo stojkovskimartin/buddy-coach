@@ -22,9 +22,10 @@ from buddy_coach.identity.service import IdentityService
 _bearer = HTTPBearer(auto_error=False)
 
 SESSION_COOKIE = "buddy_refresh"
-"""The web app's refresh token: httpOnly, SameSite=Strict, sent only to the session endpoints."""
-SESSION_COOKIE_PATH = "/api/v1/auth/web/session"
-"""Where the browser sends the cookie: ``.../refresh`` and ``.../logout`` only."""
+"""The web app's refresh token: httpOnly, SameSite=Strict, sent only to ``/auth/web/*``."""
+SESSION_COOKIE_PATH = "/api/v1/auth/web"
+"""Where the browser sends the cookie: the Origin-checked web session endpoints only. Login and
+verify read it to revoke the previous session; refresh and logout use it."""
 
 
 class OriginNotAllowedError(PermissionDeniedError):

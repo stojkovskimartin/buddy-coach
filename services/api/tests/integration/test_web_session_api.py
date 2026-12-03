@@ -92,10 +92,101 @@ async def test_refresh_with_the_cookie_rotates_it(client: httpx.AsyncClient) -> 
     assert (await client.post(REFRESH, headers=WEB)).status_code == 200
 
 
-async def test_refresh_without_a_cookie_is_401(client: httpx.AsyncClient) -> None:
-    response = await client.post(REFRESH, headers=WEB)
-    assert response.status_code == 401
+def _assert_cleared(response: httpx.Response) -> None:
+    """A 401 that also expires the session cookie on its own path."""
+    assert response.status_code == 401, response.text
     assert response.json()["code"] == "unauthenticated"
+    header = _set_cookie(response)
+    assert header.startswith(f'{SESSION_COOKIE}=""')
+    assert "max-age=0" in header
+    assert f"path={SESSION_COOKIE_PATH}" in header
+
+
+async def test_refresh_without_a_cookie_is_401_and_clears_it(client: httpx.AsyncClient) -> None:
+    _assert_cleared(await client.post(REFRESH, headers=WEB))
+
+
+async def test_refresh_with_a_revoked_cookie_is_401_and_clears_it(
+    client: httpx.AsyncClient,
+) -> None:
+    await register_and_login(client)
+    cookie = _cookie(await _web_login(client))
+    await client.post(LOGOUT, headers=WEB)
+
+    _assert_cleared(await _refresh_with(client, cookie))
+    assert SESSION_COOKIE not in client.cookies
+
+
+async def test_refresh_with_an_expired_cookie_is_401_and_clears_it(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    cookie = _cookie(await _web_login(client))
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE identity_refresh_tokens SET expires_at = now() - interval '1 second'")
+        )
+
+    _assert_cleared(await _refresh_with(client, cookie))
+
+
+async def test_refresh_with_a_reused_cookie_is_401_and_clears_it(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    old = _cookie(await _web_login(client))
+    assert (await client.post(REFRESH, headers=WEB)).status_code == 200
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '60 seconds' "
+                "WHERE revoked_at IS NOT NULL"
+            )
+        )
+
+    _assert_cleared(await _refresh_with(client, old))
+
+
+async def test_a_new_web_login_revokes_the_browsers_previous_session(
+    client: httpx.AsyncClient,
+) -> None:
+    await register_and_login(client)
+    old = _cookie(await _web_login(client))
+    assert client.cookies.get(SESSION_COOKIE) == old  # the browser sends it to the login
+
+    new = _cookie(await _web_login(client))
+
+    assert new != old
+    assert (await _refresh_with(client, new)).status_code == 200
+    assert (await _refresh_with(client, old)).status_code == 401
+
+
+async def test_a_web_verify_revokes_the_browsers_previous_session(
+    client: httpx.AsyncClient,
+) -> None:
+    await register_and_login(client)
+    old = _cookie(await _web_login(client))
+    other = "second@example.com"
+    await register(client, other)
+
+    verified = await client.post(
+        "/api/v1/auth/web/verify",
+        json={"email": other, "code": last_code(client, other), "password": DEFAULT_PASSWORD},
+        headers=WEB,
+    )
+
+    assert verified.status_code == 200, verified.text
+    assert _cookie(verified) != old
+    assert (await _refresh_with(client, old)).status_code == 401
+
+
+async def test_a_web_login_ignores_an_invalid_previous_cookie(client: httpx.AsyncClient) -> None:
+    await register_and_login(client)
+    client.cookies.set(SESSION_COOKIE, "not-a-token", path=SESSION_COOKIE_PATH)
+
+    response = await _web_login(client)
+
+    assert (await _refresh_with(client, _cookie(response))).status_code == 200
 
 
 async def test_parallel_refreshes_from_two_tabs_are_not_treated_as_theft(

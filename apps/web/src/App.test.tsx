@@ -99,6 +99,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     forgotPassword: vi.fn(async () => undefined),
     resetPassword: vi.fn(async () => undefined),
     restoreSession: vi.fn(async () => false),
+    forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE),
     saveProfile: vi.fn(async (p: ProfileIn) => ({ ...PROFILE, ...p })),

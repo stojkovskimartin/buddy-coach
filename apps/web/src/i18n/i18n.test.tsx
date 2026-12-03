@@ -28,6 +28,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
       throw new ApiError(401, "unauthenticated", "Email or password is incorrect.");
     }),
     restoreSession: vi.fn(async () => false),
+    forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE as never),
     listGoals: vi.fn(async () => []),

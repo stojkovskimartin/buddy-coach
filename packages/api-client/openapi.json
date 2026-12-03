@@ -3580,8 +3580,27 @@
     },
     "/api/v1/auth/web/login": {
       "post": {
-        "description": "Log in from the web app: the refresh token goes into an httpOnly cookie.",
+        "description": "Log in from the web app: the refresh token goes into an httpOnly cookie, and the\nbrowser's previous session (if any) is revoked.",
         "operationId": "web_login_api_v1_auth_web_login_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "buddy_refresh",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buddy Refresh"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3677,7 +3696,7 @@
     },
     "/api/v1/auth/web/session/refresh": {
       "post": {
-        "description": "Rotate the session cookie and get a new access token (401 without a valid session).",
+        "description": "Rotate the session cookie and get a new access token. Without a valid session: 401, and\nthe cookie is cleared so the browser stops sending a dead token.",
         "operationId": "web_refresh_api_v1_auth_web_session_refresh_post",
         "parameters": [
           {
@@ -3732,8 +3751,27 @@
     },
     "/api/v1/auth/web/verify": {
       "post": {
-        "description": "``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie.",
+        "description": "``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie, and the\nbrowser's previous session (if any) is revoked.",
         "operationId": "web_verify_api_v1_auth_web_verify_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "buddy_refresh",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buddy Refresh"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

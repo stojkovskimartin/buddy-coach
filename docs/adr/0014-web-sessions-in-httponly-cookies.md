@@ -23,13 +23,16 @@ but the same site.
   `POST /auth/web/login` and `POST /auth/web/verify` (the same rules, limits and errors as
   `/auth/login` and `/auth/verify`). The answer is `{access_token, token_type, expires_in}`; the
   refresh token comes only as the cookie `buddy_refresh`: `HttpOnly`, `SameSite=Strict`,
-  `Path=/api/v1/auth/web/session`, `Max-Age` of the refresh lifetime (30 days), `Secure` in
+  `Path=/api/v1/auth/web`, `Max-Age` of the refresh lifetime (30 days), `Secure` in
   staging and production (not in development and tests, which run over plain http on
   localhost). No `Domain`, so it stays with the API's host.
-- **Only two endpoints receive it:** `POST /auth/web/session/refresh` (rotates the cookie and
-  answers a new access token; 401 without a valid one) and `POST /auth/web/session/logout`
-  (revokes it and clears the cookie, 204 also without one). Rotation, the 10-second grace for
-  parallel refreshes and theft detection are the same code as for the phone app.
+- **Only the `/auth/web/*` endpoints receive it**, all behind the Origin check below:
+  `POST /auth/web/session/refresh` rotates the cookie and answers a new access token (401 without
+  a valid one, and the cookie is cleared); `POST /auth/web/session/logout` revokes it and clears
+  the cookie (204 also without one); `login` and `verify` revoke the browser's previous token (an
+  invalid one is ignored) before setting the new cookie, so a replaced session does not stay
+  usable for 30 days. Rotation, the 10-second grace for parallel refreshes and theft detection
+  are the same code as for the phone app.
 - **The access token stays a bearer token in memory**, not a cookie. Every other endpoint keeps
   one way to authenticate (a header a page from another site cannot add), so none of them needs a
   CSRF defence and the phone app's path is untouched. The cost is a silent refresh after every
@@ -49,8 +52,10 @@ but the same site.
   which also revokes every refresh token) and account deletion answer with an expired cookie.
 - **Web client:** `BuddyClient({transport: "cookie"})` sends `credentials: "include"` on the
   calls that set or clear the cookie, keeps the access token in a field, refreshes on load and once
-  on a 401, and takes a browser-wide Web Lock for a refresh so two tabs never rotate the cookie at
-  the same moment. Logout tells the other tabs through a `BroadcastChannel`. Nothing of the
+  on a 401 (only a 401 from the refresh ends the session; a 403 or a server error does not), and
+  takes a browser-wide Web Lock for a refresh so two tabs never rotate the cookie at the same
+  moment. Logout tells the other tabs through a `BroadcastChannel`; they drop their access token
+  too. Nothing of the
   session is in `localStorage` or `sessionStorage`; tokens an older version left there are removed
   on load.
 
@@ -73,5 +78,11 @@ but the same site.
   removed); the phone app is unaffected.
 - Development needs the web app and the API on the same site: both on `localhost` (or both on
   `127.0.0.1`), any ports. `127.0.0.1` against `localhost` is another site, and the browser
-  drops a `SameSite=Strict` cookie; the end-to-end tests point the web app at `localhost` for
-  this reason.
+  drops a `SameSite=Strict` cookie; the end-to-end tests run the API and the web app on
+  `localhost` for this reason.
+- A browser without Web Locks (`navigator.locks`, only very old ones) refreshes in each tab
+  without the lock. Tabs refreshing at the same moment send the same cookie: the 10-second grace
+  lets each succeed, the browser keeps the last cookie and the other new token stays unused until
+  it expires. A refresh that reaches the server more than 10 seconds after another tab rotated
+  the cookie counts as reuse and ends every session of the account; the user logs in again. No
+  second mutex is added for these browsers.

@@ -229,6 +229,12 @@ export class BuddyClient {
     return (await this.refreshOnce()) === "refreshed";
   }
 
+  /** Drop the in-memory access token of a cookie session without calling the server, e.g. when
+   * another tab has logged out (the cookie is already gone). The phone app keeps its tokens. */
+  forgetAccessToken(): void {
+    this.accessToken = null;
+  }
+
   async logout(): Promise<void> {
     if (this.options.transport === "cookie") {
       this.accessToken = null;
@@ -618,7 +624,9 @@ export class BuddyClient {
       this.accessToken = result.data.access_token;
       return "refreshed";
     }
-    if (result.response.status === 401 || result.response.status === 403) {
+    // Only 401 means the session is gone; a 403 (e.g. origin_not_allowed, a misconfigured
+    // deployment) or a server error is no reason to log the user out.
+    if (result.response.status === 401) {
       this.accessToken = null;
       return "expired";
     }

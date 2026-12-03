@@ -13,8 +13,9 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Cookie, Depends, Header, Response, status
+from fastapi.responses import JSONResponse
 
-from buddy_coach.core.errors import AuthenticationError
+from buddy_coach.core.errors import AuthenticationError, problem_response
 from buddy_coach.core.mail import mail_locale
 from buddy_coach.identity.deps import (
     SESSION_COOKIE,
@@ -162,6 +163,20 @@ def _web_session(response: Response, pair: TokenPair, settings: SettingsDep) -> 
 SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE, max_length=2048)]
 
 
+async def _new_web_session(
+    service: IdentityService,
+    pair: TokenPair,
+    previous: str | None,
+    response: Response,
+    settings: SettingsDep,
+) -> AccessTokenOut:
+    """Start a web session after a login, revoking the session this browser had before (an
+    invalid or already revoked one is ignored), so its cookie cannot outlive the new one."""
+    if previous:
+        await service.logout(previous)
+    return _web_session(response, pair, settings)
+
+
 @web.post("/login", response_model=AccessTokenOut, responses={**WEB_ORIGIN, **TOO_MANY})
 async def web_login(
     body: LoginRequest,
@@ -170,10 +185,13 @@ async def web_login(
     ip: ClientIpDep,
     response: Response,
     settings: SettingsDep,
+    previous: SessionCookie = None,
 ) -> AccessTokenOut:
-    """Log in from the web app: the refresh token goes into an httpOnly cookie."""
+    """Log in from the web app: the refresh token goes into an httpOnly cookie, and the
+    browser's previous session (if any) is revoked."""
     await limiter.check(AttemptAction.LOGIN, ip, normalise_email(body.email))
-    return _web_session(response, await service.login(body.email, body.password), settings)
+    pair = await service.login(body.email, body.password)
+    return await _new_web_session(service, pair, previous, response, settings)
 
 
 @web.post(
@@ -186,11 +204,13 @@ async def web_verify(
     ip: ClientIpDep,
     response: Response,
     settings: SettingsDep,
+    previous: SessionCookie = None,
 ) -> AccessTokenOut:
-    """``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie."""
+    """``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie, and the
+    browser's previous session (if any) is revoked."""
     await limiter.check(AttemptAction.VERIFY, ip, normalise_email(body.email))
     pair = await service.verify_email(body.email, body.code, body.password)
-    return _web_session(response, pair, settings)
+    return await _new_web_session(service, pair, previous, response, settings)
 
 
 @web.post("/session/refresh", response_model=AccessTokenOut, responses=WEB_ORIGIN)
@@ -199,11 +219,17 @@ async def web_refresh(
     response: Response,
     settings: SettingsDep,
     refresh_token: SessionCookie = None,
-) -> AccessTokenOut:
-    """Rotate the session cookie and get a new access token (401 without a valid session)."""
-    if not refresh_token:
-        raise AuthenticationError("No session.")
-    return _web_session(response, await service.refresh(refresh_token), settings)
+) -> AccessTokenOut | JSONResponse:
+    """Rotate the session cookie and get a new access token. Without a valid session: 401, and
+    the cookie is cleared so the browser stops sending a dead token."""
+    try:
+        if not refresh_token:
+            raise AuthenticationError("No session.")
+        return _web_session(response, await service.refresh(refresh_token), settings)
+    except AuthenticationError as exc:
+        refused = problem_response(exc)
+        clear_session_cookie(refused, settings)
+        return refused
 
 
 @web.post("/session/logout", status_code=status.HTTP_204_NO_CONTENT, responses=WEB_ORIGIN)

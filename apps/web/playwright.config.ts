@@ -12,7 +12,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8100);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 4180);
-export const API_URL = `http://127.0.0.1:${API_PORT}`;
+/** "localhost" like the web app: the same site, so the SameSite=Strict session cookie is set and
+ * sent (127.0.0.1 would be another site). */
+export const API_URL = `http://localhost:${API_PORT}`;
 export const WEB_URL = `http://localhost:${WEB_PORT}`;
 export const API_DIR = resolve(import.meta.dirname, "../../services/api");
 const RESET_DB = resolve(import.meta.dirname, "e2e/reset_db.py");
@@ -91,7 +93,7 @@ export default defineConfig({
     {
       name: "api",
       cwd: WORK_DIR,
-      command: `${uvRun} python "${RESET_DB}" && ${uvRun} uvicorn buddy_coach.main:app --host 127.0.0.1 --port ${API_PORT} --no-access-log`,
+      command: `${uvRun} python "${RESET_DB}" && ${uvRun} uvicorn buddy_coach.main:app --host localhost --port ${API_PORT} --no-access-log`,
       url: `${API_URL}/health/live`,
       env: apiEnv,
       timeout: 120_000,
@@ -103,9 +105,7 @@ export default defineConfig({
       // A production build (with its Content Security Policy), kept apart from dist/.
       command: `pnpm exec vite build --outDir ${WEB_DIST} && pnpm exec vite preview --outDir ${WEB_DIST} --port ${WEB_PORT} --strictPort`,
       url: WEB_URL,
-      // "localhost" like the web app: the same site, so the SameSite=Strict session cookie is
-      // set and sent (127.0.0.1 would be another site). The tests' own API calls use API_URL.
-      env: { VITE_API_BASE_URL: `http://localhost:${API_PORT}` },
+      env: { VITE_API_BASE_URL: API_URL },
       timeout: 180_000,
       reuseExistingServer: false,
     },

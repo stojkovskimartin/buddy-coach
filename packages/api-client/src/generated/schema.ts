@@ -201,7 +201,8 @@ export interface paths {
         put?: never;
         /**
          * Web Login
-         * @description Log in from the web app: the refresh token goes into an httpOnly cookie.
+         * @description Log in from the web app: the refresh token goes into an httpOnly cookie, and the
+         *     browser's previous session (if any) is revoked.
          */
         post: operations["web_login_api_v1_auth_web_login_post"];
         delete?: never;
@@ -241,7 +242,8 @@ export interface paths {
         put?: never;
         /**
          * Web Refresh
-         * @description Rotate the session cookie and get a new access token (401 without a valid session).
+         * @description Rotate the session cookie and get a new access token. Without a valid session: 401, and
+         *     the cookie is cleared so the browser stops sending a dead token.
          */
         post: operations["web_refresh_api_v1_auth_web_session_refresh_post"];
         delete?: never;
@@ -261,7 +263,8 @@ export interface paths {
         put?: never;
         /**
          * Web Verify
-         * @description ``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie.
+         * @description ``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie, and the
+         *     browser's previous session (if any) is revoked.
          */
         post: operations["web_verify_api_v1_auth_web_verify_post"];
         delete?: never;
@@ -2894,7 +2897,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                buddy_refresh?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -3015,7 +3020,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                buddy_refresh?: string | null;
+            };
         };
         requestBody: {
             content: {

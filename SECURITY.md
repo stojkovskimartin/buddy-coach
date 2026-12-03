@@ -33,7 +33,7 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
 - A password reset revokes every refresh token; access tokens already issued stay valid until they
   expire (15 minutes at most).
 - The web app's refresh token is only in an httpOnly, SameSite=Strict cookie (Secure outside
-  development) sent to the refresh and logout endpoints alone; its access token is only in
+  development) sent to the `/auth/web/*` endpoints alone (a new login revokes the previous one); its access token is only in
   memory, never in `localStorage` or `sessionStorage`. Those endpoints refuse any `Origin` not in
   `BUDDY_CORS_ORIGINS` (CSRF), and CORS allows credentials for those origins only, never `*`.
   Logout, a password reset and account deletion clear the cookie. The phone app keeps its tokens

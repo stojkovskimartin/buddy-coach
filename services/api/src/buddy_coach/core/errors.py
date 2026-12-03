@@ -157,10 +157,9 @@ def _problem(
     )
 
 
-async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, DomainError)  # noqa: S101  # registered only for DomainError
-    if isinstance(exc, PhotoUnreadableError):
-        logger.error("photo_unreadable", extra={"user_id": exc.user_id, "photo_id": exc.photo_id})
+def problem_response(exc: DomainError) -> JSONResponse:
+    """The problem-details response for a domain error, for an endpoint that must add to it
+    (e.g. a cookie) instead of letting the error handler answer."""
     return _problem(
         exc.status_code,
         exc.title,
@@ -169,6 +168,13 @@ async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
         headers=exc.headers(),
         **exc.problem_extra(),
     )
+
+
+async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, DomainError)  # noqa: S101  # registered only for DomainError
+    if isinstance(exc, PhotoUnreadableError):
+        logger.error("photo_unreadable", extra={"user_id": exc.user_id, "photo_id": exc.photo_id})
+    return problem_response(exc)
 
 
 async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:

@@ -106,7 +106,7 @@ Accounts v2 (ADR-0011) lives in `identity`:
   `email_not_verified`, only after a correct password. A password reset works the same way with a
   `reset` code and revokes every refresh token.
 - Web sessions (ADR-0014): `/auth/web/*` in `identity/router.py` put the refresh token into the
-  httpOnly cookie `buddy_refresh` (path `/api/v1/auth/web/session`) and answer only the access
+  httpOnly cookie `buddy_refresh` (path `/api/v1/auth/web`; a new login revokes the previous one) and answer only the access
   token; `identity.deps` holds the cookie helpers and the `Origin` check against
   `BUDDY_CORS_ORIGINS`, and `POST /account/delete` (privacy) clears the cookie through them. The
   phone app's bearer endpoints are unchanged; both use the same service (rotation, grace, theft

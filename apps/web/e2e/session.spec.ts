@@ -16,7 +16,7 @@ test("keeps the session in an httpOnly cookie across a reload, out of reach of s
   await newAthlete(page, "session");
 
   const [cookie] = (await context.cookies()).filter((c) => c.name === "buddy_refresh");
-  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict", path: "/api/v1/auth/web/session" });
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict", path: "/api/v1/auth/web" });
   const seen = await visibleToScripts(page);
   expect(seen.cookies).not.toContain("buddy_refresh");
   expect(seen.storage.join("\n")).not.toContain(cookie?.value ?? "missing");

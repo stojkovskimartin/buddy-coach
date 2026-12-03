@@ -796,6 +796,42 @@ describe("BuddyClient with the web cookie session", () => {
     expect(onSessionExpired).toHaveBeenCalledOnce();
   });
 
+  it("keeps the session when the refresh is refused with 403, without ending it", async () => {
+    const onSessionExpired = vi.fn();
+    const api = fakeApi({
+      "POST /api/v1/auth/web/login": () => json(200, access(1)),
+      "GET /api/v1/goals": () => json(401, { code: "unauthenticated", detail: "expired" }),
+      "POST /api/v1/auth/web/session/refresh": () =>
+        json(403, { code: "origin_not_allowed", detail: "This request must come from the web app." }),
+    });
+    const client = cookieClient(api, onSessionExpired);
+    await client.login("a@b.ch", "long-password");
+
+    await expect(client.restoreSession()).resolves.toBe(false);
+    await expect(client.listGoals()).rejects.toMatchObject({ status: 401 });
+
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    // The access token was kept: the request after the refused refresh still carried it.
+    const goals = api.calls.find((call) => call.url.endsWith("/api/v1/goals"));
+    expect(goals?.headers.get("Authorization")).toBe("Bearer access-1");
+  });
+
+  it("forgets the access token when told to, without calling the server", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/login": () => json(200, access(1)),
+      "GET /api/v1/goals": (req) =>
+        req.headers.get("Authorization") ? json(200, []) : json(401, { code: "unauthenticated", detail: "none" }),
+      "POST /api/v1/auth/web/session/refresh": () => json(401, { code: "unauthenticated", detail: "No session." }),
+    });
+    const client = cookieClient(api);
+    await client.login("a@b.ch", "long-password");
+
+    client.forgetAccessToken();
+    await expect(client.listGoals()).rejects.toMatchObject({ status: 401 });
+
+    expect(api.calls[1]?.headers.get("Authorization")).toBeNull();
+  });
+
   it("takes the browser-wide lock for a refresh, so tabs never rotate the cookie at once", async () => {
     const request = vi.fn((_name: string, task: () => Promise<unknown>) => task());
     vi.stubGlobal("navigator", { locks: { request } });

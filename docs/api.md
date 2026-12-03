@@ -50,9 +50,10 @@ refresh token never reaches the page.
 - `POST /auth/web/login` and `POST /auth/web/verify` take the same bodies, limits and errors as
   `/auth/login` and `/auth/verify` and answer `{access_token, token_type, expires_in}`; the
   refresh token comes as the cookie `buddy_refresh` (`HttpOnly; SameSite=Strict;
-  Path=/api/v1/auth/web/session`, `Secure` in staging and production, 30 days).
+  Path=/api/v1/auth/web`, `Secure` in staging and production, 30 days). If the browser already
+  sends a session cookie, its token is revoked first (an invalid one is ignored).
 - `POST /auth/web/session/refresh` (no body) rotates the cookie and answers a new access token;
-  401 without a valid cookie. Rotation, the 10-second grace and theft detection are those of step 5.
+  401 without a valid cookie, and the answer clears it. Rotation, the 10-second grace and theft detection are those of step 5.
 - `POST /auth/web/session/logout` (no body) revokes the cookie's token and clears it; 204.
 - Every `/auth/web/*` request needs an `Origin` listed in `BUDDY_CORS_ORIGINS`, else 403
   `origin_not_allowed`. Cross-origin calls (development) send `credentials: "include"`.
