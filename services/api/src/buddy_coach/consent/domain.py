@@ -1,4 +1,4 @@
-"""Consent purposes, their current versions and who receives data for the AI coach. Pure."""
+"""Consent purposes, their current versions and who receives data for the AI features. Pure."""
 
 from __future__ import annotations
 
@@ -11,11 +11,13 @@ class ConsentPurpose(StrEnum):
 
     HEALTH_DATA = "health_data"  # processing health data at all; given at registration
     AI_COACH = "ai_coach"  # sending the coach's task context to the AI provider
+    FOOD_PHOTOS_AI = "food_photos_ai"  # sending a meal photo to the vision model
 
 
 CURRENT_VERSIONS: dict[ConsentPurpose, int] = {
     ConsentPurpose.HEALTH_DATA: 1,
     ConsentPurpose.AI_COACH: 1,
+    ConsentPurpose.FOOD_PHOTOS_AI: 1,
 }
 """Raise a purpose's version when what it covers changes: everyone is asked again."""
 
@@ -45,11 +47,28 @@ def ai_recipient(provider: str, base_url: str | None) -> str:
     if provider == "anthropic":
         return ANTHROPIC_RECIPIENT
     if provider == "openai_compatible":
-        try:
-            host = (urlsplit(base_url or "").hostname or "").lower()
-        except ValueError:  # e.g. an invalid IPv6 literal
-            host = ""
-        if host in LOCAL_HOSTS:
-            return NO_RECIPIENT_LOCAL
-        return host or UNKNOWN_RECIPIENT
+        return _host_label(base_url)
     return NO_RECIPIENT_DEV
+
+
+def vision_recipient(provider: str, base_url: str | None) -> str | None:
+    """Who receives meal photos for food recognition, as shown before the user allows it.
+
+    ``provider`` is the configured vision provider (off, dev, openai_compatible); None when food
+    recognition is off. Like ``ai_recipient``, never the URL itself.
+    """
+    if provider == "openai_compatible":
+        return _host_label(base_url)
+    if provider == "dev":
+        return NO_RECIPIENT_DEV
+    return None
+
+
+def _host_label(base_url: str | None) -> str:
+    try:
+        host = (urlsplit(base_url or "").hostname or "").lower()
+    except ValueError:  # e.g. an invalid IPv6 literal
+        host = ""
+    if host in LOCAL_HOSTS:
+        return NO_RECIPIENT_LOCAL
+    return host or UNKNOWN_RECIPIENT

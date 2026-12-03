@@ -135,6 +135,33 @@ export function AiConsentCard({
   onAllow: () => Promise<void>;
 }) {
   const { t } = useI18n();
+  return (
+    <ConsentCard
+      id="ai-consent-title"
+      title={t.coach.consentTitle}
+      text={t.coach.consentText(recipient === undefined ? t.privacy.aiRecipientUnknown : recipientLabel(recipient, t))}
+      stillOff={t.coach.stillOff}
+      onAllow={onAllow}
+    />
+  );
+}
+
+/** Asks for one consent, naming who receives the data: Allow, or Not now. */
+export function ConsentCard({
+  id,
+  title,
+  text,
+  stillOff,
+  onAllow,
+}: {
+  id: string;
+  title: string;
+  text: string;
+  /** Shown after "Not now". */
+  stillOff: string;
+  onAllow: () => Promise<void>;
+}) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,11 +178,9 @@ export function AiConsentCard({
   }
 
   return (
-    <section className="consent-card" aria-labelledby="ai-consent-title">
-      <h2 id="ai-consent-title">{t.coach.consentTitle}</h2>
-      <p>
-        {t.coach.consentText(recipient === undefined ? t.privacy.aiRecipientUnknown : recipientLabel(recipient, t))}
-      </p>
+    <section className="consent-card" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <p>{text}</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -169,7 +194,7 @@ export function AiConsentCard({
           {t.coach.notNow}
         </button>
       </div>
-      {declined && <p className="muted">{t.coach.stillOff}</p>}
+      {declined && <p className="muted">{stillOff}</p>}
     </section>
   );
 }

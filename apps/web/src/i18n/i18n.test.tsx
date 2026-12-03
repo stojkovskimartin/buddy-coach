@@ -55,6 +55,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
       totals: { kcal: 228, protein_g: 8, carbs_g: 36, fat_g: 4 },
     })),
     listPhotos: vi.fn(async () => []),
+    recognitionStatus: vi.fn(async () => ({ enabled: false, provider_label: null })),
     getConsents: vi.fn(async () => ({
       consents: [
         { purpose: "health_data" as const, granted: true, current: true, changed_at: "2026-11-18T10:00:00Z" },
@@ -141,6 +142,31 @@ describe("Macedonian", () => {
     expect(await screen.findByRole("heading", { name: "Појадок" })).toBeInTheDocument();
     expect(screen.getByText(/60 г · 228 ккал/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Додади храна" })).toBeInTheDocument();
+  });
+
+  it("asks for the food-photo consent and shows the estimates in Macedonian", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    const client = api({
+      listPhotos: vi.fn(async () => [
+        { id: "p1", kind: "meal" as const, day: "2026-11-20", width: 1280, height: 960, created_at: "x" },
+      ]),
+      photoImage: vi.fn(async () => new Blob(["jpeg"])),
+      recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: "none: a model on this server" })),
+      recognisePhoto: vi.fn(async () => ({
+        dish: "Pasta with tomato sauce",
+        items: [{ name: "pasta", grams: 180 }],
+        provider: "dev" as const,
+      })),
+      setConsent: vi.fn(async (purpose, granted) => ({ purpose, granted, current: granted, changed_at: "x" })),
+    });
+    renderIn("/food", client, true, "mk");
+    await userEvent.click(await screen.findByRole("button", { name: "Препознај ја храната на фотографијата од оброк 1" }));
+    const card = await screen.findByRole("region", { name: "Да дозволиш препознавање храна од фотографии?" });
+    expect(card).toHaveTextContent("до: никој: модел на овој сервер");
+    await userEvent.click(within(card).getByRole("button", { name: "Дозволи" }));
+    expect(await screen.findByLabelText("Грамови (проценка — провери)")).toHaveValue("180");
+    expect(screen.getByRole("button", { name: "Најди pasta во Open Food Facts" })).toBeInTheDocument();
   });
 
   it("names the progress periods in Macedonian", async () => {

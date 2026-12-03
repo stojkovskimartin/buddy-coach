@@ -30,6 +30,9 @@ from buddy_coach.media.router import router as media_router
 from buddy_coach.nutrition.router import router as nutrition_router
 from buddy_coach.privacy.router import router as privacy_router
 from buddy_coach.profile.router import router as profile_router
+from buddy_coach.recognition.deps import install_recognition
+from buddy_coach.recognition.providers import VisionProvider
+from buddy_coach.recognition.router import router as recognition_router
 from buddy_coach.workouts.router import router as workouts_router
 
 API_PREFIX = "/api/v1"
@@ -41,8 +44,10 @@ def create_app(
     database: Database | None = None,
     event_bus: EventBus | None = None,
     llm_provider: LLMProvider | None = None,
+    vision_provider: VisionProvider | None = None,
 ) -> FastAPI:
-    """Build the FastAPI app. Tests pass their own settings, database, event bus and LLM."""
+    """Build the FastAPI app. Tests pass their own settings, database, event bus, LLM and
+    vision model."""
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -66,9 +71,10 @@ def create_app(
         settings.database_url, pool_size=settings.database_pool_size
     )
     app.state.event_bus = event_bus or InProcessEventBus()
-    # One pooled client for calls to connected services (Withings), closed on shutdown.
+    # One pooled client for calls to connected services and the vision model, closed on shutdown.
     app.state.http = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
     install_coach(app, settings, llm_provider)
+    install_recognition(app, settings, vision_provider)
 
     app.add_middleware(
         CORSMiddleware,
@@ -91,6 +97,7 @@ def create_app(
     api.include_router(body_router)
     api.include_router(meals_router)
     api.include_router(media_router)
+    api.include_router(recognition_router)
     api.include_router(integrations_router)
     api.include_router(coach_router)
     api.include_router(privacy_router)

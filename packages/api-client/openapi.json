@@ -507,7 +507,8 @@
         "description": "What the user consents to. Each purpose is asked for and withdrawn on its own.",
         "enum": [
           "health_data",
-          "ai_coach"
+          "ai_coach",
+          "food_photos_ai"
         ],
         "title": "ConsentPurpose",
         "type": "string"
@@ -1913,6 +1914,81 @@
         "title": "ReadinessOut",
         "type": "object"
       },
+      "RecognisedItemOut": {
+        "description": "One food on the photo.",
+        "properties": {
+          "grams": {
+            "description": "The model's estimate, rounded to 5 g; the user checks it",
+            "title": "Grams",
+            "type": "integer"
+          },
+          "name": {
+            "description": "A generic English food name, to check and search for",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "grams"
+        ],
+        "title": "RecognisedItemOut",
+        "type": "object"
+      },
+      "RecognitionOut": {
+        "description": "What the vision model saw. Nothing is logged until the user adds each item to a meal.",
+        "properties": {
+          "dish": {
+            "title": "Dish",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecognisedItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/VisionProviderName",
+            "description": "'dev': a fixed development result, not from a model"
+          }
+        },
+        "required": [
+          "dish",
+          "items",
+          "provider"
+        ],
+        "title": "RecognitionOut",
+        "type": "object"
+      },
+      "RecognitionStatusOut": {
+        "description": "Whether food recognition is on, and who receives the photos.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "provider_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who receives meal photos, e.g. a host name; 'none: \u2026' when nothing leaves the server; null when recognition is off",
+            "title": "Provider Label"
+          }
+        },
+        "required": [
+          "enabled",
+          "provider_label"
+        ],
+        "title": "RecognitionStatusOut",
+        "type": "object"
+      },
       "RefreshRequest": {
         "description": "Exchange a refresh token for a new token pair (the old one is revoked).",
         "properties": {
@@ -2221,6 +2297,16 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VisionProviderName": {
+        "description": "Which vision model recognises food on meal photos.",
+        "enum": [
+          "off",
+          "dev",
+          "openai_compatible"
+        ],
+        "title": "VisionProviderName",
+        "type": "string"
       },
       "WeightHistoryOut": {
         "description": "Measurements in a range (newest first) and the trend (oldest first).",
@@ -3642,6 +3728,33 @@
         ]
       }
     },
+    "/api/v1/food-recognition/status": {
+      "get": {
+        "description": "Whether this server recognises food on meal photos, and who receives the photos.",
+        "operationId": "recognition_status_api_v1_food_recognition_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecognitionStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recognition Status",
+        "tags": [
+          "recognition"
+        ]
+      }
+    },
     "/api/v1/goals": {
       "get": {
         "description": "List the caller's goals, newest first.",
@@ -4556,6 +4669,70 @@
         "summary": "Photo Image",
         "tags": [
           "photos"
+        ]
+      }
+    },
+    "/api/v1/photos/{photo_id}/recognition": {
+      "post": {
+        "description": "The dish and foods on a meal photo, as estimates for the user to check. Needs the\nfood_photos_ai consent. The photo goes to the vision model shrunk to 768 px, without\nmetadata; nothing is stored or logged.",
+        "operationId": "recognise_photo_api_v1_photos__photo_id__recognition_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Photo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecognitionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not allowed yet (consent_required, purpose food_photos_ai)"
+          },
+          "404": {
+            "description": "Recognition is off, or not one of your meal photos"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Your previous photo is still being recognised (recognition_busy)"
+          },
+          "502": {
+            "description": "The vision model failed or answered unusably (provider_error)"
+          },
+          "503": {
+            "description": "Too many photos wait for the model (recognition_unavailable)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recognise Photo",
+        "tags": [
+          "recognition"
         ]
       }
     },

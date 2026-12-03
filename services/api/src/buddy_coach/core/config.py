@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
@@ -32,6 +33,14 @@ class LLMProviderName(StrEnum):
     OPENAI_COMPATIBLE = "openai_compatible"  # Ollama, LM Studio, Groq, Gemini, OpenRouter
 
 
+class VisionProviderName(StrEnum):
+    """Which vision model recognises food on meal photos."""
+
+    OFF = "off"
+    DEV = "dev"  # fixed result, no model; development and tests only
+    OPENAI_COMPATIBLE = "openai_compatible"  # Ollama, LM Studio or a hosted vision model
+
+
 def _is_http_url(value: str | None) -> bool:
     """True for an http(s) URL with a host name."""
     try:
@@ -39,6 +48,28 @@ def _is_http_url(value: str | None) -> bool:
         return parts.scheme in {"http", "https"} and bool(parts.hostname)
     except ValueError:
         return False
+
+
+_LOCAL_NAMES = frozenset({"localhost", "host.docker.internal"})
+
+
+def _is_https_or_local(value: str | None) -> bool:
+    """True for https, or for http to this machine or a private network: a loopback or private
+    address, ``localhost``, or a name without a dot (a container on the same Docker network)."""
+    try:
+        parts = urlsplit(value or "")
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return False
+    if parts.scheme == "https":
+        return True
+    if host in _LOCAL_NAMES or (host and "." not in host):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
 
 
 class Settings(BaseSettings):
@@ -65,6 +96,11 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     llm_base_url: str | None = None  # openai_compatible, e.g. http://localhost:11434/v1
     llm_api_key: SecretStr | None = None  # openai_compatible; local servers need none
+    vision_provider: VisionProviderName = VisionProviderName.OFF
+    """Food recognition on meal photos; off unless configured."""
+    vision_base_url: str | None = None  # openai_compatible, e.g. http://localhost:11434/v1
+    vision_model: str | None = None  # openai_compatible, e.g. qwen2.5vl:7b
+    vision_api_key: SecretStr | None = None  # local servers need none
     media_dir: str = "./media"  # photos on local disk; an S3-compatible store later
     meal_photo_retention_days: int = Field(default=90, ge=1, le=3650)
     # Direct account connections: tokens are encrypted with this Fernet key; a provider is
@@ -158,6 +194,23 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _vision_is_configured(self) -> Settings:
+        if self.vision_provider is VisionProviderName.DEV and self.environment not in {
+            Environment.DEVELOPMENT,
+            Environment.TEST,
+        }:
+            msg = "the dev vision provider is for development and tests only"
+            raise ValueError(msg)
+        if self.vision_provider is VisionProviderName.OPENAI_COMPATIBLE:
+            if not _is_http_url(self.vision_base_url):
+                msg = "vision_base_url must be an http(s) URL with a host"
+                raise ValueError(msg)
+            if not (self.vision_model or "").strip():
+                msg = "vision_model is required when vision_provider is 'openai_compatible'"
+                raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _production_is_not_a_dev_setup(self) -> Settings:
         if not self.is_production:
             return self
@@ -166,6 +219,17 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         if not all(origin.startswith("https://") for origin in self.cors_origins):
             msg = "cors_origins must all be https in production"
+            raise ValueError(msg)
+        # Prompts, health context and meal photos never cross the internet unencrypted.
+        if self.llm_provider is LLMProviderName.OPENAI_COMPATIBLE and not _is_https_or_local(
+            self.llm_base_url
+        ):
+            msg = "llm_base_url must be https in production unless the model runs locally"
+            raise ValueError(msg)
+        if self.vision_provider is VisionProviderName.OPENAI_COMPATIBLE and not _is_https_or_local(
+            self.vision_base_url
+        ):
+            msg = "vision_base_url must be https in production unless the model runs locally"
             raise ValueError(msg)
         return self
 

@@ -1,5 +1,5 @@
 import type { Photo, PhotoKind } from "@buddy/api-client";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
@@ -43,11 +43,14 @@ export function PhotoStrip({
   title,
   range,
   canAdd = true,
+  action,
 }: {
   kind: PhotoKind;
   title: string;
   range?: { from: string; to: string };
   canAdd?: boolean;
+  /** Something to offer under each photo (e.g. "Recognise"); `n` counts from 1. */
+  action?: ((photo: Photo, n: number) => ReactNode) | undefined;
 }) {
   const { api } = useSession();
   const { t } = useI18n();
@@ -105,7 +108,7 @@ export function PhotoStrip({
       )}
       {photos.length > 0 && (
         <ul className="photo-grid">
-          {photos.map((p) => (
+          {photos.map((p, index) => (
             <li key={p.id}>
               <button
                 type="button"
@@ -115,6 +118,7 @@ export function PhotoStrip({
               >
                 <PhotoImage photo={p} size="thumb" alt={t.photos.alt(title, p.day)} />
               </button>
+              {action?.(p, index + 1)}
             </li>
           ))}
         </ul>

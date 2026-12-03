@@ -282,6 +282,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/food-recognition/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recognition Status
+         * @description Whether this server recognises food on meal photos, and who receives the photos.
+         */
+        get: operations["recognition_status_api_v1_food_recognition_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/goals": {
         parameters: {
             query?: never;
@@ -572,6 +592,28 @@ export interface paths {
         get: operations["photo_image_api_v1_photos__photo_id__image_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/photos/{photo_id}/recognition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recognise Photo
+         * @description The dish and foods on a meal photo, as estimates for the user to check. Needs the
+         *     food_photos_ai consent. The photo goes to the vision model shrunk to 768 px, without
+         *     metadata; nothing is stored or logged.
+         */
+        post: operations["recognise_photo_api_v1_photos__photo_id__recognition_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1127,7 +1169,7 @@ export interface components {
          * @description What the user consents to. Each purpose is asked for and withdrawn on its own.
          * @enum {string}
          */
-        ConsentPurpose: "health_data" | "ai_coach";
+        ConsentPurpose: "health_data" | "ai_coach" | "food_photos_ai";
         /**
          * ConsentRecordOut
          * @description One consent decision, for the data export.
@@ -1739,6 +1781,47 @@ export interface components {
             score: number;
         };
         /**
+         * RecognisedItemOut
+         * @description One food on the photo.
+         */
+        RecognisedItemOut: {
+            /**
+             * Grams
+             * @description The model's estimate, rounded to 5 g; the user checks it
+             */
+            grams: number;
+            /**
+             * Name
+             * @description A generic English food name, to check and search for
+             */
+            name: string;
+        };
+        /**
+         * RecognitionOut
+         * @description What the vision model saw. Nothing is logged until the user adds each item to a meal.
+         */
+        RecognitionOut: {
+            /** Dish */
+            dish: string;
+            /** Items */
+            items: components["schemas"]["RecognisedItemOut"][];
+            /** @description 'dev': a fixed development result, not from a model */
+            provider: components["schemas"]["VisionProviderName"];
+        };
+        /**
+         * RecognitionStatusOut
+         * @description Whether food recognition is on, and who receives the photos.
+         */
+        RecognitionStatusOut: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Provider Label
+             * @description Who receives meal photos, e.g. a host name; 'none: …' when nothing leaves the server; null when recognition is off
+             */
+            provider_label: string | null;
+        };
+        /**
          * RefreshRequest
          * @description Exchange a refresh token for a new token pair (the old one is revoked).
          */
@@ -1896,6 +1979,12 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VisionProviderName
+         * @description Which vision model recognises food on meal photos.
+         * @enum {string}
+         */
+        VisionProviderName: "off" | "dev" | "openai_compatible";
         /**
          * WeightHistoryOut
          * @description Measurements in a range (newest first) and the trend (oldest first).
@@ -2698,6 +2787,26 @@ export interface operations {
             };
         };
     };
+    recognition_status_api_v1_food_recognition_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionStatusOut"];
+                };
+            };
+        };
+    };
     list_goals_api_v1_goals_get: {
         parameters: {
             query?: {
@@ -3252,6 +3361,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    recognise_photo_api_v1_photos__photo_id__recognition_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Not allowed yet (consent_required, purpose food_photos_ai) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recognition is off, or not one of your meal photos */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Your previous photo is still being recognised (recognition_busy) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The vision model failed or answered unusably (provider_error) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many photos wait for the model (recognition_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

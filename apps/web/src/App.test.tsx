@@ -14,6 +14,7 @@ import type {
   Profile,
   ProfileIn,
   ProviderStatus,
+  Recognition,
   TrainingLoad,
   Weight,
   WeightHistory,
@@ -78,11 +79,12 @@ type ConsentState = { granted: boolean; current: boolean; changed_at: string | n
 const GIVEN: ConsentState = { granted: true, current: true, changed_at: "2026-11-18T10:00:00Z" };
 const MISSING: ConsentState = { granted: false, current: false, changed_at: null };
 
-function consents(health = GIVEN, ai = GIVEN, recipient = "Anthropic (USA)"): Consents {
+function consents(health = GIVEN, ai = GIVEN, recipient = "Anthropic (USA)", photos = MISSING): Consents {
   return {
     consents: [
       { purpose: "health_data", ...health },
       { purpose: "ai_coach", ...ai },
+      { purpose: "food_photos_ai", ...photos },
     ],
     ai_recipient: recipient,
   };
@@ -127,6 +129,8 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     listPhotos: vi.fn(async (): Promise<Photo[]> => []),
     photoImage: vi.fn(async () => new Blob(["jpeg"], { type: "image/jpeg" })),
     deletePhoto: vi.fn(async () => undefined),
+    recognitionStatus: vi.fn(async () => ({ enabled: false, provider_label: null })),
+    recognisePhoto: vi.fn(async (): Promise<Recognition> => PASTA),
     uploadFit: vi.fn(async () => ({ created: 1, updated: 0, skipped: 0 })),
     workoutSources: vi.fn(async (): Promise<WorkoutSourceSummary[]> => []),
     weightSources: vi.fn(async (): Promise<WeightSourceSummary[]> => []),
@@ -190,6 +194,15 @@ function photoOf(id: string, kind: PhotoKind = "meal"): Photo {
 }
 
 const ZERO = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
+
+const PASTA: Recognition = {
+  dish: "Pasta with tomato sauce",
+  items: [
+    { name: "pasta", grams: 180 },
+    { name: "tomato sauce", grams: 100 },
+  ],
+  provider: "dev",
+};
 
 function mealOf(name: string, overrides: Partial<MealEntry> = {}): MealEntry {
   return {
@@ -324,6 +337,25 @@ describe("web app", () => {
   it("names the AI recipient in the privacy notice when logged in", async () => {
     renderAt("/privacy", fakeApi(), true);
     expect(await screen.findByText(/go to: Anthropic \(USA\)\./)).toBeInTheDocument();
+  });
+
+  it("names who receives meal photos in the privacy notice, where food recognition is on", async () => {
+    const api = fakeApi({
+      recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: "none: a model on this server" })),
+    });
+    renderAt("/privacy", api, true);
+    expect(
+      await screen.findByText(/Food recognition: the meal photo you choose, .* goes to: no one: a model on this server\./),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Recognising the food on a meal photo, only if you allow it/)).toBeInTheDocument();
+  });
+
+  it("leaves meal photos out of the recipients where food recognition is off", async () => {
+    const api = fakeApi();
+    renderAt("/privacy", api, true);
+    await screen.findByText(/go to: Anthropic \(USA\)\./);
+    await waitFor(() => expect(api.recognitionStatus).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(/^Food recognition:/)).not.toBeInTheDocument());
   });
 
   it("sends users without a profile to onboarding and saves it", async () => {
@@ -1018,6 +1050,143 @@ describe("web app", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(/No food with this barcode/);
     });
 
+    describe("food recognition on meal photos", () => {
+      // jsdom has no object URLs (for the photo thumbnails).
+      beforeEach(() => {
+        URL.createObjectURL = vi.fn(() => "blob:photo");
+        URL.revokeObjectURL = vi.fn();
+      });
+
+      const ON = { enabled: true, provider_label: "none: a model on this server" };
+      const withPhoto = (overrides: Partial<CoachApi> = {}) =>
+        fakeApi({
+          getTodayTargets: vi.fn(async () => TARGETS),
+          listPhotos: vi.fn(async () => [photoOf("p1")]),
+          recognitionStatus: vi.fn(async () => ON),
+          getConsents: vi.fn(async () => consents(GIVEN, GIVEN, "Anthropic (USA)", GIVEN)),
+          ...overrides,
+        });
+
+      it("offers no Recognise button when the server has it off", async () => {
+        const api = withPhoto({ recognitionStatus: vi.fn(async () => ({ enabled: false, provider_label: null })) });
+        renderAt("/food", api, true);
+        expect(await screen.findByRole("button", { name: /Open meal photos/ })).toBeInTheDocument();
+        await waitFor(() => expect(api.recognitionStatus).toHaveBeenCalled());
+        expect(screen.queryByRole("button", { name: /Recognise/ })).not.toBeInTheDocument();
+      });
+
+      it("offers no Recognise button on an earlier day", async () => {
+        const api = withPhoto();
+        renderAt("/food", api, true);
+        await screen.findByRole("button", { name: "Recognise the food on meal photo 1" });
+        fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2026-11-18" } });
+        await waitFor(() =>
+          expect(screen.queryByRole("button", { name: /Recognise/ })).not.toBeInTheDocument(),
+        );
+      });
+
+      it("asks for the consent naming the recipient, then shows editable estimates", async () => {
+        const api = withPhoto({ getConsents: vi.fn(async () => consents()) });
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        const card = await screen.findByRole("region", { name: "Allow food recognition on photos?" });
+        expect(card).toHaveTextContent("to: no one: a model on this server");
+        expect(api.recognisePhoto).not.toHaveBeenCalled();
+
+        await userEvent.click(within(card).getByRole("button", { name: "Allow" }));
+        expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", true);
+        expect(await screen.findByRole("heading", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
+        expect(api.recognisePhoto).toHaveBeenCalledWith("p1", expect.any(AbortSignal));
+        expect(screen.getByText(/Development recogniser/)).toBeInTheDocument();
+        const grams = screen.getAllByLabelText("Grams (estimate — check it)");
+        expect(grams.map((g) => (g as HTMLInputElement).value)).toEqual(["180", "100"]);
+        expect(api.logMeal).not.toHaveBeenCalled(); // nothing is logged until the user adds it
+      });
+
+      it("hands a row to the food search with its name and grams", async () => {
+        const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [OATS] }) }));
+        vi.stubGlobal("fetch", fetchMock);
+        const api = withPhoto();
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        const name = (await screen.findAllByRole("textbox", { name: "Food" }))[0]!;
+        await userEvent.clear(name);
+        await userEvent.type(name, "spaghetti");
+        await userEvent.clear(screen.getAllByLabelText("Grams (estimate — check it)")[0]!);
+        await userEvent.type(screen.getAllByLabelText("Grams (estimate — check it)")[0]!, "200");
+        await userEvent.click(screen.getByRole("button", { name: "Find spaghetti in Open Food Facts" }));
+
+        expect(screen.getByRole("textbox", { name: "Search food" })).toHaveValue("spaghetti");
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain("search_terms=spaghetti");
+        await userEvent.click(await screen.findByRole("button", { name: "Choose Oat flakes" }));
+        expect(screen.getByLabelText("Grams eaten")).toHaveValue("200");
+        expect(api.logMeal).not.toHaveBeenCalled();
+      });
+
+      it("hands a row to the typed-in form", async () => {
+        const api = withPhoto();
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Type in values for tomato sauce" }));
+        const form = screen.getByRole("form", { name: "Type in a food" });
+        expect(within(form).getByLabelText("Food")).toHaveValue("tomato sauce");
+        expect(within(form).getByLabelText("Grams eaten")).toHaveValue("100");
+        await userEvent.type(within(form).getByLabelText("Calories (kcal)"), "60");
+        await userEvent.click(within(form).getByRole("button", { name: /Add to/ }));
+        expect(api.logMeal).toHaveBeenCalledWith(
+          expect.objectContaining({ name: "tomato sauce", grams: 100, kcal: 60 }),
+        );
+      });
+
+      it("waits with a note on slow models and can be cancelled", async () => {
+        let signal: AbortSignal | undefined;
+        const api = withPhoto({
+          recognisePhoto: vi.fn((_: string, s?: AbortSignal) => {
+            signal = s;
+            return new Promise<Recognition>(() => undefined);
+          }),
+        });
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        expect(await screen.findByRole("status")).toHaveTextContent(/up to a minute on a local model/);
+        await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(signal?.aborted).toBe(true);
+        expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      });
+
+      it("asks only for the food-photo consent, never for another purpose", async () => {
+        const recognisePhoto = vi.fn(async (): Promise<Recognition> => {
+          throw new ApiError(403, "consent_required", "This needs your consent for 'health_data'.", "health_data");
+        });
+        const api = withPhoto({ recognisePhoto });
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("health_data");
+        expect(screen.queryByRole("region", { name: /Allow food recognition/ })).not.toBeInTheDocument();
+      });
+
+      it("keeps food names to 60 characters", async () => {
+        renderAt("/food", withPhoto(), true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        const [name] = await screen.findAllByRole("textbox", { name: "Food" });
+        expect(name).toHaveAttribute("maxLength", "60");
+      });
+
+      it("says when the photo could not be recognised, and can try again", async () => {
+        const recognisePhoto = vi
+          .fn()
+          .mockRejectedValueOnce(new ApiError(502, "provider_error", "Could not recognise the photo."))
+          .mockResolvedValueOnce({ ...PASTA, provider: "openai_compatible" });
+        renderAt("/food", withPhoto({ recognisePhoto }), true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not recognise the photo. Try again");
+        await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByRole("heading", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
+        expect(screen.queryByText(/Development recogniser/)).not.toBeInTheDocument();
+      });
+    });
+
     it("adds a typed-in food and checks the input first", async () => {
       const api = fakeApi();
       renderAt("/food", api, true);
@@ -1692,6 +1861,30 @@ describe("web app", () => {
       expect(api.setConsent).toHaveBeenCalledWith("ai_coach", false);
       await waitFor(() => expect(toggle).not.toBeChecked());
       expect(card.getByText(/Off: the coach does not answer\./)).toBeInTheDocument();
+    });
+
+    it("turns food recognition on photos on and off where the server offers it", async () => {
+      const api = fakeApi({
+        recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: "vision.example.com" })),
+      });
+      await openSettings(api);
+      const card = settingsCard("Privacy");
+      const toggle = await card.findByRole("switch", { name: "Allow food recognition on meal photos" });
+      expect(toggle).not.toBeChecked();
+      expect(card.getByText(/Off: no meal photo is sent for recognition\. Meal photos you choose go to: vision\.example\.com\./)).toBeInTheDocument();
+
+      await userEvent.click(toggle);
+      expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", true);
+      await waitFor(() => expect(toggle).toBeChecked());
+    });
+
+    it("has no food-photo switch where the server does not recognise food", async () => {
+      const api = fakeApi();
+      await openSettings(api);
+      const card = settingsCard("Privacy");
+      await card.findByRole("switch", { name: "Allow the AI coach" });
+      await waitFor(() => expect(api.recognitionStatus).toHaveBeenCalled());
+      expect(card.queryByRole("switch", { name: /food recognition/ })).not.toBeInTheDocument();
     });
 
     it("shows why the download failed", async () => {

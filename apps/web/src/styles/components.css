@@ -586,3 +586,55 @@ button.danger:hover:not(:disabled) {
 .consent-field .checkbox {
   align-items: flex-start;
 }
+
+/* Food recognition on a meal photo: waiting, then editable estimates */
+.photo-grid li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.recognition-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.recognition-wait p {
+  margin: 0;
+}
+.spinner {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.9s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.recognised {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.recognised li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.recognised .actions {
+  grid-column: 1 / -1;
+}

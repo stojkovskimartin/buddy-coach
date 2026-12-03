@@ -40,6 +40,8 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 - Every number comes from a tool (deterministic engine); the model never calculates.
 - Not a doctor: no diagnoses or medication; medical topics go to a professional.
 - Supplements only from `supplement_guidance`; iron and high-dose vitamin D need a blood test.
+- The coach never sees photos: it imports neither `media` nor `recognition` (an architecture
+  test). Food recognition on meal photos is a separate module with its own consent (ADR-0012).
 - Data sent to the model: age, sex, height, weight, experience, availability, structured goal
   fields, today's check-in answers and readiness, today's targets, the training load, food-diary
   totals and the weight trend. Never names, emails, ids or user-written free text (food names

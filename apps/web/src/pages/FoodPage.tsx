@@ -15,9 +15,19 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { LocalizedError, useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { PhotoStrip } from "./Photos";
+import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
 
 type Meal = MealEntry["meal"];
 const MEALS = Object.keys(MEAL_LABEL) as Meal[];
+
+/** A recognised food handed to "Add food": searched in Open Food Facts or typed in. */
+interface Prefill {
+  mode: "search" | "manual";
+  name: string;
+  grams: string;
+  /** Changes on every hand-over, so the same food can be handed over twice. */
+  id: number;
+}
 
 /** The food diary of one day: totals against today's targets, entries per meal, and adding food
  * from Open Food Facts (search or barcode) or typed in. */
@@ -29,6 +39,11 @@ export function FoodPage() {
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
+  const status = useRecognitionStatus();
+  const [recognising, setRecognising] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const handOver = (mode: Prefill["mode"]) => (name: string, grams: string) =>
+    setPrefill((p) => ({ mode, name, grams, id: (p?.id ?? 0) + 1 }));
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the page
@@ -61,6 +76,7 @@ export function FoodPage() {
   }
 
   const isToday = !picked || picked === targets?.day;
+  const canRecognise = isToday && status?.enabled === true;
 
   return (
     <main className="stack">
@@ -121,12 +137,36 @@ export function FoodPage() {
               title={t.food.mealPhotos}
               range={{ from: day.day, to: day.day }}
               canAdd={isToday}
+              action={
+                canRecognise
+                  ? (photo, n) => (
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={t.recognition.recogniseEntry(n)}
+                        onClick={() => setRecognising(photo.id)}
+                      >
+                        {t.recognition.recognise}
+                      </button>
+                    )
+                  : undefined
+              }
             />
+            {recognising && canRecognise && (
+              <PhotoRecognition
+                key={recognising}
+                photoId={recognising}
+                recipient={status.provider_label}
+                onFind={handOver("search")}
+                onType={handOver("manual")}
+                onClose={() => setRecognising(null)}
+              />
+            )}
             <p className="muted small">{t.food.photosNote}</p>
           </>
         )}
       </section>
-      {isToday && <AddFood onAdded={load} />}
+      {isToday && <AddFood onAdded={load} prefill={prefill} />}
     </main>
   );
 }
@@ -163,7 +203,7 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
   );
 }
 
-function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
+function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: Prefill | null }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   // Open Food Facts errors are English; other languages show their own text.
@@ -196,14 +236,35 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
     }
   }
 
+  const section = useRef<HTMLElement>(null);
+
+  const find = (text: string) =>
+    run(async () => {
+      setFood(null);
+      setResults(await lookup(() => searchFoods(text, fetch)));
+    });
+
   const search = (event: FormEvent) => {
     event.preventDefault();
     if (!query.trim()) return;
-    void run(async () => {
-      setFood(null);
-      setResults(await lookup(() => searchFoods(query, fetch)));
-    });
+    void find(query);
   };
+
+  // A recognised food: search for its name, or open the typed-in form with name and grams.
+  const handled = useRef<number | null>(null);
+  useEffect(() => {
+    if (!prefill || handled.current === prefill.id) return;
+    handled.current = prefill.id;
+    if (parseGrams(prefill.grams) !== null) setGrams(prefill.grams);
+    if (prefill.mode === "manual") {
+      setManual(true);
+    } else {
+      setManual(false);
+      setQuery(prefill.name);
+      void find(prefill.name);
+    }
+    section.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [prefill]); // only a new hand-over counts (`find` changes every render)
 
   const scan = (event: FormEvent) => {
     event.preventDefault();
@@ -240,7 +301,7 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
   const preview = food && g !== null ? portion(food.per100g, g) : null;
 
   return (
-    <section className="card" aria-labelledby="add-food-title">
+    <section className="card" aria-labelledby="add-food-title" ref={section}>
       <h2 id="add-food-title">{t.food.add}</h2>
       <label>
         {t.food.meal}
@@ -259,6 +320,8 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
       )}
       {manual ? (
         <ManualFood
+          key={prefill?.mode === "manual" ? prefill.id : 0}
+          initial={prefill?.mode === "manual" ? prefill : undefined}
           meal={meal}
           onDone={async () => {
             setManual(false);
@@ -347,10 +410,13 @@ function AddFood({ onAdded }: { onAdded: () => Promise<void> }) {
 }
 
 function ManualFood({
+  initial,
   meal,
   onDone,
   onCancel,
 }: {
+  /** A recognised food's name and grams. */
+  initial?: { name: string; grams: string } | undefined;
   meal: Meal;
   onDone: () => Promise<void>;
   onCancel: () => void;
@@ -358,8 +424,8 @@ function ManualFood({
   const { api } = useSession();
   const { t, s } = useI18n();
   const [fields, setFields] = useState({
-    name: "",
-    grams: "",
+    name: initial?.name ?? "",
+    grams: initial?.grams ?? "",
     kcal: "",
     protein_g: "",
     carbs_g: "",

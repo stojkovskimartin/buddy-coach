@@ -297,6 +297,32 @@ const en = {
     chooseAvatar: "Choose a profile picture",
     add: "Add a photo",
   },
+  recognition: {
+    recognise: "Recognise",
+    recogniseEntry: (n: number) => `Recognise the food on meal photo ${n}`,
+    title: "Food on the photo",
+    running: "Recognising the food…",
+    slow: "This can take up to a minute on a local model.",
+    devNote: "Development recogniser: a fixed example, not what is on your photo.",
+    intro:
+      "Check each food and its grams, then find it in Open Food Facts or type in its values. Nothing is " +
+      "added until you add it to a meal.",
+    name: "Food",
+    grams: "Grams (estimate — check it)",
+    find: "Find in Open Food Facts",
+    findEntry: (name: string) => `Find ${name} in Open Food Facts`,
+    type: "Type in values",
+    typeEntry: (name: string) => `Type in values for ${name}`,
+    failed: "Could not recognise the photo. Try again, or add the food yourself.",
+    busy: "A photo is already being recognised (a cancelled one may still be finishing). Try again in a minute.",
+    unavailable: "Food recognition is busy right now. Try again in a minute.",
+    consentTitle: "Allow food recognition on photos?",
+    consentText: (recipient: string) =>
+      `To recognise the food, the app sends this meal photo, made smaller and without location or camera ` +
+      `data, to: ${recipient}. Nothing else goes with it: no name, e-mail or other data. You can turn this ` +
+      `off in Settings.`,
+    stillOff: "Food recognition stays off until you allow it.",
+  },
   connections: {
     title: "Connections",
     intro: "Bring in workouts from your watch and weight from your scale. Everything else is calculated from them.",
@@ -444,6 +470,9 @@ const en = {
     aiGiven: (date: string) => `Allowed on ${date}.`,
     aiOff: "Off: the coach does not answer.",
     aiRecipient: (recipient: string) => `The coach's data goes to: ${recipient}.`,
+    photosLabel: "Allow food recognition on meal photos",
+    photosOff: "Off: no meal photo is sent for recognition.",
+    photosRecipient: (recipient: string) => `Meal photos you choose go to: ${recipient}.`,
     healthLine: "Processing of health data: needed to use the app — withdraw by deleting your account.",
     noticeLink: "Read the privacy notice",
   },
@@ -485,14 +514,17 @@ const en = {
     purposes: [
       "Calculating your food targets, readiness and training load, and showing your progress.",
       "Answering your questions in the AI coach, only if you allow it.",
+      "Recognising the food on a meal photo, only if you allow it and ask for it; you check every result " +
+        "before anything is added to your diary.",
     ],
     basisTitle: "Legal basis",
     basis:
       "We ask for your explicit consent to process health data (revFADP Art. 6 para. 7; GDPR Art. 9(2)(a)). " +
       "You can withdraw it at any time; this stops future processing only.",
     basisMore:
-      "The AI coach has a consent of its own, which you can turn off in Settings. Withdrawing the consent to " +
-      "process health data means deleting your account, because the app cannot work without it.",
+      "The AI coach and food recognition on photos each have a consent of their own, which you can turn off " +
+      "in Settings. Withdrawing the consent to process health data means deleting your account, because the " +
+      "app cannot work without it.",
     recipientsTitle: "Recipients",
     aiRecipient: (recipient: string) =>
       `AI coach: your message and the data the task needs, such as age, sex, height, weight, ` +
@@ -501,6 +533,11 @@ const en = {
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
       `sent as written.`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
+    photoRecipient: (recipient: string) =>
+      `Food recognition: the meal photo you choose, made smaller and without location or camera data, goes ` +
+      `to: ${recipient}. Nothing else is sent with it.`,
+    photoRecipientUnknown:
+      "the vision model this server uses, if it offers food recognition; the app names it before you allow it",
     openFoodFacts:
       "Open Food Facts: food searches and barcodes go from your device straight to Open Food Facts, with " +
       "your device's IP address and the search term, and no account data.",
@@ -537,6 +574,8 @@ const en = {
     registration_closed: "",
     provider_error: "",
     reconnect_required: "",
+    recognition_busy: "",
+    recognition_unavailable: "",
     server_outdated: "",
     network: "",
     unknown: "Something went wrong. Please try again.",
@@ -831,6 +870,32 @@ const mk: Messages = {
     chooseAvatar: "Избери профилна слика",
     add: "Додади фотографија",
   },
+  recognition: {
+    recognise: "Препознај",
+    recogniseEntry: (n) => `Препознај ја храната на фотографијата од оброк ${n}`,
+    title: "Храна на фотографијата",
+    running: "Храната се препознава…",
+    slow: "Со локален модел ова може да трае до една минута.",
+    devNote: "Развојно препознавање: ова е фиксен пример, а не она што е на твојата фотографија.",
+    intro:
+      "Провери ја секоја храна и нејзините грамови, а потоа пронајди ја во Open Food Facts или внеси ги " +
+      "вредностите рачно. Ништо не се додава додека не го додадеш во оброк.",
+    name: "Храна",
+    grams: "Грамови (проценка — провери)",
+    find: "Најди во Open Food Facts",
+    findEntry: (name) => `Најди ${name} во Open Food Facts`,
+    type: "Внеси вредности рачно",
+    typeEntry: (name) => `Внеси рачно вредности за ${name}`,
+    failed: "Фотографијата не можеше да се препознае. Обиди се повторно или внеси ја храната рачно.",
+    busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
+    consentTitle: "Да дозволиш препознавање храна од фотографии?",
+    consentText: (recipient) =>
+      `За да ја препознае храната, апликацијата ја испраќа оваа фотографија од оброкот, намалена и без ` +
+      `податоци за локација или камера, до: ${recipient}. Ништо друго не се испраќа со неа: ниту име, ниту ` +
+      `е-пошта, ниту други податоци. Ова можеш да го исклучиш во Поставки.`,
+    stillOff: "Препознавањето храна останува исклучено додека не го дозволиш.",
+  },
   connections: {
     title: "Поврзувања",
     intro:
@@ -981,6 +1046,9 @@ const mk: Messages = {
     aiGiven: (date) => `Дозволено на ${date}.`,
     aiOff: "Исклучено: тренерот не одговара.",
     aiRecipient: (recipient) => `Податоците за тренерот одат до: ${recipient}.`,
+    photosLabel: "Дозволи препознавање храна од фотографии од оброци",
+    photosOff: "Исклучено: ниедна фотографија од оброк не се испраќа на препознавање.",
+    photosRecipient: (recipient) => `Фотографиите од оброци што ќе ги избереш одат до: ${recipient}.`,
     healthLine:
       "Обработка на здравствени податоци: потребна за користење на апликацијата — се повлекува со бришење " +
       "на сметката.",
@@ -1029,14 +1097,17 @@ const mk: Messages = {
     purposes: [
       "Пресметување на целите за исхрана, подготвеноста и оптоварувањето од тренинзите и прикажување на напредокот.",
       "Одговори на твоите прашања од AI-тренерот, само ако го дозволиш.",
+      "Препознавање на храната на фотографија од оброк, само ако го дозволиш и побараш; секој резултат го " +
+        "проверуваш пред нешто да се додаде во дневникот.",
     ],
     basisTitle: "Правна основа",
     basis:
       "Бараме твоја изречна согласност за обработка на здравствени податоци (revFADP чл. 6 ст. 7; GDPR чл. " +
       "9(2)(a)). Можеш да ја повлечеш во секое време; тоа ја запира само идната обработка.",
     basisMore:
-      "AI-тренерот има посебна согласност, која можеш да ја исклучиш во Поставки. Повлекувањето на " +
-      "согласноста за здравствени податоци значи бришење на сметката, бидејќи апликацијата не може да работи без неа.",
+      "AI-тренерот и препознавањето храна од фотографии имаат посебна согласност, која можеш да ја исклучиш " +
+      "во Поставки. Повлекувањето на согласноста за здравствени податоци значи бришење на сметката, бидејќи " +
+      "апликацијата не може да работи без неа.",
     recipientsTitle: "Примачи",
     aiRecipient: (recipient) =>
       `AI-тренер: твојата порака и податоците што се потребни за задачата, како што се возраст, пол, висина, ` +
@@ -1047,6 +1118,12 @@ const mk: Messages = {
       `што е напишано.`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
+    photoRecipient: (recipient) =>
+      `Препознавање храна: фотографијата од оброк што ќе ја избереш, намалена и без податоци за локација ` +
+      `или камера, оди до: ${recipient}. Ништо друго не се испраќа со неа.`,
+    photoRecipientUnknown:
+      "моделот за слики што го користи овој сервер, ако нуди препознавање храна; апликацијата го наведува " +
+      "пред да го дозволиш",
     openFoodFacts:
       "Open Food Facts: пребарувањата на храна и баркодовите одат директно од твојот уред до Open Food Facts, " +
       "со IP-адресата на уредот и поимот за пребарување, без податоци од сметката.",
@@ -1082,6 +1159,8 @@ const mk: Messages = {
     registration_closed: "Овој сервер моментално не прима нови сметки.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
+    recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     server_outdated:
       "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
     network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",

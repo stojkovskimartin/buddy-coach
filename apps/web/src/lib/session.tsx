@@ -24,6 +24,8 @@ import {
   type Profile,
   type ProfileIn,
   type ProviderStatus,
+  type Recognition,
+  type RecognitionStatus,
   type SyncResult,
   type TokenPair,
   type TokenStore,
@@ -71,6 +73,8 @@ export interface CoachApi {
   listPhotos(query?: { kind?: PhotoKind; from?: string; to?: string }): Promise<Photo[]>;
   photoImage(id: string, size?: "full" | "thumb"): Promise<Blob>;
   deletePhoto(id: string): Promise<void>;
+  recognitionStatus(): Promise<RecognitionStatus>;
+  recognisePhoto(id: string, signal?: AbortSignal): Promise<Recognition>;
   uploadFit(file: Blob): Promise<ImportResult>;
   workoutSources(): Promise<WorkoutSourceSummary[]>;
   weightSources(): Promise<WeightSourceSummary[]>;
