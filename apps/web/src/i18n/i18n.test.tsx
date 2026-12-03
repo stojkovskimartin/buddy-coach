@@ -256,6 +256,9 @@ describe("Macedonian details", () => {
     expect(MESSAGES.mk.verify.retryIn(45)).toBe("Обиди се повторно за 45 секунди");
     expect(MESSAGES.mk.verify.retryIn(1500)).toBe("Обиди се повторно за 25 минути");
     expect(MESSAGES.en.verify.retryIn(61)).toBe("Try again in 2 minutes");
+    expect(MESSAGES.en.verify.retryIn(82_800)).toBe("Try again in 23 hours");
+    expect(MESSAGES.mk.verify.retryIn(3600)).toBe("Обиди се повторно за 1 час");
+    expect(MESSAGES.mk.verify.retryIn(7201)).toBe("Обиди се повторно за 3 часа");
   });
 
   it("writes weights with a decimal comma", async () => {

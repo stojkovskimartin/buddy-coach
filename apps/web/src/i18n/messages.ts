@@ -11,15 +11,22 @@ type RampVerdict = "ok" | "too_steep";
 type Sport = NonNullable<GoalIn["sport"]>;
 type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
 
-/** A wait in whole seconds, as minutes (rounded up) from one minute on: "42 seconds", "14 minutes". */
+/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
+ * "42 seconds", "14 minutes", "23 hours". */
 function enWait(seconds: number): string {
   if (seconds < 60) return seconds === 1 ? "1 second" : `${seconds} seconds`;
-  const minutes = Math.ceil(seconds / 60);
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  if (seconds < 3600) {
+    const minutes = Math.ceil(seconds / 60);
+    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  }
+  const hours = Math.ceil(seconds / 3600);
+  return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
 function mkWait(seconds: number): string {
-  return seconds < 60 ? mkCount(seconds, "секунда", "секунди") : mkCount(Math.ceil(seconds / 60), "минута", "минути");
+  if (seconds < 60) return mkCount(seconds, "секунда", "секунди");
+  if (seconds < 3600) return mkCount(Math.ceil(seconds / 60), "минута", "минути");
+  return mkCount(Math.ceil(seconds / 3600), "час", "часа");
 }
 
 const en = {

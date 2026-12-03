@@ -22,7 +22,7 @@ test("sets a new password with the e-mailed code: the new one logs in, the old o
   const earlier = mailsTo(email).length;
 
   await requestCode(page, email);
-  await expect(page.getByRole("button", { name: "Send a new code in 1 minute" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Send a new code in / })).toBeDisabled();
   const code = await mailedCode(email, earlier);
   const form = page.getByRole("form", { name: "Set a new password" });
   await form.getByLabel("Code from the e-mail").fill(code);

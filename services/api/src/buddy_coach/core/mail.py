@@ -81,10 +81,12 @@ class FileMailer:
         self._folder = Path(folder)
 
     async def send(self, message: MailMessage) -> None:
-        """Write the mail to ``<folder>/<uuid>.json``."""
+        """Write the mail to ``<folder>/<uuid>.json``, whole: written aside, then renamed."""
         await anyio.Path(self._folder).mkdir(parents=True, exist_ok=True)
-        target = anyio.Path(self._folder / f"{uuid.uuid4().hex}.json")
-        await target.write_text(json.dumps(asdict(message), ensure_ascii=False), encoding="utf-8")
+        name = uuid.uuid4().hex
+        partial = anyio.Path(self._folder / f"{name}.part")
+        await partial.write_text(json.dumps(asdict(message), ensure_ascii=False), encoding="utf-8")
+        await partial.rename(self._folder / f"{name}.json")
 
 
 class CapturingMailer:

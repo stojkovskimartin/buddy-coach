@@ -123,6 +123,8 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
       <h1>{t.verify.title}</h1>
       <p className="muted">{t.reset.sent(email)}</p>
       <form onSubmit={submit} aria-label={t.reset.form}>
+        {/* Lets password managers save the new password for this account. */}
+        <input type="email" autoComplete="username" value={email} readOnly hidden />
         <CodeField value={code} onChange={setCode} />
         <PasswordField label={t.reset.newPassword} value={password} onChange={setPassword} isNew />
         {error && (

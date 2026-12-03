@@ -37,7 +37,13 @@ export function mailsTo(email: string): { to: string; body: string }[] {
     .map((f) => join(MAIL_DIR, f.name))
     .map((path) => ({ path, at: statSync(path).mtimeMs }))
     .sort((a, b) => a.at - b.at)
-    .map(({ path }) => JSON.parse(readFileSync(path, "utf-8")) as { to: string; body: string })
+    .flatMap(({ path }) => {
+      try {
+        return [JSON.parse(readFileSync(path, "utf-8")) as { to: string; body: string }];
+      } catch {
+        return []; // still being written
+      }
+    })
     .filter((mail) => mail.to === email.toLowerCase());
 }
 
