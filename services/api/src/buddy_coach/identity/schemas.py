@@ -99,6 +99,15 @@ class TokenPair(BaseModel):
     expires_in: int = Field(description="Access token lifetime in seconds")
 
 
+class AccessTokenOut(BaseModel):
+    """The web app's answer after login or refresh: the access token only. The refresh token is
+    in an httpOnly cookie that scripts cannot read (ADR-0014)."""
+
+    access_token: str
+    token_type: str = "bearer"  # noqa: S105  # OAuth2 token type, not a secret
+    expires_in: int = Field(description="Access token lifetime in seconds")
+
+
 class UserOut(BaseModel):
     """Account data safe to return to its owner."""
 

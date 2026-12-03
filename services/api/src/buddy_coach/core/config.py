@@ -183,6 +183,15 @@ class Settings(BaseSettings):
             return [i.strip().strip("\"'") for i in items if i.strip().strip("\"'")]
         return value
 
+    @field_validator("cors_origins")
+    @classmethod
+    def _origins_are_explicit(cls, value: list[str]) -> list[str]:
+        # The web session cookie is sent with credentialed requests: never to any origin.
+        if "*" in value:
+            msg = "cors_origins must list the web app's origins, not '*'"
+            raise ValueError(msg)
+        return [origin.rstrip("/") for origin in value]
+
     @field_validator("jwt_secret")
     @classmethod
     def _secret_is_long_enough(cls, value: SecretStr) -> SecretStr:
@@ -337,6 +346,12 @@ class Settings(BaseSettings):
     def media_key_bytes(self) -> bytes:
         """The photo encryption key as 32 raw bytes."""
         return _decode_media_key(self.media_key.get_secret_value())
+
+    @property
+    def secure_cookies(self) -> bool:
+        """Cookies carry ``Secure`` everywhere but on a developer's or test machine, where the
+        web app runs over plain http on localhost."""
+        return self.environment not in {Environment.DEVELOPMENT, Environment.TEST}
 
     @property
     def is_production(self) -> bool:

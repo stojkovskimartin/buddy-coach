@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-03, 16:40
+Last update: 2026-12-03, 20:30
 
 ## How to run it
 
@@ -106,7 +106,9 @@ pull request numbers.
 | #65 | Photos hardened: every photo file encrypted at rest with AES-256-GCM (`BUDDY_MEDIA_KEY`, 32 bytes base64url; the owner, photo and size as associated data, so a moved or changed file does not decrypt; production and staging refuse a missing key or the development one) by a storage wrapper, the services unchanged; plain JPEGs from before are still read (logged with the user id) while `BUDDY_MEDIA_READ_PLAINTEXT` is on (off once `encrypt-photos` reports 0: a plain file is then a 500 `photo_unreadable`, logged with ids only) and `python -m buddy_coach.maintenance encrypt-photos`, run by `deploy.sh`, encrypts those with a record (unique temporary file, fsync, atomic swap, record checked again, safe to repeat); `deploy.sh` refuses to deploy without `BUDDY_MEDIA_KEY` in `.env`; the restore drill asks for the media key (never exported) and decrypts up to five random photos, at least one encrypted, else "NOT verified" and a failure; the media key is kept with the age key (password manager and paper, docs/hosting.md) and SECURITY.md says what it protects; upload limits checked before the file is read: per day 20 meal, 5 progress and 10 profile photos (the user's day) and 2000 per account, meal photos past retention not counted (429 `photo_quota_exceeded` with the limit; English and Macedonian), counted again under a per-user advisory lock in the transaction that adds the photo, so uploads at the same moment cannot pass together; the privacy notice and photo screens say photos are stored encrypted and without location data; the photo ZIP export moved to the backlog; fix: production and staging refuse the development media key again (the check had lost its validator) – ADR-0013 | +41, +2 frontend (web 1, mobile 1) |
 | #66 | "Forgot password" on web and phone: a link under the login form leads to the e-mail step, which answers alike for every address (never tells whether an account exists), then to the code and a new password under the sign-up rules (10 to 128 characters); a wrong or expired code shows the 400 message and stays on the step; after the reset (the API logs out every device and returns no tokens) the login form comes back with the address filled in and a success message. 429 `too_many_attempts` shows "Try again in …" from the problem's `retry_after` (seconds, minutes or hours) and disables the button until then; "Send a new code" waits a minute after each code, on the reset step and the sign-up code step alike. Code field, resend button, countdown and password field shared by sign-up and reset (web `AuthParts`, phone `codeStep`); the client reads `retry_after`; address, code and password stay in memory, never in a URL or a log; English and Macedonian texts with Macedonian plurals for the wait | +15 frontend (web 7, mobile 8), +3 e2e |
 
-Totals: backend 989 tests, frontend 457 tests (shared 55, client 43, web 195, mobile 164), e2e 32; CI green (lint, strict types, tests, no API contract drift, browser end-to-end).
+| #67 | Web sessions in httpOnly cookies: the web app logs in at `/auth/web/login` and `/auth/web/verify` and gets only the access token, kept in memory; the refresh token is the cookie `buddy_refresh` (HttpOnly, SameSite=Strict, Secure outside development, path `/api/v1/auth/web`, 30 days), sent only to `/auth/web/*`: `/auth/web/session/refresh` (rotation, 10-second grace and theft detection as before; a 401 also clears the cookie), `/logout`, and login and verify, which revoke the browser's previous session; every `/auth/web/*` request needs an `Origin` from `BUDDY_CORS_ORIGINS` (403 `origin_not_allowed`), CORS allows credentials for those origins only and refuses `*`; logout, password reset and account deletion clear the cookie; the web restores the session on load with a silent refresh (nothing shown until it answers), refreshes once on a 401 (only a 401 from the refresh ends the session, a 403 does not), one tab at a time (Web Locks; the limitation without them is in the ADR), tells other tabs about a logout (BroadcastChannel; they drop their access token), keeps nothing in `localStorage` or `sessionStorage` and removes tokens an older version left there; the phone app's bearer endpoints and secure storage unchanged; end-to-end tests run the API and the web app on `localhost` (same site) – ADR-0014 | +28, +17 frontend (client 12, web 5), +2 e2e |
+
+Totals: backend 1017 tests, frontend 474 tests (shared 55, client 55, web 200, mobile 164), e2e 34; CI green (lint, strict types, tests, no API contract drift, browser end-to-end).
 
 ## In progress
 
@@ -117,12 +119,11 @@ Totals: backend 989 tests, frontend 457 tests (shared 55, client 43, web 195, mo
 The owner's priorities of 20 Nov 2026, challenged by an agent; one at a time, each challenged
 before coding and reviewed after (tracker 12.x):
 
-1. Accounts v2 [12.8]: server, client and the sign-up code step (#64) and the "Forgot password"
-   screens on web and phone (#66) done; next secure cookies on the web (PR C).
-2. Second factor: authenticator app (TOTP) and passkeys with recovery codes, verified backup
+1. Second factor: authenticator app (TOTP) and passkeys with recovery codes, verified backup
    e-mail, device list; a reset still asks for the second factor. SMS codes left out: they cost
-   money [12.9].
-3. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
+   money [12.9]. Accounts v2 [12.8] is done: the code step (#64), "Forgot password" (#66) and
+   web sessions in httpOnly cookies (#67).
+2. Connections hub: status, last sync, history, what to import; Polar and Oura; QR code to the
    phone app for Apple Health and Health Connect; Garmin and Strava shown with the reason [12.12].
 
 After that: quick actions, today's session card, latest stack versions [8.3.1, 4.2.4, 1.2.4].

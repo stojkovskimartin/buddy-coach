@@ -7,7 +7,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 
 from buddy_coach.core.deps import Clock, get_clock
-from buddy_coach.identity.deps import AttemptLimiterDep, ClientIpDep, CurrentUserDep
+from buddy_coach.identity.deps import (
+    AttemptLimiterDep,
+    ClientIpDep,
+    CurrentUserDep,
+    SettingsDep,
+    clear_session_cookie,
+)
 from buddy_coach.identity.domain import AttemptAction
 from buddy_coach.identity.schemas import DeleteAccountIn
 from buddy_coach.privacy.deps import PrivacyServiceDep
@@ -54,9 +60,12 @@ async def delete_account(
     service: PrivacyServiceDep,
     limiter: AttemptLimiterDep,
     ip: ClientIpDep,
+    settings: SettingsDep,
 ) -> Response:
     """Delete the account and all its data for good. Needs the current password (with attempt
-    limits, so it cannot be guessed here)."""
+    limits, so it cannot be guessed here). Clears the web session cookie."""
     await limiter.check(AttemptAction.DELETE_ACCOUNT, ip, str(current.id))
     await service.delete_account(current.id, body.password)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_session_cookie(response, settings)
+    return response

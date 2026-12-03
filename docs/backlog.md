@@ -9,7 +9,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Store and send coach chat history (endpoint is single-turn) | PR #4 review | Milestone 2 |
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
 | Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
-| Web: move tokens from localStorage to httpOnly, SameSite cookies (needs a backend cookie auth mode); CSP mitigates meanwhile | feat/clients review | Accounts v2 PR C |
 | Safety Guard dose-pattern edge cases: dose after a semicolon ("Take vitamin D; 5000 IU daily"), alternatives ("5000 or 10000 IU"), space-grouped numbers read as one ("Session 3 200 mg" = 3200 mg, safe side). Replace with the AI safety classifier | #7 re-review round 4 | Milestone 3 |
 | Mobile: check `EXPO_PUBLIC_API_BASE_URL` is https at build time (app.config.ts or CI), so a wrong value never crashes a release app on launch | #13 re-review | Before app store builds |
 | Mobile: verify keyboard layout on a real Android device (edge-to-edge) | #13 re-review | Before beta |
@@ -52,3 +51,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: remove the read fallback for plain JPEGs (`photo_plaintext_read`, `BUDDY_MEDIA_READ_PLAINTEXT`) once the server runs with it off | #65 | Next media change |
 | Photos: media key rotation (a second key id, `encrypt-photos` re-encrypting to the new key, the old key kept until done) | #65 | Before beta |
 | Photos: the daily limits count the photos kept for that day, so deleting one frees its place, and the avatar limit (10) never binds because a new avatar replaces the old one; count uploads (a small table per user and day) if this is abused | #65 | When it bites |
+| Web: a reload while offline shows the login page (the silent refresh cannot reach the API and counts as "no session"); show an offline notice and retry instead | #67 review | When it bites |

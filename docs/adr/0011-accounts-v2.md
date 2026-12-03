@@ -60,8 +60,8 @@ or account deletion. The public server therefore ran with `BUDDY_REGISTRATION_OP
   condition (`... AND email_verified_at IS NULL RETURNING id`), and the consent goes only when a row
   came back, so an account confirmed while the job runs stays whole, and expired codes and
   ended windows go too (`purge-attempts`).
-- **Web cookies** (tokens out of `localStorage`) come in a later PR (C), the forgot and reset
-  screens in PR B; this one adds the code step to sign-up on the web and the phone.
+- **Web cookies** (tokens out of `localStorage`) come in a later PR (C, ADR-0014), the forgot and
+  reset screens in PR B; this one adds the code step to sign-up on the web and the phone.
 
 ## Consequences
 

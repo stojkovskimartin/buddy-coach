@@ -105,6 +105,13 @@ Accounts v2 (ADR-0011) lives in `identity`:
   the address (`identity_users.email_verified_at`) and logs in. Login refuses an unconfirmed address with 403
   `email_not_verified`, only after a correct password. A password reset works the same way with a
   `reset` code and revokes every refresh token.
+- Web sessions (ADR-0014): `/auth/web/*` in `identity/router.py` put the refresh token into the
+  httpOnly cookie `buddy_refresh` (path `/api/v1/auth/web`; a new login revokes the previous one) and answer only the access
+  token; `identity.deps` holds the cookie helpers and the `Origin` check against
+  `BUDDY_CORS_ORIGINS`, and `POST /account/delete` (privacy) clears the cookie through them. The
+  phone app's bearer endpoints are unchanged; both use the same service (rotation, grace, theft
+  detection). The web client keeps the access token in memory and restores the session on load
+  with a silent refresh, one tab at a time (Web Locks).
 - Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
   account (reset also per day), counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
   a count; upserted atomically, committed before the action runs so failures count). Over the

@@ -1,6 +1,7 @@
 /**
  * The Content Security Policy of production builds. It limits what an injected script could do
- * (tokens are in localStorage, see lib/session.tsx). vite.config.ts puts it into index.html; the
+ * (it cannot read the session cookie, but could use the access token in memory, see
+ * lib/session.tsx). vite.config.ts puts it into index.html; the
  * server sends the same policy as a header plus `frame-ancestors` (infra/production/Caddyfile).
  */
 export function contentSecurityPolicy(apiBaseUrl: string): string {

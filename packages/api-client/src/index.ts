@@ -12,6 +12,7 @@ export type { components, paths };
 
 type Schemas = components["schemas"];
 export type TokenPair = Schemas["TokenPair"];
+export type AccessToken = Schemas["AccessTokenOut"];
 export type User = Schemas["UserOut"];
 export type ProfileIn = Schemas["ProfileIn"];
 export type Profile = Schemas["ProfileOut"];
@@ -57,7 +58,8 @@ export type CheckEmail = Schemas["CheckEmailOut"];
 /** The language of the e-mails the server sends (codes). */
 export type MailLocale = "en" | "mk";
 
-/** Where the app keeps its tokens: localStorage on web, the OS keychain/keystore on mobile. */
+/** Where the phone app keeps its tokens (the OS keychain/keystore). The web app keeps none: see
+ * `transport: "cookie"`. */
 export interface TokenStore {
   get(): Promise<TokenPair | null>;
   set(tokens: TokenPair | null): Promise<void>;
@@ -90,16 +92,29 @@ export class ApiError extends Error {
   }
 }
 
-export interface BuddyClientOptions {
+interface CommonOptions {
   baseUrl: string;
-  tokens: TokenStore;
   /** Called when the session cannot be refreshed; the app should show the login screen. */
   onSessionExpired?: () => void;
   fetch?: typeof globalThis.fetch;
 }
 
+/**
+ * How the session travels (ADR-0014):
+ * - `bearer` (phone app, the default): both tokens in the body, kept in `tokens`.
+ * - `cookie` (web app): the refresh token stays in an httpOnly cookie the page cannot read; the
+ *   access token is kept in memory only, so a reload starts with `restoreSession()`.
+ */
+export type BuddyClientOptions =
+  | (CommonOptions & { transport?: "bearer"; tokens: TokenStore })
+  | (CommonOptions & { transport: "cookie" });
+
 const AUTH_FREE = [
   "/api/v1/auth/login",
+  "/api/v1/auth/web/login",
+  "/api/v1/auth/web/verify",
+  "/api/v1/auth/web/session/refresh",
+  "/api/v1/auth/web/session/logout",
   "/api/v1/auth/register",
   "/api/v1/auth/refresh",
   "/api/v1/auth/verify",
@@ -108,12 +123,23 @@ const AUTH_FREE = [
   "/api/v1/auth/password/reset",
 ];
 
+/** Sends and receives the session cookie, also when the API is on another origin (development). */
+const WITH_COOKIE = { credentials: "include" } as const;
+
+/** One refresh at a time across the browser's tabs, so two tabs never rotate the cookie at once. */
+async function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  return locks ? locks.request("buddy-coach-session", task) : task();
+}
+
 /** The raw typed client plus convenience methods for the main flows. */
 type RefreshOutcome = "refreshed" | "expired" | "unavailable";
 
 export class BuddyClient {
   readonly raw: Client<paths>;
   private refreshing: Promise<RefreshOutcome> | null = null;
+  /** The access token of a cookie session; never written to any storage. */
+  private accessToken: string | null = null;
   /** Unread copies of outgoing requests, so a request with a body can be retried after 401. */
   private readonly retryCopies = new WeakMap<Request, Request>();
 
@@ -146,6 +172,12 @@ export class BuddyClient {
   /** Log in; fails with `email_not_verified` (403) after a correct password while the address
    * is unconfirmed, and with `too_many_attempts` (429) after too many tries. */
   async login(email: string, password: string): Promise<void> {
+    if (this.options.transport === "cookie") {
+      this.accessToken = unwrap(
+        await this.raw.POST("/api/v1/auth/web/login", { body: { email, password }, ...WITH_COOKIE }),
+      ).access_token;
+      return;
+    }
     const tokens = unwrap(await this.raw.POST("/api/v1/auth/login", { body: { email, password } }));
     await this.options.tokens.set(tokens);
   }
@@ -153,6 +185,12 @@ export class BuddyClient {
   /** Confirm the address with the e-mailed code and the password chosen at sign-up; logs in
    * (stores the tokens). A wrong or expired code, or another password, fails with `invalid_code`. */
   async verify(email: string, code: string, password: string): Promise<void> {
+    if (this.options.transport === "cookie") {
+      this.accessToken = unwrap(
+        await this.raw.POST("/api/v1/auth/web/verify", { body: { email, code, password }, ...WITH_COOKIE }),
+      ).access_token;
+      return;
+    }
     const tokens = unwrap(await this.raw.POST("/api/v1/auth/verify", { body: { email, code, password } }));
     await this.options.tokens.set(tokens);
   }
@@ -180,11 +218,29 @@ export class BuddyClient {
     unwrap(
       await this.raw.POST("/api/v1/auth/password/reset", {
         body: { email, code, new_password: newPassword },
+        ...WITH_COOKIE, // the answer clears this browser's session cookie
       }),
     );
   }
 
+  /** Whether a session exists: for the web app, a silent refresh with the session cookie (on
+   * load); for the phone app, a refresh with the stored tokens. */
+  async restoreSession(): Promise<boolean> {
+    return (await this.refreshOnce()) === "refreshed";
+  }
+
+  /** Drop the in-memory access token of a cookie session without calling the server, e.g. when
+   * another tab has logged out (the cookie is already gone). The phone app keeps its tokens. */
+  forgetAccessToken(): void {
+    this.accessToken = null;
+  }
+
   async logout(): Promise<void> {
+    if (this.options.transport === "cookie") {
+      this.accessToken = null;
+      await this.raw.POST("/api/v1/auth/web/session/logout", WITH_COOKIE);
+      return;
+    }
     const tokens = await this.options.tokens.get();
     await this.options.tokens.set(null);
     if (tokens) {
@@ -472,9 +528,9 @@ export class BuddyClient {
   /** Delete the account and all its data for good; a wrong password fails with
    * `invalid_password` (403). Clears the stored tokens on success. */
   async deleteAccount(password: string): Promise<void> {
-    const result = await this.raw.POST("/api/v1/account/delete", { body: { password } });
+    const result = await this.raw.POST("/api/v1/account/delete", { body: { password }, ...WITH_COOKIE });
     if (!result.response.ok) unwrap(result);
-    await this.options.tokens.set(null);
+    await this.forgetSession();
   }
 
   async chat(message: string): Promise<ChatReply> {
@@ -486,8 +542,8 @@ export class BuddyClient {
     return {
       onRequest: async ({ request, schemaPath }) => {
         if (AUTH_FREE.includes(schemaPath)) return request;
-        const tokens = await this.options.tokens.get();
-        if (tokens) request.headers.set("Authorization", `Bearer ${tokens.access_token}`);
+        const access = await this.currentAccessToken();
+        if (access) request.headers.set("Authorization", `Bearer ${access}`);
         this.retryCopies.set(request, request.clone());
         return request;
       },
@@ -498,12 +554,21 @@ export class BuddyClient {
         const outcome = await this.refreshOnce();
         if (outcome === "expired") this.options.onSessionExpired?.();
         if (outcome !== "refreshed" || !copy) return response;
-        const tokens = await this.options.tokens.get();
-        copy.headers.set("Authorization", `Bearer ${tokens?.access_token ?? ""}`);
+        copy.headers.set("Authorization", `Bearer ${(await this.currentAccessToken()) ?? ""}`);
         // Sent directly, not through this middleware: a second 401 is returned, never looped.
         return (this.options.fetch ?? globalThis.fetch)(copy);
       },
     };
+  }
+
+  private async currentAccessToken(): Promise<string | null> {
+    if (this.options.transport === "cookie") return this.accessToken;
+    return (await this.options.tokens.get())?.access_token ?? null;
+  }
+
+  private async forgetSession(): Promise<void> {
+    if (this.options.transport === "cookie") this.accessToken = null;
+    else await this.options.tokens.set(null);
   }
 
   /** Parallel 401s share one refresh call. */
@@ -518,8 +583,15 @@ export class BuddyClient {
    * Only a rejected refresh token ends the session. Network errors, rate limits and server
    * errors keep the tokens, so a short outage never logs the user out.
    */
-  private async refresh(): Promise<RefreshOutcome> {
-    const tokens = await this.options.tokens.get();
+  private refresh(): Promise<RefreshOutcome> {
+    const options = this.options;
+    return options.transport === "cookie"
+      ? oneTabAtATime(() => this.refreshCookie())
+      : this.refreshBearer(options.tokens);
+  }
+
+  private async refreshBearer(store: TokenStore): Promise<RefreshOutcome> {
+    const tokens = await store.get();
     if (!tokens) return "expired";
     let result;
     try {
@@ -530,11 +602,32 @@ export class BuddyClient {
       return "unavailable";
     }
     if (result.data) {
-      await this.options.tokens.set(result.data);
+      await store.set(result.data);
       return "refreshed";
     }
     if (result.response.status === 400 || result.response.status === 401) {
-      await this.options.tokens.set(null);
+      await store.set(null);
+      return "expired";
+    }
+    return "unavailable";
+  }
+
+  /** `refresh` for the web app: the browser sends the httpOnly cookie, the page never sees it. */
+  private async refreshCookie(): Promise<RefreshOutcome> {
+    let result;
+    try {
+      result = await this.raw.POST("/api/v1/auth/web/session/refresh", WITH_COOKIE);
+    } catch {
+      return "unavailable";
+    }
+    if (result.data) {
+      this.accessToken = result.data.access_token;
+      return "refreshed";
+    }
+    // Only 401 means the session is gone; a 403 (e.g. origin_not_allowed, a misconfigured
+    // deployment) or a server error is no reason to log the user out.
+    if (result.response.status === 401) {
+      this.accessToken = null;
       return "expired";
     }
     return "unavailable";
