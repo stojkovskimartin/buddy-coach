@@ -3,10 +3,10 @@
  * Food and Profile screens share with the coach's consent card.
  */
 import type { Consent, ConsentPurpose, Consents, RecognitionStatus } from "@buddy/api-client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Messages } from "../i18n/messages";
-import { useSession } from "./session";
+import { errorMessage, useSession } from "./session";
 
 /** Whether this server recognises food on meal photos; null until known (or when it failed:
  * the Recognise button then stays hidden). */
@@ -24,6 +24,50 @@ export function useRecognitionStatus(): RecognitionStatus | null {
     };
   }, [api]);
   return status;
+}
+
+/** The user's consents: `null` until loaded (or when loading failed, with `error` set). `reload`
+ * asks again (an earlier answer still on its way is then ignored); `set` gives or withdraws one
+ * consent and updates the list. */
+export function useConsents() {
+  const { api } = useSession();
+  const [consents, setConsents] = useState<Consents | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const request = useRef(0);
+
+  const reload = useCallback(() => {
+    const id = ++request.current; // only the newest answer counts, and none after leaving
+    api.getConsents().then(
+      (c) => {
+        if (id !== request.current) return;
+        setConsents(c);
+        setError(null);
+      },
+      (e: unknown) => {
+        if (id === request.current) setError(errorMessage(e));
+      },
+    );
+  }, [api]);
+
+  useEffect(() => {
+    reload();
+    return () => {
+      request.current++;
+    };
+  }, [reload]);
+
+  const set = useCallback(
+    async (purpose: ConsentPurpose, granted: boolean) => {
+      const updated = await api.setConsent(purpose, granted);
+      setConsents((c) =>
+        c ? { ...c, consents: c.consents.map((x) => (x.purpose === purpose ? updated : x)) } : c,
+      );
+      return updated;
+    },
+    [api],
+  );
+
+  return { consents, error, reload, set };
 }
 
 export function findConsent(consents: Consents | null, purpose: ConsentPurpose): Consent | undefined {

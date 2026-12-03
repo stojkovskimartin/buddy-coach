@@ -1,5 +1,6 @@
-import { ApiError, type NutritionTargets, type Photo } from "@buddy/api-client";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { ApiError, type Consent, type NutritionTargets, type Photo, type Recognition } from "@buddy/api-client";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 
 import App from "../App";
 import { appProps, consents, fakeApi, profile } from "../test/fakeApi";
@@ -38,9 +39,23 @@ async function recognise(api: ReturnType<typeof fakeApi>) {
   await fireEvent.press(await screen.findByRole("button", { name: RECOGNISE }));
 }
 
+/** A promise the test settles when it wants. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+const GIVEN: Consent = { purpose: "food_photos_ai", granted: true, current: true, changed_at: "2026-11-24T09:00:00Z" };
+
 const realFetch = globalThis.fetch;
+const realOS = Platform.OS;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  Platform.OS = realOS;
+  jest.restoreAllMocks();
 });
 
 describe("Food recognition on meal photos", () => {
@@ -150,11 +165,12 @@ describe("Food recognition on meal photos", () => {
     expect(screen.queryByText(/Development recogniser/)).toBeNull();
   });
 
-  it("cancels the wait: the request is aborted and the panel closes", async () => {
+  it("cancels the wait: the request is aborted, the panel closes and a late answer is not shown", async () => {
     let signal: AbortSignal | undefined;
+    const answer = deferred<Recognition>();
     const recognisePhoto = jest.fn((_id: string, s?: AbortSignal) => {
       signal = s;
-      return new Promise(() => undefined);
+      return answer.promise;
     });
     const api = withPhoto({ recognisePhoto }, true);
     await recognise(api);
@@ -163,6 +179,121 @@ describe("Food recognition on meal photos", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(signal?.aborted).toBe(true);
     expect(screen.queryByText("Recognising the food…")).toBeNull();
+
+    await act(async () => answer.resolve({ dish: "Rice", items: [{ name: "rice", grams: 150 }], provider: "dev" }));
+    expect(screen.queryByText("Rice")).toBeNull();
+    expect(screen.queryByLabelText("Food 1")).toBeNull();
+  });
+
+  it("sends no photo when the panel is closed while the consent is being saved", async () => {
+    const saved = deferred<Consent>();
+    const api = withPhoto({ setConsent: jest.fn(() => saved.promise) });
+    await recognise(api);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Allow" }));
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(close.props.accessibilityState?.disabled).toBeFalsy(); // Close stays usable
+    await fireEvent.press(close);
+    expect(screen.queryByText("Allow food recognition on photos?")).toBeNull();
+
+    await act(async () => saved.resolve(GIVEN));
+    expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", true);
+    expect(api.recognisePhoto).not.toHaveBeenCalled();
+  });
+
+  it("sends no photo when the day is switched while the consent is being saved", async () => {
+    const saved = deferred<Consent>();
+    const api = withPhoto({ setConsent: jest.fn(() => saved.promise) });
+    await recognise(api);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Allow" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
+    await waitFor(() => expect(screen.queryByText("Allow food recognition on photos?")).toBeNull());
+
+    await act(async () => saved.resolve(GIVEN));
+    expect(api.recognisePhoto).not.toHaveBeenCalled();
+  });
+
+  it("shows the general error, not the photo consent, when the server wants the health-data consent", async () => {
+    const recognisePhoto = jest
+      .fn()
+      .mockRejectedValue(new ApiError(403, "consent_required", "This needs your consent for 'health_data'.", "health_data"));
+    const api = withPhoto({ recognisePhoto }, true);
+    await recognise(api);
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("Allow food recognition on photos?")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("asks the server when the consents cannot be loaded (the server decides)", async () => {
+    const api = withPhoto({ getConsents: jest.fn().mockRejectedValue(new TypeError("Network request failed")) });
+    await recognise(api);
+
+    expect(await screen.findByText("Pasta with tomato sauce")).toBeTruthy();
+    expect(api.recognisePhoto).toHaveBeenCalledWith("p1", expect.any(AbortSignal));
+    expect(screen.queryByText("Allow food recognition on photos?")).toBeNull();
+  });
+
+  it("announces the consent, the wait and the result on iOS", async () => {
+    Platform.OS = "ios";
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    const api = withPhoto();
+    await recognise(api);
+
+    await waitFor(() => expect(announce).toHaveBeenCalledWith("Allow food recognition on photos?"));
+    await fireEvent.press(screen.getByRole("button", { name: "Allow" }));
+    await screen.findByText("Pasta with tomato sauce");
+    expect(announce).toHaveBeenCalledWith("Recognising the food…");
+    expect(announce).toHaveBeenLastCalledWith("Pasta with tomato sauce");
+  });
+
+  it("names a row by its number when its food name is emptied", async () => {
+    const api = withPhoto({}, true);
+    await recognise(api);
+    await screen.findByText("Pasta with tomato sauce");
+    await fireEvent.changeText(screen.getByLabelText("Food 1"), "  ");
+
+    expect(screen.getByRole("button", { name: "Find Food 1 in Open Food Facts" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Type in values for Food 1" })).toBeTruthy();
+  });
+
+  it("does not repeat a hand-over after paging away from today and back", async () => {
+    const api = withPhoto({}, true);
+    await recognise(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Type in values for tomato sauce" }));
+    expect(screen.getByLabelText("Calories (kcal)")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
+    await waitFor(() => expect(screen.queryByLabelText("Calories (kcal)")).toBeNull());
+    await fireEvent.press(screen.getByRole("button", { name: "Next day" }));
+    await screen.findByRole("button", { name: RECOGNISE });
+    expect(screen.queryByLabelText("Calories (kcal)")).toBeNull();
+    expect(screen.getByLabelText("Search food").props.value).toBe("");
+  });
+
+  it("leaves the grams empty when the handed-over grams are no amount", async () => {
+    const body = {
+      products: [
+        {
+          code: "8076800195057",
+          product_name: "Spaghetti",
+          brands: "Barilla",
+          nutriments: { "energy-kcal_100g": 359, proteins_100g: 12, carbohydrates_100g: 71, fat_100g: 2 },
+        },
+      ],
+    };
+    globalThis.fetch = jest.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof fetch;
+    const api = withPhoto({}, true);
+    await recognise(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Find tomato sauce in Open Food Facts" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Choose Spaghetti" }));
+    expect(screen.getByLabelText("Grams eaten").props.value).toBe("120");
+
+    await fireEvent.changeText(screen.getByLabelText("Grams of food 1 (estimate — check it)"), "lots");
+    await fireEvent.press(screen.getByRole("button", { name: "Find pasta in Open Food Facts" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Choose Spaghetti" }));
+    expect(screen.getByLabelText("Grams eaten").props.value).toBe("");
   });
 
   it.each([

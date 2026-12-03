@@ -1,11 +1,12 @@
-import { ApiError, type Consents, type Recognition } from "@buddy/api-client";
+import { ApiError, type Recognition } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { findConsent, recipientLabel } from "../lib/recognition";
+import { findConsent, recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, radius, space } from "../theme";
+import { ConsentCard } from "./ConsentCard";
 import { Button, ErrorBanner, Field } from "./ui";
 
 /** A recognised food as the user edits it. */
@@ -44,26 +45,16 @@ export function PhotoRecognition({
   const { api } = useSession();
   const { t } = useI18n();
   const r = t.recognition;
-  const [consents, setConsents] = useState<Consents | null>(null);
-  const [consentsFailed, setConsentsFailed] = useState(false);
+  const { consents, error: consentsError, set } = useConsents();
   const [phase, setPhase] = useState<Phase>({ step: "starting" });
   const [allowing, setAllowing] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
-  const [declined, setDeclined] = useState(false);
   const controller = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    api.getConsents().then(
-      (c) => active && setConsents(c),
-      () => active && setConsentsFailed(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [api]);
+  /** Set once the user closed the panel (or left): no photo is sent after that. */
+  const closed = useRef(false);
 
   const run = useCallback(async () => {
+    if (closed.current) return;
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
@@ -76,7 +67,6 @@ export function PhotoRecognition({
       if (current.signal.aborted) return;
       // Only this purpose is asked here; a missing health-data consent has its own screen.
       if (e instanceof ApiError && e.code === "consent_required" && e.purpose === "food_photos_ai") {
-        setDeclined(false);
         return setPhase({ step: "consent" });
       }
       const code = e instanceof ApiError ? e.code : "";
@@ -94,10 +84,17 @@ export function PhotoRecognition({
     }
   }, [api, photoId, r]);
 
-  // Leaving (or picking another photo) stops waiting for the answer.
-  useEffect(() => () => controller.current?.abort(), []);
+  // Leaving (or picking another photo) stops waiting for the answer, and a consent still being
+  // saved then sends nothing. Declared before the effect that starts, so it is open by then.
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      controller.current?.abort();
+    };
+  }, []);
 
-  const known = consents !== null || consentsFailed;
+  const known = consents !== null || consentsError !== null;
   const allowed = findConsent(consents, "food_photos_ai")?.current === true;
   useEffect(() => {
     if (phase.step !== "starting" || !known) return;
@@ -106,21 +103,36 @@ export function PhotoRecognition({
     else void run();
   }, [phase.step, known, consents, allowed, run]);
 
+  // Android reads the live regions; iOS needs each new step announced.
+  const spoken =
+    phase.step === "running"
+      ? r.running
+      : phase.step === "consent"
+        ? r.consentTitle
+        : phase.step === "done"
+          ? phase.result.dish
+          : null;
+  useEffect(() => {
+    if (spoken !== null && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spoken);
+  }, [phase.step, spoken]);
+
   async function allow() {
     setAllowing(true);
     setAllowError(null);
     try {
-      await api.setConsent("food_photos_ai", true);
+      await set("food_photos_ai", true);
     } catch (e) {
       setAllowError(errorMessage(e));
       return;
     } finally {
       setAllowing(false);
     }
+    if (closed.current) return; // closed while the consent was saved
     await run();
   }
 
   function cancel() {
+    closed.current = true;
     controller.current?.abort();
     onClose();
   }
@@ -140,16 +152,17 @@ export function PhotoRecognition({
         {phase.step === "done" ? phase.result.dish : r.title}
       </Text>
       {phase.step === "consent" && (
-        <View style={styles.consent}>
-          <Text accessibilityRole="header" style={styles.consentTitle}>
-            {r.consentTitle}
-          </Text>
-          <Text style={styles.body}>{r.consentText(label)}</Text>
-          <ErrorBanner message={allowError} />
-          <Button label={allowing ? r.allowing : r.allow} busy={allowing} onPress={() => void allow()} />
-          <Button variant="secondary" label={r.notNow} disabled={allowing} onPress={() => setDeclined(true)} />
-          {declined && <Text style={styles.muted}>{r.stillOff}</Text>}
-        </View>
+        <ConsentCard
+          title={r.consentTitle}
+          text={r.consentText(label)}
+          allow={r.allow}
+          allowing={r.allowing}
+          notNow={r.notNow}
+          stillOff={r.stillOff}
+          busy={allowing}
+          error={allowError}
+          onAllow={() => void allow()}
+        />
       )}
       {waiting && (
         <View style={styles.wait} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${r.running} ${r.slow}`}>
@@ -190,14 +203,14 @@ export function PhotoRecognition({
               <Button
                 variant="secondary"
                 label={r.find}
-                accessibilityLabel={r.findEntry(row.name)}
+                accessibilityLabel={r.findEntry(row.name.trim() || r.nameOf(index + 1))}
                 disabled={!row.name.trim()}
                 onPress={() => onFind(row.name.trim(), row.grams)}
               />
               <Button
                 variant="secondary"
                 label={r.type}
-                accessibilityLabel={r.typeEntry(row.name)}
+                accessibilityLabel={r.typeEntry(row.name.trim() || r.nameOf(index + 1))}
                 onPress={() => onType(row.name.trim(), row.grams)}
               />
             </View>
@@ -219,8 +232,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
-  consent: { gap: space.sm },
-  consentTitle: { fontSize: font.body, fontWeight: "700", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
   wait: { flexDirection: "row", alignItems: "center", gap: space.md },

@@ -99,7 +99,9 @@ export function FoodScreen({ active = true }: { active?: boolean }) {
   const canRecognise = isToday && status?.enabled === true;
   // Page from the day asked for, not the one shown, so quick taps are not lost while loading.
   const page = (step: number) => {
-    setRecognising(null); // coming back to today never sends a photo again by itself
+    // Coming back to today never sends a photo again, nor repeats an earlier hand-over.
+    setRecognising(null);
+    setPrefill(null);
     setPicked((current) => {
       const next = daysBefore(current ?? today ?? day!.day, -step);
       return today !== null && next >= today ? null : next;
@@ -287,7 +289,8 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
   useEffect(() => {
     if (!prefill || handled.current === prefill.id) return;
     handled.current = prefill.id;
-    if (parseGrams(prefill.grams) !== null) setGrams(prefill.grams);
+    // Grams that are no amount leave the field empty, not with the previous food's grams.
+    setGrams(parseGrams(prefill.grams) !== null ? prefill.grams : "");
     if (prefill.mode === "manual") {
       setManual(true);
     } else {

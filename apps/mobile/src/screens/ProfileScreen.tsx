@@ -1,14 +1,14 @@
-import type { Consents, Profile, ProfileIn } from "@buddy/api-client";
+import type { Profile, ProfileIn } from "@buddy/api-client";
 import { INTL_LOCALE, PROFILE_LIMITS as L, maxBirthYear, parseAmount } from "@buddy/shared";
 import { getCalendars } from "expo-localization";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, Card, Choices, ErrorBanner, Field } from "../components/ui";
 import { useI18n, type Locale } from "../i18n";
 import type { Messages } from "../i18n/messages";
-import { findConsent, recipientLabel, useRecognitionStatus } from "../lib/recognition";
+import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 
@@ -237,23 +237,11 @@ export function ProfileScreen({
 /** The food-photo consent as a switch, like the web's Settings: shown where the server recognises
  * food, or while the consent is given (so it can always be withdrawn). */
 function PrivacyCard() {
-  const { api } = useSession();
   const { t, locale } = useI18n();
   const status = useRecognitionStatus();
-  const [consents, setConsents] = useState<Consents | null>(null);
+  const { consents, error: loadError, set } = useConsents();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    api.getConsents().then(
-      (c) => active && setConsents(c),
-      (e: unknown) => active && setError(errorMessage(e)),
-    );
-    return () => {
-      active = false;
-    };
-  }, [api]);
 
   const photos = findConsent(consents, "food_photos_ai");
   const allowed = photos?.current === true;
@@ -263,10 +251,7 @@ function PrivacyCard() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await api.setConsent("food_photos_ai", granted);
-      setConsents((c) =>
-        c ? { ...c, consents: c.consents.map((x) => (x.purpose === "food_photos_ai" ? updated : x)) } : c,
-      );
+      await set("food_photos_ai", granted);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -284,7 +269,7 @@ function PrivacyCard() {
       <Text accessibilityRole="header" style={styles.heading}>
         {v.title}
       </Text>
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error ?? loadError} />
       {consents && (
         <>
           <View style={styles.switchRow}>
