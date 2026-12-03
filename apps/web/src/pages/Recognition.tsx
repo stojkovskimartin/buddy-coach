@@ -61,8 +61,11 @@ export function PhotoRecognition({
   const { consents, error: consentsError, set } = useConsents();
   const [phase, setPhase] = useState<Phase>({ step: "starting" });
   const controller = useRef<AbortController | null>(null);
+  /** Set once the user closed the panel (or left): no photo is sent after that. */
+  const closed = useRef(false);
 
   const run = useCallback(async () => {
+    if (closed.current) return;
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
@@ -90,8 +93,16 @@ export function PhotoRecognition({
     }
   }, [api, photoId, r]);
 
-  // Leaving (or picking another photo) stops waiting for the answer.
-  useEffect(() => () => controller.current?.abort(), []);
+  // Leaving (or picking another photo) stops waiting for the answer, and a consent still being
+  // saved then sends nothing. Declared before the effect that starts, so it is open by then
+  // (also after StrictMode's extra unmount and mount).
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      controller.current?.abort();
+    };
+  }, []);
 
   const known = consents !== null || consentsError !== null;
   const allowed = findConsent(consents, "food_photos_ai")?.current === true;
@@ -103,6 +114,7 @@ export function PhotoRecognition({
   }, [phase.step, known, consents, allowed, run]);
 
   function cancel() {
+    closed.current = true;
     controller.current?.abort();
     onClose();
   }
@@ -126,6 +138,7 @@ export function PhotoRecognition({
           stillOff={r.stillOff}
           onAllow={async () => {
             await set("food_photos_ai", true);
+            if (closed.current) return; // closed while the consent was saved
             await run();
           }}
         />

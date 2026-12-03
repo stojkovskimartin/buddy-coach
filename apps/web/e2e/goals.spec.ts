@@ -2,10 +2,13 @@ import { expect, test } from "@playwright/test";
 
 import { newAthlete } from "./support";
 
+/** Today in Zurich plus `days` calendar days, as YYYY-MM-DD (calendar arithmetic, so neither the
+ * runner's time zone nor a clock change near midnight shifts the day). */
 function inDays(days: number): string {
-  const day = new Date();
-  day.setDate(day.getDate() + days);
-  return day.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }); // YYYY-MM-DD
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }); // YYYY-MM-DD
+  const day = new Date(`${today}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
 }
 
 test("adds goals, marks one achieved, abandons one and reactivates the first", async ({ page }) => {

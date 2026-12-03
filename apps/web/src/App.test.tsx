@@ -1,5 +1,6 @@
 import type {
   ChatReply,
+  Consent,
   Consents,
   DailyTotals,
   Checkin,
@@ -1331,6 +1332,26 @@ describe("web app", () => {
         await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(signal?.aborted).toBe(true);
         expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      });
+
+      it("sends no photo when the panel is closed while the consent is being saved", async () => {
+        let save: (c: Consent) => void = () => undefined;
+        const api = withPhoto({
+          getConsents: vi.fn(async () => consents()),
+          setConsent: vi.fn(() => new Promise<Consent>((resolve) => (save = resolve))),
+        });
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        const card = await screen.findByRole("region", { name: "Allow food recognition on photos?" });
+        await userEvent.click(within(card).getByRole("button", { name: "Allow" }));
+        await userEvent.click(screen.getByRole("button", { name: "Close" }));
+        expect(screen.queryByRole("region", { name: /Allow food recognition/ })).not.toBeInTheDocument();
+
+        await act(async () =>
+          save({ purpose: "food_photos_ai", granted: true, current: true, changed_at: "2026-11-24T09:00:00Z" }),
+        );
+        expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", true);
+        expect(api.recognisePhoto).not.toHaveBeenCalled();
       });
 
       it("asks only for the food-photo consent, never for another purpose", async () => {

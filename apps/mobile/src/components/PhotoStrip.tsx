@@ -1,5 +1,5 @@
 import type { Photo, PhotoKind } from "@buddy/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -47,6 +47,7 @@ export function PhotoStrip({
   range,
   canAdd = true,
   reloadKey = 0,
+  action,
 }: {
   kind: PhotoKind;
   title: string;
@@ -56,6 +57,8 @@ export function PhotoStrip({
   canAdd?: boolean;
   /** A new value reloads the list. */
   reloadKey?: number;
+  /** Something to offer under each photo (e.g. "Recognise"); `n` counts from 1. */
+  action?: ((photo: Photo, n: number) => ReactNode) | undefined;
 }) {
   const { api } = useSession();
   const { t } = useI18n();
@@ -126,15 +129,17 @@ export function PhotoStrip({
       <ErrorBanner message={error} />
       {photos.length > 0 && (
         <View style={styles.grid}>
-          {photos.map((p) => (
-            <Pressable
-              key={p.id}
-              accessibilityRole="button"
-              accessibilityLabel={t.photos.open(one, p.day)}
-              onPress={() => setOpen(p)}
-            >
-              <PhotoImage photo={p} size="thumb" label={t.photos.label(title, p.day)} />
-            </Pressable>
+          {photos.map((p, index) => (
+            <View key={p.id} style={styles.item}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.photos.open(one, p.day)}
+                onPress={() => setOpen(p)}
+              >
+                <PhotoImage photo={p} size="thumb" label={t.photos.label(title, p.day)} />
+              </Pressable>
+              {action?.(p, index + 1)}
+            </View>
           ))}
         </View>
       )}
@@ -172,6 +177,7 @@ export function PhotoStrip({
 const styles = StyleSheet.create({
   strip: { gap: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  item: { width: 96, gap: space.xs },
   thumb: { width: 96, height: 96, borderRadius: radius.sm },
   full: { width: "100%", flex: 1, borderRadius: radius.md },
   placeholder: { backgroundColor: colors.border },

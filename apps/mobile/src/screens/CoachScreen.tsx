@@ -1,5 +1,5 @@
-import { ApiError, type ChatReply, type Consents } from "@buddy/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, type ChatReply } from "@buddy/api-client";
+import { useRef, useState } from "react";
 import {
   AccessibilityInfo,
   FlatList,
@@ -14,9 +14,11 @@ import {
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Button, ErrorBanner } from "../components/ui";
+import { ConsentCard } from "../components/ConsentCard";
+import { Button } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
@@ -30,18 +32,8 @@ interface Turn {
   degraded?: boolean;
 }
 
-/** The server's fixed `ai_recipient` values, by catalog key; any other value is a host name. */
-const RECIPIENTS: Record<string, keyof Messages["recipients"]> = {
-  "none: answers come from the app itself": "dev",
-  "none: a model on this server": "local",
-  "Anthropic (USA)": "anthropic",
-  "the AI provider this server uses": "unknown",
-};
-
-function recipientLabel(value: string | undefined, t: Messages): string {
-  if (value === undefined) return t.coach.recipientUnknown;
-  const key = RECIPIENTS[value];
-  return key ? t.recipients[key] : value;
+function aiRecipient(value: string | undefined, t: Messages): string {
+  return value === undefined ? t.coach.recipientUnknown : recipientLabel(value, t);
 }
 
 /** Same limit as the API. */
@@ -58,28 +50,19 @@ export function CoachScreen() {
   const nextId = useRef(0);
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<Turn>>(null);
-  const [consents, setConsents] = useState<Consents | null>(null);
+  const { consents, reload: loadConsents, set } = useConsents();
   /** Set when the server refused for want of consent. */
   const [refused, setRefused] = useState(false);
-  const [declined, setDeclined] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed =
     !refused &&
     (consents === null || consents.consents.some((c) => c.purpose === "ai_coach" && c.current));
 
-  const loadConsents = useCallback(() => {
-    api.getConsents().then(setConsents, () => undefined);
-  }, [api]);
-  useEffect(loadConsents, [loadConsents]);
-
   async function allow() {
     setAllowError(null);
     try {
-      const updated = await api.setConsent("ai_coach", true);
-      setConsents((c) =>
-        c ? { ...c, consents: c.consents.map((x) => (x.purpose === "ai_coach" ? updated : x)) } : c,
-      );
+      await set("ai_coach", true);
       setRefused(false);
     } catch (e) {
       setAllowError(errorMessage(e));
@@ -170,18 +153,16 @@ export function CoachScreen() {
         }
       />
       {!allowed && (
-        <View style={styles.consent}>
-          <Text accessibilityRole="header" style={styles.consentTitle}>
-            {t.coach.consentTitle}
-          </Text>
-          <Text style={styles.coachText}>
-            {t.coach.consentText(recipientLabel(consents?.ai_recipient, t))}
-          </Text>
-          <ErrorBanner message={allowError} />
-          <Button label={t.coach.allow} onPress={() => void allow()} />
-          <Button variant="secondary" label={t.coach.notNow} onPress={() => setDeclined(true)} />
-          {declined && <Text style={styles.muted}>{t.coach.stillOff}</Text>}
-        </View>
+        <ConsentCard
+          style={styles.consent}
+          title={t.coach.consentTitle}
+          text={t.coach.consentText(aiRecipient(consents?.ai_recipient, t))}
+          allow={t.coach.allow}
+          notNow={t.coach.notNow}
+          stillOff={t.coach.stillOff}
+          error={allowError}
+          onAllow={() => void allow()}
+        />
       )}
       <View style={styles.composer}>
         <TextInput
@@ -285,13 +266,11 @@ const styles = StyleSheet.create({
   },
   muted: { color: colors.muted, fontSize: font.small },
   consent: {
-    gap: space.sm,
     padding: space.md,
     borderTopWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  consentTitle: { color: colors.text, fontSize: font.body, fontWeight: "700" },
   note: { color: colors.muted, fontSize: font.small, fontStyle: "italic" },
   disclaimer: { textAlign: "center", paddingBottom: space.sm, backgroundColor: colors.surface },
 });

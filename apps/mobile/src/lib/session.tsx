@@ -10,6 +10,8 @@ import {
   type Checkin,
   type Consent,
   type ConsentPurpose,
+  type Recognition,
+  type RecognitionStatus,
   type Consents,
   type CheckinIn,
   type DailyTotals,
@@ -55,6 +57,8 @@ import { restoreSession, secureTokenStore } from "./tokenStore";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
+  recognitionStatus(): Promise<RecognitionStatus>;
+  recognisePhoto(id: string, signal?: AbortSignal): Promise<Recognition>;
   register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
   login(email: string, password: string): Promise<void>;
   verify(email: string, code: string, password: string): Promise<void>;

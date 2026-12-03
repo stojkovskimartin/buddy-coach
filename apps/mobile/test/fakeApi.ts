@@ -9,6 +9,8 @@ import {
   type GoalIn,
   type Profile,
   type ProfileIn,
+  type Recognition,
+  type RecognitionStatus,
   type TrainingLoad,
   type Weight,
   type WeightIn,
@@ -102,8 +104,9 @@ export function trainingLoad(days: TrainingLoad["days"]): TrainingLoad {
   } satisfies TrainingLoad;
 }
 
-/** Consents as the server lists them; both given unless overridden. */
-export function consents(ai = true, recipient = "Anthropic (USA)"): Consents {
+/** Consents as the server lists them; health data and the AI coach given unless overridden, food
+ * photos not. */
+export function consents(ai = true, recipient = "Anthropic (USA)", photos = false): Consents {
   const given = (granted: boolean) => ({
     granted,
     current: granted,
@@ -113,12 +116,29 @@ export function consents(ai = true, recipient = "Anthropic (USA)"): Consents {
     consents: [
       { purpose: "health_data", ...given(true) },
       { purpose: "ai_coach", ...given(ai) },
+      { purpose: "food_photos_ai", ...given(photos) },
     ],
     ai_recipient: recipient,
   };
 }
 
-export function fakeApi(overrides: Partial<Record<keyof CoachApi, jest.Mock>> = {}) {
+/** The development recogniser's answer. */
+export function recognition(overrides: Partial<Recognition> = {}): Recognition {
+  return {
+    dish: "Pasta with tomato sauce",
+    items: [
+      { name: "pasta", grams: 180 },
+      { name: "tomato sauce", grams: 120 },
+    ],
+    provider: "dev",
+    ...overrides,
+  };
+}
+
+/** The API calls the app uses: those of `CoachApi` and the food-recognition calls. */
+type FakeApiKey = keyof CoachApi;
+
+export function fakeApi(overrides: Partial<Record<FakeApiKey, jest.Mock>> = {}) {
   const api = {
     register: jest.fn().mockResolvedValue({ status: "check_email" }),
     login: jest.fn().mockResolvedValue(undefined),
@@ -168,9 +188,11 @@ export function fakeApi(overrides: Partial<Record<keyof CoachApi, jest.Mock>> = 
       current: granted,
       changed_at: "2026-11-24T09:00:00Z",
     })),
+    recognitionStatus: jest.fn(async (): Promise<RecognitionStatus> => ({ enabled: false, provider_label: null })),
+    recognisePhoto: jest.fn(async () => recognition()),
     ...overrides,
   };
-  return api satisfies Record<keyof CoachApi, jest.Mock>;
+  return api satisfies Record<FakeApiKey, jest.Mock>;
 }
 
 /** Renders the app with a fake API, already logged in or out (no secure storage involved). */
