@@ -17,7 +17,17 @@ import {
 } from "./checkin";
 import { importText, syncText } from "./connections";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
-import { foodSummary, readinessSummary, trainingSummary, CHECKIN_RANGE_DAYS, average } from "./progress";
+import {
+  ACTIVITY_LABEL,
+  RAMP_TEXT,
+  foodSummary,
+  readinessSummary,
+  trainingSummary,
+  CHECKIN_RANGE_DAYS,
+  average,
+  type Activity,
+  type RampVerdict,
+} from "./progress";
 import { ENERGY_GOAL_TEXT, NO_TARGETS_TEXT, type EnergyGoal } from "./targets";
 import { WEIGHT_EMPTY_TEXT, WEIGHT_INPUT_ERROR, WEIGHT_SOURCE_LABEL, trendChangeText } from "./weight";
 
@@ -93,6 +103,8 @@ export interface SharedText {
   ) => string;
   trainingSummary: (today: { fitness: number; fatigue: number; form: number }, ratio: number | null) => string;
   readinessSummary: (scores: readonly number[], days: number) => string;
+  activityLabel: Record<Activity, string>;
+  rampText: Record<RampVerdict, (load: number, max: number) => string>;
 }
 
 const en: SharedText = {
@@ -119,6 +131,8 @@ const en: SharedText = {
   foodSummary,
   trainingSummary,
   readinessSummary,
+  activityLabel: ACTIVITY_LABEL,
+  rampText: RAMP_TEXT,
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -224,6 +238,31 @@ const mk: SharedText = {
   readinessSummary: (scores, days) => {
     const recent = days > CHECKIN_RANGE_DAYS ? ` (последните ${CHECKIN_RANGE_DAYS} дена)` : "";
     return `${mkCount(scores.length, "проверка", "проверки")} · просечно ${average(scores)} од 100${recent}`;
+  },
+  activityLabel: {
+    running: "Трчање",
+    trail_running: "Планинско трчање",
+    cycling: "Велосипедизам",
+    indoor_cycling: "Велосипед во затворено",
+    swimming: "Пливање",
+    walking: "Пешачење",
+    hiking: "Планинарење",
+    ski_touring: "Ски-туринг",
+    cross_country_skiing: "Нордиско скијање",
+    alpine_skiing: "Алпско скијање",
+    rowing: "Веслање",
+    strength: "Тренинг за сила",
+    hiit: "HIIT",
+    climbing: "Спортско качување",
+    yoga: "Јога",
+    team_sport: "Екипен спорт",
+    other: "Друго",
+  },
+  rampText: {
+    ok: (load, max) =>
+      `Оптоварувањето оваа недела е ${load}, безбеден чекор нагоре од минатата недела (до ${max}).`,
+    too_steep: (load, max) =>
+      `Оптоварувањето оваа недела е ${load} и расте побрзо од безбедното (до ${max}). Планирај полесен ден.`,
   },
 };
 

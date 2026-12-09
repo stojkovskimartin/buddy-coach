@@ -3,11 +3,10 @@
  * readiness, meals, summaries) comes from SHARED_TEXT in @buddy/shared. `Messages` is the English
  * shape, so a missing Macedonian text fails the typecheck.
  */
-import type { ActivityType, Goal, GoalIn, WorkoutSource } from "@buddy/api-client";
+import type { Goal, GoalIn, WorkoutSource } from "@buddy/api-client";
 import { mkCount, mkNumber } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
-type RampVerdict = "ok" | "too_steep";
 type Sport = NonNullable<GoalIn["sport"]>;
 type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
 
@@ -137,15 +136,20 @@ const en = {
     saving: "Saving…",
   },
   targets: { title: "Today's food targets" },
+  today: {
+    quickActions: "Quick actions",
+    logMeal: "Log a meal",
+    logWorkout: "Log a workout",
+    logWeight: "Log weight",
+    checkIn: "Daily check-in",
+    session: "Today's training",
+    workouts: "Workouts logged today",
+    noWorkout: "No workout logged today yet.",
+    training: "Workouts and feedback",
+  },
   training: {
     title: "Training",
     week: "This week",
-    ramp: {
-      ok: (load: number, max: number) =>
-        `This week's load is ${load}, within a safe step up from last week (up to ${max}).`,
-      too_steep: (load: number, max: number) =>
-        `This week's load is ${load}, rising faster than is safe (up to ${max}). Plan an easier day.`,
-    } satisfies Record<RampVerdict, (load: number, max: number) => string>,
     chartLink: "Fitness and fatigue chart on Progress",
     log: "Log a workout",
     activity: "Activity",
@@ -180,25 +184,6 @@ const en = {
     saveFeedback: "Save feedback",
     deleteWorkout: (name: string, day: string) => `Delete ${name} on ${day}`,
     confirmDelete: "Delete this workout? A sync from your watch or phone will not bring it back.",
-    activities: {
-      running: "Running",
-      trail_running: "Trail running",
-      cycling: "Cycling",
-      indoor_cycling: "Indoor cycling",
-      swimming: "Swimming",
-      walking: "Walking",
-      hiking: "Hiking",
-      ski_touring: "Ski touring",
-      cross_country_skiing: "Cross-country skiing",
-      alpine_skiing: "Alpine skiing",
-      rowing: "Rowing",
-      strength: "Strength training",
-      hiit: "HIIT",
-      climbing: "Climbing",
-      yoga: "Yoga",
-      team_sport: "Team sport",
-      other: "Other",
-    } satisfies Record<ActivityType, string>,
     sources: {
       manual: "Typed in",
       fit_file: "Watch file (FIT)",
@@ -740,15 +725,20 @@ const mk: Messages = {
     saving: "Се зачувува…",
   },
   targets: { title: "Денешни цели за исхрана" },
+  today: {
+    quickActions: "Брзи акции",
+    logMeal: "Внеси оброк",
+    logWorkout: "Внеси тренинг",
+    logWeight: "Внеси тежина",
+    checkIn: "Дневна проверка",
+    session: "Денешен тренинг",
+    workouts: "Тренинзи внесени денес",
+    noWorkout: "Денес сè уште нема внесен тренинг.",
+    training: "Тренинзи и оцени",
+  },
   training: {
     title: "Тренинг",
     week: "Оваа недела",
-    ramp: {
-      ok: (load, max) =>
-        `Оптоварувањето оваа недела е ${load}, безбеден чекор нагоре од минатата недела (до ${max}).`,
-      too_steep: (load, max) =>
-        `Оптоварувањето оваа недела е ${load} и расте побрзо од безбедното (до ${max}). Планирај полесен ден.`,
-    },
     chartLink: "Графикон за кондиција и замор во Напредок",
     log: "Внеси тренинг",
     activity: "Активност",
@@ -784,25 +774,6 @@ const mk: Messages = {
     deleteWorkout: (name, day) => `Избриши ${name} на ${day}`,
     confirmDelete:
       "Да се избрише овој тренинг? Синхронизацијата од часовникот или телефонот нема да го врати.",
-    activities: {
-      running: "Трчање",
-      trail_running: "Планинско трчање",
-      cycling: "Велосипедизам",
-      indoor_cycling: "Велосипед во затворено",
-      swimming: "Пливање",
-      walking: "Пешачење",
-      hiking: "Планинарење",
-      ski_touring: "Ски-туринг",
-      cross_country_skiing: "Нордиско скијање",
-      alpine_skiing: "Алпско скијање",
-      rowing: "Веслање",
-      strength: "Тренинг за сила",
-      hiit: "HIIT",
-      climbing: "Спортско качување",
-      yoga: "Јога",
-      team_sport: "Екипен спорт",
-      other: "Друго",
-    },
     sources: {
       manual: "Рачно внесено",
       fit_file: "Датотека од часовник (FIT)",

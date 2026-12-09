@@ -113,3 +113,10 @@ export const BrandMark = () => (
     <path d="m8 20 5-5 4 3 7-8" />
   </svg>
 );
+
+export const CheckIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 3 3 5-6" />
+  </Icon>
+);

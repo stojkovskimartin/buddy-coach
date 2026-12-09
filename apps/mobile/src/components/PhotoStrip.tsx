@@ -48,6 +48,8 @@ export function PhotoStrip({
   canAdd = true,
   reloadKey = 0,
   action,
+  takePhoto = false,
+  onTakePhoto,
 }: {
   kind: PhotoKind;
   title: string;
@@ -59,6 +61,9 @@ export function PhotoStrip({
   reloadKey?: number;
   /** Something to offer under each photo (e.g. "Recognise"); `n` counts from 1. */
   action?: ((photo: Photo, n: number) => ReactNode) | undefined;
+  /** Open the camera now (a quick action); `onTakePhoto` is called as it opens. */
+  takePhoto?: boolean;
+  onTakePhoto?: () => void;
 }) {
   const { api } = useSession();
   const { t } = useI18n();
@@ -108,6 +113,13 @@ export function PhotoStrip({
       await api.uploadPhoto(kind, image);
       return true;
     });
+
+  useEffect(() => {
+    if (!takePhoto || !canAdd) return;
+    onTakePhoto?.();
+    add("camera");
+    // `add` is a new function each render; only a new request opens the camera.
+  }, [takePhoto, canAdd, onTakePhoto]);
 
   const remove = (photo: Photo) =>
     Alert.alert(t.photos.confirmDelete, undefined, [

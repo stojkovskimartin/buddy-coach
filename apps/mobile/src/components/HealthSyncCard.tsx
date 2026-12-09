@@ -28,17 +28,17 @@ function summary(outcome: SyncOutcome, t: Messages, s: SharedText): string {
 
 /**
  * Connects the phone's health store and syncs workouts and smart-scale weights in the foreground.
- * `onNewWeights` lets the screen refresh what depends on the weight. `source` and `state` are for
+ * `onSynced` lets the screen refresh what depends on workouts or weights when a sync changed any. `source` and `state` are for
  * tests; the app uses the store of this phone and AsyncStorage.
  */
 export function HealthSyncCard({
   source: injected,
   state,
-  onNewWeights,
+  onSynced,
 }: {
   source?: HealthSource | null;
   state?: SyncState;
-  onNewWeights?: () => void;
+  onSynced?: () => void;
 }) {
   const { api } = useSession();
   const { locale, t, s } = useI18n();
@@ -58,8 +58,8 @@ export function HealthSyncCard({
   const [needsWeight, setNeedsWeight] = useState(false);
 
   // In a ref: a new callback from the screen must not restart the sync effect below.
-  const newWeights = useRef(onNewWeights);
-  newWeights.current = onNewWeights;
+  const synced = useRef(onSynced);
+  synced.current = onSynced;
 
   const runSync = useCallback(async () => {
     if (!sync) return;
@@ -68,7 +68,7 @@ export function HealthSyncCard({
     try {
       const outcome = await sync.sync();
       setOutcome(outcome);
-      if (outcome.weights) newWeights.current?.();
+      if (outcome.weights || outcome.created || outcome.updated || outcome.deleted) synced.current?.();
       setView({ kind: "connected", lastSync: outcome.syncedAt });
     } catch (e) {
       setError(errorMessage(e));

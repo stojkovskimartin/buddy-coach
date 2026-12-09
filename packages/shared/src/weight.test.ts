@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { scaleSeries } from "./chart";
-import { parseWeightKg, trendChangeText } from "./weight";
+import { parseWeightKg, trendChangeText, weighedToday } from "./weight";
 
 describe("parseWeightKg", () => {
   it("accepts comma or point and rounds to 0.1 kg", () => {
@@ -65,5 +65,18 @@ describe("scaleSeries", () => {
     });
     expect(scaled.points.map((p) => [p.x, p.y])).toEqual([[58, 58]]);
     expect([scaled.min, scaled.max]).toEqual([0, 100]);
+  });
+});
+
+describe("weighedToday", () => {
+  it("compares the newest weight's day with the server's today", () => {
+    expect(weighedToday("2026-11-19", "2026-11-19")).toBe(true);
+    expect(weighedToday("2026-11-18", "2026-11-19")).toBe(false);
+    expect(weighedToday(null, "2026-11-19")).toBe(false); // no weight at all
+  });
+
+  it("is unknown while either day is not known", () => {
+    expect(weighedToday(undefined, "2026-11-19")).toBeNull();
+    expect(weighedToday("2026-11-19", null)).toBeNull();
   });
 });

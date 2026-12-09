@@ -52,3 +52,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: media key rotation (a second key id, `encrypt-photos` re-encrypting to the new key, the old key kept until done) | #65 | Before beta |
 | Photos: the daily limits count the photos kept for that day, so deleting one frees its place, and the avatar limit (10) never binds because a new avatar replaces the old one; count uploads (a small table per user and day) if this is abused | #65 | When it bites |
 | Web: a reload while offline shows the login page (the silent refresh cannot reach the API and counts as "no session"); show an offline notice and retry instead | #67 review | When it bites |
+| Phone: log a workout by hand (the phone has no Training screen; workouts arrive from the health app), then a "Log a workout" quick action on Today | #69 | Product decision |

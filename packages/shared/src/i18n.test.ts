@@ -58,6 +58,18 @@ describe("shared wording", () => {
     expect(Object.keys(mk).sort()).toEqual(Object.keys(en).sort());
   });
 
+  it("names every activity and the ramp check in both languages", () => {
+    expect(Object.keys(mk.activityLabel)).toEqual(Object.keys(en.activityLabel));
+    expect(en.activityLabel.cross_country_skiing).toBe("Cross-country skiing");
+    expect(mk.activityLabel.cross_country_skiing).toBe("Нордиско скијање");
+    expect(en.rampText.ok(1700, 1800)).toBe(
+      "This week's load is 1700, within a safe step up from last week (up to 1800).",
+    );
+    expect(mk.rampText.too_steep(1600, 1300)).toBe(
+      "Оптоварувањето оваа недела е 1600 и расте побрзо од безбедното (до 1300). Планирај полесен ден.",
+    );
+  });
+
   it("formats Macedonian summaries with Macedonian words and units", () => {
     expect(mk.foodSummary([{ kcal: 2000, protein_g: 120 }], { kcal: 2400, protein_g: 140 })).toBe(
       "Внесено за 1 ден · просечно 2000 ккал и 120 г протеини (денешна цел: 2400 ккал, 140 г протеини)",

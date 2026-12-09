@@ -36,6 +36,14 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
     getTodayTargets: vi.fn(async () => null),
     listWeights: vi.fn(async () => ({ weights: [], trend: [] })),
     listCheckins: vi.fn(async () => []),
+    listWorkouts: vi.fn(async () => []),
+    getTrainingLoad: vi.fn(async () => ({
+      today: { day: "2026-11-20", load: 0, fitness: 0, fatigue: 0, form: 0 },
+      acute_chronic_ratio: null,
+      ramp: { last_week_load: 0, this_week_load: 0, max_allowed_load: 0, verdict: "ok" as const },
+      days: [],
+      excluded_activities: [],
+    })),
     getMealDay: vi.fn(async () => ({
       day: "2026-11-20",
       entries: [
@@ -120,6 +128,17 @@ describe("Macedonian", () => {
     const sleep = within(form).getByRole("group", { name: "Како спиеше?" });
     expect(within(sleep).getByRole("radio", { name: "1 од 5 (Многу лошо)" })).toBeInTheDocument();
     expect(screen.getByText("Твоите цели")).toBeInTheDocument();
+  });
+
+  it("shows the quick actions and today's training in Macedonian", async () => {
+    renderIn("/", api(), true, "mk");
+    const group = await screen.findByRole("group", { name: "Брзи акции" });
+    expect(within(group).getByRole("link", { name: "Внеси оброк" })).toBeInTheDocument();
+    expect(within(group).getByRole("link", { name: "Внеси тренинг" })).toBeInTheDocument();
+    expect(await within(group).findByRole("button", { name: "Внеси тежина" })).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Денешен тренинг" });
+    expect(await within(card).findByText("Денес сè уште нема внесен тренинг.")).toBeInTheDocument();
+    expect(card).toHaveTextContent("Оптоварувањето оваа недела е 0");
   });
 
   it("saves a new profile in the language the app is shown in", async () => {

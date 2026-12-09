@@ -41,7 +41,8 @@ describe("ProgressScreen", () => {
     const api = fakeApi();
     await render(<App {...appProps(api, true)} />);
     await screen.findByRole("tab", { name: "Progress" });
-    expect(api.getTrainingLoad).not.toHaveBeenCalled();
+    await screen.findByText(/^This week's load is/); // Today's training card has loaded
+    expect(api.getTrainingLoad.mock.calls).toEqual([[7]]); // Today's week only; Progress waits
 
     await fireEvent.press(screen.getByRole("tab", { name: "Progress" }));
     expect(await screen.findByText("No weights in this period yet.")).toBeTruthy();
@@ -57,7 +58,7 @@ describe("ProgressScreen", () => {
     await screen.findByText("No weights in this period yet.");
     await fireEvent.press(screen.getByRole("tab", { name: "Food" }));
     await fireEvent.press(screen.getByRole("tab", { name: "Progress" }));
-    expect(api.getTrainingLoad).toHaveBeenCalledTimes(2);
+    expect(api.getTrainingLoad.mock.calls.filter(([days]) => days === 28)).toHaveLength(2);
   });
 
   it("never shows an older period's answer after a newer one", async () => {

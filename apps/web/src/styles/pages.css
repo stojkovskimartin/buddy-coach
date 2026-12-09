@@ -103,6 +103,13 @@
   min-width: 0;
 }
 
+/* Today's shortcuts: a wrapping row of equal buttons */
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+}
+
 /* Dashboard: two columns on wide screens */
 .dashboard {
   display: grid;

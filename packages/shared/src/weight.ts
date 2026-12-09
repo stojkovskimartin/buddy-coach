@@ -38,3 +38,13 @@ export const WEIGHT_SOURCE_LABEL: Record<"manual" | "apple_health" | "health_con
   health_connect: "Health Connect",
   withings: "Withings",
 };
+
+/**
+ * Whether the newest weight is from today, as the server counts days (the profile's time zone).
+ * `latestDay` is null without any weight; null (unknown) while either value is still loading or
+ * could not be loaded, so the caller can keep a "Log weight" action hidden until it knows.
+ */
+export function weighedToday(latestDay: string | null | undefined, today: string | null): boolean | null {
+  if (latestDay === undefined || today === null) return null;
+  return latestDay === today;
+}

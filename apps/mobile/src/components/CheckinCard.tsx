@@ -1,6 +1,6 @@
 import type { Checkin, CheckinIn, Readiness } from "@buddy/api-client";
 import { SCALE_VALUES, parseSleepHours, type CheckinScale } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -17,7 +17,8 @@ import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 import { Button, Card, ErrorBanner } from "./ui";
 
-const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: string }> = {
+/** Background and text colour per readiness level (also used for the ramp check on Today). */
+export const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: string }> = {
   green: { background: "#dcfce7", text: "#14532d" },
   amber: { background: "#fef3c7", text: "#78350f" },
   red: { background: colors.dangerSurface, text: colors.danger },
@@ -25,8 +26,18 @@ const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: strin
 
 type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready" };
 
-/** Morning check-in: three taps, then today's readiness. A new `reloadKey` reloads it. */
-export function CheckinCard({ reloadKey = 0 }: { reloadKey?: number }) {
+/** Morning check-in: three taps, then today's readiness. A new `reloadKey` reloads it; `onToday`
+ * receives today's check-in (null: none yet) after each load and save. */
+export function CheckinCard({
+  reloadKey = 0,
+  onToday,
+  headingRef,
+}: {
+  reloadKey?: number;
+  onToday?: (checkin: Checkin | null) => void;
+  /** The card's heading, for moving screen-reader focus to it. */
+  headingRef?: Ref<ComponentRef<typeof Text>>;
+}) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [today, setToday] = useState<Checkin | null>(null);
@@ -43,6 +54,7 @@ export function CheckinCard({ reloadKey = 0 }: { reloadKey?: number }) {
       if (id !== request.current) return;
       setToday(checkin);
       setLoad({ state: "ready" });
+      onToday?.(checkin);
     } catch (e) {
       if (id !== request.current) return;
       // After a first successful load, a failed background refresh keeps what is on screen
@@ -51,7 +63,7 @@ export function CheckinCard({ reloadKey = 0 }: { reloadKey?: number }) {
       setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: message }));
       setSaveError((current) => current ?? message);
     }
-  }, [api]);
+  }, [api, onToday]);
 
   useEffect(() => {
     void fetchToday();
@@ -81,6 +93,7 @@ export function CheckinCard({ reloadKey = 0 }: { reloadKey?: number }) {
             request.current++; // a load started before the save must not undo it
             setToday(saved);
             setEditing(false);
+            onToday?.(saved);
             announce(t.checkin.announce(saved.readiness.score, s.readinessText[saved.readiness.level]));
           }}
           onError={(message) => {
@@ -94,7 +107,7 @@ export function CheckinCard({ reloadKey = 0 }: { reloadKey?: number }) {
 
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text ref={headingRef} accessibilityRole="header" style={styles.title}>
         {t.checkin.title}
       </Text>
       {body}

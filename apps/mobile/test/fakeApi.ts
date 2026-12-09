@@ -14,6 +14,7 @@ import {
   type TrainingLoad,
   type Weight,
   type WeightIn,
+  type Workout,
 } from "@buddy/api-client";
 
 import type { CoachApi } from "../src/lib/session";
@@ -89,6 +90,28 @@ export function weight(weight_kg: number, overrides: Partial<Weight> = {}): Weig
     measured_at: "2026-11-19T06:30:00Z",
     day: "2026-11-19",
     weight_kg,
+    ...overrides,
+  };
+}
+
+export function workout(overrides: Partial<Workout> = {}): Workout {
+  return {
+    id: "r1",
+    source: "apple_health",
+    activity: "running",
+    started_at: "2026-11-19T06:30:00Z",
+    day: "2026-11-19",
+    duration_min: 50,
+    distance_km: 10.2,
+    elevation_gain_m: null,
+    avg_hr: 150,
+    max_hr: 172,
+    kcal: 700,
+    rpe: null,
+    feeling: null,
+    pain: false,
+    load: 312.4,
+    load_source: "heart_rate",
     ...overrides,
   };
 }
@@ -171,6 +194,7 @@ export function fakeApi(overrides: Partial<Record<FakeApiKey, jest.Mock>> = {}) 
     deleteMeal: jest.fn().mockResolvedValue(undefined),
     listDailyTotals: jest.fn().mockResolvedValue([]),
     getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
+    listWorkouts: jest.fn().mockResolvedValue([]),
     listCheckins: jest.fn().mockResolvedValue([]),
     uploadPhoto: jest.fn().mockResolvedValue({}),
     listPhotos: jest.fn().mockResolvedValue([]),

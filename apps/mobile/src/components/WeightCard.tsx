@@ -1,6 +1,6 @@
 import type { WeightHistory } from "@buddy/api-client";
 import { parseWeightKg, scaleSeries } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 
@@ -15,7 +15,17 @@ const RECENT = 3;
 type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready"; history: WeightHistory };
 
 /** Latest weight, its 90-day trend, quick entry and the last few measurements. */
-export function WeightCard({ reloadKey = 0 }: { reloadKey?: number }) {
+export function WeightCard({
+  reloadKey = 0,
+  onLatestDay,
+  headingRef,
+}: {
+  reloadKey?: number;
+  /** The card's heading, for moving screen-reader focus to it. */
+  headingRef?: Ref<ComponentRef<typeof Text>>;
+  /** The day of the newest measurement (null: none) after each load. */
+  onLatestDay?: (day: string | null) => void;
+}) {
   const { api } = useSession();
   const { t, s, num } = useI18n();
   const kg = (value: number) => num(value.toFixed(1));
@@ -29,12 +39,14 @@ export function WeightCard({ reloadKey = 0 }: { reloadKey?: number }) {
     const id = ++request.current; // only the newest request may update the card
     try {
       const history = await api.listWeights();
-      if (id === request.current) setLoad({ state: "ready", history });
+      if (id !== request.current) return;
+      setLoad({ state: "ready", history });
+      onLatestDay?.(history.weights[0]?.day ?? null);
     } catch (e) {
       if (id === request.current)
         setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: errorMessage(e) }));
     }
-  }, [api]);
+  }, [api, onLatestDay]);
 
   useEffect(() => {
     void fetchHistory();
@@ -129,7 +141,7 @@ export function WeightCard({ reloadKey = 0 }: { reloadKey?: number }) {
 
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text ref={headingRef} accessibilityRole="header" style={styles.title}>
         {t.weight.title}
       </Text>
       {body}

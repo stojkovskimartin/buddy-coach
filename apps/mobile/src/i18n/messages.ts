@@ -196,6 +196,20 @@ const en = {
     syncNow: "Sync now",
     stop: (store: string) => `Stop syncing ${store}`,
   },
+  today: {
+    quickActions: "Quick actions",
+    checkIn: "Check in",
+    mealPhoto: "Meal photo",
+    searchFood: "Search food",
+    scanBarcode: "Scan barcode",
+    logWeight: "Log weight",
+    session: "Today's training",
+    workouts: "Workouts today",
+    noWorkout: "No workout today yet.",
+    fromHealth: "Workouts synced from your health app show up here.",
+    workout: (name: string, minutes: number, load: number) =>
+      load > 0 ? `${name} · ${minutes} min · load ${load}` : `${name} · ${minutes} min`,
+  },
   targets: { title: "Today's food targets", grams: (label: string, g: string) => `${label} ${g} grams` },
   weight: {
     title: "Weight",
@@ -610,6 +624,20 @@ const mk: Messages = {
     allowWeight: "Дозволи читање на тежината",
     syncNow: "Синхронизирај сега",
     stop: (store) => `Прекини ја синхронизацијата со ${store}`,
+  },
+  today: {
+    quickActions: "Брзи акции",
+    checkIn: "Пополни проверка",
+    mealPhoto: "Фото од оброк",
+    searchFood: "Пребарај храна",
+    scanBarcode: "Скенирај баркод",
+    logWeight: "Внеси тежина",
+    session: "Денешен тренинг",
+    workouts: "Денешни тренинзи",
+    noWorkout: "Денес сè уште нема тренинг.",
+    fromHealth: "Тренинзите синхронизирани од здравствената апликација се појавуваат тука.",
+    workout: (name, minutes, load) =>
+      load > 0 ? `${name} · ${minutes} мин · оптоварување ${load}` : `${name} · ${minutes} мин`,
   },
   targets: { title: "Денешни цели за исхрана", grams: (label, g) => `${label} ${g} грама` },
   weight: {

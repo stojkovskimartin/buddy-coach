@@ -1,23 +1,28 @@
 import type { Checkin, Goal, GoalIn } from "@buddy/api-client";
-import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, localToday } from "@buddy/shared";
+import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, localToday, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import { dayPart, longDate, shortDay } from "../lib/greeting";
-import { CoachIcon } from "../lib/icons";
 import { errorMessage, useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
 import { TargetsCard } from "./TargetsCard";
+import { QuickActions, SessionCard } from "./TodayCards";
 import { WeightCard } from "./WeightCard";
 
 const HISTORY_DAYS = 7;
 
-/** The athlete's day at a glance: check-in, food, goals, weight and the last days. */
+/** The athlete's day at a glance: quick actions, check-in, training, food, goals, weight and the
+ * last days. */
 export function DashboardPage() {
   const { t } = useI18n();
   const [now, setNow] = useState(() => new Date());
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [sessionVersion, setSessionVersion] = useState(0);
+  const [openCheckin, setOpenCheckin] = useState(0);
+  const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
+  const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
+  const [serverToday, setServerToday] = useState<string | null>(null);
 
   useEffect(() => {
     // The greeting follows the clock when the tab is shown again (e.g. the next morning).
@@ -25,6 +30,7 @@ export function DashboardPage() {
       if (document.visibilityState !== "visible") return;
       setNow(new Date());
       setHistoryVersion((v) => v + 1); // a dashboard left open overnight shows the new week
+      setSessionVersion((v) => v + 1);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -37,19 +43,27 @@ export function DashboardPage() {
           <h1>{t.greeting[dayPart(now)]}</h1>
           <p className="muted">{longDate(now, t.dateLocale)}</p>
         </div>
-        <Link to="/coach" className="button">
-          <CoachIcon />
-          {t.dashboard.askCoach}
-        </Link>
       </header>
+      <QuickActions
+        // Unknown (still loading, failed, or the server's day not known) counts as done: the
+        // cards below are there anyway.
+        checkedIn={checkin !== null || serverToday === null}
+        weighedToday={weighedToday(weighedOn, serverToday) !== false}
+        onCheckIn={() => setOpenCheckin((n) => n + 1)}
+      />
       <div className="dashboard">
         <div className="stack">
-          <CheckinCard onSaved={() => setHistoryVersion((v) => v + 1)} />
+          <CheckinCard
+            onSaved={() => setHistoryVersion((v) => v + 1)}
+            onToday={setCheckin}
+            openRequest={openCheckin}
+          />
+          <SessionCard version={sessionVersion} onDay={setServerToday} />
           <TargetsCard />
         </div>
         <div className="stack">
           <GoalsCard />
-          <WeightCard />
+          <WeightCard onLatestDay={setWeighedOn} />
           <HistoryCard version={historyVersion} />
         </div>
       </div>
