@@ -7,9 +7,16 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 - **Login / register** – same password rule as the API (10 to 128 characters); after signing up
   (or logging in before confirming) the 6-digit code from the e-mail, with "Send a new code"; a
   notice when the session expired.
-- **Today** – main goal with countdown, other goals, pull to refresh, log out; "New goal" (the
-  fields follow the goal type, like the web's form) and "Achieved" / "Abandon" per goal after a
-  confirmation.
+- **Today** – quick actions, today's training, main goal with countdown, other goals, pull to
+  refresh, log out; "New goal" (the fields follow the goal type, like the web's form) and
+  "Achieved" / "Abandon" per goal after a confirmation.
+- **Training** (from Today: the "Log a workout" quick action or the button on "Today's
+  training") – log a workout by hand with the web's fields and limits: activity, minutes
+  (1–1440), date (the server's today to start with) and time, effort 1–10, average heart rate,
+  distance where the activity has one, feeling and pain folded away; nothing in the future. The
+  last 4 weeks below, typed-in and synced alike, with "Feedback" (effort, feeling, pain) and
+  "Delete" after a confirmation. Saving, rating or deleting refreshes today's training card;
+  "Back to Today" returns to where you were.
 - **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
   time with the web's fields and limits, adults only; the time zone comes from the phone and the
   language from the app; editing keeps both.

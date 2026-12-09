@@ -27,6 +27,7 @@ import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
+import { TrainingScreen } from "./TrainingScreen";
 
 /** `active` is true while the Today tab is shown; data reloads each time it becomes active. */
 export function HomeScreen({
@@ -53,6 +54,8 @@ export function HomeScreen({
   const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
   const [serverToday, setServerToday] = useState<string | null>(null);
+  const [training, setTraining] = useState(false);
+  const [workoutChanges, setWorkoutChanges] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef({ checkin: 0, weight: 0 });
   const checkinHeading = useRef<ComponentRef<typeof Text>>(null);
@@ -159,8 +162,17 @@ export function HomeScreen({
 
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
+      {training && (
+        <TrainingScreen
+          today={serverToday}
+          onClose={() => setTraining(false)}
+          onChanged={() => setWorkoutChanges((n) => n + 1)}
+        />
+      )}
+      {/* Today stays mounted under the training screen, so it keeps its place and its cards. */}
       <ScrollView
         ref={scroll}
+        style={training && styles.hidden}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
@@ -177,12 +189,18 @@ export function HomeScreen({
           onCheckIn={() => goTo(positions.current.checkin, checkinHeading.current)}
           onLogMeal={onLogMeal}
           onLogWeight={() => goTo(positions.current.weight, weightHeading.current)}
+          onLogWorkout={() => setTraining(true)}
           onAskCoach={onOpenCoach}
         />
         <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
           <CheckinCard reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
-        <SessionCard reloadKey={reloads} onDay={setServerToday} />
+        <SessionCard
+          // A saved, rated or deleted workout refreshes the card as well.
+          reloadKey={reloads + workoutChanges}
+          onDay={setServerToday}
+          onLogWorkout={() => setTraining(true)}
+        />
         {profile && <TargetsCard reloadKey={reloads} />}
         <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
           <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} headingRef={weightHeading} />
@@ -270,6 +288,7 @@ function Countdown({ date }: { date: string }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
+  hidden: { display: "none" },
   actions: { flexDirection: "row", gap: space.sm },
   action: { flex: 1 },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },

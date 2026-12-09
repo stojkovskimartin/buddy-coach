@@ -1,5 +1,12 @@
 import type { ActivityType, TrainingLoad, Workout, WorkoutFeedback, WorkoutIn } from "@buddy/api-client";
-import { SCALE_VALUES, localToday, mkNumber } from "@buddy/shared";
+import {
+  SCALE_VALUES,
+  localStartedAt,
+  localTime,
+  localToday,
+  mkNumber,
+  parseWorkoutMinutes,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
@@ -7,10 +14,9 @@ import { useI18n, type Locale } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { shortDay } from "../lib/greeting";
 import { errorMessage, useSession } from "../lib/session";
-import { localStartedAt, localTime, monthOf, monthRange, shiftMonth } from "../lib/training";
+import { monthOf, monthRange, shiftMonth } from "../lib/training";
 
 const EFFORT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-const MAX_MINUTES = 1440;
 
 /**
  * Log a session in a few taps and look back month by month: feedback and delete per workout.
@@ -162,8 +168,8 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
-    const duration = Number(minutes.replace(",", "."));
-    if (!minutes || !Number.isFinite(duration) || duration < 1 || duration > MAX_MINUTES) {
+    const duration = parseWorkoutMinutes(minutes);
+    if (duration === null) {
       setError(t.training.minutesError);
       return;
     }

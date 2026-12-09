@@ -1,0 +1,238 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { getLocales } from "expo-localization";
+import { Alert } from "react-native";
+
+import App from "../App";
+import { appProps, fakeApi, trainingLoad, workout } from "../test/fakeApi";
+
+/** The server's today (the fake training load's); the phone's own day is later. */
+const SERVER_DAY = "2026-11-19";
+const deviceLocales = getLocales as jest.Mock;
+
+afterEach(async () => {
+  jest.restoreAllMocks();
+  deviceLocales.mockImplementation(() => [{ languageTag: "en-US", languageCode: "en" }]);
+  await AsyncStorage.clear();
+});
+
+/** Opens the training screen from Today's quick actions. */
+async function openTraining(api: ReturnType<typeof fakeApi>) {
+  await render(<App {...appProps(api, true)} />);
+  const group = await screen.findByLabelText("Quick actions");
+  await screen.findByText(/This week's load is/); // today's training loaded: the server's day is known
+  await fireEvent.press(within(group).getByRole("button", { name: "Log a workout" }));
+  return screen.findByRole("header", { name: "Training" });
+}
+
+describe("Training: open and close", () => {
+  it("opens from the quick action and goes back to Today", async () => {
+    const api = fakeApi();
+    expect(await openTraining(api)).toBeTruthy();
+    expect(screen.queryByLabelText("Quick actions")).toBeNull();
+    expect(await screen.findByText("No workouts in the last 4 weeks.")).toBeTruthy();
+    expect(api.listWorkouts).toHaveBeenCalledWith();
+    await fireEvent.press(screen.getByRole("button", { name: "Back to Today" }));
+    expect(screen.getByLabelText("Quick actions")).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Training" })).toBeNull();
+  });
+
+  it("opens from today's training card", async () => {
+    await render(<App {...appProps(fakeApi(), true)} />);
+    await screen.findByText(/No workout today yet/);
+    const group = screen.getByLabelText("Quick actions");
+    const buttons = screen.getAllByRole("button", { name: "Log a workout" });
+    const card = buttons.find((b) => !within(group).queryAllByRole("button").includes(b));
+    await fireEvent.press(card!);
+    expect(await screen.findByRole("header", { name: "Training" })).toBeTruthy();
+  });
+
+  it("starts on the server's day, not the phone's", async () => {
+    await openTraining(fakeApi());
+    expect(screen.getByLabelText("Date (YYYY-MM-DD)").props.value).toBe(SERVER_DAY);
+    expect(screen.getByLabelText("Time (HH:MM)").props.value).toMatch(/^\d\d:\d\d$/);
+  });
+});
+
+describe("Training: log a workout", () => {
+  it("sends the activity, start, minutes, distance and feedback", async () => {
+    const api = fakeApi();
+    await openTraining(api);
+    await fireEvent.press(screen.getByRole("radio", { name: "Cycling" }));
+    await fireEvent.changeText(screen.getByLabelText("Minutes"), "45,5");
+    await fireEvent.changeText(screen.getByLabelText("Time (HH:MM)"), "7.30");
+    await fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "20,25");
+    await fireEvent.changeText(screen.getByLabelText("Average heart rate – optional"), "142");
+    await fireEvent.press(screen.getByRole("radio", { name: "Effort 7 of 10" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Feeling and pain" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /How did it feel\? 4/ }));
+    await fireEvent.press(screen.getByRole("switch", { name: /Pain during or after it/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+
+    expect(await screen.findByText("Workout saved.")).toBeTruthy();
+    expect(api.logWorkout).toHaveBeenCalledTimes(1);
+    const sent = api.logWorkout.mock.calls[0]![0];
+    expect(sent).toEqual({
+      activity: "cycling",
+      started_at: expect.stringMatching(/^2026-11-19T07:30:00[+-]\d\d:\d\d$/),
+      duration_min: 45.5,
+      distance_km: 20.25,
+      avg_hr: 142,
+      rpe: 7,
+      feeling: 4,
+      pain: true,
+    });
+    expect(screen.getByLabelText("Minutes").props.value).toBe(""); // ready for the next one
+    expect(api.listWorkouts).toHaveBeenCalledTimes(4); // the card and the list, then both again
+  });
+
+  it("sends only what is required when nothing else is filled in", async () => {
+    const api = fakeApi();
+    await openTraining(api);
+    await fireEvent.changeText(screen.getByLabelText("Minutes"), "30");
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+    await screen.findByText("Workout saved.");
+    expect(Object.keys(api.logWorkout.mock.calls[0]![0]).sort()).toEqual(["activity", "duration_min", "started_at"]);
+  });
+
+  it("leaves out the distance for activities without one", async () => {
+    const api = fakeApi();
+    await openTraining(api);
+    await fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "5");
+    await fireEvent.press(screen.getByRole("radio", { name: "Strength training" }));
+    expect(screen.queryByLabelText("Distance (km) – optional")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Minutes"), "40");
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+    await screen.findByText("Workout saved.");
+    expect(api.logWorkout.mock.calls[0]![0]).not.toHaveProperty("distance_km");
+  });
+
+  it.each([
+    ["minutes missing", {}, "Enter the minutes (1–1440)."],
+    ["minutes zero", { Minutes: "0" }, "Enter the minutes (1–1440)."],
+    ["minutes above a day", { Minutes: "1441" }, "Enter the minutes (1–1440)."],
+    ["no real date", { Minutes: "30", "Date (YYYY-MM-DD)": "2026-02-30" }, "Enter the date as YYYY-MM-DD."],
+    ["no real time", { Minutes: "30", "Time (HH:MM)": "25:00" }, "Enter the time as HH:MM."],
+    ["a day after the server's today", { Minutes: "30", "Date (YYYY-MM-DD)": "2026-11-20" }, "A workout cannot start in the future."],
+    ["a start later than now", { Minutes: "30", "Date (YYYY-MM-DD)": "2999-01-01" }, "A workout cannot start in the future."],
+    ["distance too far", { Minutes: "30", "Distance (km) – optional": "1001" }, "Enter the distance in km (0–1000)."],
+    ["heart rate too high", { Minutes: "30", "Average heart rate – optional": "231" }, "Enter the average heart rate (30–230)."],
+  ])("refuses %s", async (_case, fields: Record<string, string>, message) => {
+    const api = fakeApi();
+    await openTraining(api);
+    for (const [label, value] of Object.entries(fields)) {
+      await fireEvent.changeText(screen.getByLabelText(label), value);
+    }
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(api.logWorkout).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal and keeps what was typed", async () => {
+    const api = fakeApi({ logWorkout: jest.fn().mockRejectedValue(new Error("Server unavailable")) });
+    await openTraining(api);
+    await fireEvent.changeText(screen.getByLabelText("Minutes"), "30");
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+    expect(await screen.findByText("Server unavailable")).toBeTruthy();
+    expect(screen.getByLabelText("Minutes").props.value).toBe("30");
+  });
+
+  it("refreshes today's training card after saving", async () => {
+    const logged = workout({ id: "new", source: "manual", activity: "rowing", duration_min: 40, load: 120 });
+    const api = fakeApi({
+      getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
+      listWorkouts: jest.fn().mockResolvedValue([]),
+    });
+    await openTraining(api);
+    const loads = api.getTrainingLoad.mock.calls.length;
+    api.listWorkouts.mockResolvedValue([logged]);
+    await fireEvent.changeText(screen.getByLabelText("Minutes"), "40");
+    await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+    await screen.findByText("Workout saved.");
+    expect(api.getTrainingLoad.mock.calls.length).toBe(loads + 1);
+    await fireEvent.press(screen.getByRole("button", { name: "Back to Today" }));
+    const today = await screen.findByLabelText("Workouts today");
+    expect(within(today).getByText("Rowing · 40 min · load 120")).toBeTruthy();
+  });
+});
+
+describe("Training: recent workouts", () => {
+  const synced = workout({ id: "w1", rpe: 6.5, feeling: 3 });
+
+  it("lists each workout with its source and details", async () => {
+    await openTraining(fakeApi({ listWorkouts: jest.fn().mockResolvedValue([synced]) }));
+    expect(await screen.findByText("Apple Health · 50 min · 10.2 km · load 312")).toBeTruthy();
+  });
+
+  it("sends only the changed feedback", async () => {
+    const api = fakeApi({ listWorkouts: jest.fn().mockResolvedValue([synced]) });
+    await openTraining(api);
+    await fireEvent.press(await screen.findByRole("button", { name: /^Feedback for Running on / }));
+    const form = screen.getByLabelText(/^Feedback for Running on /);
+    // The device's 6.5 shows as 7 but is not sent unless changed.
+    expect(within(form).getByRole("radio", { name: "Effort 7 of 10" }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(within(form).getByRole("radio", { name: /How did it feel\? 4/ }));
+    await fireEvent.press(within(form).getByRole("button", { name: "Save feedback" }));
+    expect(api.workoutFeedback).toHaveBeenCalledWith("w1", { feeling: 4 });
+    expect(await screen.findByRole("button", { name: /^Feedback for Running on / })).toBeTruthy();
+  });
+
+  it("sends nothing when the feedback did not change", async () => {
+    const api = fakeApi({ listWorkouts: jest.fn().mockResolvedValue([synced]) });
+    await openTraining(api);
+    await fireEvent.press(await screen.findByRole("button", { name: /^Feedback for Running on / }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save feedback" }));
+    expect(api.workoutFeedback).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save feedback" })).toBeNull();
+  });
+
+  it("deletes a workout after the confirmation and reloads the list", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
+    const api = fakeApi({ listWorkouts: jest.fn().mockResolvedValue([synced]) });
+    await openTraining(api);
+    const calls = api.listWorkouts.mock.calls.length;
+    api.listWorkouts.mockResolvedValue([]);
+    await fireEvent.press(await screen.findByRole("button", { name: /^Delete Running on / }));
+    expect(alert).toHaveBeenCalledWith(
+      expect.stringMatching(/^Delete Running on /),
+      "Delete this workout? A sync from your watch or phone will not bring it back.",
+      expect.any(Array),
+    );
+    expect(api.deleteWorkout).toHaveBeenCalledWith("w1");
+    expect(await screen.findByText("No workouts in the last 4 weeks.")).toBeTruthy();
+    expect(api.listWorkouts.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("keeps the workout when the deletion is cancelled", async () => {
+    jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[0]?.onPress?.());
+    const api = fakeApi({ listWorkouts: jest.fn().mockResolvedValue([synced]) });
+    await openTraining(api);
+    await fireEvent.press(await screen.findByRole("button", { name: /^Delete Running on / }));
+    expect(api.deleteWorkout).not.toHaveBeenCalled();
+  });
+
+  it("shows why a deletion failed", async () => {
+    jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
+    const api = fakeApi({
+      listWorkouts: jest.fn().mockResolvedValue([synced]),
+      deleteWorkout: jest.fn().mockRejectedValue(new Error("Workout not found")),
+    });
+    await openTraining(api);
+    await fireEvent.press(await screen.findByRole("button", { name: /^Delete Running on / }));
+    expect(await screen.findByText("Workout not found")).toBeTruthy();
+  });
+});
+
+describe("Training in Macedonian", () => {
+  it("uses the web's wording and the shared activity names", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    await render(<App {...appProps(fakeApi(), true)} />);
+    const group = await screen.findByLabelText("Брзи акции");
+    await screen.findByText(/Денес сè уште нема тренинг/);
+    await fireEvent.press(within(group).getByRole("button", { name: "Внеси тренинг" }));
+    expect(await screen.findByRole("header", { name: "Тренинг" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Трчање" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Зачувај тренинг" }));
+    expect(await screen.findByText("Внеси ги минутите (1–1440).")).toBeTruthy();
+  });
+});
