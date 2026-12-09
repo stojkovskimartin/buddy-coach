@@ -1,4 +1,6 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
+// TODO(rebase): the connections hub uses `qrcode-generator`; switch to it here and drop `qrcode`
+// so the repository has one QR library.
 import { toString as qrSvg } from "qrcode";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -41,7 +43,7 @@ function useQrCode(uri: string): string | null {
  * a code. While it is off, a short nudge says why to turn it on.
  */
 export function SecurityCard() {
-  const { api } = useSession();
+  const { api, logout } = useSession();
   const { t } = useI18n();
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -64,6 +66,8 @@ export function SecurityCard() {
     setStep(next);
   }
 
+  /** Whether the codes on screen come from turning two-step login on (not from new codes). */
+  const enabling = status?.totp === false;
   const heading = status && !status.totp && step.kind === "idle" ? t.security.nudgeTitle : t.security.title;
 
   return (
@@ -118,11 +122,9 @@ export function SecurityCard() {
           onCancel={() => go({ kind: "idle" })}
           onError={setError}
           onDone={(codes) => {
+            // Turning it off ended every session (this one too): log in again.
             if (codes) go({ kind: "codes", codes });
-            else {
-              go({ kind: "idle" });
-              void load();
-            }
+            else void logout("mfaChanged");
           }}
         />
       )}
@@ -130,8 +132,13 @@ export function SecurityCard() {
         <RecoveryCodes
           codes={step.codes}
           onDone={() => {
-            go({ kind: "idle" });
-            void load();
+            // Turning it on ended every session (this one too): log in again with the app's code.
+            // New codes for an account that had it on already keep the session.
+            if (enabling) void logout("mfaChanged");
+            else {
+              go({ kind: "idle" });
+              void load();
+            }
           }}
         />
       )}

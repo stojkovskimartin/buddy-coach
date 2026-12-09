@@ -46,7 +46,10 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   never works twice. The secret is sealed with AES-256-GCM and recovery codes are stored as HMACs,
   both under keys derived from `BUDDY_MEDIA_KEY`, never `BUDDY_JWT_SECRET`; neither is ever
   logged, exported or shown again after setup. Turning it off and new recovery codes need the
-  password and a code; each change and each used recovery code sends a notice mail.
+  password and a code; each change and each used recovery code sends a notice mail, and turning
+  it on or off logs out every device. For 7 days after it is turned on, a password reset with the
+  e-mailed code removes it (so an intruder who turned it on cannot lock the owner out); after that
+  a reset needs it too. These answers are never cached (`Cache-Control: no-store`).
 - Login, sign-up, codes, two-step login, password reset and account deletion have attempt limits per IP address
   and per account (429 with `Retry-After`, no lockout); the limiter stores HMACs, never IP
   addresses or e-mails. No third-party CAPTCHA.

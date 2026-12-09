@@ -36,9 +36,10 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    out only if the address has an account, at most once a minute); then
    `POST /auth/password/reset` `{email, code, new_password}` → `{status: "ok"}`: the password is
    set, the address counts as confirmed and every refresh token is revoked (log in again; access
-   tokens already issued run out within 15 minutes). With two-step login the e-mailed code is used
-   up but the answer is `mfa_required` (as in step 3) and nothing changes until
-   `POST /auth/password/reset/mfa` `{mfa_token, method, code}` → `{status: "ok"}`.
+   tokens already issued run out within 15 minutes). With two-step login turned on at least 7
+   days ago the e-mailed code is used up but the answer is `mfa_required` (as in step 3) and
+   nothing changes until `POST /auth/password/reset/mfa` `{mfa_token, method, code}` →
+   `{status: "ok"}`; turned on more recently, the reset removes two-step login instead.
 
 Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
 request's `Accept-Language`, else English.
@@ -47,11 +48,12 @@ request's `Accept-Language`, else English.
 register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
 hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min,
 second-factor codes (`/auth/mfa`, `/auth/web/mfa`, `/auth/password/reset/mfa`) 30 / 10 per 15 min
-and 20 per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min. Over a limit: 429
+and 20 wrong codes per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min. Over a limit: 429
 `too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
 ends; there is no lockout.
 
-The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automatically.
+The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automatically. Every
+`/auth/*` and `/users/me/mfa*` answer carries `Cache-Control: no-store`.
 
 **Web sessions** (ADR-0014): the web app uses `/auth/web/*` instead of steps 2, 3, 5 and 6, so the
 refresh token never reaches the page.
@@ -108,8 +110,8 @@ such refusal so the apps can show their consent screen.
 | GET | `/users/me` | The current account |
 | GET | `/users/me/mfa` | Two-step login on or off, recovery codes left |
 | POST | `/users/me/mfa/totp` | Start setting up an authenticator app (`{password}` → `{secret, otpauth_uri}`; 409 `mfa_already_enabled`) |
-| POST | `/users/me/mfa/totp/confirm` | Turn it on with the app's first code (`{code}` → ten recovery codes, shown once) |
-| POST | `/users/me/mfa/totp/disable` | Turn it off (`{password, code}`, a code from the app or a recovery code; 204) |
+| POST | `/users/me/mfa/totp/confirm` | Turn it on with the app's first code (`{code}` → ten recovery codes, shown once); ends every session |
+| POST | `/users/me/mfa/totp/disable` | Turn it off (`{password, code}`, a code from the app or a recovery code; 204); ends every session |
 | POST | `/users/me/mfa/recovery-codes` | Ten new recovery codes (`{password, code}`; the old ones stop working) |
 | GET | `/profile` | Body data and preferences (404 before onboarding) |
 | PUT | `/profile` | Create or replace the profile (adults only) |

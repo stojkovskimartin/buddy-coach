@@ -230,10 +230,12 @@ describe("Language switch and the profile", () => {
       const done = screen.getByRole("button", { name: "Done" });
       expect(done).toBeDisabled();
       await fireEvent.press(screen.getByRole("checkbox", { name: "I have saved my recovery codes" }));
-      api.mfaStatus.mockResolvedValue({ totp: true, recovery_codes_left: 10 });
       await fireEvent.press(done);
 
-      expect(await screen.findByText(/10 recovery codes left\./)).toBeTruthy();
+      // Turning it on ended every session: log in again, now with the app's code.
+      expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
+      expect(screen.getByText(/every device was logged out\. Log in again\./)).toBeTruthy();
+      expect(api.logout).toHaveBeenCalledTimes(1);
       openURL.mockRestore();
       share.mockRestore();
     });
@@ -262,11 +264,10 @@ describe("Language switch and the profile", () => {
       const passwords = screen.getAllByLabelText("Лозинка");
       await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
       await fireEvent.changeText(screen.getByLabelText("Код од апликацијата или код за обнова"), "abcde-fghij");
-      api.mfaStatus.mockResolvedValue({ totp: false, recovery_codes_left: 0 });
       await fireEvent.press(screen.getByRole("button", { name: "Исклучи" }));
 
       expect(api.disableTotp).toHaveBeenCalledWith("a long password", "abcde-fghij");
-      expect(await screen.findByText("Заштити ја сметката")).toBeTruthy();
+      expect(await screen.findByText(/сите уреди се одјавени\. Најави се повторно\./)).toBeTruthy();
     });
 
     it("is not offered while setting up the first profile", async () => {

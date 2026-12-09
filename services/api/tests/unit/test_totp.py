@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from buddy_coach.identity import totp as totp_module
 from buddy_coach.identity.totp import (
     RECOVERY_CODE_COUNT,
     hotp,
@@ -112,3 +113,28 @@ def test_recovery_codes_are_normalised_and_shapes_refused() -> None:
         assert normalise_recovery_code(wrong) is None
     assert looks_like_totp("123456")
     assert not looks_like_totp("abcde-fghij")
+
+
+def test_a_step_already_used_is_skipped_for_a_later_one_with_the_same_code() -> None:
+    at = datetime(2026, 12, 3, 12, 0, 15, tzinfo=UTC)
+    step = time_step(at)
+    code = hotp(SHA1_KEY, step)
+    assert matching_step(SHA1_KEY, code, at, after=step - 1) == step
+    assert matching_step(SHA1_KEY, code, at, after=step) is None
+    # Every candidate is checked: the newest unused step wins, not the first match.
+    later = hotp(SHA1_KEY, step + 1)
+    assert matching_step(SHA1_KEY, later, at, after=step) == step + 1
+
+
+def test_newest_matching_step_wins_when_two_steps_share_a_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    at = datetime(2026, 12, 3, 12, 0, 15, tzinfo=UTC)
+    step = time_step(at)
+    # A rare collision, forced: the steps before and after the current one show the same code.
+    monkeypatch.setattr(
+        totp_module, "hotp", lambda _key, counter, *_: "111111" if counter != step else "222222"
+    )
+    assert matching_step(SHA1_KEY, "111111", at) == step + 1
+    assert matching_step(SHA1_KEY, "111111", at, after=step - 1) == step + 1
+    assert matching_step(SHA1_KEY, "111111", at, after=step + 1) is None

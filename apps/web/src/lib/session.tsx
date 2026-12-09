@@ -142,7 +142,7 @@ export function clearAppStorage(storage: Storage = window.localStorage): void {
 }
 
 /** Shown on the login page after the session ended for a reason the user should know. */
-export type SessionNotice = "accountDeleted";
+export type SessionNotice = "accountDeleted" | "mfaChanged";
 
 interface SessionValue {
   api: CoachApi;
@@ -155,7 +155,8 @@ interface SessionValue {
   register(email: string, password: string, healthDataConsent: boolean, locale: MailLocale): Promise<void>;
   /** Confirm the address with the e-mailed code and the sign-up password, and log in. */
   verify(email: string, code: string, password: string): Promise<void>;
-  logout(): Promise<void>;
+  /** End the session; `notice` explains why on the login page (e.g. two-step login changed). */
+  logout(notice?: SessionNotice): Promise<void>;
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
   notice: SessionNotice | null;
@@ -273,16 +274,20 @@ export function SessionProvider({
     },
     [client],
   );
-  const logout = useCallback(async () => {
-    try {
-      await client.logout();
-    } catch {
-      // The access token is already forgotten; a failed server-side revoke must not keep the user in.
-    } finally {
-      announceLogout();
-      setLoggedIn(false);
-    }
-  }, [client]);
+  const logout = useCallback(
+    async (reason?: SessionNotice) => {
+      try {
+        await client.logout();
+      } catch {
+        // The access token is already forgotten; a failed server-side revoke must not keep the user in.
+      } finally {
+        announceLogout();
+        setNotice(reason ?? null);
+        setLoggedIn(false);
+      }
+    },
+    [client],
+  );
 
   const deleteAccount = useCallback(
     async (password: string) => {

@@ -21,7 +21,7 @@ import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, space } from "../theme";
 
 export function LoginScreen() {
-  const { login, completeMfa, register, expired } = useSession();
+  const { login, completeMfa, register, expired, notice } = useSession();
   const insets = useSafeAreaInsets();
   const { t, locale } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -126,7 +126,17 @@ export function LoginScreen() {
         <Text style={styles.subtitle}>
           {registering ? t.login.create : t.login.welcome}
         </Text>
-        <InfoBanner message={passwordReset ? t.reset.done : expired ? t.login.expired : null} />
+        <InfoBanner
+          message={
+            passwordReset
+              ? t.reset.done
+              : notice === "mfaChanged"
+                ? t.security.loggedOut
+                : expired
+                  ? t.login.expired
+                  : null
+          }
+        />
         <Field
           label={t.login.email}
           autoCapitalize="none"

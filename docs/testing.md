@@ -32,8 +32,8 @@ visible to the page's scripts or in web storage), a forgotten
 password (reset with the e-mailed code, old password refused, unknown address answered alike, wrong
 code refused), two-step login (set up in Settings with the QR code and the key, recovery codes
 downloaded, a login that needs the app's code, a recovery code that works once, a reset that still
-asks for the app's code; `totp()` in `e2e/support.ts` computes the codes, and a step is never used
-twice), daily
+asks for the app's code once it is 8 days old (`e2e/age_second_factor.py`); `totp()` in
+`e2e/support.ts` computes the codes, and a step is never used twice), daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
 reactivated), typed-in food, switching the food day, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in), weight, training (log a workout,

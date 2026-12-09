@@ -2534,11 +2534,12 @@ describe("web app", () => {
       await userEvent.click(card.getByRole("button", { name: "Download as .txt" }));
       expect(saved).toEqual(["buddy-coach-recovery-codes.txt"]);
       await userEvent.click(card.getByRole("checkbox", { name: "I have saved my recovery codes" }));
-      vi.mocked(api.mfaStatus).mockResolvedValue({ totp: true, recovery_codes_left: 10 });
       await userEvent.click(done);
 
-      expect(await screen.findByText(/On: logging in asks for a code.*10 recovery codes left\./)).toBeInTheDocument();
-      expect(screen.queryByRole("list", { name: "Your recovery codes" })).not.toBeInTheDocument();
+      // Turning it on ended every session: log in again, now with the app's code.
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("every device was logged out. Log in again.");
+      expect(api.logout).toHaveBeenCalledTimes(1);
     });
 
     it("turns two-step login off with the password and a code", async () => {
@@ -2550,11 +2551,11 @@ describe("web app", () => {
       const form = card.getByRole("form", { name: "Turn off two-step login" });
       await userEvent.type(within(form).getByLabelText("Password"), "long-password-1");
       await userEvent.type(within(form).getByLabelText("Code from the app or a recovery code"), "abcde-fghij");
-      vi.mocked(api.mfaStatus).mockResolvedValue({ totp: false, recovery_codes_left: 0 });
       await userEvent.click(within(form).getByRole("button", { name: "Turn off" }));
 
       expect(api.disableTotp).toHaveBeenCalledWith("long-password-1", "abcde-fghij");
-      expect(await screen.findByRole("region", { name: "Protect your account" })).toBeInTheDocument();
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Two-step login was changed");
     });
 
     it("makes new recovery codes and shows a wrong password", async () => {
@@ -2576,6 +2577,11 @@ describe("web app", () => {
       await userEvent.click(within(form).getByRole("button", { name: "Make new codes" }));
 
       expect(await card.findByRole("list", { name: "Your recovery codes" })).toBeInTheDocument();
+      // New codes keep the session.
+      await userEvent.click(card.getByRole("checkbox", { name: "I have saved my recovery codes" }));
+      await userEvent.click(card.getByRole("button", { name: "Done" }));
+      expect(await screen.findByText(/3 recovery codes left\./)).toBeInTheDocument();
+      expect(api.logout).not.toHaveBeenCalled();
     });
 
     it("downloads the data as a JSON file", async () => {

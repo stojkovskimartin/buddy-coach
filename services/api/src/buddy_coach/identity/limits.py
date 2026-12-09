@@ -16,7 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.core.config import Settings
 from buddy_coach.core.errors import TooManyAttemptsError
 from buddy_coach.core.security import derived_key, keyed_hash
-from buddy_coach.identity.domain import DAILY_ACCOUNT_LIMITS, LIMITS, AttemptAction, Limit
+from buddy_coach.identity.domain import (
+    DAILY_ACCOUNT_LIMITS,
+    DAILY_COUNTS_FAILURES_ONLY,
+    LIMITS,
+    AttemptAction,
+    Limit,
+)
 from buddy_coach.identity.repository import IdentityRepository
 
 KEY_LABEL = "buddy-coach/attempt-limits/v1"
@@ -53,9 +59,10 @@ class AttemptLimiter:
             return
         per_ip, per_account = LIMITS[action]
         keys = [(f"{action}|ip|{ip}", per_ip)]
+        daily = DAILY_ACCOUNT_LIMITS.get(action) if account else None
         if account:
             keys.append((f"{action}|account|{account}", per_account))
-            if daily := DAILY_ACCOUNT_LIMITS.get(action):
+            if daily and action not in DAILY_COUNTS_FAILURES_ONLY:
                 keys.append((f"{action}|account-day|{account}", daily))
         now = self._now()
         wait = 0
@@ -64,6 +71,24 @@ class AttemptLimiter:
             count = await self._repo.count_attempt(keyed_hash(self._key, key), start)
             if count > limit.count:
                 wait = max(wait, int((start + limit.window - now).total_seconds()) + 1)
+        if daily and account and action in DAILY_COUNTS_FAILURES_ONLY:
+            # Only read here: ``record_failure`` adds to it after a wrong code.
+            start = window_start(now, daily)
+            failures = await self._repo.attempt_count(
+                keyed_hash(self._key, f"{action}|account-day|{account}"), start
+            )
+            if failures >= daily.count:
+                wait = max(wait, int((start + daily.window - now).total_seconds()) + 1)
         await self._session.commit()
         if wait:
             raise TooManyAttemptsError(wait)
+
+    async def record_failure(self, action: AttemptAction, account: str | None) -> None:
+        """Count one failed attempt in the account's daily window of an action whose daily
+        limit counts failures only (``DAILY_COUNTS_FAILURES_ONLY``). Commits."""
+        daily = DAILY_ACCOUNT_LIMITS.get(action)
+        if not self._settings.attempt_limits or not account or daily is None:
+            return
+        key = keyed_hash(self._key, f"{action}|account-day|{account}")
+        await self._repo.count_attempt(key, window_start(self._now(), daily))
+        await self._session.commit()

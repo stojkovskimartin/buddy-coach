@@ -1,11 +1,13 @@
 /** Shared steps for the end-to-end tests: accounts made through the API, login through the UI. */
+import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, request, type Page } from "@playwright/test";
 
-import { API_URL, MAIL_DIR } from "../playwright.config";
+import { API_DIR, API_URL, MAIL_DIR, WORK_DIR, apiEnv } from "../playwright.config";
 
 /** Seeded by global-setup.ts with four months of data (and the AI coach allowed). */
 export const DEMO = { email: "e2e@example.com", password: "demo-password-2026" } as const;
@@ -174,4 +176,15 @@ export async function logInToSecondStep(page: Page, email: string, password = PA
   await form.getByLabel("Password", { exact: true }).fill(password);
   await form.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Two-step login" })).toBeVisible();
+}
+
+/** Make an account's two-step login 8 days old, so a password reset still asks for it (one
+ * turned on within 7 days is removed by a reset, ADR-0017). */
+export function ageTwoStep(email: string): void {
+  const script = join(dirname(fileURLToPath(import.meta.url)), "age_second_factor.py");
+  execFileSync("uv", ["run", "--project", API_DIR, "python", script, email], {
+    cwd: WORK_DIR,
+    env: { ...process.env, ...apiEnv },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
 }

@@ -48,6 +48,7 @@ from buddy_coach.identity.domain import (
     CODE_TTL,
     LONGEST_WINDOW,
     MFA_MAX_ATTEMPTS,
+    MFA_RESET_GRACE,
     CodePurpose,
     MfaMethod,
     MfaPurpose,
@@ -145,6 +146,11 @@ class MfaChallengeIssued:
 
 LoginResult = TokenPair | MfaChallengeIssued
 """Tokens, or a challenge when the account has two-step login."""
+
+# Lock order for one account's second factor, everywhere: first its `identity_totp` row
+# (`get_totp`, SELECT ... FOR UPDATE), then its challenges, then its recovery codes. Deletes run
+# after those locks and in that order too (`delete_second_factor`), so two requests for the same
+# account never wait on each other in opposite orders.
 
 CODE_KEY_LABEL = "buddy-coach/email-codes/v1"
 TOTP_KEY_LABEL = "buddy-coach/totp/v1"
@@ -267,13 +273,15 @@ class IdentityService:
             self._send(reset_mail(user.email, code, locale))
 
     async def reset_password(
-        self, email: str, code: str, new_password: str
+        self, email: str, code: str, new_password: str, locale: MailLocale = "en"
     ) -> MfaChallengeIssued | None:
         """Set a new password with a reset code. The address counts as verified (the code
         reached it) and every refresh token is revoked. Raises InvalidCodeError.
 
-        With two-step login the code is used up but nothing changes yet: the new password's
-        hash waits on a challenge, returned here, for ``complete_reset``."""
+        With two-step login turned on at least MFA_RESET_GRACE ago, the code is used up but
+        nothing changes yet: the new password's hash waits on a challenge, returned here, for
+        ``complete_reset``. Turned on more recently, the reset also removes it (and says so by
+        mail): someone who took over the account and turned it on cannot lock the owner out."""
         user = await self._repo.get_user_by_email(normalise_email(email))
         if user is None or not user.is_active:
             await self._look_up_code_anyway(CodePurpose.RESET)
@@ -282,13 +290,21 @@ class IdentityService:
             await self._session.commit()
             raise InvalidCodeError(INVALID_CODE)
         new_hash = hash_password(new_password)
-        if await self._repo.has_confirmed_totp(user.id):
+        now = datetime.now(UTC)
+        factor = await self._repo.get_totp(user.id)  # locked first (lock order above)
+        confirmed_at = factor.confirmed_at if factor is not None else None
+        if confirmed_at is not None and now - confirmed_at >= MFA_RESET_GRACE:
             challenge = await self._new_challenge(user.id, MfaPurpose.RESET, new_hash)
             await self._session.commit()
             return challenge
+        if factor is not None:  # turned on within the grace period, or never confirmed
+            await self._repo.delete_second_factor(user.id)
         await self._apply_reset(user, new_hash)
         await self._session.commit()
         logger.info("password_reset", extra={"user_id": str(user.id)})
+        if confirmed_at is not None:
+            logger.info("mfa_removed_by_reset", extra={"user_id": str(user.id)})
+            self._send(mfa_disabled_mail(user.email, locale))
         return None
 
     async def complete_reset(
@@ -341,7 +357,9 @@ class IdentityService:
         if existing is not None and existing.confirmed_at is not None:
             raise MfaAlreadyEnabledError("Two-step login is already on.")
         secret = new_secret()
-        await self._repo.put_totp(user_id, seal(self._totp_key, secret.encode(), user_id.bytes))
+        sealed = seal(self._totp_key, secret.encode(), user_id.bytes)
+        if not await self._repo.put_totp(user_id, sealed):  # confirmed in the meantime
+            raise MfaAlreadyEnabledError("Two-step login is already on.")
         await self._session.commit()
         logger.info("mfa_enrolment_started", extra={"user_id": str(user_id)})
         return secret, otpauth_uri(secret, user.email)
@@ -350,7 +368,9 @@ class IdentityService:
         self, user_id: uuid.UUID, code: str, locale: MailLocale = "en"
     ) -> list[str]:
         """Turn two-step login on with the first code from the app; returns ten new recovery
-        codes, shown only this once. Raises InvalidCodeError or MfaAlreadyEnabledError."""
+        codes, shown only this once. Every refresh token of the account is revoked, so every
+        device (this one too) logs in again, now with the second factor. Raises
+        InvalidCodeError or MfaAlreadyEnabledError."""
         user = await self.get_user(user_id)
         factor = await self._repo.get_totp(user_id)
         if factor is not None and factor.confirmed_at is not None:
@@ -364,6 +384,7 @@ class IdentityService:
         factor.confirmed_at = now
         factor.last_used_step = step
         codes = await self._new_recovery_codes(user_id)
+        await self._repo.revoke_all_for_user(user_id, now, "mfa_changed")
         await self._session.commit()
         logger.info("mfa_enabled", extra={"user_id": str(user_id)})
         self._send(mfa_enabled_mail(user.email, locale))
@@ -373,10 +394,12 @@ class IdentityService:
         self, user_id: uuid.UUID, password: str, code: str, locale: MailLocale = "en"
     ) -> None:
         """Turn two-step login off with the password and a code from the app (or a recovery
-        code). Raises InvalidPasswordError, MfaNotEnabledError or InvalidCodeError."""
+        code); every refresh token is revoked, so every device logs in again. Raises
+        InvalidPasswordError, MfaNotEnabledError or InvalidCodeError."""
         user = await self._user_with_password(user_id, password)
-        await self._prove_for_change(user_id, code)
+        await self._prove_for_change(user_id, code)  # locks the TOTP row first
         await self._repo.delete_second_factor(user_id)
+        await self._repo.revoke_all_for_user(user_id, datetime.now(UTC), "mfa_changed")
         await self._session.commit()
         logger.info("mfa_disabled", extra={"user_id": str(user_id)})
         self._send(mfa_disabled_mail(user.email, locale))
@@ -620,6 +643,7 @@ class IdentityService:
             claims = decode_token(mfa_token, TokenType.MFA, self._settings)
         except AuthenticationError as exc:
             raise MfaExpiredError(MFA_EXPIRED) from exc
+        await self._repo.get_totp(claims.subject)  # lock order: the TOTP row before the challenge
         challenge = await self._repo.get_challenge(sha256_hex(claims.jti))
         if (
             challenge is None
@@ -653,7 +677,8 @@ class IdentityService:
     async def _prove_for_change(self, user_id: uuid.UUID, code: str) -> None:
         """A code from the app or a recovery code, for turning 2FA off or new recovery codes.
         Raises MfaNotEnabledError or InvalidCodeError."""
-        if not await self._repo.has_confirmed_totp(user_id):
+        factor = await self._repo.get_totp(user_id)  # lock order: the TOTP row first
+        if factor is None or factor.confirmed_at is None:
             raise MfaNotEnabledError("Two-step login is off.")
         method = MfaMethod.TOTP if looks_like_totp(code) else MfaMethod.RECOVERY_CODE
         proven, _ = await self._prove(user_id, method, code)
@@ -675,9 +700,12 @@ class IdentityService:
         if factor is None or factor.confirmed_at is None:
             return False
         step = matching_step(
-            self._open_secret(user_id, factor.secret_sealed), code, datetime.now(UTC)
+            self._open_secret(user_id, factor.secret_sealed),
+            code,
+            datetime.now(UTC),
+            after=factor.last_used_step,
         )
-        if step is None or (factor.last_used_step is not None and step <= factor.last_used_step):
+        if step is None:
             return False
         factor.last_used_step = step
         return True

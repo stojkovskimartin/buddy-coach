@@ -12,6 +12,8 @@ at sign-up in the same transaction, and identity stays unaware of the consent mo
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Cookie, Depends, Header, Response, status
@@ -56,7 +58,7 @@ from buddy_coach.identity.schemas import (
     WebLoginOut,
     WebLoginTokensOut,
 )
-from buddy_coach.identity.service import IdentityService, MfaChallengeIssued
+from buddy_coach.identity.service import IdentityService, InvalidCodeError, MfaChallengeIssued
 
 router = APIRouter(tags=["auth"])
 web = APIRouter(prefix="/auth/web", tags=["auth"], dependencies=[Depends(require_web_origin)])
@@ -102,10 +104,23 @@ def _mfa_required(challenge: MfaChallengeIssued) -> MfaRequiredOut:
 
 async def _check_mfa_limit(
     limiter: AttemptLimiterDep, service: IdentityService, ip: str, mfa_token: str
-) -> None:
-    """Second-factor attempts count per IP address and per account named in the token."""
+) -> str | None:
+    """Second-factor attempts count per IP address and per account named in the token; returns
+    that account for ``_count_failure``."""
     subject = service.mfa_subject(mfa_token)
-    await limiter.check(AttemptAction.MFA, ip, str(subject) if subject else None)
+    account = str(subject) if subject else None
+    await limiter.check(AttemptAction.MFA, ip, account)
+    return account
+
+
+@asynccontextmanager
+async def _count_failure(limiter: AttemptLimiterDep, account: str | None) -> AsyncIterator[None]:
+    """A wrong second-factor code counts towards the account's daily limit (right ones do not)."""
+    try:
+        yield
+    except InvalidCodeError:
+        await limiter.record_failure(AttemptAction.MFA, account)
+        raise
 
 
 @router.post("/auth/login", response_model=LoginOut, responses={**NOT_VERIFIED, **TOO_MANY})
@@ -130,10 +145,11 @@ async def login_mfa(
     accept_language: AcceptLanguage = None,
 ) -> TokenPair:
     """Finish a login with a code from the authenticator app or a recovery code."""
-    await _check_mfa_limit(limiter, service, ip, body.mfa_token)
-    return await service.complete_login(
-        body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
-    )
+    account = await _check_mfa_limit(limiter, service, ip, body.mfa_token)
+    async with _count_failure(limiter, account):
+        return await service.complete_login(
+            body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+        )
 
 
 @router.post("/auth/verify", response_model=TokenPair, responses={**INVALID_CODE, **TOO_MANY})
@@ -194,12 +210,15 @@ async def reset_password(
     ip: ClientIpDep,
     response: Response,
     settings: SettingsDep,
+    accept_language: AcceptLanguage = None,
 ) -> StatusOut | MfaRequiredOut:
     """Set a new password with the code from the e-mail; logs out every device (and clears this
     browser's session cookie). The address counts as confirmed. With two-step login the answer
     is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``."""
     await limiter.check(AttemptAction.RESET, ip, normalise_email(body.email))
-    challenge = await service.reset_password(body.email, body.code, body.new_password)
+    challenge = await service.reset_password(
+        body.email, body.code, body.new_password, mail_locale(None, accept_language)
+    )
     if challenge is not None:
         return _mfa_required(challenge)
     clear_session_cookie(response, settings)
@@ -218,10 +237,11 @@ async def reset_password_mfa(
 ) -> StatusOut:
     """Finish a password reset with the second factor: the new password is set and every
     device logged out (this browser's session cookie is cleared)."""
-    await _check_mfa_limit(limiter, service, ip, body.mfa_token)
-    await service.complete_reset(
-        body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
-    )
+    account = await _check_mfa_limit(limiter, service, ip, body.mfa_token)
+    async with _count_failure(limiter, account):
+        await service.complete_reset(
+            body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+        )
     clear_session_cookie(response, settings)
     return StatusOut()
 
@@ -294,10 +314,11 @@ async def web_login_mfa(
 ) -> AccessTokenOut:
     """``/auth/mfa`` for the web app: the refresh token goes into an httpOnly cookie, and the
     browser's previous session (if any) is revoked."""
-    await _check_mfa_limit(limiter, service, ip, body.mfa_token)
-    pair = await service.complete_login(
-        body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
-    )
+    account = await _check_mfa_limit(limiter, service, ip, body.mfa_token)
+    async with _count_failure(limiter, account):
+        pair = await service.complete_login(
+            body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+        )
     return await _new_web_session(service, pair, previous, response, settings)
 
 
@@ -399,7 +420,8 @@ async def confirm_totp(
     accept_language: AcceptLanguage = None,
 ) -> RecoveryCodesOut:
     """Turn two-step login on with the first code from the app; answers ten recovery codes,
-    shown only this once."""
+    shown only this once. Every session of the account ends (refresh tokens revoked): clients
+    log in again, now with the second factor."""
     await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
     codes = await service.confirm_totp(current.id, body.code, mail_locale(None, accept_language))
     return RecoveryCodesOut(recovery_codes=codes)
@@ -420,7 +442,7 @@ async def disable_totp(
     accept_language: AcceptLanguage = None,
 ) -> None:
     """Turn two-step login off with the password and a code from the app or a recovery code;
-    the secret and every recovery code are deleted."""
+    the secret and every recovery code are deleted and every session ends (log in again)."""
     await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
     await service.disable_totp(
         current.id, body.password, body.code, mail_locale(None, accept_language)

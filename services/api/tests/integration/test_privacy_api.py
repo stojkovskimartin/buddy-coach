@@ -132,10 +132,21 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
     assert forgot.status_code == 202  # an e-mail code: a row in identity_email_codes
     # Two-step login (identity_totp, identity_recovery_codes) and a login waiting for it
     # (identity_mfa_challenges); the tokens above stay valid.
-    _, a.recovery_codes = await enable_totp(client, a.headers, PASSWORD)
-    waiting = await client.post(
-        "/api/v1/auth/login", json={"email": "a@example.com", "password": PASSWORD}
+    _, codes = await enable_totp(client, a.headers, PASSWORD)
+    # Turning it on ended A's sessions: log in again with a recovery code.
+    login = "/api/v1/auth/login"
+    first = await client.post(login, json={"email": "a@example.com", "password": PASSWORD})
+    tokens = await client.post(
+        "/api/v1/auth/mfa",
+        json={
+            "mfa_token": first.json()["mfa_token"],
+            "method": "recovery_code",
+            "code": codes[0],
+        },
     )
+    a = Athlete(a.id, tokens.json()["access_token"], tokens.json()["refresh_token"])
+    a.recovery_codes = codes[1:]
+    waiting = await client.post(login, json={"email": "a@example.com", "password": PASSWORD})
     assert waiting.json()["status"] == "mfa_required"
     b = await _seeded(app, client, "b@example.com")
     return a, b
@@ -267,7 +278,7 @@ async def test_the_export_has_every_section_and_no_secrets(
         "email": "a@example.com",
         "created_at": data["account"]["created_at"],
         "email_verified_at": data["account"]["email_verified_at"],
-        "two_factor": {"totp": True, "recovery_codes_left": 10},
+        "two_factor": {"totp": True, "recovery_codes_left": 9},
     }
     assert data["account"]["email_verified_at"] is not None
     assert data["profile"]["locale"] == "en"

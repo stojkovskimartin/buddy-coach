@@ -3,6 +3,7 @@ web cookie) and password reset, turning it on and off, limits, export and clean-
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -11,8 +12,11 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from buddy_coach.core.errors import TooManyAttemptsError
 from buddy_coach.identity.deps import SESSION_COOKIE
-from buddy_coach.identity.domain import CodePurpose
+from buddy_coach.identity.domain import AttemptAction, CodePurpose
+from buddy_coach.identity.limits import AttemptLimiter
+from buddy_coach.identity.repository import IdentityRepository
 from buddy_coach.identity.service import IdentityService, InvalidCodeError
 from buddy_coach.maintenance import purge_attempts
 from tests.support import (
@@ -21,6 +25,7 @@ from tests.support import (
     last_code,
     mailbox,
     make_settings,
+    register,
     register_and_login,
     totp_code,
 )
@@ -66,6 +71,25 @@ async def _forget_used_step(app: FastAPI) -> None:
     """Lets the current step's code work again (a test that needs a third app code at once)."""
     async with app.state.db.engine.begin() as conn:
         await conn.execute(text("UPDATE identity_totp SET last_used_step = NULL"))
+
+
+async def _age_factor(app: FastAPI, age: timedelta) -> None:
+    """Pretend two-step login was turned on ``age`` ago."""
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE identity_totp SET confirmed_at = now() - make_interval(secs => :s)"),
+            {"s": age.total_seconds()},
+        )
+
+
+async def _reset(client: httpx.AsyncClient, password: str = NEW_PASSWORD) -> httpx.Response:
+    earlier = len(mailbox(client).to(EMAIL))
+    await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
+    assert len(mailbox(client).to(EMAIL)) > earlier
+    return await client.post(
+        "/api/v1/auth/password/reset",
+        json={"email": EMAIL, "code": last_code(client, EMAIL), "new_password": password},
+    )
 
 
 async def _user_id(app: FastAPI) -> uuid.UUID:
@@ -301,8 +325,11 @@ async def test_an_expired_or_forged_mfa_token_is_mfa_expired(
     assert forged.json()["code"] == "mfa_expired"
 
 
-async def test_a_challenge_finishes_only_its_own_purpose(client: httpx.AsyncClient) -> None:
+async def test_a_challenge_finishes_only_its_own_purpose(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
     _, secret, _ = await _with_2fa(client)
+    await _age_factor(app, timedelta(days=8))
     login_token = await _challenge(client)
     await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
     reset = await client.post(
@@ -353,6 +380,7 @@ async def test_a_reset_with_2fa_needs_the_second_factor(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     headers, secret, _ = await _with_2fa(client)
+    await _age_factor(app, timedelta(days=8))
     old_session = await _mfa(client, await _challenge(client), totp_code(secret, 1))
     await _forget_used_step(app)
     await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
@@ -563,3 +591,123 @@ async def test_a_challenge_expires_after_five_minutes(
             await conn.execute(text("SELECT expires_at FROM identity_mfa_challenges"))
         ).scalar_one()
     assert timedelta(minutes=4) < expires - datetime.now(UTC) <= timedelta(minutes=5)
+
+
+# --- review findings ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("age", "removed"),
+    [(timedelta(days=7) - timedelta(minutes=5), True), (timedelta(days=7, minutes=5), False)],
+)
+async def test_a_reset_removes_2fa_turned_on_less_than_seven_days_ago(
+    app: FastAPI, client: httpx.AsyncClient, age: timedelta, removed: bool
+) -> None:
+    headers, _, _ = await _with_2fa(client)
+    await _age_factor(app, age)
+
+    reset = await _reset(client)
+
+    if removed:  # someone who took over the account cannot lock the owner out
+        assert reset.json() == {"status": "ok"}
+        assert (await client.get("/api/v1/users/me/mfa", headers=headers)).json() == {
+            "totp": False,
+            "recovery_codes_left": 0,
+        }
+        assert "Two-step login is now off" in mailbox(client).to(EMAIL)[-1].body
+        assert (await _login(client, NEW_PASSWORD)).json()["status"] == "ok"
+    else:
+        assert reset.json()["status"] == "mfa_required"
+        assert (await client.get("/api/v1/users/me/mfa", headers=headers)).json()["totp"] is True
+        assert (await _login(client, NEW_PASSWORD)).status_code == 401
+
+
+async def test_the_mfa_on_mail_names_the_seven_day_way_back(client: httpx.AsyncClient) -> None:
+    await _with_2fa(client)
+    body = mailbox(client).to(EMAIL)[-1].body
+    assert "within 7 days" in body
+    assert "removes two-step login and logs out every device" in body
+
+
+async def test_turning_2fa_on_or_off_ends_every_session(client: httpx.AsyncClient) -> None:
+    await register(client)
+    verified = await client.post(
+        "/api/v1/auth/verify",
+        json={"email": EMAIL, "code": last_code(client, EMAIL), "password": DEFAULT_PASSWORD},
+    )
+    headers = {"Authorization": f"Bearer {verified.json()['access_token']}"}
+    secret, codes = await enable_totp(client, headers)
+
+    stale = await client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": verified.json()["refresh_token"]}
+    )
+    assert stale.status_code == 401
+
+    fresh = await _mfa(client, await _challenge(client), totp_code(secret, 1))
+    off = await client.post(
+        "/api/v1/users/me/mfa/totp/disable",
+        json={"password": DEFAULT_PASSWORD, "code": codes[0]},
+        headers=headers,
+    )
+    assert off.status_code == 204
+    after_off = await client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": fresh.json()["refresh_token"]}
+    )
+    assert after_off.status_code == 401
+
+
+async def test_the_same_code_twice_at_once_logs_in_once(client: httpx.AsyncClient) -> None:
+    _, secret, _ = await _with_2fa(client)
+    code = totp_code(secret, 1)
+    first, second = await _challenge(client), await _challenge(client)
+
+    answers = await asyncio.gather(_mfa(client, first, code), _mfa(client, second, code))
+
+    assert sorted(a.status_code for a in answers) == [200, 400]
+
+
+async def test_secrets_and_tokens_are_never_cached(client: httpx.AsyncClient) -> None:
+    headers = await register_and_login(client)
+    started = await client.post(
+        "/api/v1/users/me/mfa/totp", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    confirmed = await client.post(
+        "/api/v1/users/me/mfa/totp/confirm",
+        json={"code": totp_code(started.json()["secret"])},
+        headers=headers,
+    )
+    login = await _login(client)
+    for response in (started, confirmed, login):
+        assert response.headers["cache-control"] == "no-store"
+
+
+async def test_a_confirmed_secret_is_never_replaced(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await _with_2fa(client)
+    user_id = await _user_id(app)
+    async with app.state.db.session_factory() as session:
+        repo = IdentityRepository(session)
+        before = (await repo.get_totp(user_id)).secret_sealed  # type: ignore[union-attr]
+        assert await repo.put_totp(user_id, b"another") is False
+        after = (await repo.get_totp(user_id)).secret_sealed  # type: ignore[union-attr]
+        await session.commit()
+    assert after == before
+
+
+async def test_the_daily_mfa_limit_counts_only_wrong_codes(app: FastAPI) -> None:
+    day = datetime(2026, 12, 9, 0, 0, tzinfo=UTC)
+    account = str(uuid.uuid4())
+    settings = make_settings()
+    async with app.state.db.session_factory() as session:
+        # 25 right codes in a day, spread so the 15-minute limits never bind: no 429.
+        for i in range(25):
+            limiter = AttemptLimiter(
+                session, settings, now=lambda i=i: day + timedelta(minutes=16 * i)
+            )
+            await limiter.check(AttemptAction.MFA, f"10.0.0.{i}", account)
+        later = AttemptLimiter(session, settings, now=lambda: day + timedelta(hours=10))
+        for _ in range(20):
+            await later.record_failure(AttemptAction.MFA, account)
+        with pytest.raises(TooManyAttemptsError):
+            await later.check(AttemptAction.MFA, "10.0.1.1", account)

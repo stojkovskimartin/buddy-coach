@@ -54,16 +54,18 @@ def totp(key: bytes, at: datetime, digits: int = DIGITS, digest: str = "sha1") -
     return hotp(key, time_step(at), digits, digest)
 
 
-def matching_step(key: bytes, code: str, at: datetime) -> int | None:
-    """The step (current one, one before or one after) whose code is ``code``, or None. Every
-    candidate is compared in constant time. The caller refuses steps already used (replay)."""
+def matching_step(key: bytes, code: str, at: datetime, after: int | None = None) -> int | None:
+    """The newest step (current one, one before or one after) whose code is ``code`` and that is
+    later than ``after`` (the last step already used), or None. Every candidate is compared in
+    constant time, so a code shared by two steps is never refused for the older, used one."""
     code = code.strip()
     if not _TOTP_SHAPE.match(code):
         return None
     now = time_step(at)
     found = None
     for step in range(now - WINDOW, now + WINDOW + 1):
-        if hmac.compare_digest(hotp(key, step), code) and found is None:
+        matches = hmac.compare_digest(hotp(key, step), code)
+        if matches and (after is None or step > after):
             found = step
     return found
 

@@ -1098,7 +1098,8 @@ export interface paths {
         /**
          * Confirm Totp
          * @description Turn two-step login on with the first code from the app; answers ten recovery codes,
-         *     shown only this once.
+         *     shown only this once. Every session of the account ends (refresh tokens revoked): clients
+         *     log in again, now with the second factor.
          */
         post: operations["confirm_totp_api_v1_users_me_mfa_totp_confirm_post"];
         delete?: never;
@@ -1119,7 +1120,7 @@ export interface paths {
         /**
          * Disable Totp
          * @description Turn two-step login off with the password and a code from the app or a recovery code;
-         *     the secret and every recovery code are deleted.
+         *     the secret and every recovery code are deleted and every session ends (log in again).
          */
         post: operations["disable_totp_api_v1_users_me_mfa_totp_disable_post"];
         delete?: never;
@@ -3179,7 +3180,9 @@ export interface operations {
     reset_password_api_v1_auth_password_reset_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

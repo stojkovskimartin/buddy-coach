@@ -131,9 +131,9 @@ export function LoginPage() {
           {t.reset.done}
         </p>
       )}
-      {notice === "accountDeleted" && (
+      {notice && !passwordReset && (
         <p role="status" className="notice">
-          {t.login.accountDeleted}
+          {notice === "accountDeleted" ? t.login.accountDeleted : t.security.loggedOut}
         </p>
       )}
       <div className="segmented auth-switch" role="group" aria-label={t.login.account}>

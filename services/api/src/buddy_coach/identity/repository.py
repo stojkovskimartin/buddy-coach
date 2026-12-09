@@ -107,6 +107,15 @@ class IdentityRepository:
             delete(EmailCode).where(EmailCode.user_id == user_id, EmailCode.purpose == purpose)
         )
 
+    async def attempt_count(self, key_hmac: str, window_start: datetime) -> int:
+        """A key's count in a window, without adding to it (0 when none)."""
+        result = await self._session.execute(
+            select(AttemptWindow.count).where(
+                AttemptWindow.key_hmac == key_hmac, AttemptWindow.window_start == window_start
+            )
+        )
+        return int(result.scalar_one_or_none() or 0)
+
     async def count_attempt(self, key_hmac: str, window_start: datetime) -> int:
         """Add one attempt to a key's window (atomically) and return the window's count."""
         statement = (
@@ -173,18 +182,26 @@ class IdentityRepository:
         )
         return result.scalar_one_or_none() is not None
 
-    async def put_totp(self, user_id: uuid.UUID, secret_sealed: bytes) -> None:
-        """Store a new, unconfirmed secret, replacing an earlier unconfirmed one."""
+    async def put_totp(self, user_id: uuid.UUID, secret_sealed: bytes) -> bool:
+        """Store a new, unconfirmed secret, replacing an earlier unconfirmed one; False (nothing
+        changes) when the user's secret is already confirmed."""
         values = {"secret_sealed": secret_sealed, "confirmed_at": None, "last_used_step": None}
-        await self._session.execute(
+        result = await self._session.execute(
             insert(TotpFactor)
             .values(user_id=user_id, **values)
-            .on_conflict_do_update(index_elements=[TotpFactor.user_id], set_=values)
+            .on_conflict_do_update(
+                index_elements=[TotpFactor.user_id],
+                set_=values,
+                where=TotpFactor.confirmed_at.is_(None),
+            )
+            .returning(TotpFactor.user_id)
         )
+        return result.scalar_one_or_none() is not None
 
     async def delete_second_factor(self, user_id: uuid.UUID) -> None:
-        """Remove the secret, the recovery codes and waiting challenges (2FA off)."""
-        for model in (TotpFactor, RecoveryCode, MfaChallenge):
+        """Remove waiting challenges, the recovery codes and the secret (2FA off), in the lock
+        order of the identity service (the caller has locked the TOTP row first)."""
+        for model in (MfaChallenge, RecoveryCode, TotpFactor):
             await self._session.execute(delete(model).where(model.user_id == user_id))
 
     async def replace_recovery_codes(self, user_id: uuid.UUID, code_hmacs: list[str]) -> None:

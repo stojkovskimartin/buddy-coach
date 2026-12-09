@@ -540,6 +540,7 @@ const en = {
     busy: "One moment…",
     fileTitle: "Buddy Coach recovery codes",
     fileText: "Each code works once, if you cannot use your authenticator app.",
+    loggedOut: "Two-step login was changed and every device was logged out. Log in again.",
   },
   settings: {
     title: "Settings",
@@ -1223,6 +1224,7 @@ const mk: Messages = {
     busy: "Само момент…",
     fileTitle: "Кодови за обнова за Buddy Coach",
     fileText: "Секој код важи еднаш, ако не можеш да ја користиш апликацијата за автентикација.",
+    loggedOut: "Најавата во два чекора е променета и сите уреди се одјавени. Најави се повторно.",
   },
   settings: {
     title: "Поставки",

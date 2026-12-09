@@ -24,7 +24,7 @@ type Step =
  * why to turn it on.
  */
 export function SecurityCard() {
-  const { api } = useSession();
+  const { api, logout } = useSession();
   const { t } = useI18n();
   const s = t.security;
   const [status, setStatus] = useState<MfaStatus | null>(null);
@@ -192,8 +192,7 @@ export function SecurityCard() {
               void run(async () => {
                 if (step.kind === "disable") {
                   await api.disableTotp(password, code);
-                  go({ kind: "idle" });
-                  await load();
+                  await logout("mfaChanged"); // every session ended, this one too
                 } else {
                   go({ kind: "codes", codes: await api.renewRecoveryCodes(password, code) });
                 }
@@ -231,8 +230,13 @@ export function SecurityCard() {
             label={s.done}
             disabled={!saved}
             onPress={() => {
-              go({ kind: "idle" });
-              void load();
+              // Turning it on ended every session (this one too): log in again with the app's
+              // code. New codes for an account that had it on already keep the session.
+              if (status?.totp === false) void logout("mfaChanged");
+              else {
+                go({ kind: "idle" });
+                void load();
+              }
             }}
           />
         </>

@@ -3849,6 +3849,24 @@
       "post": {
         "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed. With two-step login the answer\nis ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.",
         "operationId": "reset_password_api_v1_auth_password_reset_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6735,7 +6753,7 @@
     },
     "/api/v1/users/me/mfa/totp/confirm": {
       "post": {
-        "description": "Turn two-step login on with the first code from the app; answers ten recovery codes,\nshown only this once.",
+        "description": "Turn two-step login on with the first code from the app; answers ten recovery codes,\nshown only this once. Every session of the account ends (refresh tokens revoked): clients\nlog in again, now with the second factor.",
         "operationId": "confirm_totp_api_v1_users_me_mfa_totp_confirm_post",
         "parameters": [
           {
@@ -6813,7 +6831,7 @@
     },
     "/api/v1/users/me/mfa/totp/disable": {
       "post": {
-        "description": "Turn two-step login off with the password and a code from the app or a recovery code;\nthe secret and every recovery code are deleted.",
+        "description": "Turn two-step login off with the password and a code from the app or a recovery code;\nthe secret and every recovery code are deleted and every session ends (log in again).",
         "operationId": "disable_totp_api_v1_users_me_mfa_totp_disable_post",
         "parameters": [
           {

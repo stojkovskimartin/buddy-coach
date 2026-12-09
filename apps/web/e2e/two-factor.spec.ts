@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  ageTwoStep,
   createAthlete,
   enableTwoStep,
   freshTotp,
@@ -60,11 +61,11 @@ test("turns two-step login on in Settings; then a login needs the app's code", a
   await expect(page.getByRole("button", { name: "Done" })).toBeDisabled();
   await page.getByRole("checkbox", { name: "I have saved my recovery codes" }).check();
   await page.getByRole("button", { name: "Done" }).click();
-  const on = page.getByRole("region", { name: "Two-step login" });
-  await expect(on.getByText(/10 recovery codes left\./)).toBeVisible();
+  // Turning it on ended every session, this one too.
+  await expect(page.getByRole("form", { name: "Log in" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("every device was logged out");
   expect(mailsTo(email).at(-1)?.body).toContain("Two-step login is now on");
 
-  await logOut(page);
   await logInToSecondStep(page, email);
   // No session yet: a reload goes back to the login page.
   await page.reload();
@@ -99,6 +100,7 @@ test("a recovery code logs in once", async ({ page }) => {
 test("a password reset still asks for the app's code", async ({ page }) => {
   const email = await createAthlete("two-factor-reset");
   const { secret, codes, step } = await enableTwoStep(email);
+  ageTwoStep(email); // turned on 8 days ago: a reset no longer removes it
   const earlier = mailsTo(email).length;
 
   await page.goto("/login");

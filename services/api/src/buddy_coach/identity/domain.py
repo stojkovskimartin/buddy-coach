@@ -13,6 +13,10 @@ CODE_MAX_ATTEMPTS = 5  # wrong guesses before a code is burned
 CODE_RESEND_COOLDOWN = timedelta(seconds=60)
 UNVERIFIED_ACCOUNT_TTL = timedelta(days=7)  # then the nightly job deletes the account
 MFA_MAX_ATTEMPTS = 5  # wrong second-factor codes before a login or reset challenge is burned
+# Two-step login turned on less than this long ago is removed by a password reset with the
+# e-mailed code alone (someone who took over the account cannot lock the owner out); older,
+# the reset needs the second factor (owner decision, ADR-0017).
+MFA_RESET_GRACE = timedelta(days=7)
 
 
 class CodePurpose(StrEnum):
@@ -83,6 +87,9 @@ DAILY_ACCOUNT_LIMITS: dict[AttemptAction, Limit] = {
     AttemptAction.RESET: Limit(20, timedelta(days=1)),
     AttemptAction.MFA: Limit(20, timedelta(days=1)),
 }
+# Actions whose daily limit counts only failures (``AttemptLimiter.record_failure``), so a user
+# who logs in many times a day with the right code is never locked out of a day.
+DAILY_COUNTS_FAILURES_ONLY = frozenset({AttemptAction.MFA})
 LONGEST_WINDOW = max(
     [limit.window for pair in LIMITS.values() for limit in pair]
     + [limit.window for limit in DAILY_ACCOUNT_LIMITS.values()]

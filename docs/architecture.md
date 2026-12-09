@@ -132,7 +132,11 @@ Accounts v2 (ADR-0011) lives in `identity`:
   attempts (burned at 5) and, for a reset, the new password's hash. `IdentityService.login` and
   `reset_password` return tokens or a challenge; the routers map that to `status: "ok"` or
   `"mfa_required"` for the phone and the web, and `/auth/mfa`, `/auth/web/mfa` and
-  `/auth/password/reset/mfa` finish it. `/users/me/mfa/*` turns it on and off.
+  `/auth/password/reset/mfa` finish it. `/users/me/mfa/*` turns it on and off (both revoke every
+  refresh token). Lock order per account: the TOTP row, then challenges, then recovery codes
+  (comment in `identity/service.py`). The daily `mfa` limit counts only wrong codes
+  (`AttemptLimiter.record_failure`). `core/middleware.py` adds `Cache-Control: no-store` to
+  `/api/v1/auth/*` and `/api/v1/users/me/mfa*`.
 - Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
   account (reset also per day), counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
   a count; upserted atomically, committed before the action runs so failures count). Over the
