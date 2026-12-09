@@ -122,6 +122,17 @@ Accounts v2 (ADR-0011) lives in `identity`:
   phone app's bearer endpoints are unchanged; both use the same service (rotation, grace, theft
   detection). The web client keeps the access token in memory and restores the session on load
   with a silent refresh, one tab at a time (Web Locks).
+- Two-step login (ADR-0017): `identity/totp.py` is RFC 6238 (and RFC 4226) as pure functions,
+  plus recovery codes. `identity_totp` holds the user's secret sealed with AES-256-GCM
+  (`core/security.py` `seal`/`unseal`, the user id as associated data) under an HKDF sub-key of
+  `BUDDY_MEDIA_KEY` (`buddy-coach/totp/v1`), `confirmed_at` (2FA is on) and `last_used_step`
+  (replay protection, read `FOR UPDATE`); `identity_recovery_codes` one HMAC per unused code
+  (sub-key `buddy-coach/recovery-codes/v1`); `identity_mfa_challenges` a login or reset waiting
+  for its second factor, keyed by `sha256(jti)` of a 5-minute JWT of type `mfa`, with purpose,
+  attempts (burned at 5) and, for a reset, the new password's hash. `IdentityService.login` and
+  `reset_password` return tokens or a challenge; the routers map that to `status: "ok"` or
+  `"mfa_required"` for the phone and the web, and `/auth/mfa`, `/auth/web/mfa` and
+  `/auth/password/reset/mfa` finish it. `/users/me/mfa/*` turns it on and off.
 - Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
   account (reset also per day), counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
   a count; upserted atomically, committed before the action runs so failures count). Over the
@@ -137,7 +148,7 @@ Accounts v2 (ADR-0011) lives in `identity`:
 - Nightly: `python -m buddy_coach.maintenance purge-unverified` deletes accounts unconfirmed for
   7 days (only if still unconfirmed at the delete; then their consent records too; they never had
   a token, so they hold nothing else) and
-  `purge-attempts` deletes expired codes and ended windows.
+  `purge-attempts` deletes expired codes, second-factor challenges and ended windows.
 
 ## Consent
 

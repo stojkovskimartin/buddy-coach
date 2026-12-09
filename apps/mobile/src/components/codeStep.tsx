@@ -1,10 +1,13 @@
-/** Pieces shared by the steps that take an e-mailed code: confirming the address after sign-up
- * and setting a new password. */
-import { ApiError } from "@buddy/api-client";
+/** Pieces shared by the steps that take a code: confirming the address after sign-up, setting a
+ * new password, and the second step of two-step login. */
+import { ApiError, type MfaMethod, type MfaRequired } from "@buddy/api-client";
 import { useCallback, useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { Button, Field } from "./ui";
+import { errorMessage } from "../lib/session";
+import { colors, font, space } from "../theme";
+import { Button, ErrorBanner, Field } from "./ui";
 
 /** Same rule as the API: 10 to 128 characters. */
 export const MIN_PASSWORD_LENGTH = 10;
@@ -39,12 +42,21 @@ export function retryAfter(error: unknown): number | null {
   return error.retryAfter ?? RESEND_WAIT_SECONDS;
 }
 
-/** The 6-digit code from the e-mail; anything but digits is dropped while typing. */
-export function CodeField({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+/** A 6-digit code (from the e-mail, or the authenticator app with its own `label`); anything but
+ * digits is dropped while typing. */
+export function CodeField({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+  label?: string;
+}) {
   const { t } = useI18n();
   return (
     <Field
-      label={t.verify.code}
+      label={label ?? t.verify.code}
       keyboardType="number-pad"
       autoComplete="one-time-code"
       textContentType="oneTimeCode"
@@ -67,3 +79,96 @@ export function ResendButton({ wait, onResend }: { wait: number; onResend: () =>
     />
   );
 }
+
+/**
+ * The second step of a login or a password reset: the code from the authenticator app, or a
+ * recovery code. The `mfa_token` stays in memory only; an expired or burned step
+ * (`mfa_expired`) goes back to the first step.
+ */
+export function SecondFactor({
+  challenge,
+  intro,
+  onSubmit,
+  onExpired,
+  onBack,
+}: {
+  challenge: MfaRequired;
+  intro: string;
+  onSubmit: (mfaToken: string, method: MfaMethod, code: string) => Promise<void>;
+  onExpired: (message: string) => void;
+  onBack: () => void;
+}) {
+  const { t } = useI18n();
+  const [method, setMethod] = useState<MfaMethod>("totp");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wait, startWait] = useCountdown();
+  const recovery = method === "recovery_code";
+  const ready = recovery ? code.trim().length >= 10 : code.length === 6;
+
+  async function submit() {
+    setError(null);
+    setBusy(true);
+    try {
+      await onSubmit(challenge.mfa_token, method, code);
+    } catch (e) {
+      setBusy(false);
+      if (e instanceof ApiError && e.code === "mfa_expired") {
+        onExpired(t.mfa.expired);
+        return;
+      }
+      const seconds = retryAfter(e);
+      if (seconds) startWait(seconds);
+      setError(e instanceof ApiError && e.code === "invalid_code" ? t.mfa.wrongCode : errorMessage(e));
+      setCode("");
+    }
+  }
+
+  return (
+    <View style={styles.form}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {t.mfa.title}
+      </Text>
+      <Text style={styles.subtitle}>{recovery ? t.mfa.recoveryText : intro}</Text>
+      {recovery ? (
+        <Field
+          label={t.mfa.recoveryCode}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+          maxLength={32}
+          value={code}
+          onChangeText={setCode}
+        />
+      ) : (
+        <CodeField label={t.mfa.appCode} value={code} onChange={setCode} />
+      )}
+      <ErrorBanner message={error} />
+      <Button
+        label={wait > 0 ? t.verify.retryIn(wait) : t.mfa.confirm}
+        onPress={() => void submit()}
+        disabled={!ready || wait > 0}
+        busy={busy}
+      />
+      {(challenge.methods?.includes("recovery_code") ?? true) && (
+        <Button
+          variant="secondary"
+          label={recovery ? t.mfa.useApp : t.mfa.useRecovery}
+          onPress={() => {
+            setMethod(recovery ? "totp" : "recovery_code");
+            setCode("");
+            setError(null);
+          }}
+        />
+      )}
+      <Button variant="secondary" label={t.verify.back} onPress={onBack} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  form: { padding: space.xl, gap: space.md },
+  title: { fontSize: font.heading, fontWeight: "700", color: colors.primary },
+  subtitle: { fontSize: font.body, color: colors.muted, marginBottom: space.sm },
+});

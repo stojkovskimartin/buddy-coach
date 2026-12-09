@@ -27,7 +27,7 @@
         "type": "object"
       },
       "AccountRecord": {
-        "description": "The account for the data export: never the password hash or tokens.",
+        "description": "The account for the data export: never the password hash, tokens or 2FA secrets.",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -49,12 +49,16 @@
               }
             ],
             "title": "Email Verified At"
+          },
+          "two_factor": {
+            "$ref": "#/components/schemas/TwoFactorRecord"
           }
         },
         "required": [
           "email",
           "created_at",
-          "email_verified_at"
+          "email_verified_at",
+          "two_factor"
         ],
         "title": "AccountRecord",
         "type": "object"
@@ -1489,6 +1493,42 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "LoginTokensOut": {
+        "description": "A login that needs no second factor: the tokens, marked ``status: \"ok\"``.",
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Access token lifetime in seconds",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "refresh_token": {
+            "title": "Refresh Token",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ],
+        "title": "LoginTokensOut",
+        "type": "object"
+      },
       "MealDayOut": {
         "description": "One day of the diary: entries in the order eaten and their totals.",
         "properties": {
@@ -1688,6 +1728,95 @@
         "title": "MealSlot",
         "type": "string"
       },
+      "MfaMethod": {
+        "description": "How the second factor is proven.",
+        "enum": [
+          "totp",
+          "recovery_code"
+        ],
+        "title": "MfaMethod",
+        "type": "string"
+      },
+      "MfaRequest": {
+        "description": "The second step of a login or password reset.",
+        "properties": {
+          "code": {
+            "description": "6 digits from the authenticator app, or a recovery code like abcde-fghij",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/MfaMethod"
+          },
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token",
+          "method",
+          "code"
+        ],
+        "title": "MfaRequest",
+        "type": "object"
+      },
+      "MfaRequiredOut": {
+        "description": "The password (or reset code) was right; the second factor comes next. ``mfa_token`` goes\nto ``/auth/mfa`` (or ``/auth/web/mfa``, ``/auth/password/reset/mfa``) within ``expires_in``\nseconds; clients keep it in memory only.",
+        "properties": {
+          "expires_in": {
+            "description": "Seconds the mfa_token stays valid",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/MfaMethod"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "mfa_token": {
+            "title": "Mfa Token",
+            "type": "string"
+          },
+          "status": {
+            "const": "mfa_required",
+            "default": "mfa_required",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token",
+          "expires_in"
+        ],
+        "title": "MfaRequiredOut",
+        "type": "object"
+      },
+      "MfaStatusOut": {
+        "description": "Whether two-step login is on, and how many recovery codes are left.",
+        "properties": {
+          "recovery_codes_left": {
+            "title": "Recovery Codes Left",
+            "type": "integer"
+          },
+          "totp": {
+            "title": "Totp",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "totp",
+          "recovery_codes_left"
+        ],
+        "title": "MfaStatusOut",
+        "type": "object"
+      },
       "NutrientTotals": {
         "description": "Sums of a day (or of any set of entries).",
         "properties": {
@@ -1715,6 +1844,45 @@
           "fat_g"
         ],
         "title": "NutrientTotals",
+        "type": "object"
+      },
+      "PasswordAndCodeIn": {
+        "description": "The current password and a code from the authenticator app (or a recovery code).",
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "code"
+        ],
+        "title": "PasswordAndCodeIn",
+        "type": "object"
+      },
+      "PasswordIn": {
+        "description": "Confirm a sensitive change with the current password.",
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "PasswordIn",
         "type": "object"
       },
       "PhotoKind": {
@@ -2175,6 +2343,23 @@
         "title": "RecognitionStatusOut",
         "type": "object"
       },
+      "RecoveryCodesOut": {
+        "description": "Ten one-time recovery codes, shown only this once.",
+        "properties": {
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recovery Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recovery_codes"
+        ],
+        "title": "RecoveryCodesOut",
+        "type": "object"
+      },
       "RefreshRequest": {
         "description": "Exchange a refresh token for a new token pair (the old one is revoked).",
         "properties": {
@@ -2519,6 +2704,41 @@
         "title": "TokenPair",
         "type": "object"
       },
+      "TotpCodeIn": {
+        "description": "The first code from the authenticator app, which turns two-step login on.",
+        "properties": {
+          "code": {
+            "description": "6 digits from the authenticator app",
+            "pattern": "^\\s*[0-9]{6}\\s*$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "TotpCodeIn",
+        "type": "object"
+      },
+      "TotpSetupOut": {
+        "description": "The new secret for the authenticator app, as text and as an ``otpauth://`` link (the QR\ncode). Shown once; it works only after ``/users/me/mfa/totp/confirm``.",
+        "properties": {
+          "otpauth_uri": {
+            "title": "Otpauth Uri",
+            "type": "string"
+          },
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauth_uri"
+        ],
+        "title": "TotpSetupOut",
+        "type": "object"
+      },
       "TrendPoint": {
         "description": "The smoothed weight of one day with a measurement.",
         "properties": {
@@ -2537,6 +2757,25 @@
           "weight_kg"
         ],
         "title": "TrendPoint",
+        "type": "object"
+      },
+      "TwoFactorRecord": {
+        "description": "Two-step login in the data export: whether it is on, never the secret or the codes.",
+        "properties": {
+          "recovery_codes_left": {
+            "title": "Recovery Codes Left",
+            "type": "integer"
+          },
+          "totp": {
+            "title": "Totp",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "totp",
+          "recovery_codes_left"
+        ],
+        "title": "TwoFactorRecord",
         "type": "object"
       },
       "UserOut": {
@@ -2650,6 +2889,37 @@
         ],
         "title": "VisionProviderName",
         "type": "string"
+      },
+      "WebLoginTokensOut": {
+        "description": "A web login that needs no second factor; the refresh token is in the cookie.",
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Access token lifetime in seconds",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "expires_in"
+        ],
+        "title": "WebLoginTokensOut",
+        "type": "object"
       },
       "WeightHistoryOut": {
         "description": "Measurements in a range (newest first) and the trend (oldest first).",
@@ -3347,7 +3617,7 @@
     },
     "/api/v1/auth/login": {
       "post": {
-        "description": "Log in with email and password.",
+        "description": "Log in with email and password: the tokens (``status: \"ok\"``), or ``mfa_required`` with\nan ``mfa_token`` for ``/auth/mfa`` when the account has two-step login.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -3364,7 +3634,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenPair"
+                  "discriminator": {
+                    "mapping": {
+                      "mfa_required": "#/components/schemas/MfaRequiredOut",
+                      "ok": "#/components/schemas/LoginTokensOut"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/LoginTokensOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MfaRequiredOut"
+                    }
+                  ],
+                  "title": "Response Login Api V1 Auth Login Post"
                 }
               }
             },
@@ -3423,6 +3708,75 @@
           }
         },
         "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa": {
+      "post": {
+        "description": "Finish a login with a code from the authenticator app or a recovery code.",
+        "operationId": "login_mfa_api_v1_auth_mfa_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong code (invalid_code); after 5 the step is burned"
+          },
+          "401": {
+            "description": "mfa_token expired, used, burned or for another step (mfa_expired)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "summary": "Login Mfa",
         "tags": [
           "auth"
         ]
@@ -3493,7 +3847,7 @@
     },
     "/api/v1/auth/password/reset": {
       "post": {
-        "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed.",
+        "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed. With two-step login the answer\nis ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.",
         "operationId": "reset_password_api_v1_auth_password_reset_post",
         "requestBody": {
           "content": {
@@ -3510,7 +3864,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StatusOut"
+                  "discriminator": {
+                    "mapping": {
+                      "mfa_required": "#/components/schemas/MfaRequiredOut",
+                      "ok": "#/components/schemas/StatusOut"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StatusOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MfaRequiredOut"
+                    }
+                  ],
+                  "title": "Response Reset Password Api V1 Auth Password Reset Post"
                 }
               }
             },
@@ -3534,6 +3903,75 @@
           }
         },
         "summary": "Reset Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/reset/mfa": {
+      "post": {
+        "description": "Finish a password reset with the second factor: the new password is set and every\ndevice logged out (this browser's session cookie is cleared).",
+        "operationId": "reset_password_mfa_api_v1_auth_password_reset_mfa_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong code (invalid_code); after 5 the step is burned"
+          },
+          "401": {
+            "description": "mfa_token expired, used, burned or for another step (mfa_expired)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "summary": "Reset Password Mfa",
         "tags": [
           "auth"
         ]
@@ -3753,7 +4191,7 @@
     },
     "/api/v1/auth/web/login": {
       "post": {
-        "description": "Log in from the web app: the refresh token goes into an httpOnly cookie, and the\nbrowser's previous session (if any) is revoked.",
+        "description": "Log in from the web app: the refresh token goes into an httpOnly cookie, and the\nbrowser's previous session (if any) is revoked. With two-step login: ``mfa_required``, no\ncookie, and the session starts at ``/auth/web/mfa``.",
         "operationId": "web_login_api_v1_auth_web_login_post",
         "parameters": [
           {
@@ -3789,7 +4227,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccessTokenOut"
+                  "discriminator": {
+                    "mapping": {
+                      "mfa_required": "#/components/schemas/MfaRequiredOut",
+                      "ok": "#/components/schemas/WebLoginTokensOut"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/WebLoginTokensOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MfaRequiredOut"
+                    }
+                  ],
+                  "title": "Response Web Login Api V1 Auth Web Login Post"
                 }
               }
             },
@@ -3813,6 +4266,96 @@
           }
         },
         "summary": "Web Login",
+        "tags": [
+          "auth",
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/web/mfa": {
+      "post": {
+        "description": "``/auth/mfa`` for the web app: the refresh token goes into an httpOnly cookie, and the\nbrowser's previous session (if any) is revoked.",
+        "operationId": "web_login_mfa_api_v1_auth_web_mfa_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "buddy_refresh",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buddy Refresh"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong code (invalid_code); after 5 the step is burned"
+          },
+          "401": {
+            "description": "mfa_token expired, used, burned or for another step (mfa_expired)"
+          },
+          "403": {
+            "description": "Origin is not a configured web app (origin_not_allowed); on login also email_not_verified"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "summary": "Web Login Mfa",
         "tags": [
           "auth",
           "auth"
@@ -6039,6 +6582,300 @@
           }
         ],
         "summary": "Me",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/mfa": {
+      "get": {
+        "description": "Whether two-step login is on and how many recovery codes are left.",
+        "operationId": "mfa_status_api_v1_users_me_mfa_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mfa Status",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/mfa/recovery-codes": {
+      "post": {
+        "description": "Ten new recovery codes (the old ones stop working); needs the password and a code from\nthe app or a recovery code.",
+        "operationId": "renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAndCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "409": {
+            "description": "mfa_already_enabled or mfa_not_enabled"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Renew Recovery Codes",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/mfa/totp": {
+      "post": {
+        "description": "Start setting up an authenticator app (needs the password): a new secret and its\n``otpauth://`` link for the QR code. Two-step login is on only after ``confirm``.",
+        "operationId": "start_totp_api_v1_users_me_mfa_totp_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSetupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "409": {
+            "description": "mfa_already_enabled or mfa_not_enabled"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Totp",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/mfa/totp/confirm": {
+      "post": {
+        "description": "Turn two-step login on with the first code from the app; answers ten recovery codes,\nshown only this once.",
+        "operationId": "confirm_totp_api_v1_users_me_mfa_totp_confirm_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "409": {
+            "description": "mfa_already_enabled or mfa_not_enabled"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Totp",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/mfa/totp/disable": {
+      "post": {
+        "description": "Turn two-step login off with the password and a code from the app or a recovery code;\nthe secret and every recovery code are deleted.",
+        "operationId": "disable_totp_api_v1_users_me_mfa_totp_disable_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAndCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "409": {
+            "description": "mfa_already_enabled or mfa_not_enabled"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Disable Totp",
         "tags": [
           "auth",
           "users"

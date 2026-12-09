@@ -5,6 +5,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { SecurityCard } from "../components/SecurityCard";
 import { Button, Card, Choices, ErrorBanner, Field } from "../components/ui";
 import { useI18n, type Locale } from "../i18n";
 import type { Messages } from "../i18n/messages";
@@ -104,7 +105,8 @@ function phoneTimeZone(): string {
   }
 }
 
-/** Body data and availability, the same as the web's profile page: first setup or editing. */
+/** Body data and availability, the same as the web's profile page: first setup or editing; when
+ * editing, also the account's security (two-step login). */
 export function ProfileScreen({
   initial,
   onSaved,
@@ -229,6 +231,8 @@ export function ProfileScreen({
         <ErrorBanner message={error} />
         <Button label={initial ? p.save : p.saveContinue} busy={busy} onPress={() => void submit()} />
         <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />
+        {/* Account security, once the profile exists (not during the first setup). */}
+        {initial && <SecurityCard />}
       </ScrollView>
     </KeyboardAvoidingView>
   );

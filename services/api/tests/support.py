@@ -12,6 +12,7 @@ from garmin_fit_sdk import Encoder, Profile
 from buddy_coach.core.config import Environment, Settings
 from buddy_coach.core.events import DomainEvent, Handler, InProcessEventBus
 from buddy_coach.core.mail import CapturingMailer
+from buddy_coach.identity.totp import secret_bytes, totp
 
 TEST_JWT_SECRET = "test-secret-" + "x" * 40
 PRODUCTION_MEDIA_KEY = "cHJvZHVjdGlvbi1tZWRpYS1rZXktZm9yLXRlc3RzLTE="  # 32 bytes, tests only
@@ -115,6 +116,31 @@ async def register_and_login(
     )
     assert tokens.status_code == 200, tokens.text
     return {"Authorization": f"Bearer {tokens.json()['access_token']}"}
+
+
+def totp_code(secret: str, steps_ahead: int = 0) -> str:
+    """The authenticator app's code for ``secret``, now or ``steps_ahead`` 30-second steps later
+    (the server accepts one step ahead; a step already used is refused, so a second use in the
+    same step needs ``steps_ahead=1``)."""
+    at = datetime.now(UTC) + timedelta(seconds=30 * steps_ahead)
+    return totp(secret_bytes(secret), at)
+
+
+async def enable_totp(
+    client: httpx.AsyncClient, headers: dict[str, str], password: str = DEFAULT_PASSWORD
+) -> tuple[str, list[str]]:
+    """Turn two-step login on with the current step's code; returns the secret and the ten
+    recovery codes. The next app code accepted is ``totp_code(secret, 1)``."""
+    started = await client.post(
+        "/api/v1/users/me/mfa/totp", json={"password": password}, headers=headers
+    )
+    assert started.status_code == 200, started.text
+    secret = started.json()["secret"]
+    confirmed = await client.post(
+        "/api/v1/users/me/mfa/totp/confirm", json={"code": totp_code(secret)}, headers=headers
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    return secret, confirmed.json()["recovery_codes"]
 
 
 async def allow_ai_coach(client: httpx.AsyncClient, headers: dict[str, str]) -> None:

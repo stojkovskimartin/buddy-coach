@@ -21,3 +21,13 @@ def test_every_limited_action_has_an_ip_and_an_account_limit() -> None:
     assert set(LIMITS) == set(AttemptAction)
     for per_ip, per_account in LIMITS.values():
         assert per_ip.count >= per_account.count > 0
+
+
+def test_second_factor_limits() -> None:
+    from buddy_coach.identity.domain import DAILY_ACCOUNT_LIMITS, LONGEST_WINDOW
+
+    quarter = timedelta(minutes=15)
+    assert LIMITS[AttemptAction.MFA] == (Limit(30, quarter), Limit(10, quarter))
+    assert LIMITS[AttemptAction.MFA_MANAGE] == (Limit(10, quarter), Limit(5, quarter))
+    assert DAILY_ACCOUNT_LIMITS[AttemptAction.MFA] == Limit(20, timedelta(days=1))
+    assert timedelta(days=1) <= LONGEST_WINDOW

@@ -5,24 +5,14 @@ import { Link, Navigate } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
+import { saveFile } from "../lib/saveFile";
 import { errorMessage, useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
 import { findConsent, recipientLabel, useConsents } from "./Consent";
 import { useRecognitionStatus } from "./Recognition";
+import { SecurityCard } from "./SecurityCard";
 
-/** Saves a downloaded file under its name (the browser asks where, or uses Downloads). */
-function saveFile(file: Blob, name: string): void {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0); // after the browser has started the download
-}
-
-/** Language, theme, a copy of all data, and deleting the account. Reachable before onboarding,
+/** Language, theme, two-step login, a copy of all data, and deleting the account. Reachable before onboarding,
  * so an account without a profile can still be deleted. */
 export function SettingsPage() {
   const { loggedIn } = useSession();
@@ -48,6 +38,7 @@ export function SettingsPage() {
         </div>
       </section>
 
+      <SecurityCard />
       <PrivacyCard />
       <ExportCard />
       <DeleteCard />

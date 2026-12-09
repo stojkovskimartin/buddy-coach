@@ -37,12 +37,21 @@ export function retryAfter(error: unknown): number | null {
   return error.retryAfter ?? RESEND_WAIT_SECONDS;
 }
 
-/** The 6-digit code from the e-mail; anything but digits is dropped while typing. */
-export function CodeField({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+/** A 6-digit code (from the e-mail, or the authenticator app with its own `label`); anything but
+ * digits is dropped while typing. */
+export function CodeField({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+  label?: string;
+}) {
   const { t } = useI18n();
   return (
     <label>
-      {t.verify.code}
+      {label ?? t.verify.code}
       <input
         inputMode="numeric"
         autoComplete="one-time-code"

@@ -40,7 +40,14 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   `BUDDY_CORS_ORIGINS` (CSRF), and CORS allows credentials for those origins only, never `*`.
   Logout, a password reset and account deletion clear the cookie. The phone app keeps its tokens
   in the OS keychain/keystore (ADR-0014).
-- Login, sign-up, codes, password reset and account deletion have attempt limits per IP address
+- Two-step login with an authenticator app (TOTP, RFC 6238) is optional (ADR-0017). With it, a
+  password alone gives no tokens: a 5-minute, single-use `mfa_token` (burned after 5 wrong codes)
+  waits for a code from the app or a recovery code, and a password reset needs it too. An app code
+  never works twice. The secret is sealed with AES-256-GCM and recovery codes are stored as HMACs,
+  both under keys derived from `BUDDY_MEDIA_KEY`, never `BUDDY_JWT_SECRET`; neither is ever
+  logged, exported or shown again after setup. Turning it off and new recovery codes need the
+  password and a code; each change and each used recovery code sends a notice mail.
+- Login, sign-up, codes, two-step login, password reset and account deletion have attempt limits per IP address
   and per account (429 with `Retry-After`, no lockout); the limiter stores HMACs, never IP
   addresses or e-mails. No third-party CAPTCHA.
 
@@ -59,7 +66,8 @@ limited per user and day.
   server's `.env` and the API's memory, so whoever can read those can read every photo. The
   database is not encrypted by this.
 - **The key** is kept outside the server and the backups, in the owner's password manager and on
-  paper with the age private key. Losing it loses every photo; there is no rotation yet
-  (`docs/backlog.md`).
+  paper with the age private key. Losing it loses every photo and every second factor (users with
+  two-step login cannot log in until their rows are removed by hand, ADR-0017); there is no
+  rotation yet (`docs/backlog.md`).
 
 The product is a wellness and coaching tool, not a medical device: no diagnoses, and red-flag symptoms always lead to "see a professional".

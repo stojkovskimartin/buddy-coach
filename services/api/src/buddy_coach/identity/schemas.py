@@ -5,11 +5,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from buddy_coach.identity.domain import CODE_DIGITS
+from buddy_coach.identity.domain import CODE_DIGITS, MfaMethod
 
 PASSWORD_MIN_LENGTH = 10
 PASSWORD_MAX_LENGTH = 128
@@ -108,6 +108,86 @@ class AccessTokenOut(BaseModel):
     expires_in: int = Field(description="Access token lifetime in seconds")
 
 
+class LoginTokensOut(TokenPair):
+    """A login that needs no second factor: the tokens, marked ``status: "ok"``."""
+
+    status: Literal["ok"] = "ok"
+
+
+class WebLoginTokensOut(AccessTokenOut):
+    """A web login that needs no second factor; the refresh token is in the cookie."""
+
+    status: Literal["ok"] = "ok"
+
+
+class MfaRequiredOut(BaseModel):
+    """The password (or reset code) was right; the second factor comes next. ``mfa_token`` goes
+    to ``/auth/mfa`` (or ``/auth/web/mfa``, ``/auth/password/reset/mfa``) within ``expires_in``
+    seconds; clients keep it in memory only."""
+
+    status: Literal["mfa_required"] = "mfa_required"
+    mfa_token: str
+    methods: list[MfaMethod] = Field(default_factory=lambda: list(MfaMethod))
+    expires_in: int = Field(description="Seconds the mfa_token stays valid")
+
+
+LoginOut = Annotated[LoginTokensOut | MfaRequiredOut, Field(discriminator="status")]
+WebLoginOut = Annotated[WebLoginTokensOut | MfaRequiredOut, Field(discriminator="status")]
+ResetOut = Annotated[StatusOut | MfaRequiredOut, Field(discriminator="status")]
+
+
+class MfaRequest(BaseModel):
+    """The second step of a login or password reset."""
+
+    mfa_token: str = Field(min_length=1, max_length=2048)
+    method: MfaMethod
+    code: str = Field(
+        min_length=1,
+        max_length=32,
+        description="6 digits from the authenticator app, or a recovery code like abcde-fghij",
+    )
+
+
+class PasswordIn(BaseModel):
+    """Confirm a sensitive change with the current password."""
+
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+
+
+class TotpCodeIn(BaseModel):
+    """The first code from the authenticator app, which turns two-step login on."""
+
+    code: str = Field(pattern=CODE_PATTERN, description="6 digits from the authenticator app")
+
+
+class PasswordAndCodeIn(BaseModel):
+    """The current password and a code from the authenticator app (or a recovery code)."""
+
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+    code: str = Field(min_length=1, max_length=32)
+
+
+class TotpSetupOut(BaseModel):
+    """The new secret for the authenticator app, as text and as an ``otpauth://`` link (the QR
+    code). Shown once; it works only after ``/users/me/mfa/totp/confirm``."""
+
+    secret: str
+    otpauth_uri: str
+
+
+class RecoveryCodesOut(BaseModel):
+    """Ten one-time recovery codes, shown only this once."""
+
+    recovery_codes: list[str]
+
+
+class MfaStatusOut(BaseModel):
+    """Whether two-step login is on, and how many recovery codes are left."""
+
+    totp: bool
+    recovery_codes_left: int
+
+
 class UserOut(BaseModel):
     """Account data safe to return to its owner."""
 
@@ -127,14 +207,20 @@ class CurrentUser:
     email: str
 
 
-class AccountRecord(BaseModel):
-    """The account for the data export: never the password hash or tokens."""
+class TwoFactorRecord(BaseModel):
+    """Two-step login in the data export: whether it is on, never the secret or the codes."""
 
-    model_config = ConfigDict(from_attributes=True)
+    totp: bool
+    recovery_codes_left: int
+
+
+class AccountRecord(BaseModel):
+    """The account for the data export: never the password hash, tokens or 2FA secrets."""
 
     email: str
     created_at: datetime
     email_verified_at: datetime | None
+    two_factor: TwoFactorRecord
 
 
 class DeleteAccountIn(BaseModel):

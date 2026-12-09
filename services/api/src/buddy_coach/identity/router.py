@@ -2,7 +2,9 @@
 
 The phone app gets both tokens in the body and sends the access token as a bearer header. The
 web app uses ``/auth/web/*``: the refresh token lives in an httpOnly cookie and only the access
-token reaches the page (ADR-0014).
+token reaches the page (ADR-0014). With two-step login, login and password reset answer
+``mfa_required`` and finish at ``/auth/mfa`` (``/auth/web/mfa``) or ``/auth/password/reset/mfa``
+(ADR-0017); ``/users/me/mfa/*`` turns it on and off.
 
 ``POST /auth/register`` lives in the consent router: it records the health-data consent given
 at sign-up in the same transaction, and identity stays unaware of the consent module.
@@ -33,15 +35,28 @@ from buddy_coach.identity.schemas import (
     AccessTokenOut,
     CheckEmailOut,
     EmailRequest,
+    LoginOut,
     LoginRequest,
+    LoginTokensOut,
+    MfaRequest,
+    MfaRequiredOut,
+    MfaStatusOut,
+    PasswordAndCodeIn,
+    PasswordIn,
+    RecoveryCodesOut,
     RefreshRequest,
+    ResetOut,
     ResetPasswordRequest,
     StatusOut,
     TokenPair,
+    TotpCodeIn,
+    TotpSetupOut,
     UserOut,
     VerifyRequest,
+    WebLoginOut,
+    WebLoginTokensOut,
 )
-from buddy_coach.identity.service import IdentityService
+from buddy_coach.identity.service import IdentityService, MfaChallengeIssued
 
 router = APIRouter(tags=["auth"])
 web = APIRouter(prefix="/auth/web", tags=["auth"], dependencies=[Depends(require_web_origin)])
@@ -65,15 +80,60 @@ WEB_ORIGIN: dict[int | str, dict[str, Any]] = {
 INVALID_CODE: dict[int | str, dict[str, Any]] = {
     status.HTTP_400_BAD_REQUEST: {"description": "Wrong, expired or used-up code (invalid_code)"}
 }
+MFA_ERRORS: dict[int | str, dict[str, Any]] = {
+    status.HTTP_400_BAD_REQUEST: {
+        "description": "Wrong code (invalid_code); after 5 the step is burned"
+    },
+    status.HTTP_401_UNAUTHORIZED: {
+        "description": "mfa_token expired, used, burned or for another step (mfa_expired)"
+    },
+    **TOO_MANY,
+}
+MANAGE_ERRORS: dict[int | str, dict[str, Any]] = {
+    status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"},
+    status.HTTP_409_CONFLICT: {"description": "mfa_already_enabled or mfa_not_enabled"},
+    **TOO_MANY,
+}
 
 
-@router.post("/auth/login", response_model=TokenPair, responses={**NOT_VERIFIED, **TOO_MANY})
+def _mfa_required(challenge: MfaChallengeIssued) -> MfaRequiredOut:
+    return MfaRequiredOut(mfa_token=challenge.mfa_token, expires_in=challenge.expires_in)
+
+
+async def _check_mfa_limit(
+    limiter: AttemptLimiterDep, service: IdentityService, ip: str, mfa_token: str
+) -> None:
+    """Second-factor attempts count per IP address and per account named in the token."""
+    subject = service.mfa_subject(mfa_token)
+    await limiter.check(AttemptAction.MFA, ip, str(subject) if subject else None)
+
+
+@router.post("/auth/login", response_model=LoginOut, responses={**NOT_VERIFIED, **TOO_MANY})
 async def login(
     body: LoginRequest, service: ServiceDep, limiter: AttemptLimiterDep, ip: ClientIpDep
-) -> TokenPair:
-    """Log in with email and password."""
+) -> LoginTokensOut | MfaRequiredOut:
+    """Log in with email and password: the tokens (``status: "ok"``), or ``mfa_required`` with
+    an ``mfa_token`` for ``/auth/mfa`` when the account has two-step login."""
     await limiter.check(AttemptAction.LOGIN, ip, normalise_email(body.email))
-    return await service.login(body.email, body.password)
+    result = await service.login(body.email, body.password)
+    if isinstance(result, MfaChallengeIssued):
+        return _mfa_required(result)
+    return LoginTokensOut(**result.model_dump())
+
+
+@router.post("/auth/mfa", response_model=TokenPair, responses=MFA_ERRORS)
+async def login_mfa(
+    body: MfaRequest,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> TokenPair:
+    """Finish a login with a code from the authenticator app or a recovery code."""
+    await _check_mfa_limit(limiter, service, ip, body.mfa_token)
+    return await service.complete_login(
+        body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+    )
 
 
 @router.post("/auth/verify", response_model=TokenPair, responses={**INVALID_CODE, **TOO_MANY})
@@ -125,7 +185,7 @@ async def forgot_password(
 
 
 @router.post(
-    "/auth/password/reset", response_model=StatusOut, responses={**INVALID_CODE, **TOO_MANY}
+    "/auth/password/reset", response_model=ResetOut, responses={**INVALID_CODE, **TOO_MANY}
 )
 async def reset_password(
     body: ResetPasswordRequest,
@@ -134,11 +194,34 @@ async def reset_password(
     ip: ClientIpDep,
     response: Response,
     settings: SettingsDep,
-) -> StatusOut:
+) -> StatusOut | MfaRequiredOut:
     """Set a new password with the code from the e-mail; logs out every device (and clears this
-    browser's session cookie). The address counts as confirmed."""
+    browser's session cookie). The address counts as confirmed. With two-step login the answer
+    is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``."""
     await limiter.check(AttemptAction.RESET, ip, normalise_email(body.email))
-    await service.reset_password(body.email, body.code, body.new_password)
+    challenge = await service.reset_password(body.email, body.code, body.new_password)
+    if challenge is not None:
+        return _mfa_required(challenge)
+    clear_session_cookie(response, settings)
+    return StatusOut()
+
+
+@router.post("/auth/password/reset/mfa", response_model=StatusOut, responses=MFA_ERRORS)
+async def reset_password_mfa(
+    body: MfaRequest,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    response: Response,
+    settings: SettingsDep,
+    accept_language: AcceptLanguage = None,
+) -> StatusOut:
+    """Finish a password reset with the second factor: the new password is set and every
+    device logged out (this browser's session cookie is cleared)."""
+    await _check_mfa_limit(limiter, service, ip, body.mfa_token)
+    await service.complete_reset(
+        body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+    )
     clear_session_cookie(response, settings)
     return StatusOut()
 
@@ -177,7 +260,7 @@ async def _new_web_session(
     return _web_session(response, pair, settings)
 
 
-@web.post("/login", response_model=AccessTokenOut, responses={**WEB_ORIGIN, **TOO_MANY})
+@web.post("/login", response_model=WebLoginOut, responses={**WEB_ORIGIN, **TOO_MANY})
 async def web_login(
     body: LoginRequest,
     service: ServiceDep,
@@ -186,11 +269,35 @@ async def web_login(
     response: Response,
     settings: SettingsDep,
     previous: SessionCookie = None,
-) -> AccessTokenOut:
+) -> WebLoginTokensOut | MfaRequiredOut:
     """Log in from the web app: the refresh token goes into an httpOnly cookie, and the
-    browser's previous session (if any) is revoked."""
+    browser's previous session (if any) is revoked. With two-step login: ``mfa_required``, no
+    cookie, and the session starts at ``/auth/web/mfa``."""
     await limiter.check(AttemptAction.LOGIN, ip, normalise_email(body.email))
-    pair = await service.login(body.email, body.password)
+    result = await service.login(body.email, body.password)
+    if isinstance(result, MfaChallengeIssued):
+        return _mfa_required(result)
+    session = await _new_web_session(service, result, previous, response, settings)
+    return WebLoginTokensOut(**session.model_dump())
+
+
+@web.post("/mfa", response_model=AccessTokenOut, responses={**WEB_ORIGIN, **MFA_ERRORS})
+async def web_login_mfa(
+    body: MfaRequest,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    response: Response,
+    settings: SettingsDep,
+    previous: SessionCookie = None,
+    accept_language: AcceptLanguage = None,
+) -> AccessTokenOut:
+    """``/auth/mfa`` for the web app: the refresh token goes into an httpOnly cookie, and the
+    browser's previous session (if any) is revoked."""
+    await _check_mfa_limit(limiter, service, ip, body.mfa_token)
+    pair = await service.complete_login(
+        body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+    )
     return await _new_web_session(service, pair, previous, response, settings)
 
 
@@ -251,3 +358,90 @@ router.include_router(web)
 async def me(current: CurrentUserDep, service: ServiceDep) -> UserOut:
     """Return the authenticated account."""
     return UserOut.model_validate(await service.get_user(current.id))
+
+
+@router.get("/users/me/mfa", response_model=MfaStatusOut, tags=["users"])
+async def mfa_status(current: CurrentUserDep, service: ServiceDep) -> MfaStatusOut:
+    """Whether two-step login is on and how many recovery codes are left."""
+    record = await service.mfa_status(current.id)
+    return MfaStatusOut(totp=record.totp, recovery_codes_left=record.recovery_codes_left)
+
+
+@router.post(
+    "/users/me/mfa/totp", response_model=TotpSetupOut, responses=MANAGE_ERRORS, tags=["users"]
+)
+async def start_totp(
+    body: PasswordIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+) -> TotpSetupOut:
+    """Start setting up an authenticator app (needs the password): a new secret and its
+    ``otpauth://`` link for the QR code. Two-step login is on only after ``confirm``."""
+    await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
+    secret, uri = await service.start_totp(current.id, body.password)
+    return TotpSetupOut(secret=secret, otpauth_uri=uri)
+
+
+@router.post(
+    "/users/me/mfa/totp/confirm",
+    response_model=RecoveryCodesOut,
+    responses={**INVALID_CODE, **MANAGE_ERRORS},
+    tags=["users"],
+)
+async def confirm_totp(
+    body: TotpCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> RecoveryCodesOut:
+    """Turn two-step login on with the first code from the app; answers ten recovery codes,
+    shown only this once."""
+    await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
+    codes = await service.confirm_totp(current.id, body.code, mail_locale(None, accept_language))
+    return RecoveryCodesOut(recovery_codes=codes)
+
+
+@router.post(
+    "/users/me/mfa/totp/disable",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**INVALID_CODE, **MANAGE_ERRORS},
+    tags=["users"],
+)
+async def disable_totp(
+    body: PasswordAndCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> None:
+    """Turn two-step login off with the password and a code from the app or a recovery code;
+    the secret and every recovery code are deleted."""
+    await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
+    await service.disable_totp(
+        current.id, body.password, body.code, mail_locale(None, accept_language)
+    )
+
+
+@router.post(
+    "/users/me/mfa/recovery-codes",
+    response_model=RecoveryCodesOut,
+    responses={**INVALID_CODE, **MANAGE_ERRORS},
+    tags=["users"],
+)
+async def renew_recovery_codes(
+    body: PasswordAndCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+) -> RecoveryCodesOut:
+    """Ten new recovery codes (the old ones stop working); needs the password and a code from
+    the app or a recovery code."""
+    await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
+    codes = await service.renew_recovery_codes(current.id, body.password, body.code)
+    return RecoveryCodesOut(recovery_codes=codes)

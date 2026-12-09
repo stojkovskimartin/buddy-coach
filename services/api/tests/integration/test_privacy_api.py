@@ -24,7 +24,7 @@ from buddy_coach.meals.service import MealService
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import LocalPhotoStorage
 from buddy_coach.models_registry import Base
-from tests.support import make_settings
+from tests.support import enable_totp, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -38,6 +38,11 @@ EXCLUDED_KEYS = {
     "access_token",
     "access_expires_at",
     "cursor",
+    "secret",
+    "secret_sealed",
+    "code_hmac",
+    "recovery_codes",
+    "mfa_token",
 }
 
 
@@ -59,6 +64,7 @@ class Athlete:
         self.access = access
         self.refresh = refresh
         self.headers = {"Authorization": f"Bearer {access}"}
+        self.recovery_codes: list[str] = []
 
 
 async def _seeded(app: FastAPI, client: httpx.AsyncClient, email: str) -> Athlete:
@@ -124,6 +130,13 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
     await _with_photo_and_connection(client, a)
     forgot = await client.post("/api/v1/auth/password/forgot", json={"email": "a@example.com"})
     assert forgot.status_code == 202  # an e-mail code: a row in identity_email_codes
+    # Two-step login (identity_totp, identity_recovery_codes) and a login waiting for it
+    # (identity_mfa_challenges); the tokens above stay valid.
+    _, a.recovery_codes = await enable_totp(client, a.headers, PASSWORD)
+    waiting = await client.post(
+        "/api/v1/auth/login", json={"email": "a@example.com", "password": PASSWORD}
+    )
+    assert waiting.json()["status"] == "mfa_required"
     b = await _seeded(app, client, "b@example.com")
     return a, b
 
@@ -202,8 +215,17 @@ async def test_a_failed_deletion_unblocks_the_account_for_a_retry(
     login = await client.post(
         "/api/v1/auth/login", json={"email": "a@example.com", "password": PASSWORD}
     )
-    assert login.status_code == 200
-    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert login.json()["status"] == "mfa_required"  # A has two-step login
+    tokens = await client.post(
+        "/api/v1/auth/mfa",
+        json={
+            "mfa_token": login.json()["mfa_token"],
+            "method": "recovery_code",
+            "code": a.recovery_codes[0],
+        },
+    )
+    assert tokens.status_code == 200, tokens.text
+    headers = {"Authorization": f"Bearer {tokens.json()['access_token']}"}
 
     monkeypatch.undo()
     retry = await client.post(
@@ -245,6 +267,7 @@ async def test_the_export_has_every_section_and_no_secrets(
         "email": "a@example.com",
         "created_at": data["account"]["created_at"],
         "email_verified_at": data["account"]["email_verified_at"],
+        "two_factor": {"totp": True, "recovery_codes_left": 10},
     }
     assert data["account"]["email_verified_at"] is not None
     assert data["profile"]["locale"] == "en"

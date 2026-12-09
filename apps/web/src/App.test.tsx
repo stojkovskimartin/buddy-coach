@@ -109,15 +109,30 @@ function account(changes: Partial<ProviderStatus> = {}): ProviderStatus {
     ...changes,
   };
 }
+const TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+const RECOVERY_CODES = Array.from({ length: 10 }, (_, i) => `abcd${i}-efgh${i}`.replace(/[0-9]/g, (d) => "klmnopqrst"[Number(d)]!));
+const MFA_REQUIRED = {
+  status: "mfa_required" as const,
+  mfa_token: "mfa-token",
+  methods: ["totp" as const, "recovery_code" as const],
+  expires_in: 300,
+};
 
 function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
   return {
     register: vi.fn(async () => ({ status: "check_email" })),
-    login: vi.fn(async () => undefined),
+    login: vi.fn(async () => ({ status: "ok" as const })),
+    completeMfa: vi.fn(async () => undefined),
     verify: vi.fn(async () => undefined),
     resendVerification: vi.fn(async () => undefined),
     forgotPassword: vi.fn(async () => undefined),
-    resetPassword: vi.fn(async () => undefined),
+    resetPassword: vi.fn(async () => ({ status: "ok" as const })),
+    resetPasswordMfa: vi.fn(async () => undefined),
+    mfaStatus: vi.fn(async () => ({ totp: false, recovery_codes_left: 0 })),
+    startTotp: vi.fn(async () => ({ secret: TOTP_SECRET, otpauth_uri: `otpauth://totp/Buddy%20Coach:ana@example.com?secret=${TOTP_SECRET}` })),
+    confirmTotp: vi.fn(async () => RECOVERY_CODES),
+    disableTotp: vi.fn(async () => undefined),
+    renewRecoveryCodes: vi.fn(async () => RECOVERY_CODES.map((c) => c.replace("a", "b"))),
     restoreSession: vi.fn(async () => false),
     forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
@@ -282,6 +297,71 @@ describe("web app", () => {
     expect(api.login).toHaveBeenCalledWith("martin@example.com", "long-password-1");
     expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
     expect(screen.getByText(/· main goal/)).toBeInTheDocument();
+  });
+
+  describe("two-step login", () => {
+    async function logIn(api: CoachApi) {
+      renderAt("/login", api, false);
+      await userEvent.type(screen.getByLabelText("Email"), "martin@example.com");
+      await userEvent.type(screen.getByLabelText("Password"), "long-password-1");
+      await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+      return screen.findByRole("form", { name: "Second step" });
+    }
+
+    it("asks for the app's code after the password and then logs in", async () => {
+      const api = fakeApi({ login: vi.fn(async () => MFA_REQUIRED) });
+      const form = await logIn(api);
+      expect(screen.getByRole("heading", { name: "Two-step login" })).toBeInTheDocument();
+      const code = within(form).getByLabelText("Code from the app");
+      expect(code).toHaveAttribute("autocomplete", "one-time-code");
+      await userEvent.type(code, "123 456");
+      await userEvent.click(within(form).getByRole("button", { name: "Continue" }));
+
+      expect(api.completeMfa).toHaveBeenCalledWith("mfa-token", "totp", "123456");
+      expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+    });
+
+    it("takes a recovery code instead", async () => {
+      const api = fakeApi({ login: vi.fn(async () => MFA_REQUIRED) });
+      await logIn(api);
+      await userEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+      expect(screen.getByText("Enter one of your recovery codes. Each one works once.")).toBeInTheDocument();
+      const form = screen.getByRole("form", { name: "Second step" });
+      await userEvent.type(within(form).getByLabelText("Recovery code"), "abcde-fghij");
+      await userEvent.click(within(form).getByRole("button", { name: "Continue" }));
+
+      expect(api.completeMfa).toHaveBeenCalledWith("mfa-token", "recovery_code", "abcde-fghij");
+    });
+
+    it("says a wrong code is wrong and stays on the step", async () => {
+      const api = fakeApi({
+        login: vi.fn(async () => MFA_REQUIRED),
+        completeMfa: vi.fn(async () => {
+          throw new ApiError(400, "invalid_code", "The code is wrong.");
+        }),
+      });
+      const form = await logIn(api);
+      await userEvent.type(within(form).getByLabelText("Code from the app"), "000000");
+      await userEvent.click(within(form).getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Check that your phone's clock is right/);
+      expect(within(form).getByLabelText("Code from the app")).toHaveValue("");
+    });
+
+    it("starts again from the password when the step has expired", async () => {
+      const api = fakeApi({
+        login: vi.fn(async () => MFA_REQUIRED),
+        completeMfa: vi.fn(async () => {
+          throw new ApiError(401, "mfa_expired", "This step has expired.");
+        }),
+      });
+      const form = await logIn(api);
+      await userEvent.type(within(form).getByLabelText("Code from the app"), "123456");
+      await userEvent.click(within(form).getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("This took too long. Start again.");
+    });
   });
 
   it("shows the server's error on failed login", async () => {
@@ -1127,6 +1207,23 @@ describe("web app", () => {
       expect(within(login).getByLabelText("Email")).toHaveValue("ana@example.com");
       expect(within(login).getByLabelText("Password")).toHaveValue("");
       expect(window.location.search).toBe(""); // nothing typed ends up in the address
+    });
+
+    it("asks for the app's code when the account has two-step login", async () => {
+      const api = fakeApi({ resetPassword: vi.fn(async () => MFA_REQUIRED) });
+      await userEvent.click(within(await openForgot(api)).getByRole("button", { name: "Send code" }));
+      const form = await screen.findByRole("form", { name: "Set a new password" });
+      await userEvent.type(within(form).getByLabelText("Code from the e-mail"), "042317");
+      await userEvent.type(within(form).getByLabelText("New password"), "new-long-password");
+      await userEvent.click(within(form).getByRole("button", { name: "Set new password" }));
+
+      const second = await screen.findByRole("form", { name: "Second step" });
+      expect(screen.getByText(/Enter the code from your authenticator app to set the new password/)).toBeInTheDocument();
+      await userEvent.type(within(second).getByLabelText("Code from the app"), "654321");
+      await userEvent.click(within(second).getByRole("button", { name: "Continue" }));
+
+      expect(api.resetPasswordMfa).toHaveBeenCalledWith("mfa-token", "totp", "654321");
+      expect(await screen.findByRole("status")).toHaveTextContent("Log in with the new password.");
     });
 
     it("shows a wrong code's error and stays on the code step", async () => {
@@ -2401,6 +2498,84 @@ describe("web app", () => {
       const groups = screen.getAllByRole("group", { name: "Theme" });
       expect(groups).toHaveLength(2);
       for (const group of groups) expect(within(group).getByRole("radio", { name: "Dark" })).toBeChecked();
+    });
+
+    it("nudges to turn two-step login on and sets it up with a QR code and recovery codes", async () => {
+      const api = fakeApi();
+      const saved: string[] = [];
+      Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:codes") });
+      Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Protect your account" }));
+      expect(card.getByText(/a stolen password alone is not enough/)).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: "Turn on two-step login" }));
+
+      const passwordForm = card.getByRole("form", { name: "Set up two-step login" });
+      await userEvent.type(within(passwordForm).getByLabelText("Password"), "long-password-1");
+      await userEvent.click(within(passwordForm).getByRole("button", { name: "Continue" }));
+      expect(api.startTotp).toHaveBeenCalledWith("long-password-1");
+
+      const qr = await card.findByRole("img", { name: "QR code for your authenticator app" });
+      expect(qr.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+      expect(card.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
+      const turnOn = card.getByRole("button", { name: "Turn on" });
+      expect(turnOn).toBeDisabled();
+      await userEvent.type(card.getByLabelText("Code from the app"), "123456");
+      await userEvent.click(turnOn);
+      expect(api.confirmTotp).toHaveBeenCalledWith("123456");
+
+      const codes = await card.findByRole("list", { name: "Your recovery codes" });
+      expect(within(codes).getAllByRole("listitem")).toHaveLength(10);
+      const done = card.getByRole("button", { name: "Done" });
+      expect(done).toBeDisabled();
+      await userEvent.click(card.getByRole("button", { name: "Download as .txt" }));
+      expect(saved).toEqual(["buddy-coach-recovery-codes.txt"]);
+      await userEvent.click(card.getByRole("checkbox", { name: "I have saved my recovery codes" }));
+      vi.mocked(api.mfaStatus).mockResolvedValue({ totp: true, recovery_codes_left: 10 });
+      await userEvent.click(done);
+
+      expect(await screen.findByText(/On: logging in asks for a code.*10 recovery codes left\./)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Your recovery codes" })).not.toBeInTheDocument();
+    });
+
+    it("turns two-step login off with the password and a code", async () => {
+      const api = fakeApi({ mfaStatus: vi.fn(async () => ({ totp: true, recovery_codes_left: 1 })) });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Two-step login" }));
+      expect(await card.findByText(/1 recovery code left\./)).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: "Turn off two-step login" }));
+      const form = card.getByRole("form", { name: "Turn off two-step login" });
+      await userEvent.type(within(form).getByLabelText("Password"), "long-password-1");
+      await userEvent.type(within(form).getByLabelText("Code from the app or a recovery code"), "abcde-fghij");
+      vi.mocked(api.mfaStatus).mockResolvedValue({ totp: false, recovery_codes_left: 0 });
+      await userEvent.click(within(form).getByRole("button", { name: "Turn off" }));
+
+      expect(api.disableTotp).toHaveBeenCalledWith("long-password-1", "abcde-fghij");
+      expect(await screen.findByRole("region", { name: "Protect your account" })).toBeInTheDocument();
+    });
+
+    it("makes new recovery codes and shows a wrong password", async () => {
+      const api = fakeApi({
+        mfaStatus: vi.fn(async () => ({ totp: true, recovery_codes_left: 3 })),
+        renewRecoveryCodes: vi
+          .fn()
+          .mockRejectedValueOnce(new ApiError(403, "invalid_password", "The password is incorrect."))
+          .mockResolvedValueOnce(RECOVERY_CODES),
+      });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Two-step login" }));
+      await userEvent.click(await card.findByRole("button", { name: "New recovery codes" }));
+      const form = card.getByRole("form", { name: "New recovery codes" });
+      await userEvent.type(within(form).getByLabelText("Password"), "wrong");
+      await userEvent.type(within(form).getByLabelText("Code from the app or a recovery code"), "123456");
+      await userEvent.click(within(form).getByRole("button", { name: "Make new codes" }));
+      expect(await card.findByRole("alert")).toHaveTextContent("The password is incorrect.");
+      await userEvent.click(within(form).getByRole("button", { name: "Make new codes" }));
+
+      expect(await card.findByRole("list", { name: "Your recovery codes" })).toBeInTheDocument();
     });
 
     it("downloads the data as a JSON file", async () => {

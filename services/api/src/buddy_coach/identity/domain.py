@@ -1,4 +1,5 @@
-"""Rules of the identity module: e-mail codes and attempt limits (ADR-0011)."""
+"""Rules of the identity module: e-mail codes, attempt limits (ADR-0011) and the second factor
+(ADR-0017)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ CODE_TTL = timedelta(minutes=15)
 CODE_MAX_ATTEMPTS = 5  # wrong guesses before a code is burned
 CODE_RESEND_COOLDOWN = timedelta(seconds=60)
 UNVERIFIED_ACCOUNT_TTL = timedelta(days=7)  # then the nightly job deletes the account
+MFA_MAX_ATTEMPTS = 5  # wrong second-factor codes before a login or reset challenge is burned
 
 
 class CodePurpose(StrEnum):
@@ -18,6 +20,20 @@ class CodePurpose(StrEnum):
 
     VERIFY = "verify"
     RESET = "reset"
+
+
+class MfaPurpose(StrEnum):
+    """What a second-factor challenge finishes: a login, or a password reset."""
+
+    LOGIN = "login"
+    RESET = "reset"
+
+
+class MfaMethod(StrEnum):
+    """How the second factor is proven."""
+
+    TOTP = "totp"
+    RECOVERY_CODE = "recovery_code"
 
 
 class AttemptAction(StrEnum):
@@ -30,6 +46,8 @@ class AttemptAction(StrEnum):
     FORGOT = "forgot"
     RESET = "reset"
     DELETE_ACCOUNT = "delete_account"
+    MFA = "mfa"
+    MFA_MANAGE = "mfa_manage"
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,10 +72,16 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     AttemptAction.FORGOT: (Limit(10, _HOUR), Limit(5, _HOUR)),
     AttemptAction.RESET: (Limit(30, _QUARTER), Limit(10, _QUARTER)),
     AttemptAction.DELETE_ACCOUNT: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
+    # A second-factor code after a correct password; the account is the user id in the token.
+    AttemptAction.MFA: (Limit(30, _QUARTER), Limit(10, _QUARTER)),
+    # Turning 2FA on or off and new recovery codes (each also needs the password).
+    AttemptAction.MFA_MANAGE: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
 }
-# A second, daily limit per account where guessing pays most: a reset code sets the password.
+# A second, daily limit per account where guessing pays most: a reset code sets the password,
+# and a second-factor code is all that stands between a known password and the account.
 DAILY_ACCOUNT_LIMITS: dict[AttemptAction, Limit] = {
     AttemptAction.RESET: Limit(20, timedelta(days=1)),
+    AttemptAction.MFA: Limit(20, timedelta(days=1)),
 }
 LONGEST_WINDOW = max(
     [limit.window for pair in LIMITS.values() for limit in pair]

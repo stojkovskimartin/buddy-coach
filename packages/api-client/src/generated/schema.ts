@@ -36,7 +36,8 @@ export interface paths {
         put?: never;
         /**
          * Login
-         * @description Log in with email and password.
+         * @description Log in with email and password: the tokens (``status: "ok"``), or ``mfa_required`` with
+         *     an ``mfa_token`` for ``/auth/mfa`` when the account has two-step login.
          */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
@@ -59,6 +60,26 @@ export interface paths {
          * @description Revoke a refresh token.
          */
         post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login Mfa
+         * @description Finish a login with a code from the authenticator app or a recovery code.
+         */
+        post: operations["login_mfa_api_v1_auth_mfa_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -97,9 +118,31 @@ export interface paths {
         /**
          * Reset Password
          * @description Set a new password with the code from the e-mail; logs out every device (and clears this
-         *     browser's session cookie). The address counts as confirmed.
+         *     browser's session cookie). The address counts as confirmed. With two-step login the answer
+         *     is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.
          */
         post: operations["reset_password_api_v1_auth_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password Mfa
+         * @description Finish a password reset with the second factor: the new password is set and every
+         *     device logged out (this browser's session cookie is cleared).
+         */
+        post: operations["reset_password_mfa_api_v1_auth_password_reset_mfa_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -202,9 +245,31 @@ export interface paths {
         /**
          * Web Login
          * @description Log in from the web app: the refresh token goes into an httpOnly cookie, and the
-         *     browser's previous session (if any) is revoked.
+         *     browser's previous session (if any) is revoked. With two-step login: ``mfa_required``, no
+         *     cookie, and the session starts at ``/auth/web/mfa``.
          */
         post: operations["web_login_api_v1_auth_web_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/web/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Web Login Mfa
+         * @description ``/auth/mfa`` for the web app: the refresh token goes into an httpOnly cookie, and the
+         *     browser's previous session (if any) is revoked.
+         */
+        post: operations["web_login_mfa_api_v1_auth_web_mfa_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -959,6 +1024,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mfa Status
+         * @description Whether two-step login is on and how many recovery codes are left.
+         */
+        get: operations["mfa_status_api_v1_users_me_mfa_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew Recovery Codes
+         * @description Ten new recovery codes (the old ones stop working); needs the password and a code from
+         *     the app or a recovery code.
+         */
+        post: operations["renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/mfa/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Totp
+         * @description Start setting up an authenticator app (needs the password): a new secret and its
+         *     ``otpauth://`` link for the QR code. Two-step login is on only after ``confirm``.
+         */
+        post: operations["start_totp_api_v1_users_me_mfa_totp_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/mfa/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Totp
+         * @description Turn two-step login on with the first code from the app; answers ten recovery codes,
+         *     shown only this once.
+         */
+        post: operations["confirm_totp_api_v1_users_me_mfa_totp_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/mfa/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable Totp
+         * @description Turn two-step login off with the password and a code from the app or a recovery code;
+         *     the secret and every recovery code are deleted.
+         */
+        post: operations["disable_totp_api_v1_users_me_mfa_totp_disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workouts": {
         parameters: {
             query?: never;
@@ -1149,7 +1318,7 @@ export interface components {
         };
         /**
          * AccountRecord
-         * @description The account for the data export: never the password hash or tokens.
+         * @description The account for the data export: never the password hash, tokens or 2FA secrets.
          */
         AccountRecord: {
             /**
@@ -1161,6 +1330,7 @@ export interface components {
             email: string;
             /** Email Verified At */
             email_verified_at: string | null;
+            two_factor: components["schemas"]["TwoFactorRecord"];
         };
         /**
          * ActivityType
@@ -1795,6 +1965,31 @@ export interface components {
             password: string;
         };
         /**
+         * LoginTokensOut
+         * @description A login that needs no second factor: the tokens, marked ``status: "ok"``.
+         */
+        LoginTokensOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Expires In
+             * @description Access token lifetime in seconds
+             */
+            expires_in: number;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "ok";
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type?: string;
+        };
+        /**
          * MealDayOut
          * @description One day of the diary: entries in the order eaten and their totals.
          */
@@ -1880,6 +2075,58 @@ export interface components {
          */
         MealSlot: "breakfast" | "lunch" | "dinner" | "snack";
         /**
+         * MfaMethod
+         * @description How the second factor is proven.
+         * @enum {string}
+         */
+        MfaMethod: "totp" | "recovery_code";
+        /**
+         * MfaRequest
+         * @description The second step of a login or password reset.
+         */
+        MfaRequest: {
+            /**
+             * Code
+             * @description 6 digits from the authenticator app, or a recovery code like abcde-fghij
+             */
+            code: string;
+            method: components["schemas"]["MfaMethod"];
+            /** Mfa Token */
+            mfa_token: string;
+        };
+        /**
+         * MfaRequiredOut
+         * @description The password (or reset code) was right; the second factor comes next. ``mfa_token`` goes
+         *     to ``/auth/mfa`` (or ``/auth/web/mfa``, ``/auth/password/reset/mfa``) within ``expires_in``
+         *     seconds; clients keep it in memory only.
+         */
+        MfaRequiredOut: {
+            /**
+             * Expires In
+             * @description Seconds the mfa_token stays valid
+             */
+            expires_in: number;
+            /** Methods */
+            methods?: components["schemas"]["MfaMethod"][];
+            /** Mfa Token */
+            mfa_token: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "mfa_required";
+        };
+        /**
+         * MfaStatusOut
+         * @description Whether two-step login is on, and how many recovery codes are left.
+         */
+        MfaStatusOut: {
+            /** Recovery Codes Left */
+            recovery_codes_left: number;
+            /** Totp */
+            totp: boolean;
+        };
+        /**
          * NutrientTotals
          * @description Sums of a day (or of any set of entries).
          */
@@ -1892,6 +2139,24 @@ export interface components {
             kcal: number;
             /** Protein G */
             protein_g: number;
+        };
+        /**
+         * PasswordAndCodeIn
+         * @description The current password and a code from the authenticator app (or a recovery code).
+         */
+        PasswordAndCodeIn: {
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * PasswordIn
+         * @description Confirm a sensitive change with the current password.
+         */
+        PasswordIn: {
+            /** Password */
+            password: string;
         };
         /**
          * PhotoKind
@@ -2124,6 +2389,14 @@ export interface components {
             provider_label: string | null;
         };
         /**
+         * RecoveryCodesOut
+         * @description Ten one-time recovery codes, shown only this once.
+         */
+        RecoveryCodesOut: {
+            /** Recovery Codes */
+            recovery_codes: string[];
+        };
+        /**
          * RefreshRequest
          * @description Exchange a refresh token for a new token pair (the old one is revoked).
          */
@@ -2196,11 +2469,10 @@ export interface components {
          */
         StatusOut: {
             /**
-             * Status
-             * @default ok
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
-            status?: "ok";
+            status: "ok";
         };
         /**
          * SyncOut
@@ -2301,6 +2573,28 @@ export interface components {
             token_type?: string;
         };
         /**
+         * TotpCodeIn
+         * @description The first code from the authenticator app, which turns two-step login on.
+         */
+        TotpCodeIn: {
+            /**
+             * Code
+             * @description 6 digits from the authenticator app
+             */
+            code: string;
+        };
+        /**
+         * TotpSetupOut
+         * @description The new secret for the authenticator app, as text and as an ``otpauth://`` link (the QR
+         *     code). Shown once; it works only after ``/users/me/mfa/totp/confirm``.
+         */
+        TotpSetupOut: {
+            /** Otpauth Uri */
+            otpauth_uri: string;
+            /** Secret */
+            secret: string;
+        };
+        /**
          * TrendPoint
          * @description The smoothed weight of one day with a measurement.
          */
@@ -2312,6 +2606,16 @@ export interface components {
             day: string;
             /** Weight Kg */
             weight_kg: number;
+        };
+        /**
+         * TwoFactorRecord
+         * @description Two-step login in the data export: whether it is on, never the secret or the codes.
+         */
+        TwoFactorRecord: {
+            /** Recovery Codes Left */
+            recovery_codes_left: number;
+            /** Totp */
+            totp: boolean;
         };
         /**
          * UserOut
@@ -2376,6 +2680,29 @@ export interface components {
          * @enum {string}
          */
         VisionProviderName: "off" | "dev" | "openai_compatible";
+        /**
+         * WebLoginTokensOut
+         * @description A web login that needs no second factor; the refresh token is in the cookie.
+         */
+        WebLoginTokensOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Expires In
+             * @description Access token lifetime in seconds
+             */
+            expires_in: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "ok";
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type?: string;
+        };
         /**
          * WeightHistoryOut
          * @description Measurements in a range (newest first) and the trend (oldest first).
@@ -2692,7 +3019,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenPair"];
+                    "application/json": components["schemas"]["LoginTokensOut"] | components["schemas"]["MfaRequiredOut"];
                 };
             };
             /** @description Correct password, e-mail not confirmed yet (email_not_verified) */
@@ -2748,6 +3075,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    login_mfa_api_v1_auth_mfa_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Wrong code (invalid_code); after 5 the step is burned */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_token expired, used, burned or for another step (mfa_expired) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2812,11 +3195,67 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StatusOut"];
+                    "application/json": components["schemas"]["StatusOut"] | components["schemas"]["MfaRequiredOut"];
                 };
             };
             /** @description Wrong, expired or used-up code (invalid_code) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reset_password_mfa_api_v1_auth_password_reset_mfa_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOut"];
+                };
+            };
+            /** @description Wrong code (invalid_code); after 5 the step is burned */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_token expired, used, burned or for another step (mfa_expired) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3030,8 +3469,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["WebLoginTokensOut"] | components["schemas"]["MfaRequiredOut"];
+                };
+            };
+            /** @description Origin is not a configured web app (origin_not_allowed); on login also email_not_verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    web_login_mfa_api_v1_auth_web_mfa_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                buddy_refresh?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["AccessTokenOut"];
                 };
+            };
+            /** @description Wrong code (invalid_code); after 5 the step is burned */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_token expired, used, burned or for another step (mfa_expired) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Origin is not a configured web app (origin_not_allowed); on login also email_not_verified */
             403: {
@@ -4688,6 +5192,265 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserOut"];
                 };
+            };
+        };
+    };
+    mfa_status_api_v1_users_me_mfa_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaStatusOut"];
+                };
+            };
+        };
+    };
+    renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordAndCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_already_enabled or mfa_not_enabled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_totp_api_v1_users_me_mfa_totp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetupOut"];
+                };
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_already_enabled or mfa_not_enabled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_totp_api_v1_users_me_mfa_totp_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_already_enabled or mfa_not_enabled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disable_totp_api_v1_users_me_mfa_totp_disable_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordAndCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mfa_already_enabled or mfa_not_enabled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

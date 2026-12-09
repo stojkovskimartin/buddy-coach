@@ -19,9 +19,14 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    after 5 wrong tries; wrong, expired and unknown all answer 400 `invalid_code`.
    `POST /auth/verify/resend` `{email, locale?}` → always 202; a new code goes out only to an
    unconfirmed account and at most once a minute.
-3. `POST /auth/login` `{email, password}` → `{access_token, refresh_token, expires_in}`. With the
-   right password but an unconfirmed address: 403 `email_not_verified` (the client shows the code
-   step). A wrong password or unknown address is 401 with the same message.
+3. `POST /auth/login` `{email, password}` → `{status: "ok", access_token, refresh_token,
+   expires_in}`. With the right password but an unconfirmed address: 403 `email_not_verified` (the
+   client shows the code step). A wrong password or unknown address is 401 with the same message.
+   With two-step login (ADR-0017) the answer is `{status: "mfa_required", mfa_token, methods:
+   ["totp", "recovery_code"], expires_in: 300}` and no tokens: then `POST /auth/mfa` `{mfa_token,
+   method: "totp" | "recovery_code", code}` → the token pair. A wrong code is 400 `invalid_code`
+   (after 5 the step is burned); an expired, used or burned `mfa_token` is 401 `mfa_expired`
+   (start again with the password). Keep `mfa_token` in memory only.
 4. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
 5. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
    revoked. Reusing it later revokes all of the user's sessions (theft detection); reuse within
@@ -31,14 +36,18 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    out only if the address has an account, at most once a minute); then
    `POST /auth/password/reset` `{email, code, new_password}` → `{status: "ok"}`: the password is
    set, the address counts as confirmed and every refresh token is revoked (log in again; access
-   tokens already issued run out within 15 minutes).
+   tokens already issued run out within 15 minutes). With two-step login the e-mailed code is used
+   up but the answer is `mfa_required` (as in step 3) and nothing changes until
+   `POST /auth/password/reset/mfa` `{mfa_token, method, code}` → `{status: "ok"}`.
 
 Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
 request's `Accept-Language`, else English.
 
 **Attempt limits** (per IP address and per account, in fixed windows): login 30 / 10 per 15 min,
 register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
-hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min. Over a limit: 429
+hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min,
+second-factor codes (`/auth/mfa`, `/auth/web/mfa`, `/auth/password/reset/mfa`) 30 / 10 per 15 min
+and 20 per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min. Over a limit: 429
 `too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
 ends; there is no lockout.
 
@@ -48,7 +57,9 @@ The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automaticall
 refresh token never reaches the page.
 
 - `POST /auth/web/login` and `POST /auth/web/verify` take the same bodies, limits and errors as
-  `/auth/login` and `/auth/verify` and answer `{access_token, token_type, expires_in}`; the
+  `/auth/login` and `/auth/verify` and answer `{access_token, token_type, expires_in}` (login
+  adds `status: "ok"`, or answers `mfa_required` without a cookie; `POST /auth/web/mfa` then
+  takes the body of `/auth/mfa` and answers like `/auth/web/verify`); the
   refresh token comes as the cookie `buddy_refresh` (`HttpOnly; SameSite=Strict;
   Path=/api/v1/auth/web`, `Secure` in staging and production, 30 days). If the browser already
   sends a session cookie, its token is revoked first (an invalid one is ignored).
@@ -84,14 +95,22 @@ such refusal so the apps can show their consent screen.
 | POST | `/auth/verify/resend` | A new verification code (202) |
 | POST | `/auth/login` | Get tokens (403 `email_not_verified` before confirming) |
 | POST | `/auth/password/forgot` | A password-reset code by e-mail (202) |
-| POST | `/auth/password/reset` | Set a new password with the code; logs out every device |
+| POST | `/auth/password/reset` | Set a new password with the code; logs out every device (or `mfa_required`) |
+| POST | `/auth/password/reset/mfa` | Finish a reset with the second factor |
+| POST | `/auth/mfa` | Finish a login with the second factor; get tokens |
 | POST | `/auth/refresh` | Rotate tokens |
 | POST | `/auth/logout` | Revoke a refresh token |
 | POST | `/auth/web/login` | Web login: the access token, the refresh token as an httpOnly cookie |
 | POST | `/auth/web/verify` | Web: confirm the address with the code; same answer and cookie |
+| POST | `/auth/web/mfa` | Web: finish a login with the second factor; same answer and cookie |
 | POST | `/auth/web/session/refresh` | Web: rotate the session cookie, get a new access token |
 | POST | `/auth/web/session/logout` | Web: revoke the session and clear the cookie |
 | GET | `/users/me` | The current account |
+| GET | `/users/me/mfa` | Two-step login on or off, recovery codes left |
+| POST | `/users/me/mfa/totp` | Start setting up an authenticator app (`{password}` → `{secret, otpauth_uri}`; 409 `mfa_already_enabled`) |
+| POST | `/users/me/mfa/totp/confirm` | Turn it on with the app's first code (`{code}` → ten recovery codes, shown once) |
+| POST | `/users/me/mfa/totp/disable` | Turn it off (`{password, code}`, a code from the app or a recovery code; 204) |
+| POST | `/users/me/mfa/recovery-codes` | Ten new recovery codes (`{password, code}`; the old ones stop working) |
 | GET | `/profile` | Body data and preferences (404 before onboarding) |
 | PUT | `/profile` | Create or replace the profile (adults only) |
 | GET | `/goals?status=active` | Goals, newest first |
@@ -156,7 +175,10 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
 | `origin_not_allowed` | 403 | A `/auth/web/*` request without the `Origin` of a configured web app |
-| `invalid_password` | 403 | The password confirming a sensitive action (account deletion) is wrong |
+| `invalid_password` | 403 | The password confirming a sensitive action (account deletion, two-step login settings) is wrong |
+| `mfa_expired` | 401 | The `mfa_token` of a login or reset is expired, used, burned or for the other step: start again |
+| `mfa_already_enabled` | 409 | Two-step login is already on (turn it off to set up another app) |
+| `mfa_not_enabled` | 409 | Two-step login is off: nothing to turn off or renew |
 | `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |
 | `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (`health_data` on every endpoint that processes health data, `ai_coach`, `food_photos_ai`) |

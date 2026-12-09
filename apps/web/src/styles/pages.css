@@ -480,4 +480,25 @@ svg.qr rect {
 }
 svg.qr path {
   fill: var(--qr-ink);
+/* Two-step login (Settings): the QR code stays dark on white in both themes, so every
+   authenticator app can read it. */
+.qr-code {
+  display: block;
+  background: #fff;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+}
+
+.secret-key,
+.recovery-codes code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-1) var(--space-4);
+  padding-left: 0;
+  list-style: none;
 }

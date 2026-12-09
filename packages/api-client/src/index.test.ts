@@ -764,6 +764,96 @@ describe("BuddyClient", () => {
     expect(api.calls).toHaveLength(1);
     expect(await store.get()).toEqual(tokens(1));
   });
+
+  describe("two-step login", () => {
+    const required = { status: "mfa_required", mfa_token: "mfa-1", methods: ["totp", "recovery_code"], expires_in: 300 };
+
+    it("stores nothing until the second step, then the tokens of /auth/mfa", async () => {
+      const api = fakeApi({
+        "POST /api/v1/auth/login": () => json(200, required),
+        "POST /api/v1/auth/mfa": () => json(200, tokens(3)),
+      });
+      const store = memoryTokenStore();
+      const client = new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch });
+
+      const step = await client.login("a@b.ch", "long-password");
+
+      expect(step).toEqual(required);
+      expect(await store.get()).toBeNull();
+      await client.completeMfa("mfa-1", "totp", "123456");
+      expect(await api.calls[1]?.json()).toEqual({ mfa_token: "mfa-1", method: "totp", code: "123456" });
+      expect(api.calls[1]?.headers.get("Authorization")).toBeNull();
+      expect(await store.get()).toEqual(tokens(3));
+    });
+
+    it("stores the tokens of a login without 2FA without its status", async () => {
+      const api = fakeApi({ "POST /api/v1/auth/login": () => json(200, { ...tokens(1), status: "ok" }) });
+      const store = memoryTokenStore();
+      const client = new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch });
+
+      expect(await client.login("a@b.ch", "long-password")).toEqual({ status: "ok" });
+      expect(await store.get()).toEqual(tokens(1));
+    });
+
+    it("keeps the session on mfa_expired (401 from an auth step, no refresh)", async () => {
+      const api = fakeApi({
+        "POST /api/v1/auth/mfa": () => json(401, { code: "mfa_expired", detail: "Log in again." }),
+      });
+      const onSessionExpired = vi.fn();
+      const store = memoryTokenStore(tokens(1));
+      const client = new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch, onSessionExpired });
+
+      await expect(client.completeMfa("old", "recovery_code", "abcde-fghij")).rejects.toMatchObject({
+        status: 401,
+        code: "mfa_expired",
+      });
+      expect(onSessionExpired).not.toHaveBeenCalled();
+      expect(api.calls).toHaveLength(1);
+      expect(await store.get()).toEqual(tokens(1));
+    });
+
+    it("finishes a password reset with the second factor", async () => {
+      const api = fakeApi({
+        "POST /api/v1/auth/password/reset": () => json(200, required),
+        "POST /api/v1/auth/password/reset/mfa": () => json(200, { status: "ok" }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
+
+      expect(await client.resetPassword("a@b.ch", "123456", "a-new-password")).toEqual(required);
+      await client.resetPasswordMfa("mfa-1", "totp", "654321");
+
+      expect(await api.calls[1]?.json()).toEqual({ mfa_token: "mfa-1", method: "totp", code: "654321" });
+      expect(api.calls[1]?.credentials).toBe("include");
+    });
+
+    it("manages two-step login with the session", async () => {
+      const api = fakeApi({
+        "GET /api/v1/users/me/mfa": () => json(200, { totp: false, recovery_codes_left: 0 }),
+        "POST /api/v1/users/me/mfa/totp": () => json(200, { secret: "JBSWY3DP", otpauth_uri: "otpauth://totp/x" }),
+        "POST /api/v1/users/me/mfa/totp/confirm": () => json(200, { recovery_codes: ["abcde-fghij"] }),
+        "POST /api/v1/users/me/mfa/recovery-codes": () => json(200, { recovery_codes: ["bcdef-ghijk"] }),
+        "POST /api/v1/users/me/mfa/totp/disable": () => new Response(null, { status: 204 }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+      expect(await client.mfaStatus()).toEqual({ totp: false, recovery_codes_left: 0 });
+      expect((await client.startTotp("long-password")).secret).toBe("JBSWY3DP");
+      expect(await client.confirmTotp("123456")).toEqual(["abcde-fghij"]);
+      expect(await client.renewRecoveryCodes("long-password", "234567")).toEqual(["bcdef-ghijk"]);
+      await client.disableTotp("long-password", "345678");
+
+      expect(api.calls.every((call) => call.headers.get("Authorization") === "Bearer access-1")).toBe(true);
+      expect(await api.calls[4]?.json()).toEqual({ password: "long-password", code: "345678" });
+    });
+
+    it("reports a wrong password when disabling", async () => {
+      const api = fakeApi({
+        "POST /api/v1/users/me/mfa/totp/disable": () => json(403, { code: "invalid_password", detail: "x" }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+      await expect(client.disableTotp("nope", "123456")).rejects.toMatchObject({ code: "invalid_password" });
+    });
+  });
 });
 
 describe("BuddyClient with the web cookie session", () => {
@@ -935,5 +1025,23 @@ describe("BuddyClient with the web cookie session", () => {
     await client.deleteAccount("long-password");
 
     expect(api.calls.map((call) => call.credentials)).toEqual(["include", "include"]);
+  });
+
+  it("starts the web session only after the second step, on the web endpoint", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/login": () =>
+        json(200, { status: "mfa_required", mfa_token: "mfa-1", methods: ["totp", "recovery_code"], expires_in: 300 }),
+      "POST /api/v1/auth/web/mfa": () => json(200, access(2)),
+      "GET /api/v1/goals": () => json(200, []),
+    });
+    const client = cookieClient(api);
+
+    const step = await client.login("a@b.ch", "long-password");
+    expect(step.status).toBe("mfa_required");
+    await client.completeMfa("mfa-1", "recovery_code", "abcde-fghij");
+    await client.listGoals();
+
+    expect(api.calls[1]?.credentials).toBe("include");
+    expect(api.calls[2]?.headers.get("Authorization")).toBe("Bearer access-2");
   });
 });
