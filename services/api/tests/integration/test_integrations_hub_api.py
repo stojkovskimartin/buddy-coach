@@ -15,7 +15,7 @@ from sqlalchemy import func, select, text
 
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
-from buddy_coach.integrations.clients import Pulled
+from buddy_coach.integrations.clients import Pulled, Tokens
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import (
     MAX_RUNS,
@@ -28,7 +28,7 @@ from buddy_coach.integrations.domain import (
 from buddy_coach.integrations.fake import FakeClient
 from buddy_coach.integrations.models import SyncRun
 from buddy_coach.integrations.polar import API_URL, PolarClient
-from tests.support import VALID_PROFILE, make_settings, register_and_login
+from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, make_settings, register_and_login
 from tests.unit.test_integrations_polar import FakePolar, _exercise
 
 pytestmark = pytest.mark.integration
@@ -55,6 +55,12 @@ class Scripted(FakeClient):
         self.cursors: list[int | None] = []
         self.revoked: list[tuple[str, str | None]] = []
         self.fail: Exception | None = None
+        self.refresh_fail: Exception | None = None
+
+    async def refresh(self, refresh_token: str, now: datetime) -> Tokens:
+        if self.refresh_fail is not None:
+            raise self.refresh_fail
+        return await super().refresh(refresh_token, now)
 
     async def pull(self, access_token: str, now: datetime, cursor: int | None) -> Pulled:
         self.pulls += 1
@@ -222,7 +228,7 @@ async def test_a_refused_connection_asks_to_sign_in_again_and_keeps_the_history(
     assert len(await _runs(client, headers)) == 3
 
 
-async def test_switched_off_kinds_are_not_imported_and_switching_on_reads_again(
+async def test_switched_off_kinds_are_not_imported_and_resuming_continues_from_the_cursor(
     client: httpx.AsyncClient, clock: Clock, withings: Scripted
 ) -> None:
     headers = await _athlete(client)
@@ -244,8 +250,10 @@ async def test_switched_off_kinds_are_not_imported_and_switching_on_reads_again(
     assert resumed.json()["imports"] == ["weights"]
     clock.now += timedelta(minutes=11)
     again = (await client.post(f"{URL}/withings/sync", headers=headers)).json()
-    assert withings.cursors[-1] is None  # read from the start of the window again
-    assert (again["created"], again["updated"]) == (0, 31)
+    # The provider was not asked while paused, so nothing was skipped: no re-read that would
+    # bring back weigh-ins deleted in the app.
+    assert withings.cursors[-1] is not None
+    assert (again["created"], again["updated"]) == (0, 1)
 
 
 async def test_import_choices_are_checked(
@@ -398,3 +406,93 @@ async def test_polar_connects_imports_exercises_and_is_deregistered_on_disconnec
 
     assert response.status_code == 204
     assert fake.calls[-1] == ("DELETE", f"{API_URL}/users/10579")
+
+
+async def test_a_failed_refresh_is_recorded_and_shown_and_keeps_the_account(
+    client: httpx.AsyncClient, clock: Clock, withings: Scripted
+) -> None:
+    headers = await _athlete(client)
+    await _connect(client, headers)
+    clock.now += timedelta(hours=1)  # the fake's access token is about to expire
+    withings.refresh_fail = ProviderError("down")
+    pulls = withings.pulls
+
+    failed = await client.post(f"{URL}/withings/sync", headers=headers)
+
+    assert failed.status_code == 502
+    assert withings.pulls == pulls
+    status = await _withings(client, headers)
+    assert (status["status"], status["connected"], status["last_error"]) == (
+        "error",
+        True,
+        "provider_error",
+    )
+    run = (await _runs(client, headers))[0]
+    assert (run["outcome"], run["error_code"]) == ("failed", "provider_error")
+
+    withings.refresh_fail = None  # nothing was claimed: syncing again works at once
+    assert (await client.post(f"{URL}/withings/sync", headers=headers)).json()["synced"] is True
+
+
+async def _polar_connect(
+    client: httpx.AsyncClient, headers: dict[str, str], code: str = "the-code"
+) -> httpx.Response:
+    started = await client.post(f"{URL}/polar/connect", headers=headers)
+    state = parse_qs(urlsplit(started.json()["authorize_url"]).query)["state"][0]
+    return await client.post(
+        f"{URL}/polar/callback", json={"code": code, "state": state}, headers=headers
+    )
+
+
+async def test_the_stored_polar_token_is_encrypted_and_another_account_ends_the_old_one(
+    client: httpx.AsyncClient, app: FastAPI, clock: Clock
+) -> None:
+    fake = FakePolar(exercises=[])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)) as http:
+        polar = PolarClient(http, "client-id", "client-secret", REDIRECT)
+        app.dependency_overrides[get_provider_clients] = lambda: {Provider.POLAR: polar}
+        headers = await _athlete(client)
+        assert (await _polar_connect(client, headers)).status_code == 200
+        database: Database = app.state.db
+        async with database.session_factory() as session:
+            stored = (
+                await session.execute(
+                    text("SELECT access_token, provider_user_id FROM integrations_connections")
+                )
+            ).one()
+        assert "polar-token" not in stored[0]
+        assert stored[1] == "10579"
+
+        fake.user_id = 20000  # the athlete signs in with another Polar account
+        assert (await _polar_connect(client, headers)).status_code == 200
+
+    assert ("DELETE", f"{API_URL}/users/10579") in fake.calls
+    assert ("DELETE", f"{API_URL}/users/20000") not in fake.calls
+    export = (await client.get("/api/v1/privacy/export", headers=headers)).json()
+    assert export["connections"][0]["provider_user_id"] == "20000"
+
+
+async def test_deleting_the_account_deregisters_polar_first(
+    client: httpx.AsyncClient, app: FastAPI, clock: Clock
+) -> None:
+    fake = FakePolar(exercises=[], delete_status=500)  # Polar fails: the account still goes
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)) as http:
+        polar = PolarClient(http, "client-id", "client-secret", REDIRECT)
+        app.dependency_overrides[get_provider_clients] = lambda: {Provider.POLAR: polar}
+        headers = await _athlete(client)
+        await _polar_connect(client, headers)
+
+        deleted = await client.post(
+            "/api/v1/account/delete", json={"password": DEFAULT_PASSWORD}, headers=headers
+        )
+
+    assert deleted.status_code == 204, deleted.text
+    assert fake.calls[-1] == ("DELETE", f"{API_URL}/users/10579")
+    database: Database = app.state.db
+    async with database.session_factory() as session:
+        left = (
+            await session.execute(
+                select(func.count()).select_from(text("integrations_connections"))
+            )
+        ).scalar_one()
+    assert left == 0

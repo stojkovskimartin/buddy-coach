@@ -39,7 +39,9 @@ Provider terms, read on 2026-12-03:
   (`excluded_kinds`, empty = everything; future kinds of a provider are on by default). A sync
   never asks the provider when every kind is off (data minimisation) and drops the records of an
   excluded kind before they reach `body` or `workouts`. Switching a kind back on resets the
-  cursor, so the next sync reads the provider's window again (imports are idempotent). Sleep and
+  cursor only when another kind of the provider stayed on (the cursor moved past the switched-off
+  kind's records); after a full pause nothing was skipped, and reading again would bring back
+  records the athlete deleted in the app. Sleep and
   HRV are not imported: no module stores them from devices yet (backlog).
 - **Sync history**: `integrations_sync_runs` (connection, start time, trigger `connect` or
   `manual`, outcome `ok` / `failed` / `reauth`, created / updated / skipped counts, error code).
@@ -52,13 +54,24 @@ Provider terms, read on 2026-12-03:
   error code), `PUT /integrations/{provider}/imports`, `GET /integrations/{provider}/runs`; connect,
   callback, sync and disconnect as before. Connect, callback and sync need the `health_data`
   consent (403 `consent_required`). "Sync now" keeps the 10-minute claim.
-- **Revoking**: `ProviderClient.revoke` is called on disconnect. Polar deregisters the user, as its
-  terms require; a failure is logged by its type only and the connection is still deleted.
-  Withings and WHOOP keep the backlog item.
+- **Revoking**: `ProviderClient.revoke` is called on disconnect, before an account is erased
+  (`revoke_user`, after the account is blocked and outside the erase transaction) and, when a
+  sign-in names another provider account than the stored one, for the old one. Polar deregisters
+  the user, as its terms require; Withings and WHOOP do nothing yet (backlog). It is best effort:
+  a failure is logged by its type only and the connection is still deleted. The call runs with no
+  row lock held.
+- **Concurrent changes**: a sync remembers the token ciphertext it claimed the connection with;
+  after fetching, it saves the cursor, releases the claim or marks `needs_reauth` only while the
+  connection still holds that token, so a reconnect in between wins. A refresh that fails with a
+  passing error is recorded as a failed run (status error) and changes nothing else.
+- **Response size**: every provider call goes through `integrations/http.py`, which refuses an
+  answer over 5 MB (by `Content-Length` or while streaming) as `provider_error`.
 - **Polar** is a `ProviderClient` like the others (workouts only, `polar_client_id` /
   `polar_client_secret`, fake provider in development). The Polar user id from the token answer is
-  stored for the deregistration (`provider_user_id`); the registration sends a random member id,
-  never ours.
+  stored for the deregistration (`provider_user_id`, in the data export and named in the privacy
+  notice); the registration sends a random member id, never ours. Its cursor is the newest upload
+  time seen (milliseconds), so a sync passes on only exercises uploaded since and does not count
+  the whole 30-day window again.
 - **Oura, Garmin, Strava** are shown as "not available" with the reason; Apple Health and Health
   Connect stay on the phone (ADR-0007): the web shows a QR code that opens the phone app
   (`buddycoach://`), where Today → Watch and scale connects them.

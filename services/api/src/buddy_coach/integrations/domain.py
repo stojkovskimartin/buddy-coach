@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -86,6 +87,16 @@ def connection_status(
     if last_outcome is SyncOutcome.FAILED:
         return ConnectionStatus.ERROR
     return ConnectionStatus.CONNECTED
+
+
+def rereads_on_resume(before: list[DataKind], after: Sequence[DataKind]) -> bool:
+    """Whether switching kinds back on must read the provider's window again: only when a kind
+    is switched on while another one stayed on, because then the cursor moved past the switched
+    off kind's records. Otherwise the provider was not asked meanwhile, and reading again would
+    bring back records deleted in the app."""
+    switched_on = any(kind not in before for kind in after)
+    stayed_on = any(kind in before for kind in after)
+    return switched_on and stayed_on
 
 
 def chosen_kinds(provider: Provider, excluded: list[str] | None) -> list[DataKind]:

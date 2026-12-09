@@ -1,5 +1,4 @@
 import type {
-  BuddyClient,
   DataKind,
   IntegrationProvider,
   ProviderStatus,
@@ -13,7 +12,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } fro
 
 import { Button, Card, ErrorBanner, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
-import { errorMessage, useSession, type CoachApi } from "../lib/session";
+import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 
 /** What a sync counts in its message (each provider brings one kind). */
@@ -24,10 +23,6 @@ const DATA: Record<IntegrationProvider, "weight" | "workout"> = {
 };
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 
-/** The hub's two calls beyond `CoachApi` (lib/session.tsx is being changed on another branch; move
- * them into `CoachApi` once that lands). The app's API is a `BuddyClient`, which has them. */
-type HubApi = CoachApi & Pick<BuddyClient, "setIntegrationImports" | "integrationRuns">;
-const hubApi = (api: CoachApi) => api as HubApi;
 
 /** Brand names; the rest comes in the user's language. */
 const BRANDS: Omit<Record<WorkoutSourceSummary["source"], string>, keyof SharedText["weightSourceLabel"] | "fit_file"> = {
@@ -105,7 +100,7 @@ export function ConnectionsScreen({ active = true }: { active?: boolean }) {
     setError(null);
     setMessage(null);
     try {
-      const updated = await hubApi(api).setIntegrationImports(provider, kinds);
+      const updated = await api.setIntegrationImports(provider, kinds);
       setAccounts((all) => all.map((a) => (a.provider === provider ? updated : a)));
       setMessage(updated.imports.length ? t.connections.importsSaved : t.connections.paused);
     } catch (e) {
@@ -216,9 +211,7 @@ function Account({
   useEffect(() => {
     if (!open) return;
     let current = true;
-    hubApi(api)
-      .integrationRuns(a.provider)
-      .then(
+    api.integrationRuns(a.provider).then(
         (r) => current && setRuns(r),
         () => current && setRuns([]),
       );

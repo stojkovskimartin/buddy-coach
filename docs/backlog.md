@@ -21,7 +21,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Transactional outbox and a background worker for domain events; events are published after commit and nothing subscribes yet | expert review | With the first event subscriber |
 | WHOOP: edits to workouts older than 7 days and deleted workouts are not mirrored (no "changed since" in the API); recovery and sleep for the check-in | #44 | With webhooks |
 | Connections hub: sleep and HRV from WHOOP, Polar and Oura (no module stores device sleep/HRV yet; the check-in has the athlete's own values) | ADR-0015 | With device recovery data |
-| Connections hub: `CoachApi` in web and phone `lib/session.tsx` lacks `setIntegrationImports` and `integrationRuns`; the Connections screens extend it locally (`HubApi`) because session.tsx was changing on the cookie branch – move them into `CoachApi` | #68 | After the web cookies PR |
 | Connections hub: the phone opens via `buddycoach://` from the web's QR code only in an installed build (not Expo Go); a universal link / app store link once the app is published | #68 | Before store builds |
 | Oura: only through Oura's MCP server for AI use (API terms, 8 Jun 2026), and the API may become paid; revisit if the terms change | ADR-0015 | When Oura's terms change |
 | Direct accounts: webhooks and background sync, revoking at the provider on disconnect (done for Polar, #68), detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
@@ -35,7 +34,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Web: an error or status message already on screen stays in the old language after switching; the next one uses the new language | #55 review | When it bites |
 | Phone: Macedonian dates use Intl `mk-MK`, which Hermes on Android may lack; check or fall back to month names from the catalog in the phone PR | #55 review | Languages on the phone |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
-| Account deletion: revoke Buddy Coach's access at Withings, WHOOP and Polar before the connection is erased (today only our copy of the tokens goes; Polar's terms ask for it) | #57, #68 | With revoking on disconnect |
+| Account deletion: revoke Buddy Coach's access at Withings and WHOOP before the connection is erased (today only our copy of the tokens goes; Polar is deregistered since #68) | #57 | With revoking on disconnect |
 | Data export: the photos themselves (a ZIP with the JSON and the images, decrypted) | #57, cut from #65 | Before beta |
 | Account deletion: a sweep of rows whose account no longer exists (a request in flight during deletion); photo folders are swept nightly since #61 | #57 | Before beta |
 | Units (imperial) in Settings | #57 review | With Settings |

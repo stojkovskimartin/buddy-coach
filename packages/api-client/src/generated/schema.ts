@@ -1368,8 +1368,7 @@ export interface components {
         CoachStyle: "friendly" | "strict" | "data_driven";
         /**
          * ConnectionRecord
-         * @description A connected account for the data export: never its tokens, sync cursor or the account's
-         *     id at the provider.
+         * @description A connected account for the data export: never its tokens or sync cursor.
          */
         ConnectionRecord: {
             /**
@@ -1384,6 +1383,8 @@ export interface components {
             /** Needs Reauth */
             needs_reauth: boolean;
             provider: components["schemas"]["Provider"];
+            /** Provider User Id */
+            provider_user_id: string | null;
             /** Runs */
             runs: components["schemas"]["SyncRunOut"][];
         };

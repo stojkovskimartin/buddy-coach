@@ -470,7 +470,7 @@
         "type": "string"
       },
       "ConnectionRecord": {
-        "description": "A connected account for the data export: never its tokens, sync cursor or the account's\nid at the provider.",
+        "description": "A connected account for the data export: never its tokens or sync cursor.",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -503,6 +503,17 @@
           "provider": {
             "$ref": "#/components/schemas/Provider"
           },
+          "provider_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider User Id"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/SyncRunOut"
@@ -516,6 +527,7 @@
           "created_at",
           "last_sync_at",
           "needs_reauth",
+          "provider_user_id",
           "imports",
           "runs"
         ],

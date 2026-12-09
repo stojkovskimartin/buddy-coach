@@ -408,7 +408,8 @@ const en = {
       "Connecting an account opens its sign-in page, so it is done once in the Buddy Coach web app in a " +
       "browser (Connections → Accounts). Here you can sync it, choose what it brings in, see its history or " +
       "disconnect it. If that app already sends the same data to Apple Health or Health Connect, use one of " +
-      "the two, or everything shows up twice.",
+      "the two, or everything shows up twice. For Polar, your Polar user id is kept to end the access " +
+      "there when you disconnect or delete your account.",
     lastSync: (when: string) => `last sync ${when}`,
     notSetUp: "Not set up on this server yet",
     reauthText: "The service refused the connection. Sign in again in the web app (Connections); your choices and history are kept.",
@@ -850,7 +851,9 @@ const mk: Messages = {
       "Поврзувањето сметка ја отвора нејзината страница за најава, па се прави еднаш во веб-апликацијата " +
       "Buddy Coach во прелистувач (Поврзувања → Сметки). Овде можеш да ја синхронизираш, да избереш што " +
       "внесува, да ја видиш историјата или да ја исклучиш. Ако таа апликација веќе ги праќа истите податоци " +
-      "во Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати.",
+      "во Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати. За Polar " +
+      "се чува твојот кориснички ID кај Polar, за да се прекине пристапот таму кога ќе исклучиш или ќе ја " +
+      "избришеш сметката.",
     lastSync: (when) => `последна синхронизација ${when}`,
     notSetUp: "Сè уште не е поставено на овој сервер",
     reauthText:

@@ -3,8 +3,9 @@
 Polar tokens do not expire and come without a refresh token. After the sign-in the user is
 registered with our client (with a random member id, never ours); disconnecting deregisters
 them, which revokes the token, as Polar's API agreement asks. ``/v3/exercises`` lists the
-exercises uploaded in the last 30 days, so every sync reads that window again; imports are
-idempotent by (source, Polar's exercise id). Codes, tokens and responses are never logged.
+exercises uploaded in the last 30 days; the cursor keeps the newest upload time seen, so a
+sync passes on only what was uploaded since (imports stay idempotent by Polar's exercise id).
+Codes, tokens and responses are never logged.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from buddy_coach.integrations.domain import (
     ProviderError,
     ReconnectRequiredError,
 )
+from buddy_coach.integrations.http import request
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
 from buddy_coach.workouts.schemas import ImportedWorkout
 
@@ -96,10 +98,9 @@ class PolarClient:
             "code": code,
             "redirect_uri": self._redirect_url,
         }
-        try:
-            response = await self._http.post(TOKEN_URL, data=data, auth=self._auth)
-        except httpx.HTTPError as exc:
-            raise ProviderError("Polar did not answer. Try again later.") from exc
+        response = await request(
+            self._http, "POST", TOKEN_URL, provider="Polar", data=data, auth=self._auth
+        )
         if response.status_code in (400, 401):
             raise ReconnectRequiredError(
                 "The Polar sign-in expired or was cancelled. Connect again."
@@ -130,27 +131,34 @@ class PolarClient:
         raise ReconnectRequiredError("The Polar connection expired. Connect it again.")
 
     async def pull(self, access_token: str, now: datetime, cursor: int | None) -> Pulled:
-        """Exercises uploaded in the last 30 days; the cursor only records the sync time."""
+        """Exercises uploaded in the last 30 days after the newest upload already seen (``cursor``:
+        Polar's upload time in milliseconds), so a sync never counts the same exercises again."""
         response = await self._call("GET", "/exercises", access_token)
         if response.status_code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
             raise ReconnectRequiredError("Polar no longer accepts this connection.")
+        if response.status_code == httpx.codes.NO_CONTENT:
+            return Pulled(cursor=cursor)
         try:
             records = response.json() if response.status_code == httpx.codes.OK else None
         except ValueError as exc:
             raise ProviderError("Polar did not answer as expected. Try again later.") from exc
-        if response.status_code == httpx.codes.NO_CONTENT:
-            records = []
         if not isinstance(records, list):
             raise ProviderError("Polar could not return the exercises. Try again later.")
         workouts: list[ImportedWorkout] = []
         skipped = 0
+        newest = cursor
         for record in records:
+            uploaded = _upload_ms(record.get("upload_time")) if isinstance(record, dict) else None
+            if uploaded is not None and cursor is not None and uploaded <= cursor:
+                continue  # brought in by an earlier sync
+            if uploaded is not None:
+                newest = max(newest or 0, uploaded)
             workout = workout_from_polar(record, now) if isinstance(record, dict) else None
             if workout is None:
                 skipped += 1
             else:
                 workouts.append(workout)
-        return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
+        return Pulled(cursor=newest, skipped=skipped, workouts=workouts)
 
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
         """Deregister the user, which revokes the token (404: already gone)."""
@@ -163,15 +171,14 @@ class PolarClient:
     async def _call(
         self, method: str, path: str, access_token: str, json: dict[str, str] | None = None
     ) -> httpx.Response:
-        try:
-            return await self._http.request(
-                method,
-                f"{API_URL}{path}",
-                json=json,
-                headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
-            )
-        except httpx.HTTPError as exc:
-            raise ProviderError("Polar did not answer. Try again later.") from exc
+        return await request(
+            self._http,
+            method,
+            f"{API_URL}{path}",
+            provider="Polar",
+            json=json,
+            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+        )
 
 
 def _json(response: httpx.Response) -> dict[str, Any]:
@@ -184,6 +191,15 @@ def _json(response: httpx.Response) -> dict[str, Any]:
     if not isinstance(body, dict):
         raise ProviderError("Polar did not answer as expected. Try again later.")
     return body
+
+
+def _upload_ms(value: object) -> int | None:
+    """Polar's upload time ("2026-12-02T10:40:02.000Z") in milliseconds, or None."""
+    try:
+        uploaded = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return int(uploaded.timestamp() * 1000) if uploaded.tzinfo else None
 
 
 def _minutes(duration: object) -> float | None:

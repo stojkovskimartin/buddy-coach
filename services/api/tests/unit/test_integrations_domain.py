@@ -14,6 +14,7 @@ from buddy_coach.integrations.domain import (
     chosen_kinds,
     connection_status,
     parse_withings_measures,
+    rereads_on_resume,
 )
 
 NOW = datetime(2026, 11, 19, 7, 0, tzinfo=UTC)
@@ -91,3 +92,11 @@ def test_every_kind_is_imported_unless_switched_off() -> None:
     assert chosen_kinds(Provider.WITHINGS, []) == [DataKind.WEIGHTS]
     assert chosen_kinds(Provider.WITHINGS, ["weights"]) == []
     assert chosen_kinds(Provider.POLAR, ["weights"]) == [DataKind.WORKOUTS]
+
+
+def test_resuming_reads_again_only_when_another_kind_kept_the_cursor_moving() -> None:
+    weights, workouts = DataKind.WEIGHTS, DataKind.WORKOUTS
+    assert rereads_on_resume([], [weights]) is False  # paused: the provider was not asked
+    assert rereads_on_resume([workouts], [workouts, weights]) is True
+    assert rereads_on_resume([weights], [weights]) is False  # nothing switched on
+    assert rereads_on_resume([weights, workouts], [weights]) is False  # only switched off

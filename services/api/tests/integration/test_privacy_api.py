@@ -260,6 +260,7 @@ async def test_the_export_has_every_section_and_no_secrets(
         "created_at",
         "last_sync_at",
         "needs_reauth",
+        "provider_user_id",
         "imports",
         "runs",
     }

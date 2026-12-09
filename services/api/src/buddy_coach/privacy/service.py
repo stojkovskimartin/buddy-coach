@@ -2,7 +2,8 @@
 
 Each module exports and erases its own rows through its service, in the request's session and
 without committing; this service owns the transactions. Deletion has two commits: first the
-account is blocked and its refresh tokens revoked (so no new request gets in), then every
+account is blocked and its refresh tokens revoked (so no new request gets in), then connected
+accounts are ended at their providers where they offer that (best effort), then every
 module's rows are deleted in one transaction, the account last. Photo files go after that commit.
 If the second transaction fails, the account is unblocked again so the user can retry.
 """
@@ -45,6 +46,12 @@ class Records(Erasable, Protocol[RecordT]):
     async def export_user(self, user_id: uuid.UUID) -> list[RecordT]: ...
 
 
+class Connections(Records[ConnectionRecord], Protocol):
+    """The integrations module: also ends the access at the providers before the erase."""
+
+    async def revoke_user(self, user_id: uuid.UUID) -> None: ...
+
+
 class Accounts(Erasable, Protocol):
     """What the privacy module needs from the identity module."""
 
@@ -81,7 +88,7 @@ class PrivacyService:
         weights: Records[WeightOut],
         meals: Records[MealEntryOut],
         photos: Photos,
-        connections: Records[ConnectionRecord],
+        connections: Connections,
         consents: Records[ConsentRecordOut],
     ) -> None:
         self._session = session
@@ -116,6 +123,8 @@ class PrivacyService:
         """Delete the account and all its data. A wrong password changes nothing."""
         await self._accounts.deactivate(user_id, password)
         await self._session.commit()
+        # Best effort and outside the erase transaction: no provider call holds it open.
+        await self._connections.revoke_user(user_id)
 
         modules: list[Erasable] = [
             self._profiles,

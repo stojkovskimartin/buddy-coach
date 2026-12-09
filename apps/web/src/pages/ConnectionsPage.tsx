@@ -1,5 +1,4 @@
 import type {
-  BuddyClient,
   DataKind,
   IntegrationProvider,
   ProviderStatus,
@@ -13,7 +12,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
-import { errorMessage, useSession, type CoachApi } from "../lib/session";
+import { errorMessage, useSession } from "../lib/session";
 import { QrCode } from "./QrCode";
 
 /** The provider being connected, kept for the callback page (the provider does not send it). */
@@ -25,11 +24,6 @@ const DATA: Record<IntegrationProvider, "weight" | "workout"> = {
   whoop: "workout",
   polar: "workout",
 };
-/** The hub's two calls beyond `CoachApi` (lib/session.tsx is being changed on the cookie branch;
- * move them into `CoachApi` once that lands). The app's API is a `BuddyClient`, which has them. */
-type HubApi = CoachApi & Pick<BuddyClient, "setIntegrationImports" | "integrationRuns">;
-const hubApi = (api: CoachApi) => api as HubApi;
-
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 /** Opens the phone app (its URL scheme, apps/mobile/app.json); Today holds the health-app card. */
 const PHONE_APP_URL = "buddycoach://";
@@ -119,7 +113,7 @@ export function ConnectionsPage() {
     setError(null);
     setMessage(null);
     try {
-      const updated = await hubApi(api).setIntegrationImports(provider, kinds);
+      const updated = await api.setIntegrationImports(provider, kinds);
       setAccounts((all) => all.map((a) => (a.provider === provider ? updated : a)));
       setMessage(updated.imports.length ? t.connections.importsSaved : t.connections.paused);
     } catch (e) {
@@ -317,9 +311,7 @@ function History({ provider, version }: { provider: IntegrationProvider; version
   useEffect(() => {
     if (!open) return;
     let current = true;
-    hubApi(api)
-      .integrationRuns(provider)
-      .then(
+    api.integrationRuns(provider).then(
       (r) => current && setRuns(r),
       (e: unknown) => current && setError(errorMessage(e)),
     );

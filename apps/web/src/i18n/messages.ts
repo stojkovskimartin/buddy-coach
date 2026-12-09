@@ -590,7 +590,8 @@ const en = {
       "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
       "your weigh-ins or workouts from them, only the kinds you choose. For each sync it keeps the time and how " +
       "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
-      "deletes this history, and disconnecting Polar also ends Buddy Coach's access at Polar.",
+      "deletes this history. For Polar it also keeps your Polar user id, to end Buddy Coach's access at Polar " +
+      "when you disconnect or delete your account; the id is in your data download.",
     retentionTitle: "How long data is kept",
     retention:
       "Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
@@ -1213,8 +1214,9 @@ const mk: Messages = {
       "Поврзани сметки (Withings, WHOOP, Polar): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата " +
       "на тежина или тренинзите од нив, само видовите што ќе ги избереш. За секоја синхронизација го чува " +
       "времето и колку записи стигнале, никогаш вредностите, најмногу 90 дена (последните 50 " +
-      "синхронизации); исклучувањето ја брише оваа историја, а исклучувањето на Polar го прекинува и " +
-      "пристапот на Buddy Coach кај Polar.",
+      "синхронизации); исклучувањето ја брише оваа историја. За Polar го чува и твојот кориснички ID кај " +
+      "Polar, за да го прекине пристапот на Buddy Coach кај Polar кога ќе исклучиш или ќе ја избришеш " +
+      "сметката; ID-то е во преземањето на твоите податоци.",
     retentionTitle: "Колку долго се чуваат податоците",
     retention:
       "Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +

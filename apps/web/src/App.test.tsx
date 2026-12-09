@@ -1,5 +1,4 @@
 import type {
-  BuddyClient,
   ChatReply,
   Consent,
   DataKind,
@@ -95,8 +94,6 @@ function consents(health = GIVEN, ai = GIVEN, recipient = "Anthropic (USA)", pho
   };
 }
 
-/** The session API plus the connections hub's two calls (ConnectionsPage's `HubApi`). */
-type FakeApi = CoachApi & Pick<BuddyClient, "setIntegrationImports" | "integrationRuns">;
 
 /** An account as `GET /integrations` lists it; Withings, offered and not connected by default. */
 function account(changes: Partial<ProviderStatus> = {}): ProviderStatus {
@@ -113,7 +110,7 @@ function account(changes: Partial<ProviderStatus> = {}): ProviderStatus {
   };
 }
 
-function fakeApi(overrides: Partial<FakeApi> = {}): FakeApi {
+function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
   return {
     register: vi.fn(async () => ({ status: "check_email" })),
     login: vi.fn(async () => undefined),

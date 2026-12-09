@@ -164,18 +164,20 @@ Every module with user data offers `export_user(user_id)` (its own rows as plain
 commit. The coach stores nothing. Workouts the athlete deleted stay as rows with `deleted_at` (so
 a device sync cannot bring them back) until the account is erased; the export includes them.
 
-`POST /account/delete` runs in two transactions:
+`POST /account/delete` runs in two transactions with the provider calls between them:
 
 1. Check the password, mark the account inactive, revoke every refresh token; commit. From now on
    access tokens are refused (`authenticate_access_token` checks `is_active`) and no refresh works.
-2. `erase_user` of profile, check-in, workouts, body, meals, media, integrations, consent and
+2. Connected accounts are ended at the providers that offer it (`IntegrationsService.revoke_user`:
+   Polar; best effort, no transaction held open).
+3. `erase_user` of profile, check-in, workouts, body, meals, media, integrations, consent and
    identity, in that order (the account last); commit. Then the user's photo folder is removed
    (`PhotoStorage.delete_user`; a failure is logged with the user id only).
 
-A request authenticated just before step 1 committed can still write after step 2 (for example a
+A request authenticated just before step 1 committed can still write after step 3 (for example a
 meal saved or a photo file written in the same second). The window is a single request long;
 the rows it leaves have no account and no way to be read. A sweep of such orphans and of photo
-folders without an account is in the backlog. If step 2 fails, it is rolled back and the account
+folders without an account is in the backlog. If step 3 fails, it is rolled back and the account
 is marked active again (refresh tokens stay revoked): the user logs in again and retries.
 
 ## Decisions

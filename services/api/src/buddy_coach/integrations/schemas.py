@@ -76,12 +76,13 @@ class SyncOut(BaseModel):
 
 
 class ConnectionRecord(BaseModel):
-    """A connected account for the data export: never its tokens, sync cursor or the account's
-    id at the provider."""
+    """A connected account for the data export: never its tokens or sync cursor."""
 
     provider: Provider
     created_at: datetime
     last_sync_at: datetime | None
     needs_reauth: bool
+    provider_user_id: str | None
+    """The account's id at the provider (Polar), kept to end the access on disconnect."""
     imports: list[DataKind]
     runs: list[SyncRunOut]

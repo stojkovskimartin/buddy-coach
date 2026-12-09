@@ -28,8 +28,8 @@ class ConnectionRepository:
         query = select(Connection).where(
             Connection.user_id == user_id, Connection.provider == provider
         )
-        if lock:
-            query = query.with_for_update()
+        if lock:  # read the row as it is now, not as an earlier read left it
+            query = query.with_for_update().execution_options(populate_existing=True)
         return (await self._session.execute(query)).scalar_one_or_none()
 
     async def list(self, user_id: uuid.UUID) -> Sequence[Connection]:
