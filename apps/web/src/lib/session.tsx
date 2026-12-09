@@ -10,6 +10,7 @@ import {
   type ConsentPurpose,
   type Consents,
   type DailyTotals,
+  type DataKind,
   type CheckinIn,
   type Goal,
   type GoalIn,
@@ -28,6 +29,7 @@ import {
   type Recognition,
   type RecognitionStatus,
   type SyncResult,
+  type SyncRun,
   type TrainingLoad,
   type Weight,
   type WeightSourceSummary,
@@ -90,6 +92,8 @@ export interface CoachApi {
   finishIntegration(provider: IntegrationProvider, code: string, state: string): Promise<SyncResult>;
   syncIntegration(provider: IntegrationProvider): Promise<SyncResult>;
   disconnectIntegration(provider: IntegrationProvider): Promise<void>;
+  setIntegrationImports(provider: IntegrationProvider, imports: DataKind[]): Promise<ProviderStatus>;
+  integrationRuns(provider: IntegrationProvider): Promise<SyncRun[]>;
   saveTodayCheckin(checkin: CheckinIn): Promise<Checkin>;
   saveCheckin(day: string, checkin: CheckinIn): Promise<Checkin>;
   exportData(): Promise<Blob>;

@@ -163,7 +163,7 @@ health data. Never add other people to this server.
 - `DOMAIN` in `infra/production/.env`, then `deploy.sh` (the web app is rebuilt, because the
   API address and the Content Security Policy are built into it; CORS and the OAuth callback
   follow `DOMAIN` by themselves);
-- the callback URL in your Withings and WHOOP developer apps
+- the callback URL in your Withings, WHOOP and Polar developer apps
   (`https://<new domain>/connections/callback`);
 - the phone app's `EXPO_PUBLIC_API_BASE_URL`;
 - everyone logs in again (the browser keeps logins per domain).

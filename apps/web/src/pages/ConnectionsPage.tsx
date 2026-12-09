@@ -1,24 +1,32 @@
 import type {
+  DataKind,
   IntegrationProvider,
   ProviderStatus,
+  SyncRun,
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { INTL_LOCALE, type Locale } from "@buddy/shared";
+import { INTL_LOCALE, SOURCE_NAME, type Locale, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
+import { QrCode } from "./QrCode";
 
 /** The provider being connected, kept for the callback page (the provider does not send it). */
 const PENDING_PROVIDER = "buddy.connecting";
 
-const PROVIDER: Record<IntegrationProvider, { name: string; data: "weight" | "workout" }> = {
-  withings: { name: "Withings", data: "weight" },
-  whoop: { name: "WHOOP", data: "workout" },
+/** What a sync counts in its message: weights or workouts (each provider brings one kind). */
+const DATA: Record<IntegrationProvider, "weight" | "workout"> = {
+  withings: "weight",
+  whoop: "workout",
+  polar: "workout",
 };
+const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
+/** Opens the phone app (its URL scheme, apps/mobile/app.json); Today holds the health-app card. */
+const PHONE_APP_URL = "buddycoach://";
 
 const MAX_FIT_BYTES = 10 * 1024 * 1024;
 
@@ -38,7 +46,10 @@ export function ConnectionsPage() {
   const [weights, setWeights] = useState<WeightSourceSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [fitMessage, setFitMessage] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -59,19 +70,19 @@ export function ConnectionsPage() {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    setMessage(null);
+    setFitMessage(null);
     if (!file.name.toLowerCase().endsWith(".fit"))
       return setError(t.connections.notFit);
     if (file.size > MAX_FIT_BYTES) return setError(t.connections.fitTooBig);
-    setBusy(true);
+    setUploading(true);
     setError(null);
     try {
-      setMessage(`${s.importText(await api.uploadFit(file))}.`);
+      setFitMessage(`${s.importText(await api.uploadFit(file))}.`);
       await load();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      setUploading(false);
     }
   }
 
@@ -85,10 +96,26 @@ export function ConnectionsPage() {
         window.location.assign(await api.connectIntegration(provider));
         return;
       }
-      if (action === "sync")
-        setMessage(`${s.syncText(await api.syncIntegration(provider), PROVIDER[provider].data)}.`);
+      if (action === "sync") setMessage(`${s.syncText(await api.syncIntegration(provider), DATA[provider])}.`);
       else await api.disconnectIntegration(provider);
       await load();
+    } catch (e) {
+      setError(errorMessage(e));
+      await load(); // a failed sync changes the status
+    } finally {
+      setBusy(false);
+      setHistoryVersion((v) => v + 1);
+    }
+  }
+
+  async function choose(provider: IntegrationProvider, kinds: DataKind[]) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const updated = await api.setIntegrationImports(provider, kinds);
+      setAccounts((all) => all.map((a) => (a.provider === provider ? updated : a)));
+      setMessage(updated.imports.length ? t.connections.importsSaved : t.connections.paused);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -125,6 +152,13 @@ export function ConnectionsPage() {
       <section className="card" aria-labelledby="c-phone">
         <h2 id="c-phone">{t.connections.phoneTitle}</h2>
         <p>{t.connections.phoneText}</p>
+        <div className="phone-app">
+          <QrCode value={PHONE_APP_URL} label={t.connections.qrLabel} />
+          <div>
+            <p className="small">{t.connections.qrText}</p>
+            <a href={PHONE_APP_URL}>{t.connections.openApp}</a>
+          </div>
+        </div>
         {workouts && <ul className="entries">{(["apple_health", "health_connect"] as const).map(phone)}</ul>}
       </section>
 
@@ -139,10 +173,10 @@ export function ConnectionsPage() {
             )}
           </p>
         )}
-        <div aria-live="polite">{busy ? <p>{t.connections.importing}</p> : message && <p>{message}</p>}</div>
+        <div aria-live="polite">{uploading ? <p>{t.connections.importing}</p> : fitMessage && <p>{fitMessage}</p>}</div>
         <label className="upload">
           {t.connections.upload}
-          <input type="file" accept=".fit" disabled={busy} onChange={(e) => void upload(e)} />
+          <input type="file" accept=".fit" disabled={uploading} onChange={(e) => void upload(e)} />
         </label>
       </section>
 
@@ -161,27 +195,29 @@ export function ConnectionsPage() {
       <section className="card" aria-labelledby="c-accounts">
         <h2 id="c-accounts">{t.connections.accountsTitle}</h2>
         <p className="muted">{t.connections.accountsText}</p>
-        <ul className="entries">
+        <div aria-live="polite">{message && !busy && <p className="notice">{message}</p>}</div>
+        <ul className="accounts">
           {accounts.map((a) => (
-            <li key={a.provider}>
-              <strong>{PROVIDER[a.provider].name}</strong>
-              <span className="muted"> · {t.connections.what[a.provider]} · </span>
-              <span className="muted">{accountStatus(a, t, locale)}</span>{" "}
-              {a.available && !a.connected && (
-                <button type="button" disabled={busy} onClick={() => void act(a.provider, "connect")}>
-                  {t.connections.connect(PROVIDER[a.provider].name)}
-                </button>
-              )}
-              {a.connected && (
-                <>
-                  <button type="button" disabled={busy} onClick={() => void act(a.provider, "sync")}>
-                    {t.connections.sync(PROVIDER[a.provider].name)}
-                  </button>{" "}
-                  <button type="button" className="link" disabled={busy} onClick={() => void act(a.provider, "disconnect")}>
-                    {t.connections.disconnect(PROVIDER[a.provider].name)}
-                  </button>
-                </>
-              )}
+            <Account
+              key={a.provider}
+              account={a}
+              busy={busy}
+              historyVersion={historyVersion}
+              onAct={(action) => void act(a.provider, action)}
+              onChoose={(kinds) => void choose(a.provider, kinds)}
+            />
+          ))}
+        </ul>
+      </section>
+
+      <section className="card" aria-labelledby="c-unavailable">
+        <h2 id="c-unavailable">{t.connections.unavailableTitle}</h2>
+        <p className="muted">{t.connections.unavailableText}</p>
+        <ul className="entries">
+          {UNAVAILABLE.map((source) => (
+            <li key={source}>
+              <strong>{SOURCE_NAME[source]}</strong>
+              <p className="muted small">{s.unavailableReason[source]}</p>
             </li>
           ))}
         </ul>
@@ -190,12 +226,116 @@ export function ConnectionsPage() {
   );
 }
 
-function accountStatus(a: ProviderStatus, t: Messages, locale: Locale): string {
-  if (a.connected)
-    return a.last_sync_at
-      ? t.connections.connectedSynced(when(a.last_sync_at, locale))
-      : t.connections.connected;
-  return a.available ? t.connections.notConnected : t.connections.notSetUp;
+/** One account: status, last sync, what to import, actions and its sync history. */
+function Account({
+  account: a,
+  busy,
+  historyVersion,
+  onAct,
+  onChoose,
+}: {
+  account: ProviderStatus;
+  busy: boolean;
+  historyVersion: number;
+  onAct: (action: "connect" | "sync" | "disconnect") => void;
+  onChoose: (kinds: DataKind[]) => void;
+}) {
+  const { t, s, locale } = useI18n();
+  const name = SOURCE_NAME[a.provider];
+  const linked = a.status !== "not_connected";
+  const status = a.available || linked ? s.connectionStatusLabel[a.status] : t.connections.notSetUp;
+  return (
+    <li className="account">
+      <div className="account-head">
+        <strong>{name}</strong>
+        <span className={`badge ${a.available || linked ? a.status : "not_connected"}`}>{status}</span>
+      </div>
+      <p className="muted small">
+        {t.connections.what[a.provider]}
+        {a.last_sync_at && ` · ${t.connections.lastSync(when(a.last_sync_at, locale))}`}
+      </p>
+      {a.status === "needs_reauth" && <p className="small">{t.connections.reauthText}</p>}
+      {linked && (
+        <fieldset className="imports">
+          <legend className="small">{t.connections.imports(name)}</legend>
+          {a.kinds.map((kind) => (
+            <label key={kind} className="checkbox">
+              <input
+                type="checkbox"
+                checked={a.imports.includes(kind)}
+                disabled={busy}
+                onChange={(e) =>
+                  onChoose(e.target.checked ? [...a.imports, kind] : a.imports.filter((k) => k !== kind))
+                }
+              />
+              {s.dataKindLabel[kind]}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="actions">
+        {a.available && !linked && (
+          <button type="button" disabled={busy} onClick={() => onAct("connect")}>
+            {t.connections.connect(name)}
+          </button>
+        )}
+        {a.available && a.status === "needs_reauth" && (
+          <button type="button" disabled={busy} onClick={() => onAct("connect")}>
+            {t.connections.reconnect(name)}
+          </button>
+        )}
+        {a.connected && (
+          <button type="button" disabled={busy} onClick={() => onAct("sync")}>
+            {t.connections.sync(name)}
+          </button>
+        )}
+        {linked && (
+          <button type="button" className="secondary" disabled={busy} onClick={() => onAct("disconnect")}>
+            {t.connections.disconnect(name)}
+          </button>
+        )}
+      </div>
+      {linked && <History provider={a.provider} version={historyVersion} />}
+    </li>
+  );
+}
+
+/** The recent syncs, loaded when opened (and again after an action while open). */
+function History({ provider, version }: { provider: IntegrationProvider; version: number }) {
+  const { api } = useSession();
+  const { t, s, locale } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [runs, setRuns] = useState<SyncRun[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    api.integrationRuns(provider).then(
+      (r) => current && setRuns(r),
+      (e: unknown) => current && setError(errorMessage(e)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, open, provider, version]);
+
+  return (
+    <details className="history" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{t.connections.history}</summary>
+      {error && <p className="error">{error}</p>}
+      {runs && runs.length === 0 && <p className="muted small">{t.connections.noHistory}</p>}
+      {runs && runs.length > 0 && (
+        <ol className="runs">
+          {runs.map((run, i) => (
+            <li key={`${run.started_at}-${i}`} className={run.outcome === "ok" ? undefined : "failed"}>
+              <time dateTime={run.started_at}>{when(run.started_at, locale)}</time> {s.runText(run)}
+            </li>
+          ))}
+        </ol>
+      )}
+    </details>
+  );
 }
 
 /** Where the provider sends the browser back to: finishes connecting and shows the result. */
@@ -216,16 +356,16 @@ export function ConnectionCallback() {
     sessionStorage.removeItem(PENDING_PROVIDER);
     const code = query.get("code");
     const state = query.get("state");
-    if (!provider || !(provider in PROVIDER) || !code || !state) {
+    if (!provider || !(provider in DATA) || !code || !state) {
       setResult({ ok: false, text: t.connections.callbackFailed });
       return;
     }
-    const name = PROVIDER[provider].name;
+    const name = SOURCE_NAME[provider];
     api.finishIntegration(provider, code, state).then(
       (r) =>
         setResult(
           r.synced
-            ? { ok: true, text: t.connections.callbackDone(name, s.syncText(r, PROVIDER[provider].data)) }
+            ? { ok: true, text: t.connections.callbackDone(name, s.syncText(r, DATA[provider])) }
             : { ok: true, text: t.connections.callbackSyncFailed(name) },
         ),
       (e: unknown) => setResult({ ok: false, text: errorMessage(e) }),

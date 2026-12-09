@@ -1,6 +1,9 @@
 import type {
   ChatReply,
   Consent,
+  DataKind,
+  IntegrationProvider,
+  SyncRun,
   Consents,
   DailyTotals,
   Checkin,
@@ -91,6 +94,22 @@ function consents(health = GIVEN, ai = GIVEN, recipient = "Anthropic (USA)", pho
   };
 }
 
+
+/** An account as `GET /integrations` lists it; Withings, offered and not connected by default. */
+function account(changes: Partial<ProviderStatus> = {}): ProviderStatus {
+  return {
+    provider: "withings",
+    available: true,
+    connected: false,
+    status: "not_connected",
+    last_sync_at: null,
+    last_error: null,
+    kinds: ["weights"],
+    imports: ["weights"],
+    ...changes,
+  };
+}
+
 function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
   return {
     register: vi.fn(async () => ({ status: "check_email" })),
@@ -141,9 +160,11 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     uploadFit: vi.fn(async () => ({ created: 1, updated: 0, skipped: 0 })),
     workoutSources: vi.fn(async (): Promise<WorkoutSourceSummary[]> => []),
     weightSources: vi.fn(async (): Promise<WeightSourceSummary[]> => []),
-    integrations: vi.fn(async (): Promise<ProviderStatus[]> => [
-      { provider: "withings", available: true, connected: false, last_sync_at: null },
-    ]),
+    integrations: vi.fn(async (): Promise<ProviderStatus[]> => [account()]),
+    setIntegrationImports: vi.fn(async (provider: IntegrationProvider, imports: DataKind[]) =>
+      account({ provider, status: "connected", connected: true, imports }),
+    ),
+    integrationRuns: vi.fn(async (): Promise<SyncRun[]> => []),
     connectIntegration: vi.fn(async () => "https://account.withings.com/oauth2_user/authorize2?state=s"),
     finishIntegration: vi.fn(async () => ({ synced: true, last_sync_at: null, created: 2, updated: 0, skipped: 0 })),
     syncIntegration: vi.fn(async () => ({ synced: false, last_sync_at: null, created: 0, updated: 0, skipped: 0 })),
@@ -2036,12 +2057,13 @@ describe("web app", () => {
     it("syncs and disconnects a connected account", async () => {
       const api = fakeApi({
         integrations: vi.fn(async () => [
-          { provider: "withings" as const, available: true, connected: true, last_sync_at: "2026-11-19T06:00:00Z" },
+          account({ status: "connected", connected: true, last_sync_at: "2026-11-19T06:00:00Z" }),
         ]),
       });
       renderAt("/connections", api, true);
       const accounts = await screen.findByRole("region", { name: "Accounts" });
-      expect(await within(accounts).findByText(/Connected, last sync/)).toBeInTheDocument();
+      expect(await within(accounts).findByText(/last sync/)).toBeInTheDocument();
+      expect(within(accounts).getByText("Connected")).toBeInTheDocument();
       await userEvent.click(within(accounts).getByRole("button", { name: "Sync Withings now" }));
       expect(await screen.findByText(/less than 10 minutes ago/)).toBeInTheDocument();
       await userEvent.click(within(accounts).getByRole("button", { name: "Disconnect Withings" }));
@@ -2052,7 +2074,7 @@ describe("web app", () => {
     it("counts workouts after a WHOOP sync", async () => {
       const api = fakeApi({
         integrations: vi.fn(async () => [
-          { provider: "whoop" as const, available: true, connected: true, last_sync_at: null },
+          account({ provider: "whoop", status: "connected", connected: true, kinds: ["workouts"], imports: ["workouts"] }),
         ]),
         syncIntegration: vi.fn(async () => ({ synced: true, last_sync_at: null, created: 1, updated: 0, skipped: 0 })),
       });
@@ -2065,9 +2087,7 @@ describe("web app", () => {
 
     it("says when a provider is not set up on the server", async () => {
       const api = fakeApi({
-        integrations: vi.fn(async () => [
-          { provider: "withings" as const, available: false, connected: false, last_sync_at: null },
-        ]),
+        integrations: vi.fn(async () => [account({ available: false })]),
       });
       renderAt("/connections", api, true);
       const accounts = await screen.findByRole("region", { name: "Accounts" });
@@ -2100,6 +2120,76 @@ describe("web app", () => {
       renderAt("/connections/callback?error=access_denied", api, true);
       expect(await screen.findByRole("alert")).toHaveTextContent("not connected");
       expect(api.finishIntegration).not.toHaveBeenCalled();
+    });
+
+    it("saves what to import and says when syncing is paused", async () => {
+      const api = fakeApi({ integrations: vi.fn(async () => [account({ status: "connected", connected: true })]) });
+      renderAt("/connections", api, true);
+      const accounts = await screen.findByRole("region", { name: "Accounts" });
+      const imports = await within(accounts).findByRole("group", { name: "What to import from Withings" });
+      const weights = within(imports).getByRole("checkbox", { name: "Weights" });
+      expect(weights).toBeChecked();
+
+      await userEvent.click(weights);
+      expect(api.setIntegrationImports).toHaveBeenCalledWith("withings", []);
+      expect(await within(accounts).findByText("Nothing chosen: syncing is paused.")).toBeInTheDocument();
+      expect(within(imports).getByRole("checkbox", { name: "Weights" })).not.toBeChecked();
+
+      await userEvent.click(within(imports).getByRole("checkbox", { name: "Weights" }));
+      expect(api.setIntegrationImports).toHaveBeenLastCalledWith("withings", ["weights"]);
+      expect(await within(accounts).findByText(/Saved\. The next sync/)).toBeInTheDocument();
+    });
+
+    it("shows the sync history with counts and failures, newest first", async () => {
+      const run = { trigger: "manual" as const, outcome: "ok" as const, created: 3, updated: 1, skipped: 0, error_code: null };
+      const api = fakeApi({
+        integrations: vi.fn(async () => [account({ status: "error", connected: true, last_error: "provider_error" })]),
+        integrationRuns: vi.fn(async () => [
+          { ...run, started_at: "2026-11-19T07:00:00Z", outcome: "failed" as const, created: 0, updated: 0, error_code: "provider_error" },
+          { ...run, started_at: "2026-11-19T06:00:00Z", trigger: "connect" as const },
+        ]),
+      });
+      renderAt("/connections", api, true);
+      const accounts = await screen.findByRole("region", { name: "Accounts" });
+      expect(await within(accounts).findByText("Last sync failed")).toBeInTheDocument();
+      expect(api.integrationRuns).not.toHaveBeenCalled(); // loaded when opened
+
+      await userEvent.click(within(accounts).getByText("Sync history"));
+      const items = await within(accounts).findAllByRole("listitem", { name: "" });
+      const runs = items.filter((li) => li.closest("ol.runs"));
+      expect(runs.map((li) => li.textContent)).toEqual([
+        expect.stringMatching(/Sync now · failed: the service did not answer as expected$/),
+        expect.stringMatching(/On connecting · 3 new, 1 updated, 0 skipped$/),
+      ]);
+      expect(api.integrationRuns).toHaveBeenCalledWith("withings");
+    });
+
+    it("asks to sign in again when the provider refused the connection", async () => {
+      const assign = vi.fn();
+      vi.stubGlobal("location", { ...window.location, assign });
+      const api = fakeApi({ integrations: vi.fn(async () => [account({ status: "needs_reauth" })]) });
+      renderAt("/connections", api, true);
+      const accounts = await screen.findByRole("region", { name: "Accounts" });
+      expect(await within(accounts).findByText(/refused the connection/)).toBeInTheDocument();
+      expect(within(accounts).queryByRole("button", { name: "Sync Withings now" })).toBeNull();
+      expect(within(accounts).getByRole("button", { name: "Disconnect Withings" })).toBeEnabled();
+
+      await userEvent.click(within(accounts).getByRole("button", { name: "Sign in to Withings again" }));
+      expect(api.connectIntegration).toHaveBeenCalledWith("withings");
+      vi.unstubAllGlobals();
+    });
+
+    it("explains why Garmin, Strava and Oura are not available and links the phone app", async () => {
+      renderAt("/connections", fakeApi(), true);
+      const unavailable = await screen.findByRole("region", { name: "Not available" });
+      expect(within(unavailable).getByText(/Strava's API terms forbid using its data with AI/)).toBeInTheDocument();
+      expect(within(unavailable).getByText(/approved business partners/)).toBeInTheDocument();
+      expect(within(unavailable).getByText(/Oura's own AI server/)).toBeInTheDocument();
+      expect(within(unavailable).queryByRole("button")).toBeNull();
+
+      const phone = screen.getByRole("region", { name: /Phone health app/ });
+      expect(within(phone).getByRole("img", { name: /QR code that opens the Buddy Coach app/ })).toBeInTheDocument();
+      expect(within(phone).getByRole("link", { name: "Open the Buddy Coach app" })).toHaveAttribute("href", "buddycoach://");
     });
 
     it("refuses other files", async () => {

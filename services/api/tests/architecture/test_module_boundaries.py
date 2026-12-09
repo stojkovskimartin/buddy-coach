@@ -112,3 +112,38 @@ def test_the_coach_never_sees_photos() -> None:
         if any(name == prefix or name.startswith(prefix + ".") for prefix in prefixes)
     ]
     assert violations == []
+
+
+def test_provider_clients_never_log() -> None:
+    """Provider clients handle codes, tokens and health data: they raise errors with fixed
+    messages and never log (ADR-0008, ADR-0015)."""
+    clients = [
+        path
+        for path in _files("integrations")
+        if path.name not in {"service.py", "deps.py", "router.py", "__init__.py"}
+    ]
+    violations = [
+        f"{path.relative_to(SRC)} imports {name}"
+        for path in clients
+        for name in _imports(path)
+        if name == "logging" or name.startswith(("logging.", "structlog"))
+    ]
+    assert violations == []
+
+
+def test_the_sync_history_holds_counts_and_codes_only() -> None:
+    """A sync run never stores values, messages or provider answers (ADR-0015): a new column
+    needs a deliberate change here."""
+    from buddy_coach.integrations.models import SyncRun
+
+    assert set(SyncRun.__table__.c.keys()) == {
+        "id",
+        "connection_id",
+        "started_at",
+        "trigger",
+        "outcome",
+        "created",
+        "updated",
+        "skipped",
+        "error_code",
+    }

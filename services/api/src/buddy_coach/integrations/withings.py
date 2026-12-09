@@ -24,6 +24,7 @@ from buddy_coach.integrations.domain import (
     ReconnectRequiredError,
     parse_withings_measures,
 )
+from buddy_coach.integrations.http import request
 
 AUTHORIZE_URL = "https://account.withings.com/oauth2_user/authorize2"
 TOKEN_URL = "https://wbsapi.withings.net/v2/oauth2"  # noqa: S105  # a URL, not a secret
@@ -133,6 +134,9 @@ class WithingsClient:
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("Withings did not answer as expected. Try again later.") from exc
 
+    async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
+        """Nothing yet: our copy of the tokens is deleted (revoking at Withings: backlog)."""
+
     async def _token_call(self, params: dict[str, str], *, on_error: str) -> dict[str, Any]:
         payload = await self._post(
             TOKEN_URL,
@@ -153,8 +157,10 @@ class WithingsClient:
     async def _post(
         self, url: str, data: dict[str, Any], headers: dict[str, str] | None = None
     ) -> dict[str, Any]:
+        response = await request(
+            self._http, "POST", url, provider="Withings", data=data, headers=headers
+        )
         try:
-            response = await self._http.post(url, data=data, headers=headers)
             response.raise_for_status()
             payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:

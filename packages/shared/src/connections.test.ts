@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { importText, syncText } from "./connections";
+import { importText, runText, syncText } from "./connections";
 
 describe("importText", () => {
   it("counts new and updated workouts", () => {
@@ -22,5 +22,26 @@ describe("syncText", () => {
     expect(syncText({ synced: true, created: 3, updated: 2 }, "workout")).toBe("3 new workouts, 2 updated");
     expect(syncText({ synced: true, created: 0, updated: 0 }, "weight")).toBe("No new weights");
     expect(syncText({ synced: false, created: 0, updated: 0 }, "workout")).toMatch(/10 minutes/);
+  });
+});
+
+describe("runText", () => {
+  const run = { trigger: "manual", outcome: "ok", created: 3, updated: 1, skipped: 0, error_code: null } as const;
+
+  it("counts a finished sync and names what started it", () => {
+    expect(runText(run)).toBe("Sync now · 3 new, 1 updated, 0 skipped");
+    expect(runText({ ...run, trigger: "connect" })).toMatch(/^On connecting · /);
+  });
+
+  it("says why a sync failed by its code only", () => {
+    expect(runText({ ...run, outcome: "failed", error_code: "provider_error" })).toBe(
+      "Sync now · failed: the service did not answer as expected",
+    );
+    expect(runText({ ...run, outcome: "failed", error_code: "internal_error" })).toBe(
+      "Sync now · failed: an error on our side",
+    );
+    expect(runText({ ...run, outcome: "reauth", error_code: "reconnect_required" })).toBe(
+      "Sync now · refused: sign in again",
+    );
   });
 });

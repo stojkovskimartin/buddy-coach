@@ -17,6 +17,8 @@ class Tokens:
     access_token: str
     refresh_token: str
     expires_at: datetime
+    provider_user_id: str | None = None
+    """The account's id at the provider, kept where revoking needs it (Polar)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,4 +49,8 @@ class ProviderClient(Protocol):
 
     async def pull(self, access_token: str, now: datetime, cursor: int | None) -> Pulled:
         """Everything new since ``cursor`` (None: the first sync)."""
+        ...
+
+    async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
+        """End Buddy Coach's access at the provider on disconnect, where it offers that."""
         ...

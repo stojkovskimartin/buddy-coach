@@ -5,12 +5,15 @@ import {
   type CheckinIn,
   type ConsentPurpose,
   type Consents,
+  type DataKind,
   type Goal,
   type GoalIn,
+  type IntegrationProvider,
   type Profile,
   type ProfileIn,
   type Recognition,
   type RecognitionStatus,
+  type ProviderStatus,
   type TrainingLoad,
   type Weight,
   type WeightIn,
@@ -158,10 +161,25 @@ export function recognition(overrides: Partial<Recognition> = {}): Recognition {
   };
 }
 
-/** The API calls the app uses: those of `CoachApi` and the food-recognition calls. */
-type FakeApiKey = keyof CoachApi;
+/** The API calls the app uses (`CoachApi`). */
+type FakeKeys = keyof CoachApi;
 
-export function fakeApi(overrides: Partial<Record<FakeApiKey, jest.Mock>> = {}) {
+/** An account as `GET /integrations` lists it; WHOOP, offered and connected by default. */
+export function account(changes: Partial<ProviderStatus> = {}): ProviderStatus {
+  return {
+    provider: "whoop",
+    available: true,
+    connected: true,
+    status: "connected",
+    last_sync_at: null,
+    last_error: null,
+    kinds: ["workouts"],
+    imports: ["workouts"],
+    ...changes,
+  };
+}
+
+export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
   const api = {
     register: jest.fn().mockResolvedValue({ status: "check_email" }),
     login: jest.fn().mockResolvedValue(undefined),
@@ -205,6 +223,10 @@ export function fakeApi(overrides: Partial<Record<FakeApiKey, jest.Mock>> = {}) 
     integrations: jest.fn().mockResolvedValue([]),
     syncIntegration: jest.fn().mockResolvedValue({ synced: true, last_sync_at: null, created: 0, updated: 0, skipped: 0 }),
     disconnectIntegration: jest.fn().mockResolvedValue(undefined),
+    setIntegrationImports: jest.fn(async (provider: IntegrationProvider, imports: DataKind[]) =>
+      account({ provider, imports }),
+    ),
+    integrationRuns: jest.fn().mockResolvedValue([]),
     getConsents: jest.fn().mockResolvedValue(consents()),
     setConsent: jest.fn(async (purpose: ConsentPurpose, granted: boolean) => ({
       purpose,
@@ -216,7 +238,7 @@ export function fakeApi(overrides: Partial<Record<FakeApiKey, jest.Mock>> = {}) 
     recognisePhoto: jest.fn(async () => recognition()),
     ...overrides,
   };
-  return api satisfies Record<FakeApiKey, jest.Mock>;
+  return api satisfies Record<FakeKeys, jest.Mock>;
 }
 
 /** Renders the app with a fake API, already logged in or out (no secure storage involved). */

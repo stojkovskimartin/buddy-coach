@@ -403,6 +403,18 @@ describe("BuddyClient", () => {
     expect(await client.weightSources()).toEqual([]);
   });
 
+  it("sets an account's import choices and reads its sync history", async () => {
+    const run = { started_at: "x", trigger: "manual", outcome: "ok", created: 1, updated: 0, skipped: 0, error_code: null };
+    const api = fakeApi({
+      "PUT /api/v1/integrations/withings/imports": () => json(200, { provider: "withings", imports: [] }),
+      "GET /api/v1/integrations/withings/runs": () => json(200, [run]),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    expect((await client.setIntegrationImports("withings", [])).imports).toEqual([]);
+    expect(await api.calls[0]!.json()).toEqual({ imports: [] });
+    expect(await client.integrationRuns("withings")).toEqual([run]);
+  });
+
   describe("check-ins", () => {
     const checkin = {
       day: "2026-11-18",

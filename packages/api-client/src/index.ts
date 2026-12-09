@@ -47,6 +47,9 @@ export type WeightSourceSummary = Schemas["WeightSourceOut"];
 export type IntegrationProvider = Schemas["Provider"];
 export type ProviderStatus = Schemas["ProviderOut"];
 export type SyncResult = Schemas["SyncOut"];
+export type SyncRun = Schemas["SyncRunOut"];
+export type DataKind = Schemas["DataKind"];
+export type ConnectionStatus = Schemas["ConnectionStatus"];
 export type DataExport = Schemas["DataExport"];
 export type ConsentPurpose = Schemas["ConsentPurpose"];
 export type Consent = Schemas["ConsentOut"];
@@ -468,7 +471,7 @@ export class BuddyClient {
     return unwrap(await this.raw.GET("/api/v1/body/weights/sources"));
   }
 
-  /** Accounts that can be connected directly, and which are. */
+  /** Accounts that can be connected directly: status, last sync, data kinds and import choices. */
   async integrations(): Promise<ProviderStatus[]> {
     return unwrap(await this.raw.GET("/api/v1/integrations"));
   }
@@ -496,6 +499,21 @@ export class BuddyClient {
     return unwrap(
       await this.raw.POST("/api/v1/integrations/{provider}/sync", { params: { path: { provider } } }),
     );
+  }
+
+  /** Choose what the next syncs bring in (an empty list pauses the account). */
+  async setIntegrationImports(provider: IntegrationProvider, imports: DataKind[]): Promise<ProviderStatus> {
+    return unwrap(
+      await this.raw.PUT("/api/v1/integrations/{provider}/imports", {
+        params: { path: { provider } },
+        body: { imports },
+      }),
+    );
+  }
+
+  /** Recent syncs of an account, newest first: counts and error codes only. */
+  async integrationRuns(provider: IntegrationProvider): Promise<SyncRun[]> {
+    return unwrap(await this.raw.GET("/api/v1/integrations/{provider}/runs", { params: { path: { provider } } }));
   }
 
   /** Disconnect; data already brought in stays. */

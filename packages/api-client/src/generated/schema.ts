@@ -523,7 +523,7 @@ export interface paths {
         };
         /**
          * List Providers
-         * @description Accounts that can be connected, and which are.
+         * @description Accounts that can be connected: status, last sync, data kinds and import choices.
          */
         get: operations["list_providers_api_v1_integrations_get"];
         put?: never;
@@ -546,7 +546,8 @@ export interface paths {
         post?: never;
         /**
          * Disconnect
-         * @description Disconnect. Weights already brought in stay.
+         * @description Disconnect: access ended at the provider where it offers that (Polar), tokens and sync
+         *     history deleted. Data already brought in stays.
          */
         delete: operations["disconnect_api_v1_integrations__provider__delete"];
         options?: never;
@@ -585,10 +586,52 @@ export interface paths {
         put?: never;
         /**
          * Connect
-         * @description Start connecting: send the browser to ``authorize_url``. The provider returns to the web
-         *     app's /connections/callback page, which posts the code to ``/callback``.
+         * @description Start connecting (needs the health_data consent): send the browser to ``authorize_url``.
+         *     The provider returns to the web app's /connections/callback page, which posts the code to
+         *     ``/callback``.
          */
         post: operations["connect_api_v1_integrations__provider__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/{provider}/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Imports
+         * @description Choose what the next syncs bring in (an empty list pauses the connection).
+         */
+        put: operations["set_imports_api_v1_integrations__provider__imports_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/{provider}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Runs
+         * @description Recent syncs, newest first (at most 50, none older than 90 days): counts and error codes
+         *     only.
+         */
+        get: operations["runs_api_v1_integrations__provider__runs_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -606,8 +649,9 @@ export interface paths {
         put?: never;
         /**
          * Sync
-         * @description Bring in new weigh-ins. At most once every 10 minutes; earlier calls return
-         *     ``synced: false``.
+         * @description Bring in new data of the chosen kinds. At most once every 10 minutes; earlier calls
+         *     return ``synced: false``. 409 ``reconnect_required`` when the provider refused the
+         *     connection.
          */
         post: operations["sync_api_v1_integrations__provider__sync_post"];
         delete?: never;
@@ -1332,10 +1376,24 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Imports */
+            imports: components["schemas"]["DataKind"][];
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Needs Reauth */
+            needs_reauth: boolean;
             provider: components["schemas"]["Provider"];
+            /** Provider User Id */
+            provider_user_id: string | null;
+            /** Runs */
+            runs: components["schemas"]["SyncRunOut"][];
         };
+        /**
+         * ConnectionStatus
+         * @description How a provider stands for the athlete.
+         * @enum {string}
+         */
+        ConnectionStatus: "not_connected" | "connected" | "error" | "needs_reauth";
         /**
          * ConsentIn
          * @description Give or withdraw consent for one purpose.
@@ -1450,6 +1508,12 @@ export interface components {
             /** Workouts */
             workouts: components["schemas"]["WorkoutRecord"][];
         };
+        /**
+         * DataKind
+         * @description What a provider can bring in; the athlete chooses per connection.
+         * @enum {string}
+         */
+        DataKind: "weights" | "workouts";
         /**
          * DayLoadOut
          * @description Training load, fitness, fatigue and form of one day.
@@ -1680,6 +1744,14 @@ export interface components {
              * @description Start time with its UTC offset
              */
             started_at: string;
+        };
+        /**
+         * ImportsIn
+         * @description The data kinds to import from now on (an empty list pauses the connection).
+         */
+        ImportsIn: {
+            /** Imports */
+            imports: components["schemas"]["DataKind"][];
         };
         /**
          * LoadOut
@@ -1947,19 +2019,29 @@ export interface components {
          * @description Accounts that can be connected directly.
          * @enum {string}
          */
-        Provider: "withings" | "whoop";
+        Provider: "withings" | "whoop" | "polar";
         /**
          * ProviderOut
-         * @description An account type: offered on this server (set up by the operator) and connected or not.
+         * @description An account type: offered on this server (set up by the operator), its status, what it can
+         *     bring in (``kinds``) and what the athlete imports (``imports``; all kinds when not
+         *     connected). ``connected`` is true when the connection is usable (status connected or error);
+         *     ``last_error`` is the error code of the newest sync when it failed.
          */
         ProviderOut: {
             /** Available */
             available: boolean;
             /** Connected */
             connected: boolean;
+            /** Imports */
+            imports: components["schemas"]["DataKind"][];
+            /** Kinds */
+            kinds: components["schemas"]["DataKind"][];
+            /** Last Error */
+            last_error: string | null;
             /** Last Sync At */
             last_sync_at: string | null;
             provider: components["schemas"]["Provider"];
+            status: components["schemas"]["ConnectionStatus"];
         };
         /**
          * RampOut
@@ -2135,6 +2217,39 @@ export interface components {
             /** Updated */
             updated: number;
         };
+        /**
+         * SyncOutcome
+         * @description How a sync ended.
+         * @enum {string}
+         */
+        SyncOutcome: "ok" | "failed" | "reauth";
+        /**
+         * SyncRunOut
+         * @description One sync: when, what started it, how it ended and how many records; never values.
+         */
+        SyncRunOut: {
+            /** Created */
+            created: number;
+            /** Error Code */
+            error_code: string | null;
+            outcome: components["schemas"]["SyncOutcome"];
+            /** Skipped */
+            skipped: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            trigger: components["schemas"]["SyncTrigger"];
+            /** Updated */
+            updated: number;
+        };
+        /**
+         * SyncTrigger
+         * @description What started a sync.
+         * @enum {string}
+         */
+        SyncTrigger: "connect" | "manual";
         /**
          * TargetsOut
          * @description Today's energy and macro targets and why they are what they are.
@@ -3669,6 +3784,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorizeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_imports_api_v1_integrations__provider__imports_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runs_api_v1_integrations__provider__runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncRunOut"][];
                 };
             };
             /** @description Validation Error */

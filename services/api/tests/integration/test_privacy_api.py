@@ -91,7 +91,8 @@ async def _with_photo_and_connection(client: httpx.AsyncClient, athlete: Athlete
 
 
 async def _rows(app: FastAPI, user_id: uuid.UUID) -> dict[str, int]:
-    """Rows of the user in every table with a ``user_id`` column, and the account itself."""
+    """Rows of the user in every table with a ``user_id`` column or a foreign key to such a table
+    (e.g. a connection's sync runs), and the account itself."""
     database: Database = app.state.db
     counts: dict[str, int] = {}
     async with database.session_factory() as session:
@@ -99,9 +100,21 @@ async def _rows(app: FastAPI, user_id: uuid.UUID) -> dict[str, int]:
             column = table.c.get("user_id")
             if table.name == "identity_users":
                 column = table.c.id
-            if column is None:
-                continue
             query = select(func.count()).select_from(table).where(column == user_id)
+            if column is None:
+                parents = [
+                    fk
+                    for fk in table.foreign_keys
+                    if "user_id" in fk.column.table.c and fk.column.table.name != "identity_users"
+                ]
+                if not parents:
+                    continue
+                parent = parents[0].column.table
+                query = (
+                    select(func.count())
+                    .select_from(table.join(parent))
+                    .where(parent.c.user_id == user_id)
+                )
             counts[table.name] = (await session.execute(query)).scalar_one()
     return counts
 
@@ -242,7 +255,25 @@ async def test_the_export_has_every_section_and_no_secrets(
     assert len(data["meals"]) == counts["meals_entries"]
     assert [set(p) for p in data["photos"]] == [{"id", "kind", "day", "width", "height"}]
     assert [c["provider"] for c in data["connections"]] == ["withings"]
-    assert set(data["connections"][0]) == {"provider", "created_at", "last_sync_at"}
+    assert set(data["connections"][0]) == {
+        "provider",
+        "created_at",
+        "last_sync_at",
+        "needs_reauth",
+        "provider_user_id",
+        "imports",
+        "runs",
+    }
+    assert len(data["connections"][0]["runs"]) == counts["integrations_sync_runs"] == 1
+    assert set(data["connections"][0]["runs"][0]) == {
+        "started_at",
+        "trigger",
+        "outcome",
+        "created",
+        "updated",
+        "skipped",
+        "error_code",
+    }
     assert [(c["purpose"], c["granted"], c["version"]) for c in data["consents"]] == [
         ("health_data", True, 1),
         ("ai_coach", True, 1),

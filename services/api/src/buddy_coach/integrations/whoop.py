@@ -22,6 +22,7 @@ from buddy_coach.integrations.domain import (
     ProviderError,
     ReconnectRequiredError,
 )
+from buddy_coach.integrations.http import request
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
 from buddy_coach.workouts.schemas import ImportedWorkout
 
@@ -135,12 +136,12 @@ class WhoopClient:
             params["nextToken"] = next_token
         return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
 
+    async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
+        """Nothing yet: our copy of the tokens is deleted (revoking at WHOOP: backlog)."""
+
     async def _token(self, params: dict[str, str], now: datetime, *, on_refused: str) -> Tokens:
         data = {"client_id": self._client_id, "client_secret": self._client_secret, **params}
-        try:
-            response = await self._http.post(TOKEN_URL, data=data)
-        except httpx.HTTPError as exc:
-            raise ProviderError("WHOOP did not answer. Try again later.") from exc
+        response = await request(self._http, "POST", TOKEN_URL, provider="WHOOP", data=data)
         if response.status_code in (400, 401):  # invalid_grant: used, expired or revoked
             raise ReconnectRequiredError(on_refused)
         body = _json(response)
@@ -154,12 +155,14 @@ class WhoopClient:
             raise ProviderError("WHOOP did not answer as expected. Try again later.") from exc
 
     async def _get(self, url: str, params: dict[str, Any], access_token: str) -> dict[str, Any]:
-        try:
-            response = await self._http.get(
-                url, params=params, headers={"Authorization": f"Bearer {access_token}"}
-            )
-        except httpx.HTTPError as exc:
-            raise ProviderError("WHOOP did not answer. Try again later.") from exc
+        response = await request(
+            self._http,
+            "GET",
+            url,
+            provider="WHOOP",
+            params=params,
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
         if response.status_code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
             raise ReconnectRequiredError("WHOOP no longer accepts this connection.")
         return _json(response)

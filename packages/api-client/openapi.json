@@ -477,6 +477,13 @@
             "title": "Created At",
             "type": "string"
           },
+          "imports": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Imports",
+            "type": "array"
+          },
           "last_sync_at": {
             "anyOf": [
               {
@@ -489,17 +496,54 @@
             ],
             "title": "Last Sync At"
           },
+          "needs_reauth": {
+            "title": "Needs Reauth",
+            "type": "boolean"
+          },
           "provider": {
             "$ref": "#/components/schemas/Provider"
+          },
+          "provider_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider User Id"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/SyncRunOut"
+            },
+            "title": "Runs",
+            "type": "array"
           }
         },
         "required": [
           "provider",
           "created_at",
-          "last_sync_at"
+          "last_sync_at",
+          "needs_reauth",
+          "provider_user_id",
+          "imports",
+          "runs"
         ],
         "title": "ConnectionRecord",
         "type": "object"
+      },
+      "ConnectionStatus": {
+        "description": "How a provider stands for the athlete.",
+        "enum": [
+          "not_connected",
+          "connected",
+          "error",
+          "needs_reauth"
+        ],
+        "title": "ConnectionStatus",
+        "type": "string"
       },
       "ConsentIn": {
         "description": "Give or withdraw consent for one purpose.",
@@ -744,6 +788,15 @@
         ],
         "title": "DataExport",
         "type": "object"
+      },
+      "DataKind": {
+        "description": "What a provider can bring in; the athlete chooses per connection.",
+        "enum": [
+          "weights",
+          "workouts"
+        ],
+        "title": "DataKind",
+        "type": "string"
       },
       "DayLoadOut": {
         "description": "Training load, fitness, fatigue and form of one day.",
@@ -1339,6 +1392,24 @@
         "title": "ImportedWorkout",
         "type": "object"
       },
+      "ImportsIn": {
+        "description": "The data kinds to import from now on (an empty list pauses the connection).",
+        "properties": {
+          "imports": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "maxItems": 2,
+            "title": "Imports",
+            "type": "array"
+          }
+        },
+        "required": [
+          "imports"
+        ],
+        "title": "ImportsIn",
+        "type": "object"
+      },
       "LoadOut": {
         "description": "Where the athlete's training stands today, and the days that led there.",
         "properties": {
@@ -1882,13 +1953,14 @@
         "description": "Accounts that can be connected directly.",
         "enum": [
           "withings",
-          "whoop"
+          "whoop",
+          "polar"
         ],
         "title": "Provider",
         "type": "string"
       },
       "ProviderOut": {
-        "description": "An account type: offered on this server (set up by the operator) and connected or not.",
+        "description": "An account type: offered on this server (set up by the operator), its status, what it can\nbring in (``kinds``) and what the athlete imports (``imports``; all kinds when not\nconnected). ``connected`` is true when the connection is usable (status connected or error);\n``last_error`` is the error code of the newest sync when it failed.",
         "properties": {
           "available": {
             "title": "Available",
@@ -1897,6 +1969,31 @@
           "connected": {
             "title": "Connected",
             "type": "boolean"
+          },
+          "imports": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Imports",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
           },
           "last_sync_at": {
             "anyOf": [
@@ -1912,13 +2009,20 @@
           },
           "provider": {
             "$ref": "#/components/schemas/Provider"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
           }
         },
         "required": [
           "provider",
           "available",
           "connected",
-          "last_sync_at"
+          "status",
+          "last_sync_at",
+          "last_error",
+          "kinds",
+          "imports"
         ],
         "title": "ProviderOut",
         "type": "object"
@@ -2253,6 +2357,75 @@
         ],
         "title": "SyncOut",
         "type": "object"
+      },
+      "SyncOutcome": {
+        "description": "How a sync ended.",
+        "enum": [
+          "ok",
+          "failed",
+          "reauth"
+        ],
+        "title": "SyncOutcome",
+        "type": "string"
+      },
+      "SyncRunOut": {
+        "description": "One sync: when, what started it, how it ended and how many records; never values.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SyncOutcome"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SyncTrigger"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started_at",
+          "trigger",
+          "outcome",
+          "created",
+          "updated",
+          "skipped",
+          "error_code"
+        ],
+        "title": "SyncRunOut",
+        "type": "object"
+      },
+      "SyncTrigger": {
+        "description": "What started a sync.",
+        "enum": [
+          "connect",
+          "manual"
+        ],
+        "title": "SyncTrigger",
+        "type": "string"
       },
       "TargetsOut": {
         "description": "Today's energy and macro targets and why they are what they are.",
@@ -4587,7 +4760,7 @@
     },
     "/api/v1/integrations": {
       "get": {
-        "description": "Accounts that can be connected, and which are.",
+        "description": "Accounts that can be connected: status, last sync, data kinds and import choices.",
         "operationId": "list_providers_api_v1_integrations_get",
         "responses": {
           "200": {
@@ -4618,7 +4791,7 @@
     },
     "/api/v1/integrations/{provider}": {
       "delete": {
-        "description": "Disconnect. Weights already brought in stay.",
+        "description": "Disconnect: access ended at the provider where it offers that (Polar), tokens and sync\nhistory deleted. Data already brought in stays.",
         "operationId": "disconnect_api_v1_integrations__provider__delete",
         "parameters": [
           {
@@ -4715,7 +4888,7 @@
     },
     "/api/v1/integrations/{provider}/connect": {
       "post": {
-        "description": "Start connecting: send the browser to ``authorize_url``. The provider returns to the web\napp's /connections/callback page, which posts the code to ``/callback``.",
+        "description": "Start connecting (needs the health_data consent): send the browser to ``authorize_url``.\nThe provider returns to the web app's /connections/callback page, which posts the code to\n``/callback``.",
         "operationId": "connect_api_v1_integrations__provider__connect_post",
         "parameters": [
           {
@@ -4760,9 +4933,117 @@
         ]
       }
     },
+    "/api/v1/integrations/{provider}/imports": {
+      "put": {
+        "description": "Choose what the next syncs bring in (an empty list pauses the connection).",
+        "operationId": "set_imports_api_v1_integrations__provider__imports_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Imports",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/{provider}/runs": {
+      "get": {
+        "description": "Recent syncs, newest first (at most 50, none older than 90 days): counts and error codes\nonly.",
+        "operationId": "runs_api_v1_integrations__provider__runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SyncRunOut"
+                  },
+                  "title": "Response Runs Api V1 Integrations  Provider  Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Runs",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/api/v1/integrations/{provider}/sync": {
       "post": {
-        "description": "Bring in new weigh-ins. At most once every 10 minutes; earlier calls return\n``synced: false``.",
+        "description": "Bring in new data of the chosen kinds. At most once every 10 minutes; earlier calls\nreturn ``synced: false``. 409 ``reconnect_required`` when the provider refused the\nconnection.",
         "operationId": "sync_api_v1_integrations__provider__sync_post",
         "parameters": [
           {

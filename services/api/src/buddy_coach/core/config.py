@@ -155,8 +155,11 @@ class Settings(BaseSettings):
     withings_client_secret: SecretStr | None = None
     whoop_client_id: str | None = None
     whoop_client_secret: SecretStr | None = None
+    polar_client_id: str | None = None
+    polar_client_secret: SecretStr | None = None
     fake_providers: bool = False
-    """Stand-ins for Withings and WHOOP without keys or internet; development and tests only."""
+    """Stand-ins for Withings, WHOOP and Polar without keys or internet; development and tests
+    only."""
     registration_open: bool = True
     """False refuses new accounts (403 ``registration_closed``); existing accounts still log in."""
     attempt_limits: bool = True
@@ -222,7 +225,7 @@ class Settings(BaseSettings):
     def _redirect_is_safe_in_production(self) -> Settings:
         if (
             self.is_production
-            and (self.withings_client_id or self.whoop_client_id)
+            and (self.withings_client_id or self.whoop_client_id or self.polar_client_id)
             and not self.oauth_redirect_url.startswith("https://")
         ):
             msg = "oauth_redirect_url must be https in production"

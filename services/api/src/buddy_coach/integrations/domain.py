@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -18,6 +19,10 @@ FUTURE_TOLERANCE = timedelta(hours=1)
 MAX_PAGES = 50
 """Bounds one sync; the cursor is only saved after the last page, so nothing is lost."""
 
+RUN_RETENTION = timedelta(days=90)
+MAX_RUNS = 50
+"""Sync history kept per connection: the newest 50 runs, none older than 90 days."""
+
 WITHINGS_WEIGHT = 1
 WITHINGS_AMBIGUOUS = 1
 """``attrib`` of a weigh-in the scale could not assign to one person (a guest on the scale)."""
@@ -28,6 +33,75 @@ class Provider(StrEnum):
 
     WITHINGS = "withings"  # smart-scale weights
     WHOOP = "whoop"  # workouts
+    POLAR = "polar"  # workouts
+
+
+class DataKind(StrEnum):
+    """What a provider can bring in; the athlete chooses per connection."""
+
+    WEIGHTS = "weights"
+    WORKOUTS = "workouts"
+
+
+PROVIDER_KINDS: dict[Provider, tuple[DataKind, ...]] = {
+    Provider.WITHINGS: (DataKind.WEIGHTS,),
+    Provider.WHOOP: (DataKind.WORKOUTS,),
+    Provider.POLAR: (DataKind.WORKOUTS,),
+}
+
+
+class ConnectionStatus(StrEnum):
+    """How a provider stands for the athlete."""
+
+    NOT_CONNECTED = "not_connected"
+    CONNECTED = "connected"
+    ERROR = "error"
+    """Connected, but the newest sync failed."""
+    NEEDS_REAUTH = "needs_reauth"
+    """The provider refused the connection: sign in again."""
+
+
+class SyncTrigger(StrEnum):
+    """What started a sync."""
+
+    CONNECT = "connect"
+    MANUAL = "manual"
+
+
+class SyncOutcome(StrEnum):
+    """How a sync ended."""
+
+    OK = "ok"
+    FAILED = "failed"
+    REAUTH = "reauth"
+
+
+def connection_status(
+    *, connected: bool, needs_reauth: bool, last_outcome: SyncOutcome | None
+) -> ConnectionStatus:
+    """The status shown for a provider, from its connection and its newest sync run."""
+    if not connected:
+        return ConnectionStatus.NOT_CONNECTED
+    if needs_reauth:
+        return ConnectionStatus.NEEDS_REAUTH
+    if last_outcome is SyncOutcome.FAILED:
+        return ConnectionStatus.ERROR
+    return ConnectionStatus.CONNECTED
+
+
+def rereads_on_resume(before: list[DataKind], after: Sequence[DataKind]) -> bool:
+    """Whether switching kinds back on must read the provider's window again: only when a kind
+    is switched on while another one stayed on, because then the cursor moved past the switched
+    off kind's records. Otherwise the provider was not asked meanwhile, and reading again would
+    bring back records deleted in the app."""
+    switched_on = any(kind not in before for kind in after)
+    stayed_on = any(kind in before for kind in after)
+    return switched_on and stayed_on
+
+
+def chosen_kinds(provider: Provider, excluded: list[str] | None) -> list[DataKind]:
+    """The provider's kinds the athlete imports: all but those switched off."""
+    return [k for k in PROVIDER_KINDS[provider] if k.value not in (excluded or [])]
 
 
 class ProviderError(DomainError):

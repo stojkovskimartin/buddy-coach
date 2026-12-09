@@ -1,15 +1,17 @@
-"""Persistence for connections."""
+"""Persistence for connections and their sync history."""
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from buddy_coach.integrations.domain import Provider
-from buddy_coach.integrations.models import Connection
+from buddy_coach.integrations.domain import MAX_RUNS, RUN_RETENTION, Provider
+from buddy_coach.integrations.models import Connection, SyncRun
 
 
 class ConnectionRepository:
@@ -26,8 +28,8 @@ class ConnectionRepository:
         query = select(Connection).where(
             Connection.user_id == user_id, Connection.provider == provider
         )
-        if lock:
-            query = query.with_for_update()
+        if lock:  # read the row as it is now, not as an earlier read left it
+            query = query.with_for_update().execution_options(populate_existing=True)
         return (await self._session.execute(query)).scalar_one_or_none()
 
     async def list(self, user_id: uuid.UUID) -> Sequence[Connection]:
@@ -43,6 +45,42 @@ class ConnectionRepository:
         """Delete a connection."""
         await self._session.delete(connection)
 
+    async def add_run(self, run: SyncRun, now: datetime) -> None:
+        """Record a sync and drop the connection's runs past the retention (newest 50, 90 days)."""
+        self._session.add(run)
+        await self._session.flush()
+        kept = (
+            select(SyncRun.id)
+            .where(SyncRun.connection_id == run.connection_id)
+            .order_by(SyncRun.started_at.desc(), SyncRun.id)
+            .limit(MAX_RUNS)
+        )
+        await self._session.execute(
+            delete(SyncRun).where(
+                SyncRun.connection_id == run.connection_id,
+                (SyncRun.started_at < now - RUN_RETENTION) | SyncRun.id.not_in(kept),
+            )
+        )
+
+    async def runs(self, connection_ids: Sequence[uuid.UUID]) -> Sequence[SyncRun]:
+        """The runs of these connections, newest first."""
+        query = (
+            select(SyncRun)
+            .where(SyncRun.connection_id.in_(connection_ids))
+            .order_by(SyncRun.started_at.desc(), SyncRun.id)
+        )
+        return (await self._session.execute(query)).scalars().all()
+
+    async def latest_runs(self, connection_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, SyncRun]:
+        """The newest run of each of these connections."""
+        query = (
+            select(SyncRun)
+            .where(SyncRun.connection_id.in_(connection_ids))
+            .order_by(SyncRun.connection_id, SyncRun.started_at.desc(), SyncRun.id)
+            .ext(distinct_on(SyncRun.connection_id))
+        )
+        return {r.connection_id: r for r in (await self._session.execute(query)).scalars()}
+
     async def erase(self, user_id: uuid.UUID) -> None:
-        """Delete every connection of a user."""
+        """Delete every connection of a user (their runs go with them: cascade)."""
         await self._session.execute(delete(Connection).where(Connection.user_id == user_id))
