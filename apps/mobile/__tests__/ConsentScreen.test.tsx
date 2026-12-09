@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
 
 import App from "../App";
-import { appProps, fakeApi, goal } from "../test/fakeApi";
+import { appProps, fakeApi, goal, profile } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
 
@@ -64,6 +64,23 @@ describe("ConsentScreen", () => {
     await render(<App {...appProps(api, true)} />);
     await screen.findByRole("header", { name: "Today" });
     expect(screen.queryByRole("header", { name: "Your consent is needed" })).toBeNull();
+  });
+
+  it("saves the phone's language in the profile once the consent is given again", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const goals = refusedUntilGiven([goal()]);
+    const api = fakeApi({
+      listGoals: goals.call,
+      getProfile: jest.fn().mockResolvedValue(profile({ locale: "en" })),
+      setConsent: jest.fn(async (purpose: string, granted: boolean) => {
+        goals.state.given = granted;
+        return { purpose, granted, current: granted, changed_at: "2026-11-24T09:00:00Z" };
+      }),
+    });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Се согласувам" }));
+    await screen.findByText("Zurich Marathon");
+    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" }));
   });
 
   it("speaks Macedonian", async () => {

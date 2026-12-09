@@ -1,8 +1,9 @@
 """Every endpoint that processes health data needs the health-data consent (ADR-0016).
 
-The app factory puts ``require_health_data_consent`` on whole routers. A router is protected
-unless its module is on the allow-list below, so a new module's endpoints are refused without
-consent until someone decides otherwise here.
+The app factory puts ``require_health_data_consent`` on whole routers, and the dependency lets a
+few (method, path) pairs through (``OPEN_WITHOUT_HEALTH_DATA_CONSENT``). This test pins the exact
+list of endpoints that work without the consent, so a new endpoint is refused without it until
+someone decides otherwise here.
 """
 
 from __future__ import annotations
@@ -12,17 +13,48 @@ from typing import Any
 from fastapi.routing import iter_route_contexts
 
 from buddy_coach.coach.orchestrator import COACH_PURPOSES
-from buddy_coach.consent.deps import require_health_data_consent
+from buddy_coach.consent.deps import (
+    OPEN_WITHOUT_HEALTH_DATA_CONSENT,
+    require_health_data_consent,
+)
 from buddy_coach.consent.domain import ConsentPurpose
 from buddy_coach.main import create_app
 from tests.support import make_settings
 
-EXEMPT = {
-    "identity": "sign-up, sign-in and the account itself carry no health data",
-    "consent": "giving the consent again must always be possible",
-    "privacy": "the data export and account deletion must always work",
-    "coach": "checks health_data itself after the Safety Guard, so crisis messages are answered",
-    "health": "liveness and readiness probes",
+V1 = "/api/v1"
+OPEN = {
+    # Probes.
+    ("GET", "/health/live"),
+    ("GET", "/health/ready"),
+    # Sign-up, sign-in and the account itself carry no health data.
+    ("POST", f"{V1}/auth/login"),
+    ("POST", f"{V1}/auth/verify"),
+    ("POST", f"{V1}/auth/verify/resend"),
+    ("POST", f"{V1}/auth/password/forgot"),
+    ("POST", f"{V1}/auth/password/reset"),
+    ("POST", f"{V1}/auth/refresh"),
+    ("POST", f"{V1}/auth/logout"),
+    ("POST", f"{V1}/auth/web/login"),
+    ("POST", f"{V1}/auth/web/verify"),
+    ("POST", f"{V1}/auth/web/session/refresh"),
+    ("POST", f"{V1}/auth/web/session/logout"),
+    ("GET", f"{V1}/users/me"),
+    ("POST", f"{V1}/auth/register"),
+    # Giving the consent again must always be possible.
+    ("GET", f"{V1}/privacy/consents"),
+    ("PUT", f"{V1}/privacy/consents/{{purpose}}"),
+    # The data export and account deletion must always work.
+    ("GET", f"{V1}/privacy/export"),
+    ("POST", f"{V1}/account/delete"),
+    # Checks health_data itself after the Safety Guard, so crisis messages are answered.
+    ("POST", f"{V1}/coach/chat"),
+    # Removing single entries, photos and connections; which accounts are connected.
+    ("DELETE", f"{V1}/body/weights/{{weight_id}}"),
+    ("DELETE", f"{V1}/meals/entries/{{entry_id}}"),
+    ("DELETE", f"{V1}/workouts/{{workout_id}}"),
+    ("DELETE", f"{V1}/photos/{{photo_id}}"),
+    ("DELETE", f"{V1}/integrations/{{provider}}"),
+    ("GET", f"{V1}/integrations"),
 }
 
 
@@ -39,35 +71,25 @@ def _routes() -> list[Any]:
     return routes
 
 
-def _module(route: Any) -> str:
-    return str(route.endpoint.__module__).split(".")[1]
+def _open(route: Any, method: str) -> bool:
+    guarded = any(dep.dependency is require_health_data_consent for dep in route.dependencies)
+    let_through = (method, route.original_route.path) in OPEN_WITHOUT_HEALTH_DATA_CONSENT
+    return not guarded or let_through
 
 
-def _protected(route: Any) -> bool:
-    return any(dep.dependency is require_health_data_consent for dep in route.dependencies)
-
-
-def test_every_router_outside_the_allow_list_needs_the_health_data_consent() -> None:
-    missing = [
-        f"{sorted(route.methods)} {route.path} ({_module(route)})"
+def test_exactly_the_listed_endpoints_work_without_the_health_data_consent() -> None:
+    actual = {
+        (method, str(route.path))
         for route in _routes()
-        if _module(route) not in EXEMPT and not _protected(route)
-    ]
-    assert missing == []
+        for method in route.methods
+        if _open(route, method)
+    }
+    assert actual == OPEN
 
 
-def test_exempt_routers_stay_open() -> None:
-    """Export, deletion and re-consent must never be blocked by the consent they manage."""
-    blocked = [
-        f"{sorted(route.methods)} {route.path}"
-        for route in _routes()
-        if _module(route) in EXEMPT and _protected(route)
-    ]
-    assert blocked == []
-
-
-def test_the_allow_list_names_only_modules_with_endpoints() -> None:
-    assert set(EXEMPT) <= {_module(route) for route in _routes()}
+def test_every_endpoint_let_through_by_the_dependency_exists() -> None:
+    known = {(m, str(r.original_route.path)) for r in _routes() for m in r.methods}
+    assert known >= OPEN_WITHOUT_HEALTH_DATA_CONSENT
 
 
 def test_the_coach_checks_the_health_data_consent_itself() -> None:

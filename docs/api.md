@@ -68,9 +68,11 @@ version) every endpoint under `/profile`, `/goals`, `/checkins`, `/nutrition`, `
 `/training`, `/body`, `/meals`, `/photos`, `/food-recognition` and `/integrations` answers 403
 `consent_required` with `"purpose": "health_data"`, reads included, and stores nothing (ADR-0016).
 Open without it: `/auth/*`, `/users/me`, `/privacy/consents` (to consent again),
-`/privacy/export`, `/account/delete` and `/health/*`. `/coach/chat` checks it itself after the
-Safety Guard, so a crisis message is still answered. Stored data stays until the account is
-deleted. The TypeScript client throws `ConsentRequiredError`; `watchHealthConsent` reports every
+`/privacy/export`, `/account/delete`, `/health/*`, removing what is stored (`DELETE` of
+`/body/weights/{id}`, `/meals/entries/{id}`, `/workouts/{id}`, `/photos/{id}`,
+`/integrations/{provider}`) and `GET /integrations` (connection status). `/coach/chat` checks it
+itself after the Safety Guard, so a crisis message is still answered. A sync stops with 403 if
+the consent is withdrawn while it runs. Stored data stays until the user deletes it. The TypeScript client throws `ConsentRequiredError`; `watchHealthConsent` reports every
 such refusal so the apps can show their consent screen.
 
 ## Endpoints

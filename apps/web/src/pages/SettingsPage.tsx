@@ -69,6 +69,7 @@ function PrivacyCard() {
   const photosAllowed = photos?.current === true;
   const health = findConsent(consents, "health_data");
   const healthAllowed = health?.current === true;
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   async function toggle(purpose: ConsentPurpose, granted: boolean) {
     setBusy(true);
@@ -97,11 +98,32 @@ function PrivacyCard() {
               type="checkbox"
               role="switch"
               checked={healthAllowed}
-              disabled={busy}
-              onChange={(e) => void toggle("health_data", e.target.checked)}
+              disabled={busy || confirmWithdraw}
+              onChange={(e) => (e.target.checked ? void toggle("health_data", true) : setConfirmWithdraw(true))}
             />
             {t.settings.healthLabel}
           </label>
+          {confirmWithdraw && (
+            <div role="group" aria-label={t.settings.healthWithdraw} className="stack">
+              <p>{t.settings.healthConfirm}</p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmWithdraw(false);
+                    void toggle("health_data", false);
+                  }}
+                >
+                  {t.settings.healthWithdraw}
+                </button>
+                <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmWithdraw(false)}>
+                  {t.cancel}
+                </button>
+              </div>
+            </div>
+          )}
           <p className="muted">
             {healthAllowed && health?.changed_at
               ? t.settings.aiGiven(new Date(health.changed_at).toLocaleDateString(t.dateLocale))

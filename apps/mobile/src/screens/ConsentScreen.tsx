@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text } from "react-native";
 
 import { Button, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
+import { saveInProfile } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 
@@ -23,6 +24,8 @@ export function ConsentScreen() {
     try {
       const updated = await api.setConsent("health_data", true);
       healthConsentChanged(updated.current);
+      // A language chosen while the profile was refused is saved now, so the coach follows it.
+      if (updated.current) void saveInProfile(api, locale);
     } catch (e) {
       setError(errorMessage(e, locale));
       setBusy(false);

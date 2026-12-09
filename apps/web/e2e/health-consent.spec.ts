@@ -10,9 +10,10 @@ test("withdrawing the health-data consent shows the consent screen until it is g
   const health = privacy.getByRole("switch", { name: "Allow processing of my health data" });
   await expect(health).toBeChecked();
 
-  await health.click(); // a controlled switch: it turns off once the server has saved it
-  await expect(health).not.toBeChecked();
-  await expect(privacy.getByText(/Your stored data stays until you delete your account/)).toBeVisible();
+  await health.click(); // asks first
+  await privacy.getByRole("button", { name: "Withdraw consent" }).click();
+  await expect(health).not.toBeChecked(); // a controlled switch: off once the server has saved it
+  await expect(privacy.getByText(/Stored data stays until you delete it\./)).toBeVisible();
 
   await nav.getByRole("link", { name: "Food" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your consent is needed" })).toBeVisible();

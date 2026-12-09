@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from "reac
 import { Link, useLocation } from "react-router-dom";
 
 import { useI18n } from "../i18n";
+import { saveInProfile } from "../i18n/LanguageSwitcher";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
 
@@ -27,6 +28,7 @@ export function findConsent(consents: Consents | null, purpose: ConsentPurpose):
 /** The user's consents; `null` until loaded (or when loading failed, with `error` set). */
 export function useConsents() {
   const { api, loggedIn, healthConsentChanged } = useSession();
+  const { locale } = useI18n();
   const [consents, setConsents] = useState<Consents | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,10 +55,14 @@ export function useConsents() {
           ? { ...current, consents: current.consents.map((c) => (c.purpose === purpose ? updated : c)) }
           : current,
       );
-      if (purpose === "health_data") healthConsentChanged(updated.current);
+      if (purpose === "health_data") {
+        healthConsentChanged(updated.current);
+        // A language chosen while the profile was refused is saved now, so the coach follows it.
+        if (updated.current) void saveInProfile(api, locale);
+      }
       return updated;
     },
-    [api, healthConsentChanged],
+    [api, healthConsentChanged, locale],
   );
 
   return { consents, error, reload: load, set };
@@ -76,9 +82,10 @@ export function ConsentGate({ children }: { children: ReactNode }) {
   const { consents, error, reload, set } = useConsents();
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Only gated pages remount when the consent comes back; Settings and the notice keep their state.
   const page = <Fragment key={consentEpoch}>{children}</Fragment>;
 
-  if (!loggedIn || OPEN_PATHS.includes(pathname)) return page;
+  if (!loggedIn || OPEN_PATHS.includes(pathname)) return <>{children}</>;
   if (error)
     return (
       <main className="card">

@@ -54,7 +54,10 @@ const en = {
       "Buddy Coach works with health data: your body measurements, food, training, sleep and wellbeing. It " +
       "needs your explicit consent to process them; without it, nothing is shown, saved or synced and the coach " +
       "is paused.",
-    kept: "Data already stored stays until you delete it.",
+    kept:
+      "Data already stored stays until you delete it. Single entries and connected accounts can be removed, but " +
+      "the screens that list them need your consent again; the whole account can be deleted in the web app's " +
+      "Settings.",
     agree: "I agree",
     instead:
       "Don't want to agree? In the web app's Settings you can download your data or delete your account. " +
@@ -554,7 +557,10 @@ const mk: Messages = {
       "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон и самочувство. За " +
       "да ги обработува, му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува и не " +
       "се синхронизира, а тренерот е паузиран.",
-    kept: "Податоците што се веќе зачувани остануваат додека не ги избришеш.",
+    kept:
+      "Податоците што се веќе зачувани остануваат додека не ги избришеш. Поединечни записи и поврзани сметки " +
+      "можеш да ги отстраниш, но екраните што ги прикажуваат повторно бараат твоја согласност; целата сметка " +
+      "можеш да ја избришеш во Поставки на веб-апликацијата.",
     agree: "Се согласувам",
     instead:
       "Не сакаш да се согласиш? Во Поставки на веб-апликацијата можеш да ги преземеш податоците или да ја " +

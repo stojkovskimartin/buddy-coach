@@ -40,7 +40,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
-| Without the health-data consent, deleting single entries, photos or a connection is refused too (whole routers are protected); decide whether deletes stay open (owner) | #71 | Before beta |
 | Phone: Settings with the health-data switch, data download and account deletion (the phone's consent screen points to the web app) | #71 | With phone Settings |
 | A background sync of connected accounts, when added, must skip users without the current health-data consent | #71 (ADR-0016) | With background sync |
 | Web and phone: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |

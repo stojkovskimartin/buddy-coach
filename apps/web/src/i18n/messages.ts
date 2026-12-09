@@ -433,7 +433,10 @@ const en = {
       "Buddy Coach works with health data: your body measurements, food, training, sleep and wellbeing. " +
       "It needs your explicit consent to process them; without it, nothing is shown, saved or synced and the " +
       "coach is paused.",
-    kept: "Data already stored stays until you delete it, and you can download it at any time.",
+    kept:
+      "Data already stored stays until you delete it. You can download it or delete your whole account in " +
+      "Settings at any time; single entries and connected accounts can be removed too, but the pages that list " +
+      "them need your consent again.",
     agree: "I agree",
     agreeing: "Saving…",
     instead: "Don't want to agree? In Settings you can download your data or delete your account.",
@@ -523,9 +526,11 @@ const en = {
     photosOff: "Off: no meal photo is sent for recognition.",
     photosRecipient: (recipient: string) => `Meal photos you choose go to: ${recipient}.`,
     healthLabel: "Allow processing of my health data",
-    healthOff:
-      "Off: nothing is shown, saved or synced and the coach is paused. Your stored data stays until you delete " +
-      "your account.",
+    healthOff: "Off: nothing is shown, saved or synced and the coach is paused. Stored data stays until you delete it.",
+    healthConfirm:
+      "Withdraw your consent? Buddy Coach then stops processing your health data: nothing is shown, saved or " +
+      "synced and the coach is paused until you agree again. Stored data stays until you delete it.",
+    healthWithdraw: "Withdraw consent",
     noticeLink: "Read the privacy notice",
   },
   profile: {
@@ -577,7 +582,8 @@ const en = {
       "The AI coach and food recognition on photos each have a consent of their own; you can turn all three " +
       "off in Settings. Without the consent to process health data, the app processes none: nothing is shown, " +
       "saved or synced from connected accounts, and the coach does not answer. What is already stored stays " +
-      "until you delete your account, and you can still download it or delete it.",
+      "until you delete it: you can still download it, remove single entries and connected accounts, or delete " +
+      "your whole account. Seeing your data in the app again needs your consent.",
     recipientsTitle: "Recipients",
     aiRecipient: (recipient: string) =>
       `AI coach: your message and the data the task needs, such as age, sex, height, weight, ` +
@@ -1054,7 +1060,10 @@ const mk: Messages = {
       "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон и самочувство. " +
       "За да ги обработува, му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува " +
       "и не се синхронизира, а тренерот е паузиран.",
-    kept: "Податоците што се веќе зачувани остануваат додека не ги избришеш и можеш да ги преземеш во секое време.",
+    kept:
+      "Податоците што се веќе зачувани остануваат додека не ги избришеш. Во Поставки во секое време можеш да " +
+      "ги преземеш или да ја избришеш целата сметка; можеш да отстрануваш и поединечни записи и поврзани " +
+      "сметки, но страниците што ги прикажуваат повторно бараат твоја согласност.",
     agree: "Се согласувам",
     agreeing: "Се зачувува…",
     instead: "Не сакаш да се согласиш? Во Поставки можеш да ги преземеш податоците или да ја избришеш сметката.",
@@ -1147,7 +1156,12 @@ const mk: Messages = {
     healthLabel: "Дозволи обработка на моите здравствени податоци",
     healthOff:
       "Исклучено: ништо не се прикажува, не се зачувува и не се синхронизира, а тренерот е паузиран. " +
-      "Зачуваните податоци остануваат додека не ја избришеш сметката.",
+      "Зачуваните податоци остануваат додека не ги избришеш.",
+    healthConfirm:
+      "Да ја повлечеш согласноста? Тогаш Buddy Coach престанува да ги обработува твоите здравствени податоци: " +
+      "ништо не се прикажува, не се зачувува и не се синхронизира, а тренерот е паузиран додека повторно не се " +
+      "согласиш. Зачуваните податоци остануваат додека не ги избришеш.",
+    healthWithdraw: "Повлечи ја согласноста",
     noticeLink: "Прочитај ја политиката за приватност",
   },
   profile: {
@@ -1204,8 +1218,9 @@ const mk: Messages = {
       "AI-тренерот и препознавањето храна од фотографии имаат посебна согласност; сите три согласности " +
       "можеш да ги исклучиш во Поставки. Без согласноста за здравствени податоци, апликацијата не обработува " +
       "здравствени податоци: ништо не се прикажува, не се зачувува и не се синхронизира од поврзаните сметки, " +
-      "а тренерот не одговара. Она што е веќе зачувано останува додека не ја избришеш сметката, а можеш и " +
-      "понатаму да го преземеш или избришеш.",
+      "а тренерот не одговара. Она што е веќе зачувано останува додека не го избришеш: и понатаму можеш да го " +
+      "преземеш, да отстрануваш поединечни записи и поврзани сметки или да ја избришеш целата сметка. За " +
+      "повторно да ги гледаш податоците во апликацијата, потребна е твоја согласност.",
     recipientsTitle: "Примачи",
     aiRecipient: (recipient) =>
       `AI-тренер: твојата порака и податоците што се потребни за задачата, како што се возраст, пол, висина, ` +

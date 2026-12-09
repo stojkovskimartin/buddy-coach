@@ -453,16 +453,48 @@ describe("web app", () => {
     const card = within(await screen.findByRole("region", { name: "Privacy" }));
     const toggle = await card.findByRole("switch", { name: "Allow processing of my health data" });
     expect(toggle).toBeChecked();
+    // A typed password in the same page survives the consent changes (Settings never remounts).
+    await userEvent.type(screen.getByLabelText("Password"), "kept-password");
+
+    await userEvent.click(toggle); // asks first; Cancel keeps the consent
+    expect(card.getByText(/Withdraw your consent\?/)).toBeInTheDocument();
+    await userEvent.click(card.getByRole("button", { name: "Cancel" }));
+    expect(api.setConsent).not.toHaveBeenCalled();
+    expect(toggle).toBeChecked();
+
     await userEvent.click(toggle);
+    await userEvent.click(card.getByRole("button", { name: "Withdraw consent" }));
     expect(api.setConsent).toHaveBeenCalledWith("health_data", false);
     await waitFor(() => expect(toggle).not.toBeChecked());
-    expect(card.getByText(/Your stored data stays until you delete your account/)).toBeInTheDocument();
+    expect(card.getByText(/Stored data stays until you delete it\./)).toBeInTheDocument();
+    await userEvent.click(toggle); // giving it again needs no confirmation
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(screen.getByLabelText("Password")).toHaveValue("kept-password");
+    await userEvent.click(toggle);
+    await userEvent.click(card.getByRole("button", { name: "Withdraw consent" }));
+    await waitFor(() => expect(toggle).not.toBeChecked());
 
     const nav = screen.getByRole("navigation", { name: "Main" });
     await userEvent.click(within(nav).getByRole("link", { name: "Dashboard" }));
     expect(await screen.findByRole("heading", { name: "Your consent is needed" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "I agree" }));
     expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+  });
+
+  it("saves the language in the profile again once the health-data consent is given", async () => {
+    let given = false;
+    const api = fakeApi({
+      getConsents: vi.fn(async () => consents(MISSING)),
+      setConsent: vi.fn(async (purpose, granted) => {
+        given = granted;
+        return { purpose, granted, current: granted, changed_at: "2026-11-24T09:00:00Z" };
+      }),
+    });
+    window.history.pushState({}, "", "/");
+    render(<App api={api} initiallyLoggedIn locale="mk" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Се согласувам" }));
+    expect(given).toBe(true);
+    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" })));
   });
 
   it("keeps settings reachable without the health-data consent, to delete the account", async () => {

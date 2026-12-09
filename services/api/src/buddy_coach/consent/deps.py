@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import Depends, status
+from fastapi import Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.consent.domain import ConsentPurpose
@@ -27,11 +27,33 @@ def get_consent_service(
 ConsentServiceDep = Annotated[ConsentService, Depends(get_consent_service)]
 
 
-async def require_health_data_consent(current: CurrentUserDep, consents: ConsentServiceDep) -> None:
+OPEN_WITHOUT_HEALTH_DATA_CONSENT: frozenset[tuple[str, str]] = frozenset(
+    {
+        # Removing what is stored never needs the consent (ADR-0016).
+        ("DELETE", "/body/weights/{weight_id}"),
+        ("DELETE", "/meals/entries/{entry_id}"),
+        ("DELETE", "/workouts/{workout_id}"),
+        ("DELETE", "/photos/{photo_id}"),
+        ("DELETE", "/integrations/{provider}"),
+        # Which accounts are connected (status only, no health values), to disconnect them.
+        ("GET", "/integrations"),
+    }
+)
+"""(method, route path) on protected routers that stay open. The path is the route's own, as
+FastAPI puts it in ``scope["route"]`` (its router's prefix included, without ``/api/v1``)."""
+
+
+async def require_health_data_consent(
+    request: Request, current: CurrentUserDep, consents: ConsentServiceDep
+) -> None:
     """Refuse with 403 ``consent_required`` (purpose ``health_data``) unless the user's newest
-    health-data decision grants its current version. One indexed query; the user and the session
-    are the request's own (FastAPI resolves each dependency once per request), so an
-    unauthenticated call still gets 401 first."""
+    health-data decision grants its current version, or the endpoint is on
+    ``OPEN_WITHOUT_HEALTH_DATA_CONSENT``. One indexed query; the user and the session are the
+    request's own (FastAPI resolves each dependency once per request), so an unauthenticated
+    call still gets 401 first."""
+    route = request.scope.get("route")
+    if (request.method, getattr(route, "path", None)) in OPEN_WITHOUT_HEALTH_DATA_CONSENT:
+        return
     if not await consents.has_consent(current.id, ConsentPurpose.HEALTH_DATA):
         raise ConsentRequiredError(ConsentPurpose.HEALTH_DATA.value)
 

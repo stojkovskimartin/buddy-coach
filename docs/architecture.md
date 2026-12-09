@@ -152,8 +152,9 @@ and a consent counts only for the current version, so raising one asks everyone 
 - Every router that processes health data (profile, check-in, nutrition, workouts, body, meals,
   media, recognition, integrations) gets `require_health_data_consent` in the app factory: 403
   `consent_required` with `purpose: "health_data"` without the current consent. Identity,
-  consent, privacy (export, deletion) and the probes stay open; the coach checks it itself after
-  the Safety Guard. Stored data stays until the account is deleted (ADR-0016). The web and the
+  consent, privacy (export, deletion), the probes, the `DELETE` endpoints of single entries,
+  photos and connections and `GET /integrations` stay open; the coach checks it itself after
+  the Safety Guard. Stored data stays until the user deletes it (ADR-0016). The web and the
   phone show one consent screen whenever a call is refused for it.
 - The Head Coach checks `health_data` and `ai_coach` after the input Safety Guard and before routing or any model
   call (`docs/agents.md`).
