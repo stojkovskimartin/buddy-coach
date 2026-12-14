@@ -62,7 +62,10 @@ export function SecondFactor({
     }
   }
 
-  if (lost) return <LostPhone mfaToken={challenge.mfa_token} onExpired={onExpired} onBack={() => setLost(false)} />;
+  if (lost)
+    return (
+      <LostPhone mfaToken={challenge.mfa_token} onExpired={onExpired} onBack={() => setLost(false)} onDone={onBack} />
+    );
 
   return (
     <>
@@ -114,10 +117,13 @@ function LostPhone({
   mfaToken,
   onExpired,
   onBack,
+  onDone,
 }: {
   mfaToken: string;
   onExpired: (message: string) => void;
   onBack: () => void;
+  /** After starting: the step is used up, so leave it. */
+  onDone: () => void;
 }) {
   const { api } = useSession();
   const { t } = useI18n();
@@ -162,8 +168,8 @@ function LostPhone({
           </button>
         </>
       )}
-      <button type="button" className="ghost" onClick={onBack}>
-        {t.mfa.lostBack}
+      <button type="button" className="ghost" onClick={when ? onDone : onBack}>
+        {when ? t.verify.back : t.mfa.lostBack}
       </button>
     </>
   );

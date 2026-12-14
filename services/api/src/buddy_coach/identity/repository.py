@@ -150,9 +150,16 @@ class IdentityRepository:
         )
         return list(result.scalars().all())
 
-    async def purge_expired(self, codes_before: datetime, windows_before: datetime) -> int:
-        """Delete expired codes and second-factor challenges and attempt windows that ended;
-        returns how many rows."""
+    async def purge_expired(
+        self,
+        codes_before: datetime,
+        windows_before: datetime,
+        unconfirmed_backup_before: datetime,
+        closed_recoveries_before: datetime,
+    ) -> int:
+        """Delete expired codes and second-factor challenges, attempt windows that ended,
+        backup addresses never confirmed since before ``unconfirmed_backup_before`` and
+        recoveries closed before ``closed_recoveries_before``; returns how many rows."""
         codes = await self._session.execute(
             delete(EmailCode).where(EmailCode.expires_at < codes_before)
         )
@@ -162,8 +169,21 @@ class IdentityRepository:
         windows = await self._session.execute(
             delete(AttemptWindow).where(AttemptWindow.window_start < windows_before)
         )
+        backups = await self._session.execute(
+            delete(BackupEmail).where(
+                BackupEmail.verified_at.is_(None),
+                BackupEmail.created_at < unconfirmed_backup_before,
+            )
+        )
+        recoveries = await self._session.execute(
+            delete(MfaRecovery).where(
+                func.coalesce(MfaRecovery.cancelled_at, MfaRecovery.completed_at)
+                < closed_recoveries_before
+            )
+        )
         return sum(
-            int(getattr(result, "rowcount", 0) or 0) for result in (codes, challenges, windows)
+            int(getattr(result, "rowcount", 0) or 0)
+            for result in (codes, challenges, windows, backups, recoveries)
         )
 
     async def get_totp(self, user_id: uuid.UUID) -> TotpFactor | None:

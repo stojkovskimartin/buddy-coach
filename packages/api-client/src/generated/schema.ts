@@ -98,9 +98,11 @@ export interface paths {
         /**
          * Start Recovery
          * @description The phone and the recovery codes are lost: start a recovery from a waiting login or
-         *     reset step. From ``eligible_at`` (7 days) a password reset with the e-mailed code alone
-         *     removes two-step login; both addresses are told, and a login with the second factor or
-         *     the owner in the settings cancels it. An open recovery answers its own date.
+         *     reset step (the step is used up). From ``eligible_at`` (7 days) a password reset with the
+         *     code sent to the account's own address removes two-step login; both addresses are told,
+         *     and a login with the second factor or the owner in the settings cancels it. An open
+         *     recovery answers its own date. A reset step proven with the backup address's code is
+         *     refused.
          */
         post: operations["start_recovery_api_v1_auth_mfa_recovery_post"];
         delete?: never;
@@ -3417,6 +3419,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description A reset proven with the backup address's code (recovery_needs_account_address) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -5674,7 +5683,9 @@ export interface operations {
     renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

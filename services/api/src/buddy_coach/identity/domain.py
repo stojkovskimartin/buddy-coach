@@ -21,6 +21,10 @@ MFA_RESET_GRACE = timedelta(days=7)
 # reset with the e-mailed code alone remove two-step login after this wait, during which notices
 # go to both addresses and a login with the second factor cancels it (owner decision, ADR-0018).
 MFA_RECOVERY_WAIT = timedelta(days=7)
+# An unconfirmed backup address goes with the nightly clean-up once its code is long gone;
+# cancelled and completed recoveries stay this long for the export, then go too.
+UNCONFIRMED_BACKUP_TTL = CODE_TTL + timedelta(days=1)
+CLOSED_RECOVERY_RETENTION = timedelta(days=90)
 
 
 class CodePurpose(StrEnum):
@@ -29,6 +33,9 @@ class CodePurpose(StrEnum):
     VERIFY = "verify"
     RESET = "reset"
     BACKUP = "backup"  # confirms the backup address; sent to that address
+    # A reset code sent to the backup address: its own code, so the server knows which inbox
+    # proved itself (the backup inbox never removes or recovers two-step login, ADR-0018).
+    RESET_BACKUP = "reset_bk"
 
 
 class MfaPurpose(StrEnum):
@@ -36,6 +43,8 @@ class MfaPurpose(StrEnum):
 
     LOGIN = "login"
     RESET = "reset"
+    # A reset proven with the code sent to the backup address: it cannot start a recovery.
+    RESET_BACKUP = "reset_bk"
 
 
 class MfaMethod(StrEnum):

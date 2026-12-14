@@ -138,7 +138,9 @@ Accounts v2 (ADR-0011) lives in `identity`:
   (`AttemptLimiter.record_failure`). `core/middleware.py` adds `Cache-Control: no-store` to
   `/api/v1/auth/*` and `/api/v1/users/me/mfa*`.
 - Backup address and recovery (ADR-0018): `identity_backup_emails` (one per account, confirmed with
-  a `backup` e-mail code) gets every security notice and reset code (`IdentityService._notify`);
+  a `backup` e-mail code, unconfirmed again when two-step login is turned on) gets every security
+  notice (`IdentityService._notify`) and a `reset_bk` reset code of its own, whose challenge
+  (purpose `reset_bk`) only the second factor finishes;
   `identity_mfa_recoveries` holds recoveries after a lost phone (`eligible_at` 7 days after the
   start, one open per account by a partial unique index, closed ones kept for the export).
   `reset_password` removes the second factor once the open recovery is eligible; a login with

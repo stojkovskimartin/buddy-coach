@@ -4060,7 +4060,7 @@
     },
     "/api/v1/auth/mfa/recovery": {
       "post": {
-        "description": "The phone and the recovery codes are lost: start a recovery from a waiting login or\nreset step. From ``eligible_at`` (7 days) a password reset with the e-mailed code alone\nremoves two-step login; both addresses are told, and a login with the second factor or\nthe owner in the settings cancels it. An open recovery answers its own date.",
+        "description": "The phone and the recovery codes are lost: start a recovery from a waiting login or\nreset step (the step is used up). From ``eligible_at`` (7 days) a password reset with the\ncode sent to the account's own address removes two-step login; both addresses are told,\nand a login with the second factor or the owner in the settings cancels it. An open\nrecovery answers its own date. A reset step proven with the backup address's code is\nrefused.",
         "operationId": "start_recovery_api_v1_auth_mfa_recovery_post",
         "parameters": [
           {
@@ -4103,6 +4103,9 @@
           },
           "401": {
             "description": "mfa_token expired, used or burned (mfa_expired)"
+          },
+          "403": {
+            "description": "A reset proven with the backup address's code (recovery_needs_account_address)"
           },
           "422": {
             "content": {
@@ -7163,6 +7166,24 @@
       "post": {
         "description": "Ten new recovery codes (the old ones stop working); needs the password and a code from\nthe app or a recovery code.",
         "operationId": "renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

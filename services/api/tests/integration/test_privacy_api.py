@@ -166,6 +166,9 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
         "/api/v1/auth/mfa/recovery", json={"mfa_token": waiting.json()["mfa_token"]}
     )
     assert recovery.status_code == 202, recovery.text
+    # Starting it used the step up: one more login waits for its second factor.
+    again = await client.post(login, json={"email": "a@example.com", "password": PASSWORD})
+    assert again.json()["status"] == "mfa_required"
     b = await _seeded(app, client, "b@example.com")
     return a, b
 

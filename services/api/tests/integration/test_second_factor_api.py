@@ -666,7 +666,9 @@ async def test_the_same_code_twice_at_once_logs_in_once(client: httpx.AsyncClien
 
     answers = await asyncio.gather(_mfa(client, first, code), _mfa(client, second, code))
 
-    assert sorted(a.status_code for a in answers) == [200, 400]
+    # The second waits on the TOTP row; by then the login has used up every waiting step of the
+    # account, so it is refused as expired (a code is never accepted twice either way).
+    assert sorted(a.status_code for a in answers) == [200, 401]
 
 
 async def test_secrets_and_tokens_are_never_cached(client: httpx.AsyncClient) -> None:

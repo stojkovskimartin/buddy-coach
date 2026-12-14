@@ -14,11 +14,13 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from buddy_coach.core import clock
+from buddy_coach.maintenance import purge_attempts
 from tests.support import (
     DEFAULT_PASSWORD,
     enable_totp,
     last_code,
     mailbox,
+    make_settings,
     register_and_login,
     totp_code,
 )
@@ -116,18 +118,36 @@ async def _reset(client: httpx.AsyncClient, password: str = NEW_PASSWORD) -> htt
 async def _with_2fa_and_backup(
     app: FastAPI, client: httpx.AsyncClient
 ) -> tuple[dict[str, str], str, list[str]]:
-    """An account with a confirmed backup address and two-step login turned on 8 days ago;
-    returns fresh headers (turning it on ended the sessions), the secret and the unused codes."""
+    """An account with two-step login turned on 8 days ago and a backup address confirmed after
+    it (one confirmed before must be confirmed again); returns fresh headers (turning it on
+    ended the sessions), the secret and the unused recovery codes."""
     headers = await register_and_login(client)
-    await _confirmed_backup(client, headers)
     secret, codes = await enable_totp(client, headers)
     await _age_factor(app)
+    headers = await _login_with_code(client, codes[0])
+    await _confirmed_backup(client, headers, code=codes[1])
+    return headers, secret, codes[2:]
+
+
+async def _login_with_code(client: httpx.AsyncClient, code: str) -> dict[str, str]:
+    """Log in with the password and a recovery code; returns the headers."""
     tokens = await client.post(
         "/api/v1/auth/mfa",
-        json={"mfa_token": await _challenge(client), "method": "recovery_code", "code": codes[0]},
+        json={"mfa_token": await _challenge(client), "method": "recovery_code", "code": code},
     )
     assert tokens.status_code == 200, tokens.text
-    return {"Authorization": f"Bearer {tokens.json()['access_token']}"}, secret, codes[1:]
+    return {"Authorization": f"Bearer {tokens.json()['access_token']}"}
+
+
+async def _reset_with(
+    client: httpx.AsyncClient, inbox: str, password: str = NEW_PASSWORD
+) -> httpx.Response:
+    """Ask for reset codes and use the one sent to ``inbox``."""
+    await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
+    return await client.post(
+        "/api/v1/auth/password/reset",
+        json={"email": EMAIL, "code": last_code(client, inbox), "new_password": password},
+    )
 
 
 async def _recovery_rows(app: FastAPI) -> list[tuple[object, ...]]:
@@ -281,15 +301,9 @@ async def test_removing_it_with_2fa_needs_a_code(app: FastAPI, client: httpx.Asy
 async def test_security_notices_go_to_both_confirmed_addresses(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
-    headers = await register_and_login(client)
-    await _confirmed_backup(client, headers)
+    headers, secret, codes = await _with_2fa_and_backup(app, client)
 
-    secret, codes = await enable_totp(client, headers)
-    login = await client.post(
-        "/api/v1/auth/mfa",
-        json={"mfa_token": await _challenge(client), "method": "recovery_code", "code": codes[0]},
-    )
-    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    headers = await _login_with_code(client, codes[0])
     off = await client.post(
         f"{ME_MFA}/totp/disable",
         json={"password": DEFAULT_PASSWORD, "code": totp_code(secret, 1)},
@@ -301,10 +315,52 @@ async def test_security_notices_go_to_both_confirmed_addresses(
 
     for address in (EMAIL, BACKUP):
         notices = _notices(client, address)
-        assert any("Two-step login is now on" in body for body in notices), address
-        assert any("Recovery codes left: 9" in body for body in notices), address
+        assert any("Recovery codes left: 7" in body for body in notices), address
         assert any("Two-step login is now off" in body for body in notices), address
         assert "password of your Buddy Coach account was just changed" in notices[-1], address
+        assert "Backup e-mail address of this account: a***@example.org" in notices[-1]
+
+
+async def test_turning_2fa_on_asks_to_confirm_the_backup_address_again(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await register_and_login(client)
+    await _confirmed_backup(client, headers)
+    codes_before = len(mailbox(client).to(BACKUP))
+
+    _, recovery_codes = await enable_totp(client, headers)
+
+    notice = _notices(client, EMAIL)[-1]
+    assert "Two-step login is now on" in notice
+    assert "a***@example.org gets no mail until it is confirmed again" in notice
+    assert not any("Two-step login is now on" in body for body in _mails(client, BACKUP))
+    assert len(mailbox(client).to(BACKUP)) == codes_before + 1  # a new code to confirm it
+    headers = await _login_with_code(client, recovery_codes[0])
+    assert (await _status(client, headers))["backup_email"] == {
+        "address": "a***@example.org",
+        "verified": False,
+    }
+    before = len(mailbox(client).to(BACKUP))
+    await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
+    assert len(mailbox(client).to(BACKUP)) == before  # no reset code until confirmed again
+    again = await client.post(
+        f"{BACKUP_PATH}/verify", json={"code": last_code(client, BACKUP)}, headers=headers
+    )
+    assert again.status_code == 204
+    assert (await _status(client, headers))["backup_email"] == {
+        "address": "a***@example.org",
+        "verified": True,
+    }
+
+
+async def test_the_mfa_on_notice_says_when_there_is_no_backup_address(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await register_and_login(client)
+
+    await enable_totp(client, headers)
+
+    assert "This account has no backup e-mail address." in _notices(client, EMAIL)[-1]
 
 
 async def test_an_unconfirmed_backup_address_gets_no_notices_and_no_reset_codes(
@@ -327,13 +383,19 @@ async def test_forgot_sends_the_reset_code_to_the_backup_address_too(
 
     await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
 
-    code = last_code(client, EMAIL)
-    assert last_code(client, BACKUP) == code
+    # Each inbox gets a code of its own, so the server knows which one proved itself.
+    primary, backup = last_code(client, EMAIL), last_code(client, BACKUP)
+    assert primary != backup
     reset = await client.post(
         "/api/v1/auth/password/reset",
-        json={"email": EMAIL, "code": code, "new_password": NEW_PASSWORD},
+        json={"email": EMAIL, "code": backup, "new_password": NEW_PASSWORD},
     )
-    assert reset.json() == {"status": "ok"}
+    assert reset.json() == {"status": "ok"}  # without 2FA the backup inbox may reset
+    used_up = await client.post(
+        "/api/v1/auth/password/reset",
+        json={"email": EMAIL, "code": primary, "new_password": "yet-another-password"},
+    )
+    assert used_up.status_code == 400  # one reset per pair of codes
 
 
 async def test_the_backup_address_never_logs_in_or_asks_for_a_reset(
@@ -358,17 +420,60 @@ async def test_a_reset_code_from_the_backup_address_never_replaces_the_second_fa
 ) -> None:
     await _with_2fa_and_backup(app, client)
 
-    await client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
-    reset = await client.post(
-        "/api/v1/auth/password/reset",
-        json={"email": EMAIL, "code": last_code(client, BACKUP), "new_password": NEW_PASSWORD},
-    )
+    reset = await _reset_with(client, BACKUP)
 
     assert reset.json()["status"] == "mfa_required"
     old = await client.post(
         "/api/v1/auth/login", json={"email": EMAIL, "password": DEFAULT_PASSWORD}
     )
     assert old.json()["status"] == "mfa_required"  # nothing changed without the factor
+
+
+async def test_the_backup_code_never_removes_2fa_turned_on_recently(
+    app: FastAPI, client: httpx.AsyncClient, frozen: FrozenClock
+) -> None:
+    headers = await register_and_login(client)
+    _, codes = await enable_totp(client, headers)  # turned on just now: inside the 7 days
+    headers = await _login_with_code(client, codes[0])
+    await _confirmed_backup(client, headers, code=codes[1])
+
+    by_backup = await _reset_with(client, BACKUP)
+    assert by_backup.json()["status"] == "mfa_required"
+    assert (await _status(client, headers))["totp"] is True
+    frozen.at += timedelta(minutes=2)  # new codes at most once a minute
+
+    by_account = await _reset_with(client, EMAIL)
+    assert by_account.json() == {"status": "ok"}  # the account's own inbox still may
+    assert (await _status(client, headers))["totp"] is False
+
+
+async def test_a_reset_step_proven_by_the_backup_code_cannot_start_a_recovery(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await _with_2fa_and_backup(app, client)
+    reset = await _reset_with(client, BACKUP)
+
+    started = await client.post(RECOVERY, json={"mfa_token": reset.json()["mfa_token"]})
+
+    assert started.status_code == 403
+    assert started.json()["code"] == "recovery_needs_account_address"
+    assert await _recovery_rows(app) == []
+
+
+async def test_after_the_wait_the_backup_code_still_needs_the_factor(
+    app: FastAPI, client: httpx.AsyncClient, frozen: FrozenClock
+) -> None:
+    await _with_2fa_and_backup(app, client)
+    started = await client.post(RECOVERY, json={"mfa_token": await _challenge(client)})
+    assert started.status_code == 202
+    frozen.at += timedelta(days=8)
+
+    by_backup = await _reset_with(client, BACKUP)
+    assert by_backup.json()["status"] == "mfa_required"
+    frozen.at += timedelta(minutes=2)  # new codes at most once a minute
+    by_account = await _reset_with(client, EMAIL)
+    assert by_account.json() == {"status": "ok"}
+    assert "two-step login was removed" in _notices(client, BACKUP)[-1]
 
 
 # --- recovery after a lost phone and lost recovery codes ---------------------------------------
@@ -399,12 +504,13 @@ async def test_a_recovery_starts_only_from_a_waiting_step_and_tells_both_address
     recovery = (await _status(client, headers))["recovery"]
     assert isinstance(recovery, dict)
     assert datetime.fromisoformat(str(recovery["eligible_at"])) == eligible
-    # The step stays usable: the owner may still find a code.
+    # The step is used up: a code found later needs a new login.
     finished = await client.post(
         "/api/v1/auth/mfa",
         json={"mfa_token": token, "method": "totp", "code": totp_code(secret, 1)},
     )
-    assert finished.status_code == 200
+    assert finished.status_code == 401
+    assert finished.json()["code"] == "mfa_expired"
 
 
 async def test_a_reset_step_can_start_a_recovery_too(
@@ -592,3 +698,93 @@ async def test_changing_the_backup_address_is_limited_per_account(
     ]
 
     assert answers == [403] * 5 + [429]
+
+
+# --- review: settings proofs, waiting steps, clean-up ------------------------------------------
+
+
+@pytest.mark.parametrize("change", ["renew", "set_backup", "remove_backup"])
+async def test_proving_the_factor_in_the_settings_cancels_an_open_recovery(
+    app: FastAPI, client: httpx.AsyncClient, change: str
+) -> None:
+    headers, _, codes = await _with_2fa_and_backup(app, client)
+    assert (
+        await client.post(RECOVERY, json={"mfa_token": await _challenge(client)})
+    ).status_code == 202
+    if change == "renew":
+        response = await client.post(
+            f"{ME_MFA}/recovery-codes",
+            json={"password": DEFAULT_PASSWORD, "code": codes[0]},
+            headers=headers,
+        )
+        left = "Recovery codes left: 10"
+    elif change == "set_backup":
+        response = await _set_backup(client, headers, email="new@example.net", code=codes[0])
+        left = "Recovery codes left: 7"
+    else:
+        response = await client.post(
+            f"{BACKUP_PATH}/remove",
+            json={"password": DEFAULT_PASSWORD, "code": codes[0]},
+            headers=headers,
+        )
+        left = "Recovery codes left: 7"
+
+    assert response.status_code in {200, 202, 204}, response.text
+    assert (await _status(client, headers))["recovery"] is None
+    [(_, cancelled_at, _)] = await _recovery_rows(app)
+    assert cancelled_at is not None
+    notices = _notices(client, EMAIL)
+    assert any("was cancelled" in body for body in notices)
+    assert any(left in body for body in notices)
+
+
+async def test_a_login_uses_up_every_waiting_step_of_the_account(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    _, _, codes = await _with_2fa_and_backup(app, client)
+    other = await _challenge(client)
+
+    await _login_with_code(client, codes[0])
+
+    late = await client.post(
+        "/api/v1/auth/mfa", json={"mfa_token": other, "method": "recovery_code", "code": codes[1]}
+    )
+    assert late.status_code == 401
+    assert late.json()["code"] == "mfa_expired"
+
+
+async def test_the_clean_up_removes_stale_backup_addresses_and_old_recoveries(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await register_and_login(client)
+    assert (await _set_backup(client, headers)).status_code == 202
+    user_id = None
+    async with app.state.db.engine.begin() as conn:
+        user_id = (
+            await conn.execute(text("SELECT id FROM identity_users WHERE email = :e"), {"e": EMAIL})
+        ).scalar_one()
+        now = datetime.now(UTC)
+        for requested, cancelled in ((100, 95), (20, 15), (2, None)):
+            await conn.execute(
+                text(
+                    "INSERT INTO identity_mfa_recoveries "
+                    "(id, user_id, requested_at, eligible_at, cancelled_at) "
+                    "VALUES (gen_random_uuid(), :u, :r, :e, :c)"
+                ),
+                {
+                    "u": user_id,
+                    "r": now - timedelta(days=requested),
+                    "e": now - timedelta(days=requested - 7),
+                    "c": now - timedelta(days=cancelled) if cancelled else None,
+                },
+            )
+    await purge_attempts(make_settings(), app.state.db, lambda: datetime.now(UTC))
+    assert (await _status(client, headers))["backup_email"] is not None  # fresh: kept
+    assert len(await _recovery_rows(app)) == 2  # the one closed 95 days ago is gone
+
+    await purge_attempts(
+        make_settings(), app.state.db, lambda: datetime.now(UTC) + timedelta(days=2)
+    )
+
+    assert (await _status(client, headers))["backup_email"] is None  # never confirmed
+    assert len(await _recovery_rows(app)) == 2

@@ -43,7 +43,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Keep your recovery codes somewhere safe; each one works once if you lose your "
             "phone. Every device was logged out; log in again with a code from the app.\n\n"
             'If this was not you, use "Forgot password" in the app within 7 days: it removes '
-            "two-step login and logs out every device.\n",
+            "two-step login and logs out every device.\n\n"
+            "{backup}\n",
         ),
         "mfa_off": (
             "Buddy Coach security notice",
@@ -89,7 +90,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "The password of your Buddy Coach account was just changed with a code sent by "
             "e-mail. Every device was logged out.\n\n"
             'If this was not you, choose "Forgot password" in the app at once to set a new '
-            "password, and check that your e-mail accounts are safe.\n",
+            "password, and check that your e-mail accounts are safe.\n\n"
+            "{backup}\n",
         ),
         "recovery_started": (
             "Buddy Coach security notice",
@@ -147,7 +149,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Чувај ги кодовите за обнова на безбедно место; секој важи еднаш ако го изгубиш "
             "телефонот. Сите уреди се одјавени; најави се повторно со код од апликацијата.\n\n"
             "Ако тоа не беше ти, искористи „Заборавена лозинка“ во апликацијата во рок од 7 "
-            "дена: тоа ја отстранува најавата во два чекора и ги одјавува сите уреди.\n",
+            "дена: тоа ја отстранува најавата во два чекора и ги одјавува сите уреди.\n\n"
+            "{backup}\n",
         ),
         "mfa_off": (
             "Безбедносно известување од Buddy Coach",
@@ -194,7 +197,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Лозинката на твојата сметка на Buddy Coach штотуку е променета со код испратен по "
             "е-пошта. Сите уреди се одјавени.\n\n"
             "Ако тоа не беше ти, веднаш избери „Заборавена лозинка“ во апликацијата, постави нова "
-            "лозинка и провери дали твоите сметки за е-пошта се безбедни.\n",
+            "лозинка и провери дали твоите сметки за е-пошта се безбедни.\n\n"
+            "{backup}\n",
         ),
         "recovery_started": (
             "Безбедносно известување од Buddy Coach",
@@ -225,14 +229,44 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
 }
 
 
+_BACKUP_LINES: dict[MailLocale, dict[str, str]] = {
+    "en": {
+        "none": "This account has no backup e-mail address.",
+        "on": "Backup e-mail address of this account: {address}. If you do not know it, remove "
+        "it in the settings.",
+        "again": "The backup e-mail address {address} gets no mail until it is confirmed again "
+        "in the settings (we sent it a code). If you do not know it, remove it.",
+    },
+    "mk": {
+        "none": "Оваа сметка нема резервна е-пошта.",
+        "on": "Резервна е-пошта на оваа сметка: {address}. Ако не ја познаваш, отстрани ја во "
+        "поставките.",
+        "again": "Резервната е-пошта {address} не добива пораки додека повторно не се потврди во "
+        "поставките (ѝ испративме код). Ако не ја познаваш, отстрани ја.",
+    },
+}
+
+
+def _backup_line(locale: MailLocale, masked: str | None, again: bool = False) -> str:
+    if masked is None:
+        return _BACKUP_LINES[locale]["none"]
+    return _BACKUP_LINES[locale]["again" if again else "on"].format(address=masked)
+
+
 def _mail(
-    kind: str, to: str, locale: MailLocale, code: str = "", left: int = 0, when: str = ""
+    kind: str,
+    to: str,
+    locale: MailLocale,
+    code: str = "",
+    left: int = 0,
+    when: str = "",
+    backup: str = "",
 ) -> MailMessage:
     subject, body = _TEXTS[locale][kind]
     return MailMessage(
         to=to,
         subject=subject,
-        body=body.format(code=code, minutes=_MINUTES, left=left, when=when),
+        body=body.format(code=code, minutes=_MINUTES, left=left, when=when, backup=backup),
     )
 
 
@@ -256,9 +290,10 @@ def account_exists_mail(to: str, locale: MailLocale) -> MailMessage:
     return _mail("exists", to, locale)
 
 
-def mfa_enabled_mail(to: str, locale: MailLocale) -> MailMessage:
-    """Two-step login was turned on (no code or secret in it)."""
-    return _mail("mfa_on", to, locale)
+def mfa_enabled_mail(to: str, backup: str | None, locale: MailLocale) -> MailMessage:
+    """Two-step login was turned on (no code or secret in it); names the masked backup address,
+    which must be confirmed again."""
+    return _mail("mfa_on", to, locale, backup=_backup_line(locale, backup, again=True))
 
 
 def mfa_disabled_mail(to: str, locale: MailLocale) -> MailMessage:
@@ -286,9 +321,9 @@ def backup_removed_mail(to: str, locale: MailLocale) -> MailMessage:
     return _mail("backup_removed", to, locale)
 
 
-def password_reset_mail(to: str, locale: MailLocale) -> MailMessage:
-    """The password was set with an e-mailed reset code."""
-    return _mail("password_reset", to, locale)
+def password_reset_mail(to: str, backup: str | None, locale: MailLocale) -> MailMessage:
+    """The password was set with an e-mailed reset code; names the masked backup address."""
+    return _mail("password_reset", to, locale, backup=_backup_line(locale, backup))
 
 
 def recovery_started_mail(to: str, eligible_at: datetime, locale: MailLocale) -> MailMessage:

@@ -160,8 +160,9 @@ describe("LoginScreen", () => {
 
       expect(api.startMfaRecovery).toHaveBeenCalledWith("mfa-token");
       expect(await screen.findByText(/^From December 21, 2026.*choose "Forgot password"/)).toBeTruthy();
-      await fireEvent.press(screen.getByRole("button", { name: "Back to the code" }));
-      expect(screen.getByLabelText("Code from the app")).toBeTruthy();
+      // The step is used up: back to the password.
+      await fireEvent.press(screen.getByRole("button", { name: "Back to log in" }));
+      expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();
     });
 
     it("says to reset the password when the recovery's wait is over", async () => {

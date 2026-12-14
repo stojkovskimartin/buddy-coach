@@ -28,9 +28,11 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    (after 5 the step is burned); an expired, used or burned `mfa_token` is 401 `mfa_expired`
    (start again with the password). Keep `mfa_token` in memory only. Phone and recovery codes
    lost (ADR-0018): `POST /auth/mfa/recovery` `{mfa_token}` (login or reset step) → 202
-   `{status: "recovery_pending", eligible_at}`; from `eligible_at` (7 days) a password reset (step
-   7) with the e-mailed code alone removes two-step login. An open recovery answers its own date;
-   any login with the second factor or `POST /users/me/mfa/recovery/cancel` cancels it.
+   `{status: "recovery_pending", eligible_at}` and uses the step up; from `eligible_at` (7 days) a
+   password reset (step 7) with the code sent to the account's address alone removes two-step
+   login. An open recovery answers its own date; any proof of the second factor or
+   `POST /users/me/mfa/recovery/cancel` cancels it. A reset step proven with the backup address's
+   code is 403 `recovery_needs_account_address`.
 4. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
 5. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
    revoked. Reusing it later revokes all of the user's sessions (theft detection); reuse within
@@ -44,7 +46,8 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    days ago the e-mailed code is used up but the answer is `mfa_required` (as in step 3) and
    nothing changes until `POST /auth/password/reset/mfa` `{mfa_token, method, code}` →
    `{status: "ok"}`; turned on more recently, or once an open recovery's `eligible_at` has passed,
-   the reset removes two-step login instead. A confirmed backup address gets the same code.
+   the reset removes two-step login instead. A confirmed backup address gets a code of its own;
+   with two-step login on, that code always answers `mfa_required`.
 
 Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
 request's `Accept-Language`, else English.
@@ -193,6 +196,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `mfa_already_enabled` | 409 | Two-step login is already on (turn it off to set up another app) |
 | `mfa_not_enabled` | 409 | Two-step login is off: nothing to turn off or renew |
 | `backup_email_same` | 422 | The backup address is the account's own address |
+| `recovery_needs_account_address` | 403 | A reset step proven with the backup address's code cannot start a recovery |
 | `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |
 | `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (`health_data` on every endpoint that processes health data, `ai_coach`, `food_photos_ai`) |

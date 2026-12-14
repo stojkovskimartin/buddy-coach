@@ -50,14 +50,18 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   it on or off logs out every device. For 7 days after it is turned on, a password reset with the
   e-mailed code removes it (so an intruder who turned it on cannot lock the owner out); after that
   a reset needs it too. These answers are never cached (`Cache-Control: no-store`).
-- A confirmed backup e-mail address (ADR-0018) gets every security notice and the same reset
-  codes as the account's address; it is never a login name and never replaces the second factor.
-  Adding or removing it needs the password (and a code while two-step login is on) and tells the
-  addresses concerned. Its inbox is as sensitive as the account's own.
-- Lost phone and recovery codes: from the second-factor step (so only after the password or a
-  reset code) a recovery starts; after 7 days a password reset with the e-mailed code removes
-  two-step login and logs out every device. Both addresses are told when it starts, is cancelled
-  and completes; a login with the second factor, turning it off or "Cancel the request" in the
+- A confirmed backup e-mail address (ADR-0018) gets every security notice and a reset code of its
+  own; it is never a login name and never replaces the second factor: with two-step login on, its
+  code always leads to the second-factor step, never removes two-step login (not within the 7
+  days after turning it on, not after a recovery) and cannot start a recovery. Adding or removing
+  it needs the password (and a code while two-step login is on) and tells the addresses
+  concerned; turning two-step login on makes it unconfirmed until confirmed again, and the
+  notices name it (masked). Its inbox is as sensitive as the account's own.
+- Lost phone and recovery codes: from the second-factor step (so only after the password or the
+  account address's reset code; the step is used up) a recovery starts; after 7 days a password
+  reset with the code sent to the account's address removes two-step login and logs out every
+  device. Both addresses are told when it starts, is cancelled and completes; any proof of the
+  second factor (login, reset, the settings), turning it off or "Cancel the request" in the
   settings stops it. One open recovery per account; starting is limited to 3 per account and hour.
 - Login, sign-up, codes, two-step login, the backup address, recovery, password reset and account deletion have attempt limits per IP address
   and per account (429 with `Retry-After`, no lockout); the limiter stores HMACs, never IP

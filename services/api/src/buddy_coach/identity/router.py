@@ -167,6 +167,10 @@ async def login_mfa(
         status.HTTP_401_UNAUTHORIZED: {
             "description": "mfa_token expired, used or burned (mfa_expired)"
         },
+        status.HTTP_403_FORBIDDEN: {
+            "description": "A reset proven with the backup address's code "
+            "(recovery_needs_account_address)"
+        },
         **TOO_MANY,
     },
 )
@@ -178,9 +182,11 @@ async def start_recovery(
     accept_language: AcceptLanguage = None,
 ) -> RecoveryPendingOut:
     """The phone and the recovery codes are lost: start a recovery from a waiting login or
-    reset step. From ``eligible_at`` (7 days) a password reset with the e-mailed code alone
-    removes two-step login; both addresses are told, and a login with the second factor or
-    the owner in the settings cancels it. An open recovery answers its own date."""
+    reset step (the step is used up). From ``eligible_at`` (7 days) a password reset with the
+    code sent to the account's own address removes two-step login; both addresses are told,
+    and a login with the second factor or the owner in the settings cancels it. An open
+    recovery answers its own date. A reset step proven with the backup address's code is
+    refused."""
     subject = service.mfa_subject(body.mfa_token)
     await limiter.check(AttemptAction.MFA_RECOVERY, ip, str(subject) if subject else None)
     eligible_at = await service.start_recovery(body.mfa_token, mail_locale(None, accept_language))
@@ -584,9 +590,12 @@ async def renew_recovery_codes(
     service: ServiceDep,
     limiter: AttemptLimiterDep,
     ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
 ) -> RecoveryCodesOut:
     """Ten new recovery codes (the old ones stop working); needs the password and a code from
     the app or a recovery code."""
     await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
-    codes = await service.renew_recovery_codes(current.id, body.password, body.code)
+    codes = await service.renew_recovery_codes(
+        current.id, body.password, body.code, mail_locale(None, accept_language)
+    )
     return RecoveryCodesOut(recovery_codes=codes)

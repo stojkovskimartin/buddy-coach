@@ -10,11 +10,15 @@ import pytest
 
 from buddy_coach.core import clock
 from buddy_coach.identity.domain import (
+    CLOSED_RECOVERY_RETENTION,
+    CODE_TTL,
     LIMITS,
     MFA_RECOVERY_WAIT,
     MFA_RESET_GRACE,
+    UNCONFIRMED_BACKUP_TTL,
     AttemptAction,
     CodePurpose,
+    MfaPurpose,
     mask_email,
 )
 from buddy_coach.identity.mails import (
@@ -22,6 +26,7 @@ from buddy_coach.identity.mails import (
     backup_set_mail,
     backup_verify_mail,
     mail_time,
+    mfa_enabled_mail,
     password_reset_mail,
     recovery_cancelled_mail,
     recovery_completed_mail,
@@ -50,7 +55,24 @@ def test_starting_a_recovery_has_a_tight_per_account_limit() -> None:
 
 def test_the_backup_code_has_its_own_purpose_that_fits_the_column() -> None:
     assert CodePurpose.BACKUP.value == "backup"
+    assert CodePurpose.RESET_BACKUP is not CodePurpose.RESET
     assert all(len(p.value) <= 8 for p in CodePurpose)
+    assert all(len(p.value) <= 8 for p in MfaPurpose)
+
+
+def test_stale_rows_are_kept_long_enough() -> None:
+    assert UNCONFIRMED_BACKUP_TTL > CODE_TTL
+    assert timedelta(days=90) == CLOSED_RECOVERY_RETENTION
+
+
+@pytest.mark.parametrize("locale", ["en", "mk"])
+def test_notices_name_the_masked_backup_address(locale: Any) -> None:
+    reset = password_reset_mail("a@example.com", "b***@example.org", locale)
+    turned_on = mfa_enabled_mail("a@example.com", "b***@example.org", locale)
+    without = password_reset_mail("a@example.com", None, locale)
+    assert "b***@example.org" in reset.body
+    assert "b***@example.org" in turned_on.body
+    assert "***" not in without.body
 
 
 def test_the_clock_is_utc() -> None:
@@ -79,7 +101,8 @@ def test_the_recovery_mail_names_the_date(locale: Any) -> None:
     [
         backup_set_mail,
         backup_removed_mail,
-        password_reset_mail,
+        lambda to, locale: password_reset_mail(to, None, locale),
+        lambda to, locale: mfa_enabled_mail(to, "a***@example.org", locale),
         recovery_cancelled_mail,
         recovery_completed_mail,
     ],

@@ -337,8 +337,9 @@ describe("web app", () => {
       expect(api.startMfaRecovery).toHaveBeenCalledWith("mfa-token");
       const status = await screen.findByRole("status");
       expect(status).toHaveTextContent(/From 21 December 2026 at \d\d:30, choose "Forgot password"/);
-      await userEvent.click(screen.getByRole("button", { name: "Back to the code" }));
-      expect(screen.getByRole("form", { name: "Second step" })).toBeInTheDocument();
+      // The step is used up: back to the password.
+      await userEvent.click(screen.getByRole("button", { name: "Back to log in" }));
+      expect(screen.getByRole("form", { name: "Log in" })).toBeInTheDocument();
     });
 
     it("says to reset the password when the recovery's wait is over", async () => {
