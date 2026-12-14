@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-14, 19:05
+Last update: 2026-12-14, 20:30
 
 ## How to run it
 
@@ -15,7 +15,7 @@ docker compose -f infra/docker-compose.yml up --build
 Open http://localhost:8000/docs and follow "Try it in 5 minutes" in the README.
 Real AI answers, free with a local model or paid: docs/running.md, "Real AI answers".
 
-**Web app (needs Node 22 + pnpm, with the API running):** `pnpm install`, then
+**Web app (needs Node 24 + pnpm, with the API running):** `pnpm install`, then
 `pnpm --filter @buddy/web dev` and open http://localhost:5173.
 
 **Mobile app on your phone (with the API running):** see
@@ -23,7 +23,7 @@ Real AI answers, free with a local model or paid: docs/running.md, "Real AI answ
 
 Full guide: [running.md](running.md).
 
-**Run the backend tests (developers, needs Python 3.13 + uv and a Postgres):**
+**Run the backend tests (developers, needs Python 3.13 or newer + uv and a Postgres):**
 
 ```bash
 cd services/api
@@ -112,6 +112,7 @@ pull request numbers.
 | #74 | Phone: log a workout by hand. "Log a workout" on Today (a fixed quick action after "Ask your coach", before check-in and weight) and on the "Today's training" card opens Training over Today (Today stays as it was; "Back to Today" or Android's back button closes it, also the profile form, and the screen reader returns to today's training): the web's form and wording – activity (the shared activity names), minutes (1–1440), date (this phone's day, like the web) and time, effort 1–10, average heart rate, distance for every activity, feeling and pain folded away – refused before sending when the minutes, date or time are no value, the start is later than now, the distance is outside 0–1000 km or the heart rate outside 30–230; a second tap on Save sends nothing; the last 4 weeks below with source, minutes, distance and load, "Feedback" (effort, feeling, pain; only what changed is sent, so a device's 6.5 is never rounded) and "Delete" after a confirmation (the workout disappears at once, even if the reload fails), for typed-in and synced workouts alike as on the web; every save, rating or deletion reloads the list and today's training card. The web's Training page checks distance and heart rate the same way before sending (text fields, so a decimal comma is read). Effort scale, minutes, day, time, distance and heart-rate rules, start time with the device's offset (DST-safe) and the changed-feedback rule in `@buddy/shared` for both apps; no new endpoint; iOS announces "Workout saved." and errors; English and Macedonian | +39 frontend (shared 11, mobile 30, web −2: 3 moved to shared, 1 new) |
 | #71 | Health-data consent enforced on the server: one dependency, added by the app factory to whole routers, answers 403 `consent_required` with `purpose: health_data` on profile and goals, check-ins, nutrition targets, workouts and training load, weights, food diary, photos, food recognition and connected accounts (reads too; uploads refused before the file is read) without the current consent, one indexed query per request, 401 first; open without it: accounts, consents, data export, account deletion, probes, removing a weight, diary entry, workout, photo or connection, and the connection status; the coach keeps its own check after the Safety Guard (crisis replies still work); an architecture test pins the exact (method, path) pairs open without the consent, so a new endpoint is protected by default; the health-data consent can be withdrawn (was 422) after a confirmation in web Settings: nothing is shown, saved, recognised or synced (a withdrawal during a sync stops it before the next batch is stored), stored data stays until the user deletes it; the API client throws `ConsentRequiredError` and `watchHealthConsent` reports every refusal; web and phone show one consent screen whenever a call is refused ("I agree" reloads what was refused and saves the language in use to the profile; web links to Settings and the notice, the phone points to the web app's Settings and can log out); privacy notice, Settings and screen texts in English and Macedonian – ADR-0016 | +29, +11 frontend (client 2, web 4, mobile 5), +1 e2e |
 | #72 | Second factor, part 1 (tracker 12.9): optional two-step login with an authenticator app (TOTP, RFC 6238, own implementation tested against the RFC vectors; SHA-1, 6 digits, 30 s, one step of drift, an accepted step never works twice) and ten one-time recovery codes; login (phone and web) answers `status: "ok"` with the tokens as before or `mfa_required` with a 5-minute, single-use `mfa_token` (a JWT plus a row, burned after 5 wrong codes, 401 `mfa_expired`), finished at `/auth/mfa` or `/auth/web/mfa` (the cookie only then); a password reset with 2FA uses up the e-mailed code and waits for the second factor (`/auth/password/reset/mfa`); `/users/me/mfa/*` turns it on (password, QR code or key, first code, codes shown once), off and renews the codes (password and a code), and turning it on or off logs out every device; a reset with the e-mailed code alone removes 2FA turned on less than 7 days ago (no lock-out by an intruder), later it needs the factor; one lock order (TOTP row, challenges, codes); `Cache-Control: no-store` on auth and 2FA answers; the daily `mfa` limit counts wrong codes only; secret sealed with AES-256-GCM and codes stored as HMACs under HKDF sub-keys of `BUDDY_MEDIA_KEY` (not the JWT secret); limits `mfa` 30/10 per 15 min and 20 a day, `mfa_manage` 10/5; e-mail verification refuses an account with 2FA; notice mails (on, off, recovery code used with codes left; neutral subject, no codes); export shows `two_factor` (no secrets), deletion erases the three tables (migration 0012); web: third login state, the same step after a reset, a Settings card with a nudge while off, the QR code drawn in the page (the hub's `QrCode` on `qrcode-generator`; CSP unchanged), download as .txt and "I have saved them"; phone: the login step and a Security section on the Profile screen (key, open in the authenticator app, Share the codes); English and Macedonian; privacy notice names the key and codes – ADR-0017 | +54, +24 frontend (client 7, web 9, mobile 8), +3 e2e |
+| #75 | Latest stack versions [1.2.4]: Python 3.13 → 3.15 in CI and the API image (code still supports 3.13+), uv image 0.11 → 0.13, Python packages to the newest releases (major: cryptography 50 → 51; 0.x minors: httpx 0.29, FastAPI 0.168, uvicorn 0.57) with lower bounds raised to them; Node 22 → 24 (LTS) in CI, the web image and `engines`; pnpm 10 → 12 (its settings moved from `.npmrc` and `package.json` to `pnpm-workspace.yaml`, install scripts allowed by `allowBuilds`); Vite 6 → 8 (pinned to Vite 6's browser targets, so the same browsers are supported), Vitest 3 → 5, @vitejs/plugin-react 4 → 6, jsdom 26 → 31, jest-dom 6 → 8, openapi-fetch 0.14 → 0.17, @types/node 22 → 24, Playwright 1.66, TypeScript 5.9 (latest 5.x); mobile stays on Expo SDK 58 with `expo install --fix` patches (expo 58.1, React Native 0.88.2, React 19.3.0); GitHub Actions setup-uv 7 → 10.4.2 and setup-node 7.2.0 (pinned commits), Caddy 2.10 → 2.11, Mailpit 1.35, Ollama 0.40.22, pre-commit hooks (ruff 0.17.7, gitleaks 8.30.1, pre-commit-hooks 6); PostgreSQL stays 16. No contract drift; licences stay permissive (the few new transitive packages, e.g. rolldown and undici, are MIT). Deferred with reasons in the backlog: Node 26, TypeScript 7, Expo SDK 59, PostgreSQL 17/18 | ±0 (backend 1150, frontend 616, e2e 40 all pass on the new versions) |
 
 Totals: backend 1150 tests, frontend 616 tests (shared 71, client 65, web 231, mobile 249), e2e 40; CI green (lint, strict types, tests, no API contract drift, browser end-to-end).
 
@@ -129,7 +130,7 @@ before coding and reviewed after (tracker 12.x):
    waits for an owner decision [12.9]. Part 1 (authenticator app and recovery codes) is #72.
 2. Connections hub [12.12]: done (#68); sleep and HRV from devices in the backlog.
 
-Quick actions and today's training card done (#69); workouts logged by hand on the phone (#74). After that: latest stack versions [4.2.4, 1.2.4].
+Quick actions and today's training card done (#69); workouts logged by hand on the phone (#74). Latest stack versions [4.2.4, 1.2.4] done (#75).
 
 ## Open decisions for the product owner
 

@@ -28,7 +28,7 @@ also deletes the local database.
 
 ## 2. Develop the backend
 
-Needs Python 3.13 and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Needs Python 3.13 or newer (CI and Docker use 3.15) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 Works the same in PowerShell, bash and zsh (one command per line):
 
@@ -274,7 +274,8 @@ uv run mypy
 
 The test database is created and migrated automatically.
 
-Frontend: `pnpm install` once at the repo root (Node 22 + pnpm), then `pnpm test` for all
+Frontend: `pnpm install` once at the repo root (Node 24 + pnpm 12; `corepack enable` picks the
+pnpm version from `package.json`), then `pnpm test` for all
 frontend tests (API client, web, mobile).
 
 Browser end-to-end tests (API, web app and Chromium, started by the tests themselves, with the
@@ -290,6 +291,27 @@ Docker database running): `pnpm e2e`. Setup and options: [testing.md](testing.md
   `cp apps/mobile/.env.example apps/mobile/.env` and set `EXPO_PUBLIC_API_BASE_URL` there to
   your computer's Wi-Fi address (e.g. `http://192.168.1.20:8000`), then run
   `pnpm --filter @buddy/mobile start` and scan the QR code. Details: [apps/mobile/README.md](../apps/mobile/README.md).
+
+## Versions
+
+The versions in use. An upgrade changes this table in the same branch.
+
+| Part | Version | Set in |
+| --- | --- | --- |
+| Python | 3.15 in CI and the API image; the code supports 3.13 or newer (ruff and mypy check 3.13) | `.github/workflows/ci.yml`, `services/api/Dockerfile`, `requires-python` in `services/api/pyproject.toml` |
+| uv | 0.13 in the API image; CI installs the newest | `services/api/Dockerfile` |
+| FastAPI, Pydantic, SQLAlchemy, Alembic, uvicorn | 0.168, 2.14, 2.1, 1.20, 0.57 (all Python packages locked in `uv.lock`) | `services/api/pyproject.toml` |
+| Node.js | 24 (LTS) | `.nvmrc`, `engines` in `package.json`, `infra/production/web.Dockerfile` |
+| pnpm | 12.29 | `packageManager` in `package.json`; settings in `pnpm-workspace.yaml` |
+| TypeScript | 5.9 (web, packages); 6.0 in the mobile app (Expo SDK 58) | each `package.json` |
+| React | 19.3.0, one version for web and mobile, the one Expo SDK 58 expects | `overrides` in `pnpm-workspace.yaml` |
+| Vite, Vitest, React Router, Playwright | 8.4, 5.1, 7.18, 1.66 | `apps/web/package.json` |
+| Expo SDK (mobile) | 58 (React Native 0.88); align with `pnpm --filter @buddy/mobile exec expo install --fix` | `apps/mobile/package.json` |
+| PostgreSQL | 16 | `infra/docker-compose.yml`, `infra/production/compose.prod.yml`, CI |
+| Caddy (production web server) | 2.11 | `infra/production/web.Dockerfile` |
+| Mailpit (development mail), Ollama (optional) | 1.35.1, 0.40.22 | `infra/docker-compose.yml`, `infra/production/compose.prod.yml` |
+
+Upgrades not done yet, with the reasons: [backlog.md](backlog.md).
 
 ## Configuration reference
 
