@@ -2,6 +2,20 @@ packages:
   - "apps/*"
   - "packages/*"
 
-# pnpm 10 blocks dependency install scripts by default; allow only the ones the build needs.
-onlyBuiltDependencies:
-  - esbuild
+# Expo / React Native tooling expects a flat node_modules layout.
+nodeLinker: hoisted
+engineStrict: true
+
+# One React version for web and mobile; the mobile app's Expo SDK decides which.
+overrides:
+  react: 19.3.0
+  react-dom: 19.3.0
+
+# Dependency install scripts are blocked by default; allow only the ones the build needs.
+# @parcel/watcher (Expo tooling) works from its prebuilt binaries.
+allowBuilds:
+  esbuild: true
+  "@parcel/watcher": false
+minimumReleaseAgeExclude:
+  - "@types/react@19.3.4"
+  - vite@8.4.3
