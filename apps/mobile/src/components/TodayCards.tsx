@@ -1,5 +1,5 @@
 import type { TrainingLoad, Workout } from "@buddy/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
@@ -68,11 +68,14 @@ export function SessionCard({
   reloadKey = 0,
   onDay,
   onLogWorkout,
+  headingRef,
 }: {
   reloadKey?: number;
   onDay: (day: string | null) => void;
   /** Open the form to log a workout by hand. */
   onLogWorkout: () => void;
+  /** The card's heading, for moving screen-reader focus to it. */
+  headingRef?: Ref<ComponentRef<typeof Text>>;
 }) {
   const { api } = useSession();
   const { t, s } = useI18n();
@@ -105,7 +108,7 @@ export function SessionCard({
   const rampColors = LEVEL_COLORS[ramp?.verdict === "too_steep" ? "amber" : "green"];
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text ref={headingRef} accessibilityRole="header" style={styles.heading}>
         {t.today.session}
       </Text>
       <ErrorBanner message={error} />

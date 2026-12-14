@@ -1,6 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { MAX_WORKOUT_MINUTES, localStartedAt, parseWorkoutMinutes } from "./workouts";
+import {
+  AVG_HR_RANGE,
+  DISTANCE_KM_RANGE,
+  MAX_WORKOUT_MINUTES,
+  feedbackChanges,
+  localStartedAt,
+  parseOptionalNumber,
+  parseWorkoutDay,
+  parseWorkoutMinutes,
+  parseWorkoutTime,
+} from "./workouts";
 
 describe("workout minutes", () => {
   it("reads whole and decimal minutes from 1 to 1440", () => {
@@ -45,5 +55,46 @@ describe("workout start time in Zurich", () => {
     const iso = localStartedAt("2027-03-28", "02:30");
     expect(iso).toBe("2027-03-28T03:30:00+02:00");
     expect(Date.parse(iso)).toBe(new Date(2027, 2, 28, 2, 30).getTime());
+  });
+});
+
+describe("optional workout numbers", () => {
+  it("reads decimal commas and points within the range", () => {
+    expect(parseOptionalNumber("20,25", DISTANCE_KM_RANGE)).toBe(20.25);
+    expect(parseOptionalNumber(" 0 ", DISTANCE_KM_RANGE)).toBe(0);
+    expect(parseOptionalNumber("1000", DISTANCE_KM_RANGE)).toBe(1000);
+    expect(parseOptionalNumber("142", AVG_HR_RANGE)).toBe(142);
+  });
+
+  it("is undefined when empty and null when invalid or outside the range", () => {
+    expect(parseOptionalNumber("  ", DISTANCE_KM_RANGE)).toBeUndefined();
+    for (const text of ["1000.5", "-1", "abc", "1,2,3"]) expect(parseOptionalNumber(text, DISTANCE_KM_RANGE)).toBeNull();
+    for (const text of ["29", "231"]) expect(parseOptionalNumber(text, AVG_HR_RANGE)).toBeNull();
+  });
+});
+
+describe("typed workout day and time", () => {
+  it("accepts real days only", () => {
+    expect(parseWorkoutDay(" 2028-02-29 ")).toBe("2028-02-29");
+    for (const text of ["2026-02-30", "2026-13-01", "19.11.2026", ""]) expect(parseWorkoutDay(text)).toBeNull();
+  });
+
+  it("accepts times of day and pads the hour", () => {
+    expect(parseWorkoutTime("7:30")).toBe("07:30");
+    expect(parseWorkoutTime("23.59")).toBe("23:59");
+    for (const text of ["24:00", "12:60", "730", ""]) expect(parseWorkoutTime(text)).toBeNull();
+  });
+});
+
+describe("workout feedback changes", () => {
+  const device = { rpe: 6.5, feeling: 3, pain: false };
+
+  it("sends nothing when the answers are what was shown", () => {
+    expect(feedbackChanges(device, { effort: 7, feeling: 3, pain: false })).toEqual({});
+  });
+
+  it("sends only the changed answers", () => {
+    expect(feedbackChanges(device, { effort: 7, feeling: 4, pain: true })).toEqual({ feeling: 4, pain: true });
+    expect(feedbackChanges({ rpe: null, pain: false }, { effort: 5, feeling: null, pain: false })).toEqual({ rpe: 5 });
   });
 });

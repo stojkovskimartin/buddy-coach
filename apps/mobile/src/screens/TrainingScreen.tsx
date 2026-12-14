@@ -1,11 +1,18 @@
 import type { ActivityType, Workout, WorkoutFeedback, WorkoutIn } from "@buddy/api-client";
 import {
+  AVG_HR_RANGE,
+  DISTANCE_KM_RANGE,
+  EFFORT_VALUES,
   INTL_LOCALE,
   SCALE_VALUES,
+  feedbackChanges,
   localStartedAt,
   localTime,
   localToday,
+  parseOptionalNumber,
+  parseWorkoutDay,
   parseWorkoutMinutes,
+  parseWorkoutTime,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
@@ -25,39 +32,6 @@ import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
-const EFFORT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-
-/** Activities without a distance worth typing in: the field is left out for them. */
-const NO_DISTANCE: ReadonlySet<ActivityType> = new Set(["strength", "hiit", "yoga", "climbing"]);
-
-/** Whether the distance field applies to an activity. */
-export function hasDistance(activity: ActivityType): boolean {
-  return !NO_DISTANCE.has(activity);
-}
-
-/** A day and a time as typed, or null when they are no real date or time. */
-function parseDay(text: string): string | null {
-  const day = text.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const parsed = new Date(`${day}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null;
-}
-
-function parseTime(text: string): string | null {
-  const match = /^(\d{1,2})[:.](\d{2})$/.exec(text.trim());
-  if (!match) return null;
-  const [hours, minutes] = [Number(match[1]), Number(match[2])];
-  if (hours > 23 || minutes > 59) return null;
-  return `${String(hours).padStart(2, "0")}:${match[2]}`;
-}
-
-/** An optional number in a range: undefined when empty, null when invalid. */
-function parseOptional(text: string, min: number, max: number): number | undefined | null {
-  if (!text.trim()) return undefined;
-  const value = Number(text.trim().replace(",", "."));
-  return Number.isFinite(value) && value >= min && value <= max ? value : null;
-}
-
 /** Android reads live regions by itself; iOS needs an explicit announcement. */
 function announce(text: string) {
   if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
@@ -65,16 +39,13 @@ function announce(text: string) {
 
 /**
  * Log a workout by hand and look back over the last 4 weeks: feedback and delete per workout,
- * like the web's Training page. `today` is the athlete's today as the server counts it (the
- * profile's time zone), the date the form starts with; this phone's day while unknown.
+ * like the web's Training page (the date starts on this phone's day, as the web's does).
  * `onChanged` runs after every save, feedback or delete.
  */
 export function TrainingScreen({
-  today,
   onClose,
   onChanged,
 }: {
-  today: string | null;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -114,7 +85,7 @@ export function TrainingScreen({
       <Text ref={heading} accessibilityRole="header" style={styles.title}>
         {t.training.title}
       </Text>
-      <LogWorkoutForm today={today ?? localToday()} onLogged={changed} />
+      <LogWorkoutForm onLogged={changed} />
       <Card>
         <Text accessibilityRole="header" style={styles.heading}>
           {t.training.recent}
@@ -122,13 +93,24 @@ export function TrainingScreen({
         <ErrorBanner message={listError} />
         {workouts === null && !listError && <Text style={styles.muted}>{t.loading}</Text>}
         {workouts?.length === 0 && <Text style={styles.body}>{t.training.none}</Text>}
-        {workouts?.map((w) => <WorkoutItem key={w.id} workout={w} onChanged={changed} />)}
+        {workouts?.map((w) => (
+          <WorkoutItem
+            key={w.id}
+            workout={w}
+            onChanged={changed}
+            onDeleted={() => {
+              // Gone at once, even if the reload that follows fails.
+              setWorkouts((list) => list?.filter((x) => x.id !== w.id) ?? null);
+              changed();
+            }}
+          />
+        ))}
       </Card>
     </ScrollView>
   );
 }
 
-function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout: Workout) => void }) {
+function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [activity, setActivity] = useState<ActivityType>("running");
@@ -136,7 +118,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
   const [effort, setEffort] = useState<number | null>(null);
   const [distance, setDistance] = useState("");
   const [avgHr, setAvgHr] = useState("");
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(() => localToday());
   const [time, setTime] = useState(() => localTime(new Date()));
   const [more, setMore] = useState(false);
   const [feeling, setFeeling] = useState<number | null>(null);
@@ -144,12 +126,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const touchedDay = useRef(false);
-
-  // The server's day arrives after the form: it replaces the phone's day until the user types one.
-  useEffect(() => {
-    if (!touchedDay.current) setDay(today);
-  }, [today]);
+  const saving = useRef(false); // a second tap before the busy state shows sends nothing
 
   function fail(message: string) {
     setError(message);
@@ -157,19 +134,19 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
   }
 
   async function submit() {
-    if (busy) return;
+    if (saving.current) return;
     setSaved(false);
     const duration = parseWorkoutMinutes(minutes);
     if (duration === null) return fail(t.training.minutesError);
-    const date = parseDay(day);
+    const date = parseWorkoutDay(day);
     if (date === null) return fail(t.training.dateError);
-    const clock = parseTime(time);
+    const clock = parseWorkoutTime(time);
     if (clock === null) return fail(t.training.timeError);
     const startedAt = localStartedAt(date, clock);
-    if (date > today || Date.parse(startedAt) > Date.now()) return fail(t.training.future);
-    const km = hasDistance(activity) ? parseOptional(distance, 0, 1000) : undefined;
+    if (Date.parse(startedAt) > Date.now()) return fail(t.training.future);
+    const km = parseOptionalNumber(distance, DISTANCE_KM_RANGE);
     if (km === null) return fail(t.training.distanceError);
-    const hr = parseOptional(avgHr, 30, 230);
+    const hr = parseOptionalNumber(avgHr, AVG_HR_RANGE);
     if (hr === null) return fail(t.training.avgHrError);
 
     const workout: WorkoutIn = { activity, started_at: startedAt, duration_min: duration };
@@ -179,6 +156,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
     if (feeling !== null) workout.feeling = feeling;
     if (pain) workout.pain = true;
     setError(null);
+    saving.current = true;
     setBusy(true);
     try {
       const logged = await api.logWorkout(workout);
@@ -188,8 +166,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
       setAvgHr("");
       setFeeling(null);
       setPain(false);
-      touchedDay.current = false;
-      setDay(today);
+      setDay(localToday());
       setTime(localTime(new Date()));
       setSaved(true);
       announce(t.training.saved);
@@ -197,6 +174,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
     } catch (e) {
       fail(errorMessage(e));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -218,10 +196,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
           <Field
             label={t.training.date}
             value={day}
-            onChangeText={(text) => {
-              touchedDay.current = true;
-              setDay(text);
-            }}
+            onChangeText={setDay}
             keyboardType="numbers-and-punctuation"
             autoCorrect={false}
           />
@@ -237,9 +212,7 @@ function LogWorkoutForm({ today, onLogged }: { today: string; onLogged: (workout
         </View>
       </View>
       <EffortScale value={effort} onChange={setEffort} />
-      {hasDistance(activity) && (
-        <Field label={t.training.distance} keyboardType="decimal-pad" value={distance} onChangeText={setDistance} />
-      )}
+      <Field label={t.training.distance} keyboardType="decimal-pad" value={distance} onChangeText={setDistance} />
       <Field label={t.training.avgHr} keyboardType="number-pad" value={avgHr} onChangeText={setAvgHr} />
       <Pressable
         accessibilityRole="button"
@@ -373,7 +346,15 @@ function PainSwitch({ value, onChange }: { value: boolean; onChange: (value: boo
   );
 }
 
-function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () => void }) {
+function WorkoutItem({
+  workout,
+  onChanged,
+  onDeleted,
+}: {
+  workout: Workout;
+  onChanged: () => void;
+  onDeleted: () => void;
+}) {
   const { api } = useSession();
   const { t, s, locale, num } = useI18n();
   const [feedback, setFeedback] = useState(false);
@@ -409,10 +390,16 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
         onPress: () => {
           setBusy(true);
           setError(null);
-          api.deleteWorkout(workout.id).then(onChanged, (e: unknown) => {
-            setError(errorMessage(e));
-            setBusy(false);
-          });
+          api.deleteWorkout(workout.id).then(
+            () => {
+              setBusy(false);
+              onDeleted();
+            },
+            (e: unknown) => {
+              setError(errorMessage(e));
+              setBusy(false);
+            },
+          );
         },
       },
     ]);
@@ -472,24 +459,23 @@ function FeedbackForm({
 }) {
   const { api } = useSession();
   const { t } = useI18n();
+  // A device's 6.5 shows as 7; feedbackChanges never sends it unless it was changed.
   const initialEffort = workout.rpe !== null && workout.rpe !== undefined ? Math.round(workout.rpe) : null;
   const [effort, setEffort] = useState<number | null>(initialEffort);
   const [feeling, setFeeling] = useState<number | null>(workout.feeling ?? null);
   const [pain, setPain] = useState(workout.pain);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const sending = useRef(false);
 
   async function submit() {
-    // Only what changed is sent: an untouched device RPE (e.g. 6.5) is never rounded, and an
-    // empty answer never clears a rating.
-    const changes: WorkoutFeedback = {};
-    if (effort !== null && effort !== initialEffort) changes.rpe = effort;
-    if (feeling !== null && feeling !== (workout.feeling ?? null)) changes.feeling = feeling;
-    if (pain !== workout.pain) changes.pain = pain;
+    if (sending.current) return;
+    const changes: WorkoutFeedback = feedbackChanges(workout, { effort, feeling, pain });
     if (Object.keys(changes).length === 0) {
       onDone(false); // nothing changed: nothing to send
       return;
     }
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -498,11 +484,18 @@ function FeedbackForm({
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
+    } finally {
+      sending.current = false;
     }
   }
 
   return (
+    // Not one accessible element (that would hide the controls inside it on iOS): a heading
+    // names the drawer instead.
     <View accessibilityLabel={label} style={styles.drawer}>
+      <Text accessibilityRole="header" style={styles.label}>
+        {label}
+      </Text>
       <EffortScale value={effort} onChange={setEffort} />
       <FeelingScale value={feeling} onChange={setFeeling} />
       <PainSwitch value={pain} onChange={setPain} />

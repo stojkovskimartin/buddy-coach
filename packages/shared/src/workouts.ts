@@ -34,3 +34,62 @@ export function localStartedAt(day: string, time: string): string {
 export function localTime(now: Date): string {
   return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
+
+/** The effort scale (RPE): 1 very easy to 10 max. */
+export const EFFORT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+/** Distance in km and average heart rate, as the API accepts them. */
+export const DISTANCE_KM_RANGE = { min: 0, max: 1000 } as const;
+export const AVG_HR_RANGE = { min: 30, max: 230 } as const;
+
+/**
+ * An optional number as typed ("20,5" or "20.5"): undefined when empty, null when no number or
+ * outside min to max.
+ */
+export function parseOptionalNumber(text: string, range: { min: number; max: number }): number | undefined | null {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed.replace(",", "."));
+  return Number.isFinite(value) && value >= range.min && value <= range.max ? value : null;
+}
+
+/** A typed ISO day ("2026-11-19"), or null when it is no real date. */
+export function parseWorkoutDay(text: string): string | null {
+  const day = text.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const parsed = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null;
+}
+
+/** A typed time ("7:30", "07.30") as "07:30", or null when it is no time of day. */
+export function parseWorkoutTime(text: string): string | null {
+  const match = /^(\d{1,2})[:.](\d{2})$/.exec(text.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return `${String(hours).padStart(2, "0")}:${match[2]}`;
+}
+
+/** What a workout's feedback says now. */
+export interface FeedbackValues {
+  rpe?: number | null;
+  feeling?: number | null;
+  pain: boolean;
+}
+
+/**
+ * Only what the athlete changed: an untouched device RPE (e.g. 6.5, shown as 7) is never
+ * rounded, and an empty answer never clears a rating. Empty when nothing changed.
+ */
+export function feedbackChanges(
+  workout: FeedbackValues,
+  answers: { effort: number | null; feeling: number | null; pain: boolean },
+): { rpe?: number; feeling?: number; pain?: boolean } {
+  const changes: { rpe?: number; feeling?: number; pain?: boolean } = {};
+  const shownEffort = workout.rpe !== null && workout.rpe !== undefined ? Math.round(workout.rpe) : null;
+  if (answers.effort !== null && answers.effort !== shownEffort) changes.rpe = answers.effort;
+  if (answers.feeling !== null && answers.feeling !== (workout.feeling ?? null)) changes.feeling = answers.feeling;
+  if (answers.pain !== workout.pain) changes.pain = answers.pain;
+  return changes;
+}

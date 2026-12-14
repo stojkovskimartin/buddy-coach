@@ -1,10 +1,15 @@
 import type { ActivityType, TrainingLoad, Workout, WorkoutFeedback, WorkoutIn } from "@buddy/api-client";
 import {
+  AVG_HR_RANGE,
+  DISTANCE_KM_RANGE,
+  EFFORT_VALUES,
   SCALE_VALUES,
+  feedbackChanges,
   localStartedAt,
   localTime,
   localToday,
   mkNumber,
+  parseOptionalNumber,
   parseWorkoutMinutes,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -16,7 +21,6 @@ import { shortDay } from "../lib/greeting";
 import { errorMessage, useSession } from "../lib/session";
 import { monthOf, monthRange, shiftMonth } from "../lib/training";
 
-const EFFORT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 /**
  * Log a session in a few taps and look back month by month: feedback and delete per workout.
@@ -178,10 +182,20 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
       setError(t.training.future);
       return;
     }
+    const km = parseOptionalNumber(distance, DISTANCE_KM_RANGE);
+    if (km === null) {
+      setError(t.training.distanceError);
+      return;
+    }
+    const hr = parseOptionalNumber(avgHr, AVG_HR_RANGE);
+    if (hr === null) {
+      setError(t.training.avgHrError);
+      return;
+    }
     const workout: WorkoutIn = { activity, started_at: startedAt, duration_min: duration };
     if (effort !== null) workout.rpe = effort;
-    if (distance) workout.distance_km = Number(distance.replace(",", "."));
-    if (avgHr) workout.avg_hr = Number(avgHr);
+    if (km !== undefined) workout.distance_km = km;
+    if (hr !== undefined) workout.avg_hr = hr;
     if (feeling !== null) workout.feeling = feeling;
     if (pain) workout.pain = true;
     setError(null);
@@ -250,18 +264,12 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
         <div className="grid">
           <label>
             {t.training.distance}
-            <input
-              type="number"
-              min={0}
-              max={1000}
-              step={0.01}
-              value={distance}
-              onChange={(e) => setDistance(e.target.value)}
-            />
+            {/* Text, so a decimal comma reaches the shared check instead of being dropped. */}
+            <input type="text" inputMode="decimal" value={distance} onChange={(e) => setDistance(e.target.value)} />
           </label>
           <label>
             {t.training.avgHr}
-            <input type="number" min={30} max={230} step={1} value={avgHr} onChange={(e) => setAvgHr(e.target.value)} />
+            <input type="text" inputMode="numeric" value={avgHr} onChange={(e) => setAvgHr(e.target.value)} />
           </label>
         </div>
         <details>
@@ -478,12 +486,8 @@ function FeedbackForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    // Only what changed is sent: an untouched device RPE (e.g. 6.5) is never rounded, and an
-    // empty answer never clears a rating.
-    const feedback: WorkoutFeedback = {};
-    if (effort !== null && effort !== initialEffort) feedback.rpe = effort;
-    if (feeling !== null && feeling !== (workout.feeling ?? null)) feedback.feeling = feeling;
-    if (pain !== workout.pain) feedback.pain = pain;
+    // Only what changed is sent (an untouched device RPE is never rounded).
+    const feedback: WorkoutFeedback = feedbackChanges(workout, { effort, feeling, pain });
     if (Object.keys(feedback).length === 0) {
       onDone(false); // nothing changed: nothing to send
       return;

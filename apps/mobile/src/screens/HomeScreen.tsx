@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from "rea
 import {
   AccessibilityInfo,
   Alert,
+  BackHandler,
   KeyboardAvoidingView,
   RefreshControl,
   ScrollView,
@@ -60,6 +61,7 @@ export function HomeScreen({
   const positions = useRef({ checkin: 0, weight: 0 });
   const checkinHeading = useRef<ComponentRef<typeof Text>>(null);
   const weightHeading = useRef<ComponentRef<typeof Text>>(null);
+  const sessionHeading = useRef<ComponentRef<typeof Text>>(null);
 
   /** Scroll to a card on this screen and move the screen reader to its heading. */
   function goTo(y: number, heading: ComponentRef<typeof Text> | null) {
@@ -95,6 +97,27 @@ export function HomeScreen({
     else void load();
     shown.current = true;
   }, [active, load, reload]);
+
+  /** Close Training and give the screen reader back the card it belongs to. */
+  const closeTraining = useCallback(() => {
+    setTraining(false);
+    // After Today is shown again (the next frame), not while it is still hidden.
+    setTimeout(() => {
+      if (sessionHeading.current) AccessibilityInfo.sendAccessibilityEvent(sessionHeading.current, "focus");
+    }, 0);
+  }, []);
+
+  // Android's back button closes an open screen on top of Today instead of leaving the app.
+  const closeProfile = useCallback(() => setEditingProfile(false), []);
+  const overlay = training ? closeTraining : editingProfile ? closeProfile : null;
+  useEffect(() => {
+    if (!overlay || !active) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      overlay();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [overlay, active]);
 
   /** Achieved or abandoned, after the user confirms; the goal then leaves the active list. */
   function changeStatus(goal: Goal, status: "achieved" | "abandoned") {
@@ -164,8 +187,7 @@ export function HomeScreen({
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
       {training && (
         <TrainingScreen
-          today={serverToday}
-          onClose={() => setTraining(false)}
+          onClose={closeTraining}
           onChanged={() => setWorkoutChanges((n) => n + 1)}
         />
       )}
@@ -200,6 +222,7 @@ export function HomeScreen({
           reloadKey={reloads + workoutChanges}
           onDay={setServerToday}
           onLogWorkout={() => setTraining(true)}
+          headingRef={sessionHeading}
         />
         {profile && <TargetsCard reloadKey={reloads} />}
         <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>

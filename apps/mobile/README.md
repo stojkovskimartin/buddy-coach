@@ -12,11 +12,11 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   "Achieved" / "Abandon" per goal after a confirmation.
 - **Training** (from Today: the "Log a workout" quick action or the button on "Today's
   training") – log a workout by hand with the web's fields and limits: activity, minutes
-  (1–1440), date (the server's today to start with) and time, effort 1–10, average heart rate,
-  distance where the activity has one, feeling and pain folded away; nothing in the future. The
-  last 4 weeks below, typed-in and synced alike, with "Feedback" (effort, feeling, pain) and
-  "Delete" after a confirmation. Saving, rating or deleting refreshes today's training card;
-  "Back to Today" returns to where you were.
+  (1–1440), date (this phone's day to start with) and time, effort 1–10, average heart rate,
+  distance, feeling and pain folded away; nothing in the future. The last 4 weeks below,
+  typed-in and synced alike, with "Feedback" (effort, feeling, pain) and "Delete" after a
+  confirmation. Saving, rating or deleting refreshes today's training card; "Back to Today" or
+  Android's back button returns to where you were (the back button also closes the profile).
 - **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
   time with the web's fields and limits, adults only; the time zone comes from the phone and the
   language from the app; editing keeps both.
