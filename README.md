@@ -12,7 +12,7 @@ Current status, next steps and how to run everything: **[docs/PROGRESS.md](docs/
 
 | Path | What it is | Stack | Status |
 | --- | --- | --- | --- |
-| `services/api` | Backend: REST API, domain modules, coach agent network | Python 3.13, FastAPI, SQLAlchemy 2 (async), Alembic | in progress |
+| `services/api` | Backend: REST API, domain modules, coach agent network | Python 3.15, FastAPI, SQLAlchemy 2 (async), Alembic | in progress |
 | `apps/web` | Web app (dashboard, coach chat, logging) | React 19, TypeScript, Vite | in progress |
 | `apps/mobile` | iOS and Android app (HealthKit, Health Connect, camera) | Expo / React Native, TypeScript | in progress |
 | `packages/api-client` | Typed API client generated from the FastAPI OpenAPI spec | TypeScript | done |
@@ -62,7 +62,8 @@ Stop with `Ctrl+C`; `docker compose -f infra/docker-compose.yml down -v` also de
 
 Commands below work once the corresponding path exists (see Status).
 
-Prerequisites: Python 3.13 + [uv](https://docs.astral.sh/uv/), Node 22 + pnpm 10, Docker.
+Prerequisites: Python 3.13 or newer (CI and Docker: 3.15) + [uv](https://docs.astral.sh/uv/), Node 24 + pnpm 12, Docker.
+All versions: [docs/running.md](docs/running.md#versions).
 
 ```bash
 # infrastructure (Postgres + Redis)

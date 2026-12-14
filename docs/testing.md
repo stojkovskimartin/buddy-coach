@@ -7,7 +7,7 @@
 | Agents | `services/api/tests/agents` | scripted LLM (some need Postgres) | agent limits, tool permissions, safety, routing, provider mapping |
 | Integration | `services/api/tests/integration` | Postgres | endpoints, transactions, concurrency, migrations = models |
 | Client | `packages/*/src/**/*.test.ts`, `apps/web/src/**/*.test.ts(x)` (Vitest), `apps/mobile/__tests__` (jest-expo) | nothing | API client auth and refresh, web and mobile screens, secure token storage |
-| End-to-end | `apps/web/e2e` (Playwright, Chromium) | Postgres, Python 3.13 + uv, Node 22 + pnpm | every web feature clicked through in a real browser against the real API |
+| End-to-end | `apps/web/e2e` (Playwright, Chromium) | Postgres, Python 3.13+ + uv, Node 24 + pnpm | every web feature clicked through in a real browser against the real API |
 
 ## Principles
 

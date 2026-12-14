@@ -1,9 +1,9 @@
 {
   "name": "buddy-coach",
   "private": true,
-  "packageManager": "pnpm@10.28.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "build": "turbo run build",
@@ -16,13 +16,7 @@
     "api:generate": "pnpm api:export && pnpm --filter @buddy/api-client generate"
   },
   "devDependencies": {
-    "turbo": "^2.5.0",
-    "typescript": "^5.8.0"
-  },
-  "pnpm": {
-    "overrides": {
-      "react": "19.3.0",
-      "react-dom": "19.3.0"
-    }
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3"
   }
 }

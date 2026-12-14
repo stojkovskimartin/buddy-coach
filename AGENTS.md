@@ -10,7 +10,7 @@ Paths are disjoint: every path has exactly one owner. An agent may read anything
 
 | Agent | Owns (writes) | Responsibilities | May not |
 | --- | --- | --- | --- |
-| **Orchestrator** | `.github/**`, `infra/**`, root config files (`package.json`, `turbo.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.npmrc`, dotfiles) | Plan, task breakdown, one branch per task, merges after review, CI and infrastructure | Merge without an approving review and green tests; add feature logic while resolving a merge conflict |
+| **Orchestrator** | `.github/**`, `infra/**`, root config files (`package.json`, `turbo.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, dotfiles) | Plan, task breakdown, one branch per task, merges after review, CI and infrastructure | Merge without an approving review and green tests; add feature logic while resolving a merge conflict |
 | **Architect** | `docs/**`, `AGENTS.md`, `CONTRIBUTING.md`, `services/api/tests/architecture/**` | ADRs, module boundaries, API contracts, data model, architecture tests | Implement features beyond interface stubs |
 | **Backend engineer** | `services/api/**` except `src/buddy_coach/coach/**`, `tests/architecture/**` and `tests/agents/**` | Domain modules, engines, migrations, their unit and integration tests | Touch frontends; read or write another module's tables |
 | **Agent engineer** | `services/api/src/buddy_coach/coach/**`, `services/api/tests/agents/**` | Coach agents, tools, prompts, Safety Guard, their tests | Let an LLM compute numbers that a deterministic engine owns |

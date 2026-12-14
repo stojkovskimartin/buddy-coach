@@ -94,7 +94,7 @@ services:
     # Optional free AI model on the server itself (slow on a small CPU; Ampere A1 only, it needs
     # several GB of memory). Turned on by COMPOSE_PROFILES=ollama in .env (docs/hosting.md).
     # A fixed version; to update, pick the newest from https://github.com/ollama/ollama/releases.
-    image: ollama/ollama:0.40.17
+    image: ollama/ollama:0.40.22
     profiles: ["ollama"]
     volumes:
       - ollama:/root/.ollama
