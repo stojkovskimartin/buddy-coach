@@ -1,11 +1,12 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
+import { INTL_LOCALE } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, space } from "../theme";
-import { CodeField } from "./codeStep";
+import { CodeField, momentText } from "./codeStep";
 import { Button, Card, ErrorBanner, Field, InfoBanner } from "./ui";
 
 type Step =
@@ -14,18 +15,23 @@ type Step =
   | { kind: "setup"; setup: TotpSetup }
   | { kind: "codes"; codes: string[] }
   | { kind: "disable" }
-  | { kind: "renew" };
+  | { kind: "renew" }
+  | { kind: "backup" }
+  | { kind: "backupCode" }
+  | { kind: "backupRemove" };
 
 /**
  * The profile's "Security" section: two-step login with an authenticator app. Turning it on
  * needs the password, then the key (typed in, or the `otpauth://` link opened in the app on this
  * phone) and the app's first code; the ten recovery codes are shown once, with a share button.
  * Turning it off and new codes need the password and a code. While it is off, a short nudge says
- * why to turn it on.
+ * why to turn it on. An open recovery after a lost phone shows its date and a cancel button; the
+ * backup address is added with the password (and a code while two-step login is on) and confirmed
+ * with the code mailed to it (ADR-0018).
  */
 export function SecurityCard() {
   const { api, logout } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const s = t.security;
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -35,6 +41,7 @@ export function SecurityCard() {
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [email, setEmail] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -53,6 +60,7 @@ export function SecurityCard() {
     setInfo(null);
     setPassword("");
     setCode("");
+    setEmail("");
     setSaved(false);
     setStep(next);
   }
@@ -86,6 +94,8 @@ export function SecurityCard() {
   }
 
   const off = status !== null && !status.totp;
+  const backup = status?.backup_email ?? null;
+  const needsCode = status?.totp === true;
 
   return (
     <Card>
@@ -95,6 +105,26 @@ export function SecurityCard() {
       <Text style={styles.subheading}>{off && step.kind === "idle" ? s.nudgeTitle : s.twoStep}</Text>
       <ErrorBanner message={error} />
       <InfoBanner message={info} />
+
+      {status?.recovery && step.kind === "idle" && (
+        <View accessibilityLabel={s.recoveryTitle} style={styles.request}>
+          <Text style={styles.subheading}>{s.recoveryTitle}</Text>
+          <Text style={styles.body}>
+            {s.recoveryText(momentText(new Date(status.recovery.eligible_at), INTL_LOCALE[locale]))}
+          </Text>
+          <Button
+            label={s.recoveryCancel}
+            busy={busy}
+            onPress={() =>
+              void run(async () => {
+                await api.cancelMfaRecovery();
+                await load();
+                setInfo(s.recoveryCancelled);
+              })
+            }
+          />
+        </View>
+      )}
 
       {status && step.kind === "idle" && (
         <>
@@ -109,6 +139,103 @@ export function SecurityCard() {
           ) : (
             <Button label={s.enable} onPress={() => go({ kind: "password" })} />
           )}
+        </>
+      )}
+
+      {status && step.kind === "idle" && (
+        <View style={styles.section}>
+          <Text style={styles.subheading}>{s.backupTitle}</Text>
+          <Text style={styles.label}>{s.backupText}</Text>
+          <Text style={styles.body}>
+            {!backup ? s.backupNone : backup.verified ? s.backupVerified(backup.address) : s.backupPending(backup.address)}
+          </Text>
+          {backup && !backup.verified && (
+            <Button label={s.backupEnterCode} onPress={() => go({ kind: "backupCode" })} />
+          )}
+          <Button
+            variant="secondary"
+            label={backup ? s.backupChange : s.backupAdd}
+            onPress={() => go({ kind: "backup" })}
+          />
+          {backup && <Button variant="secondary" label={s.backupRemove} onPress={() => go({ kind: "backupRemove" })} />}
+        </View>
+      )}
+
+      {(step.kind === "backup" || step.kind === "backupRemove") && (
+        <>
+          <Text style={styles.subheading}>{step.kind === "backup" ? s.backupTitle : s.backupRemove}</Text>
+          {step.kind === "backup" && (
+            <Field
+              label={s.backupEmail}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+            />
+          )}
+          <Field
+            label={t.login.password}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            value={password}
+            onChangeText={setPassword}
+          />
+          {needsCode && (
+            <Field
+              label={s.codeOrRecovery}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              maxLength={32}
+              value={code}
+              onChangeText={setCode}
+            />
+          )}
+          <Button
+            variant={step.kind === "backup" ? "primary" : "secondary"}
+            label={step.kind === "backup" ? s.backupSend : s.backupRemove}
+            busy={busy}
+            disabled={!password || (needsCode && !code.trim()) || (step.kind === "backup" && !email.trim())}
+            onPress={() =>
+              void run(async () => {
+                const secondFactor = needsCode ? code : undefined;
+                if (step.kind === "backup") {
+                  await api.setBackupEmail(email.trim(), password, secondFactor);
+                  go({ kind: "backupCode" });
+                } else {
+                  await api.removeBackupEmail(password, secondFactor);
+                  go({ kind: "idle" });
+                }
+                await load();
+              })
+            }
+          />
+          <Button variant="secondary" label={t.cancel} onPress={() => go({ kind: "idle" })} />
+        </>
+      )}
+
+      {step.kind === "backupCode" && (
+        <>
+          <Text style={styles.body}>{s.backupCodeText}</Text>
+          <CodeField value={code} onChange={setCode} />
+          <Button
+            label={s.backupConfirm}
+            busy={busy}
+            disabled={code.length !== 6}
+            onPress={() =>
+              void run(async () => {
+                await api.verifyBackupEmail(code);
+                go({ kind: "idle" });
+                setInfo(s.backupDone);
+                await load();
+              })
+            }
+          />
+          <Button variant="secondary" label={t.cancel} onPress={() => go({ kind: "idle" })} />
         </>
       )}
 
@@ -207,6 +334,7 @@ export function SecurityCard() {
         <>
           <Text style={styles.subheading}>{s.codesTitle}</Text>
           <Text style={styles.body}>{s.codesText}</Text>
+          {status?.totp === false && <Text style={styles.label}>{s.enabledWindow}</Text>}
           <View accessibilityLabel={s.codesTitle} style={styles.codes}>
             {step.codes.map((recoveryCode) => (
               <Text key={recoveryCode} selectable style={styles.mono}>
@@ -252,6 +380,8 @@ const styles = StyleSheet.create({
   label: { fontSize: font.small, color: colors.muted },
   mono: { fontSize: font.body, fontFamily: "monospace", color: colors.text },
   codes: { gap: space.xs },
+  section: { gap: space.sm },
+  request: { gap: space.sm, borderLeftWidth: 4, borderLeftColor: colors.danger, paddingLeft: space.sm },
   check: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: TOUCH_TARGET },
   box: {
     width: 24,

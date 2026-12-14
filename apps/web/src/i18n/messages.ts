@@ -506,6 +506,19 @@ const en = {
     confirm: "Continue",
     wrongCode: "The code is wrong. Check that your phone's clock is right, wait for the next code or use a recovery code.",
     expired: "This took too long. Start again.",
+    lostLink: "Lost your phone and recovery codes?",
+    lostTitle: "Lost your phone and recovery codes",
+    lostText:
+      "We can remove two-step login after a wait of 7 days. Your e-mail address and your backup address " +
+      "are told at once; logging in with the app or a recovery code, or cancelling in Settings, stops it.",
+    lostStart: "Start the 7-day wait",
+    lostPending: (date: string) =>
+      `From ${date}, choose "Forgot password" and set a new password with the e-mailed code: this removes ` +
+      "two-step login. We sent the date by e-mail too.",
+    lostReady:
+      'The wait is over: choose "Forgot password" and set a new password with the e-mailed code. This ' +
+      "removes two-step login.",
+    lostBack: "Back to the code",
   },
   security: {
     title: "Two-step login",
@@ -541,6 +554,32 @@ const en = {
     fileTitle: "Buddy Coach recovery codes",
     fileText: "Each code works once, if you cannot use your authenticator app.",
     loggedOut: "Two-step login was changed and every device was logged out. Log in again.",
+    enabledWindow:
+      "For the next 7 days a password reset by e-mail still turns two-step login off, so nobody who got " +
+      "into your account can lock you out. After that a reset also needs the app or a recovery code.",
+    recoveryTitle: "Request to remove two-step login",
+    recoveryText: (date: string) =>
+      `Someone said the phone and the recovery codes were lost. From ${date} a password reset by e-mail ` +
+      "removes two-step login. If this was not you, cancel it and change your password.",
+    recoveryCancel: "Cancel the request",
+    recoveryCancelled: "The request was cancelled.",
+    backupTitle: "Backup e-mail",
+    backupText:
+      "Gets the security notices and password reset codes too. It is never used to log in and never " +
+      "replaces two-step login.",
+    backupNone: "No backup address yet.",
+    backupPending: (address: string) => `${address}: waiting for the code we sent there.`,
+    backupVerified: (address: string) => `${address}: confirmed.`,
+    backupAdd: "Add a backup e-mail",
+    backupChange: "Change",
+    backupRemove: "Remove",
+    backupRemoveButton: "Remove the backup e-mail",
+    backupEmail: "Backup e-mail address",
+    backupSend: "Send the code",
+    backupCodeText: "Enter the 6-digit code we sent to the backup address.",
+    backupEnterCode: "Enter the code",
+    backupConfirm: "Confirm",
+    backupDone: "The backup address is confirmed.",
   },
   settings: {
     title: "Settings",
@@ -611,7 +650,9 @@ const en = {
     whatTitle: "What is processed",
     what: [
       "Your account: email address, and your password stored only as a hash. With two-step login also " +
-        "your authenticator app's key (encrypted) and your recovery codes (only as hashes).",
+        "your authenticator app's key (encrypted) and your recovery codes (only as hashes). If you add a " +
+        "backup e-mail address, that address too: it gets only security notices and password reset codes. " +
+        "If you ask to remove two-step login after losing your phone, the dates of that request.",
       "Your profile and goals: birth year, sex, height, weight, experience, training time, coach style.",
       "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, heart rate values), " +
         "workouts, your food diary, and meal, progress and profile photos.",
@@ -690,6 +731,8 @@ const en = {
     mfa_expired: "",
     mfa_already_enabled: "",
     mfa_not_enabled: "",
+    backup_email_same: "",
+    recovery_needs_account_address: "",
     provider_error: "",
     reconnect_required: "",
     recognition_busy: "",
@@ -1190,6 +1233,20 @@ const mk: Messages = {
       "Кодот не е точен. Провери дали часовникот на телефонот е точен, почекај го следниот код или " +
       "користи код за обнова.",
     expired: "Ова траеше предолго. Почни одново.",
+    lostLink: "Ги изгуби телефонот и кодовите за обнова?",
+    lostTitle: "Изгубени телефон и кодови за обнова",
+    lostText:
+      "Можеме да ја отстраниме најавата во два чекора по 7 дена чекање. Твојата е-пошта и резервната " +
+      "адреса веднаш се известуваат; најава со апликацијата или со код за обнова, или откажување во " +
+      "Поставки, го запира тоа.",
+    lostStart: "Почни го чекањето од 7 дена",
+    lostPending: (date) =>
+      `Од ${date} избери „Заборавена лозинка“ и постави нова лозинка со кодот од е-пошта: тоа ја ` +
+      "отстранува најавата во два чекора. Датумот го испративме и по е-пошта.",
+    lostReady:
+      "Чекањето заврши: избери „Заборавена лозинка“ и постави нова лозинка со кодот од е-пошта. Тоа ја " +
+      "отстранува најавата во два чекора.",
+    lostBack: "Назад кон кодот",
   },
   security: {
     title: "Најава во два чекора",
@@ -1225,6 +1282,33 @@ const mk: Messages = {
     fileTitle: "Кодови за обнова за Buddy Coach",
     fileText: "Секој код важи еднаш, ако не можеш да ја користиш апликацијата за автентикација.",
     loggedOut: "Најавата во два чекора е променета и сите уреди се одјавени. Најави се повторно.",
+    enabledWindow:
+      "Следните 7 дена нова лозинка преку е-пошта сè уште ја исклучува најавата во два чекора, па никој " +
+      "што влегол во твојата сметка не може да те заклучи надвор. Потоа за нова лозинка е потребна и " +
+      "апликацијата или код за обнова.",
+    recoveryTitle: "Барање за отстранување на најавата во два чекора",
+    recoveryText: (date) =>
+      `Некој рече дека телефонот и кодовите за обнова се изгубени. Од ${date} нова лозинка преку е-пошта ` +
+      "ја отстранува најавата во два чекора. Ако тоа не беше ти, откажи го и смени ја лозинката.",
+    recoveryCancel: "Откажи го барањето",
+    recoveryCancelled: "Барањето е откажано.",
+    backupTitle: "Резервна е-пошта",
+    backupText:
+      "Добива и безбедносни известувања и кодови за нова лозинка. Со неа никогаш не се најавува и никогаш " +
+      "не ја заменува најавата во два чекора.",
+    backupNone: "Сè уште нема резервна адреса.",
+    backupPending: (address) => `${address}: го чека кодот што го испративме таму.`,
+    backupVerified: (address) => `${address}: потврдена.`,
+    backupAdd: "Додај резервна е-пошта",
+    backupChange: "Промени",
+    backupRemove: "Отстрани",
+    backupRemoveButton: "Отстрани ја резервната е-пошта",
+    backupEmail: "Резервна адреса за е-пошта",
+    backupSend: "Испрати го кодот",
+    backupCodeText: "Внеси го кодот од 6 цифри што го испративме на резервната адреса.",
+    backupEnterCode: "Внеси го кодот",
+    backupConfirm: "Потврди",
+    backupDone: "Резервната адреса е потврдена.",
   },
   settings: {
     title: "Поставки",
@@ -1304,7 +1388,9 @@ const mk: Messages = {
     whatTitle: "Што се обработува",
     what: [
       "Твојата сметка: адреса за е-пошта и лозинката, зачувана само како хеш. Со најава во два чекора и " +
-        "клучот на апликацијата за автентикација (шифриран) и кодовите за обнова (само како хеш).",
+        "клучот на апликацијата за автентикација (шифриран) и кодовите за обнова (само како хеш). Ако " +
+        "додадеш резервна е-пошта, и таа адреса: добива само безбедносни известувања и кодови за нова " +
+        "лозинка. Ако побараш отстранување на најавата во два чекора по изгубен телефон, датумите на тоа барање.",
       "Твојот профил и цели: година на раѓање, пол, висина, тежина, искуство, време за тренинг, стил на тренерот.",
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
         "вредности на пулсот), тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
@@ -1388,6 +1474,8 @@ const mk: Messages = {
     mfa_expired: "Ова траеше предолго. Почни одново.",
     mfa_already_enabled: "Најавата во два чекора е веќе вклучена.",
     mfa_not_enabled: "Најавата во два чекора е исклучена.",
+    backup_email_same: "Резервната адреса мора да се разликува од адресата на сметката.",
+    recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
     recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",

@@ -179,10 +179,11 @@ export async function logInToSecondStep(page: Page, email: string, password = PA
 }
 
 /** Make an account's two-step login 8 days old, so a password reset still asks for it (one
- * turned on within 7 days is removed by a reset, ADR-0017). */
-export function ageTwoStep(email: string): void {
+ * turned on within 7 days is removed by a reset, ADR-0017); with `"recovery"`, move its open
+ * recovery after a lost phone 8 days back, so its wait is over (ADR-0018). */
+export function ageTwoStep(email: string, what: "factor" | "recovery" = "factor"): void {
   const script = join(dirname(fileURLToPath(import.meta.url)), "age_second_factor.py");
-  execFileSync("uv", ["run", "--project", API_DIR, "python", script, email], {
+  execFileSync("uv", ["run", "--project", API_DIR, "python", script, email, what], {
     cwd: WORK_DIR,
     env: { ...process.env, ...apiEnv },
     stdio: ["ignore", "inherit", "inherit"],

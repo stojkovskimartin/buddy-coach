@@ -17,6 +17,14 @@ MFA_MAX_ATTEMPTS = 5  # wrong second-factor codes before a login or reset challe
 # e-mailed code alone (someone who took over the account cannot lock the owner out); older,
 # the reset needs the second factor (owner decision, ADR-0017).
 MFA_RESET_GRACE = timedelta(days=7)
+# Lost phone and recovery codes: a recovery started on the second-factor step lets a password
+# reset with the e-mailed code alone remove two-step login after this wait, during which notices
+# go to both addresses and a login with the second factor cancels it (owner decision, ADR-0018).
+MFA_RECOVERY_WAIT = timedelta(days=7)
+# An unconfirmed backup address goes with the nightly clean-up once its code is long gone;
+# cancelled and completed recoveries stay this long for the export, then go too.
+UNCONFIRMED_BACKUP_TTL = CODE_TTL + timedelta(days=1)
+CLOSED_RECOVERY_RETENTION = timedelta(days=90)
 
 
 class CodePurpose(StrEnum):
@@ -24,6 +32,10 @@ class CodePurpose(StrEnum):
 
     VERIFY = "verify"
     RESET = "reset"
+    BACKUP = "backup"  # confirms the backup address; sent to that address
+    # A reset code sent to the backup address: its own code, so the server knows which inbox
+    # proved itself (the backup inbox never removes or recovers two-step login, ADR-0018).
+    RESET_BACKUP = "reset_bk"
 
 
 class MfaPurpose(StrEnum):
@@ -31,6 +43,8 @@ class MfaPurpose(StrEnum):
 
     LOGIN = "login"
     RESET = "reset"
+    # A reset proven with the code sent to the backup address: it cannot start a recovery.
+    RESET_BACKUP = "reset_bk"
 
 
 class MfaMethod(StrEnum):
@@ -52,6 +66,8 @@ class AttemptAction(StrEnum):
     DELETE_ACCOUNT = "delete_account"
     MFA = "mfa"
     MFA_MANAGE = "mfa_manage"
+    MFA_RECOVERY = "mfa_recovery"
+    BACKUP_EMAIL = "backup_email"
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +96,11 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     AttemptAction.MFA: (Limit(30, _QUARTER), Limit(10, _QUARTER)),
     # Turning 2FA on or off and new recovery codes (each also needs the password).
     AttemptAction.MFA_MANAGE: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
+    # Adding, confirming and removing the backup address (each also needs the password or a
+    # mailed code).
+    AttemptAction.BACKUP_EMAIL: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
+    # Starting a recovery after a lost phone (each start mails both addresses).
+    AttemptAction.MFA_RECOVERY: (Limit(10, _HOUR), Limit(3, _HOUR)),
 }
 # A second, daily limit per account where guessing pays most: a reset code sets the password,
 # and a second-factor code is all that stands between a known password and the account.
@@ -99,3 +120,10 @@ LONGEST_WINDOW = max(
 def normalise_email(email: str) -> str:
     """Emails are compared case-insensitively and without surrounding spaces."""
     return email.strip().lower()
+
+
+def mask_email(email: str) -> str:
+    """An address shown to its owner without spelling it out: first letter of the name, then
+    the domain (``a***@example.com``)."""
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}"

@@ -50,6 +50,13 @@ OPEN = {
     ("POST", f"{V1}/users/me/mfa/totp/confirm"),
     ("POST", f"{V1}/users/me/mfa/totp/disable"),
     ("POST", f"{V1}/users/me/mfa/recovery-codes"),
+    # A lost phone: starting a recovery from the second step, cancelling it, and the backup
+    # address for notices and reset codes protect the account too (ADR-0018).
+    ("POST", f"{V1}/auth/mfa/recovery"),
+    ("POST", f"{V1}/users/me/mfa/recovery/cancel"),
+    ("PUT", f"{V1}/users/me/backup-email"),
+    ("POST", f"{V1}/users/me/backup-email/verify"),
+    ("POST", f"{V1}/users/me/backup-email/remove"),
     # Giving the consent again must always be possible.
     ("GET", f"{V1}/privacy/consents"),
     ("PUT", f"{V1}/privacy/consents/{{purpose}}"),

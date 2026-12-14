@@ -27,8 +27,18 @@
         "type": "object"
       },
       "AccountRecord": {
-        "description": "The account for the data export: never the password hash, tokens or 2FA secrets.",
+        "description": "The account for the data export: never the password hash, tokens, codes or 2FA\nsecrets.",
         "properties": {
+          "backup_email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupEmailRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -49,6 +59,13 @@
               }
             ],
             "title": "Email Verified At"
+          },
+          "mfa_recoveries": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryRecord"
+            },
+            "title": "Mfa Recoveries",
+            "type": "array"
           },
           "two_factor": {
             "$ref": "#/components/schemas/TwoFactorRecord"
@@ -112,6 +129,94 @@
           "authorize_url"
         ],
         "title": "AuthorizeOut",
+        "type": "object"
+      },
+      "BackupEmailIn": {
+        "description": "Add or replace the backup address: the password, and a code from the app or a recovery\ncode while two-step login is on.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed while two-step login is on",
+            "title": "Code"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "BackupEmailIn",
+        "type": "object"
+      },
+      "BackupEmailRecord": {
+        "description": "The backup address in the data export.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "email",
+          "verified_at",
+          "created_at"
+        ],
+        "title": "BackupEmailRecord",
+        "type": "object"
+      },
+      "BackupEmailStatus": {
+        "description": "The backup address, masked, and whether it is confirmed (only then does it get mail).",
+        "properties": {
+          "address": {
+            "description": "Masked, like a***@example.com",
+            "title": "Address",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "verified"
+        ],
+        "title": "BackupEmailStatus",
         "type": "object"
       },
       "CallbackIn": {
@@ -851,6 +956,22 @@
           "password"
         ],
         "title": "DeleteAccountIn",
+        "type": "object"
+      },
+      "EmailCodeIn": {
+        "description": "A 6-digit code from an e-mail.",
+        "properties": {
+          "code": {
+            "description": "The 6-digit code from the e-mail",
+            "pattern": "^\\s*[0-9]{6}\\s*$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "EmailCodeIn",
         "type": "object"
       },
       "EmailRequest": {
@@ -1799,8 +1920,28 @@
         "type": "object"
       },
       "MfaStatusOut": {
-        "description": "Whether two-step login is on, and how many recovery codes are left.",
+        "description": "Whether two-step login is on, how many recovery codes are left, the backup address and\nan open recovery.",
         "properties": {
+          "backup_email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupEmailStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recovery_codes_left": {
             "title": "Recovery Codes Left",
             "type": "integer"
@@ -1815,6 +1956,22 @@
           "recovery_codes_left"
         ],
         "title": "MfaStatusOut",
+        "type": "object"
+      },
+      "MfaTokenIn": {
+        "description": "The ``mfa_token`` of a waiting login or reset step.",
+        "properties": {
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token"
+        ],
+        "title": "MfaTokenIn",
         "type": "object"
       },
       "NutrientTotals": {
@@ -1867,6 +2024,35 @@
           "code"
         ],
         "title": "PasswordAndCodeIn",
+        "type": "object"
+      },
+      "PasswordAndOptionalCodeIn": {
+        "description": "The current password, and a code from the app or a recovery code while two-step login is\non.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed while two-step login is on",
+            "title": "Code"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "PasswordAndOptionalCodeIn",
         "type": "object"
       },
       "PasswordIn": {
@@ -2358,6 +2544,96 @@
           "recovery_codes"
         ],
         "title": "RecoveryCodesOut",
+        "type": "object"
+      },
+      "RecoveryPendingOut": {
+        "description": "A recovery is open: from ``eligible_at`` a password reset with the e-mailed code alone\nremoves two-step login, unless a login with the second factor or the owner cancels it.",
+        "properties": {
+          "eligible_at": {
+            "format": "date-time",
+            "title": "Eligible At",
+            "type": "string"
+          },
+          "status": {
+            "const": "recovery_pending",
+            "default": "recovery_pending",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "eligible_at"
+        ],
+        "title": "RecoveryPendingOut",
+        "type": "object"
+      },
+      "RecoveryRecord": {
+        "description": "A recovery after a lost phone in the data export: its dates only.",
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "eligible_at": {
+            "format": "date-time",
+            "title": "Eligible At",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested_at",
+          "eligible_at",
+          "cancelled_at",
+          "completed_at"
+        ],
+        "title": "RecoveryRecord",
+        "type": "object"
+      },
+      "RecoveryStatus": {
+        "description": "An open recovery after a lost phone and lost recovery codes.",
+        "properties": {
+          "eligible_at": {
+            "description": "From then a password reset with the e-mailed code removes two-step login",
+            "format": "date-time",
+            "title": "Eligible At",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested_at",
+          "eligible_at"
+        ],
+        "title": "RecoveryStatus",
         "type": "object"
       },
       "RefreshRequest": {
@@ -3777,6 +4053,75 @@
           }
         },
         "summary": "Login Mfa",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/mfa/recovery": {
+      "post": {
+        "description": "The phone and the recovery codes are lost: start a recovery from a waiting login or\nreset step (the step is used up). From ``eligible_at`` (7 days) a password reset with the\ncode sent to the account's own address removes two-step login; both addresses are told,\nand a login with the second factor or the owner in the settings cancels it. An open\nrecovery answers its own date. A reset step proven with the backup address's code is\nrefused.",
+        "operationId": "start_recovery_api_v1_auth_mfa_recovery_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryPendingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "mfa_token expired, used or burned (mfa_expired)"
+          },
+          "403": {
+            "description": "A reset proven with the backup address's code (recovery_needs_account_address)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "summary": "Start Recovery",
         "tags": [
           "auth"
         ]
@@ -6606,9 +6951,192 @@
         ]
       }
     },
+    "/api/v1/users/me/backup-email": {
+      "put": {
+        "description": "Add or replace the backup address (the password, and a code from the app or a recovery\ncode while two-step login is on). A code goes to the new address; it gets security notices\nand reset codes once confirmed at ``/users/me/backup-email/verify``. It is never a login\nname and never a second factor.",
+        "operationId": "set_backup_email_api_v1_users_me_backup_email_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupEmailIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "422": {
+            "description": "The account's own address (backup_email_same)"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Backup Email",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/backup-email/remove": {
+      "post": {
+        "description": "Remove the backup address (the password, and a code while two-step login is on).",
+        "operationId": "remove_backup_email_api_v1_users_me_backup_email_remove_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAndOptionalCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Backup Email",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/backup-email/verify": {
+      "post": {
+        "description": "Confirm the backup address with the code sent to it.",
+        "operationId": "verify_backup_email_api_v1_users_me_backup_email_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify Backup Email",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
     "/api/v1/users/me/mfa": {
       "get": {
-        "description": "Whether two-step login is on and how many recovery codes are left.",
+        "description": "Whether two-step login is on, how many recovery codes are left, the backup address\n(masked) and an open recovery with its date.",
         "operationId": "mfa_status_api_v1_users_me_mfa_get",
         "responses": {
           "200": {
@@ -6638,6 +7166,24 @@
       "post": {
         "description": "Ten new recovery codes (the old ones stop working); needs the password and a code from\nthe app or a recovery code.",
         "operationId": "renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6688,6 +7234,55 @@
           }
         ],
         "summary": "Renew Recovery Codes",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/mfa/recovery/cancel": {
+      "post": {
+        "description": "Cancel an open recovery (someone said the phone and the recovery codes are lost); both\naddresses get a notice. 204 also when none is open. No attempt limit: it needs a session,\nand only an open recovery (limited to start) sends mail.",
+        "operationId": "cancel_recovery_api_v1_users_me_mfa_recovery_cancel_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Recovery",
         "tags": [
           "auth",
           "users"

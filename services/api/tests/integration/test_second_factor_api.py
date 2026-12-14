@@ -36,6 +36,7 @@ EMAIL = "athlete@example.com"
 NEW_PASSWORD = "a-brand-new-password"
 WEB = {"Origin": "http://localhost:5173"}
 LOGIN = {"email": EMAIL, "password": DEFAULT_PASSWORD}
+NO_BACKUP = {"backup_email": None, "recovery": None}
 
 
 async def _login(client: httpx.AsyncClient, password: str = DEFAULT_PASSWORD) -> httpx.Response:
@@ -126,7 +127,7 @@ async def test_login_without_2fa_answers_tokens_marked_ok(client: httpx.AsyncCli
         "/api/v1/users/me/mfa",
         headers={"Authorization": f"Bearer {phone.json()['access_token']}"},
     )
-    assert status.json() == {"totp": False, "recovery_codes_left": 0}
+    assert status.json() == {**NO_BACKUP, "totp": False, "recovery_codes_left": 0}
 
 
 # --- turning it on -----------------------------------------------------------------------------
@@ -170,7 +171,7 @@ async def test_enrolment_needs_the_password_and_a_first_code(
     codes = confirmed.json()["recovery_codes"]
     assert len(codes) == len(set(codes)) == 10
     status = await client.get("/api/v1/users/me/mfa", headers=headers)
-    assert status.json() == {"totp": True, "recovery_codes_left": 10}
+    assert status.json() == {**NO_BACKUP, "totp": True, "recovery_codes_left": 10}
 
     again = await client.post(
         "/api/v1/users/me/mfa/totp", json={"password": DEFAULT_PASSWORD}, headers=headers
@@ -370,7 +371,7 @@ async def test_a_recovery_code_works_once_and_says_how_many_are_left(
         "/api/v1/users/me/mfa",
         headers={"Authorization": f"Bearer {login.json()['access_token']}"},
     )
-    assert status.json() == {"totp": True, "recovery_codes_left": 8}
+    assert status.json() == {**NO_BACKUP, "totp": True, "recovery_codes_left": 8}
 
 
 # --- password reset with 2FA -------------------------------------------------------------------
@@ -465,6 +466,7 @@ async def test_turning_2fa_off_needs_the_password_and_a_code(client: httpx.Async
 
     assert off.status_code == 204
     assert (await client.get("/api/v1/users/me/mfa", headers=headers)).json() == {
+        **NO_BACKUP,
         "totp": False,
         "recovery_codes_left": 0,
     }
@@ -611,6 +613,7 @@ async def test_a_reset_removes_2fa_turned_on_less_than_seven_days_ago(
     if removed:  # someone who took over the account cannot lock the owner out
         assert reset.json() == {"status": "ok"}
         assert (await client.get("/api/v1/users/me/mfa", headers=headers)).json() == {
+            **NO_BACKUP,
             "totp": False,
             "recovery_codes_left": 0,
         }
@@ -663,7 +666,9 @@ async def test_the_same_code_twice_at_once_logs_in_once(client: httpx.AsyncClien
 
     answers = await asyncio.gather(_mfa(client, first, code), _mfa(client, second, code))
 
-    assert sorted(a.status_code for a in answers) == [200, 400]
+    # The second waits on the TOTP row; by then the login has used up every waiting step of the
+    # account, so it is refused as expired (a code is never accepted twice either way).
+    assert sorted(a.status_code for a in answers) == [200, 401]
 
 
 async def test_secrets_and_tokens_are_never_cached(client: httpx.AsyncClient) -> None:

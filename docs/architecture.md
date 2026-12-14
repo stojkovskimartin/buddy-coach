@@ -137,6 +137,15 @@ Accounts v2 (ADR-0011) lives in `identity`:
   (comment in `identity/service.py`). The daily `mfa` limit counts only wrong codes
   (`AttemptLimiter.record_failure`). `core/middleware.py` adds `Cache-Control: no-store` to
   `/api/v1/auth/*` and `/api/v1/users/me/mfa*`.
+- Backup address and recovery (ADR-0018): `identity_backup_emails` (one per account, confirmed with
+  a `backup` e-mail code, unconfirmed again when two-step login is turned on) gets every security
+  notice (`IdentityService._notify`) and a `reset_bk` reset code of its own, whose challenge
+  (purpose `reset_bk`) only the second factor finishes;
+  `identity_mfa_recoveries` holds recoveries after a lost phone (`eligible_at` 7 days after the
+  start, one open per account by a partial unique index, closed ones kept for the export).
+  `reset_password` removes the second factor once the open recovery is eligible; a login with
+  the second factor, turning it off or the owner cancels it. Both follow the TOTP row in the lock
+  order. The service reads the time from `core.clock.utcnow` (frozen in tests).
 - Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
   account (reset also per day), counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
   a count; upserted atomically, committed before the action runs so failures count). Over the

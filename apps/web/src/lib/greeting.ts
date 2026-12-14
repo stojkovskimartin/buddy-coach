@@ -25,6 +25,11 @@ export function shortDay(day: string, locale = "en-GB"): string {
   });
 }
 
+/** "21 December 2026 at 09:30" in the device's time zone (when a recovery becomes possible). */
+export function momentText(at: Date, locale = "en-GB"): string {
+  return at.toLocaleString(locale, { dateStyle: "long", timeStyle: "short" });
+}
+
 const SKIP_KEY = "buddy-checkin-skipped";
 
 /** True when the athlete chose "Not now" for today's check-in on this device. */

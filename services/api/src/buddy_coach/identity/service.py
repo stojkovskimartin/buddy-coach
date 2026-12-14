@@ -9,11 +9,12 @@ import secrets
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buddy_coach.core import clock
 from buddy_coach.core.config import Settings
 from buddy_coach.core.errors import (
     AuthenticationError,
@@ -21,6 +22,7 @@ from buddy_coach.core.errors import (
     DomainError,
     NotFoundError,
     PermissionDeniedError,
+    ValidationFailedError,
 )
 from buddy_coach.core.events import EventBus
 from buddy_coach.core.mail import MailLocale, MailMessage, Outbox
@@ -42,30 +44,51 @@ from buddy_coach.core.security import (
     verify_password,
 )
 from buddy_coach.identity.domain import (
+    CLOSED_RECOVERY_RETENTION,
     CODE_DIGITS,
     CODE_MAX_ATTEMPTS,
     CODE_RESEND_COOLDOWN,
     CODE_TTL,
     LONGEST_WINDOW,
     MFA_MAX_ATTEMPTS,
+    MFA_RECOVERY_WAIT,
     MFA_RESET_GRACE,
+    UNCONFIRMED_BACKUP_TTL,
     CodePurpose,
     MfaMethod,
     MfaPurpose,
+    mask_email,
     normalise_email,
 )
 from buddy_coach.identity.events import UserRegistered
 from buddy_coach.identity.mails import (
     account_exists_mail,
+    backup_removed_mail,
+    backup_set_mail,
+    backup_verify_mail,
     mfa_disabled_mail,
     mfa_enabled_mail,
+    password_reset_mail,
+    recovery_cancelled_mail,
     recovery_code_used_mail,
+    recovery_completed_mail,
+    recovery_started_mail,
     reset_mail,
     verify_mail,
 )
 from buddy_coach.identity.models import MfaChallenge, User
 from buddy_coach.identity.repository import IdentityRepository
-from buddy_coach.identity.schemas import AccountRecord, CurrentUser, TokenPair, TwoFactorRecord
+from buddy_coach.identity.schemas import (
+    AccountRecord,
+    BackupEmailRecord,
+    BackupEmailStatus,
+    CurrentUser,
+    MfaStatusOut,
+    RecoveryRecord,
+    RecoveryStatus,
+    TokenPair,
+    TwoFactorRecord,
+)
 from buddy_coach.identity.totp import (
     looks_like_totp,
     matching_step,
@@ -136,6 +159,29 @@ class MfaNotEnabledError(ConflictError):
     title = "Two-step login is off"
 
 
+class RecoveryNeedsAccountAddressError(PermissionDeniedError):
+    """A reset proven with the code sent to the backup address cannot start a recovery: only
+    the account's own address (or the password) can."""
+
+    code = "recovery_needs_account_address"
+    title = "Use the account's address"
+
+
+class BackupEmailSameError(ValidationFailedError):
+    """The backup address is the account's own address."""
+
+    code = "backup_email_same"
+    title = "Same address"
+
+
+@dataclass(frozen=True, slots=True)
+class _Proof:
+    """The second factor was proven in the settings; ``left`` is the recovery codes left when
+    one was used."""
+
+    left: int | None
+
+
 @dataclass(frozen=True, slots=True)
 class MfaChallengeIssued:
     """The first step was right; the second factor finishes it with ``mfa_token``."""
@@ -147,10 +193,13 @@ class MfaChallengeIssued:
 LoginResult = TokenPair | MfaChallengeIssued
 """Tokens, or a challenge when the account has two-step login."""
 
-# Lock order for one account's second factor, everywhere: first its `identity_totp` row
-# (`get_totp`, SELECT ... FOR UPDATE), then its challenges, then its recovery codes. Deletes run
-# after those locks and in that order too (`delete_second_factor`), so two requests for the same
-# account never wait on each other in opposite orders.
+# Lock order for one account: every path that locks or changes its second factor, waiting
+# challenges, recovery codes, recovery or backup address first takes its `identity_totp` row
+# (`get_totp`, SELECT ... FOR UPDATE). Holding that row serialises those paths, so the rows they
+# touch after it (challenges, recovery codes, the open recovery, the backup address) cannot
+# deadlock whatever their order. Without a TOTP row (two-step login never set up) nothing is
+# locked first; those paths then change one backup-address row at most (an upsert or a delete)
+# and take no other lock that could wait on it. Status and export read without locks.
 
 CODE_KEY_LABEL = "buddy-coach/email-codes/v1"
 TOTP_KEY_LABEL = "buddy-coach/totp/v1"
@@ -242,7 +291,7 @@ class IdentityService:
         if not await self._use_code(user.id, CodePurpose.VERIFY, code):
             await self._session.commit()  # the counted attempt
             raise InvalidCodeError(INVALID_CODE)
-        user.email_verified_at = user.email_verified_at or datetime.now(UTC)
+        user.email_verified_at = user.email_verified_at or clock.utcnow()
         pair = await self._issue_pair(user.id)
         await self._session.commit()
         logger.info("email_verified", extra={"user_id": str(user.id)})
@@ -268,9 +317,18 @@ class IdentityService:
             await self._look_up_code_anyway(CodePurpose.RESET)
             return
         code = await self._new_code_after_cooldown(user.id, CodePurpose.RESET)
+        backup = await self._repo.verified_backup_email(user.id)
+        # The backup address gets a code of its own, so a reset tells which inbox proved itself.
+        backup_code = (
+            await self._new_code_after_cooldown(user.id, CodePurpose.RESET_BACKUP)
+            if backup
+            else None
+        )
         await self._session.commit()
         if code:
             self._send(reset_mail(user.email, code, locale))
+        if backup and backup_code:
+            self._send(reset_mail(backup, backup_code, locale))
 
     async def reset_password(
         self, email: str, code: str, new_password: str, locale: MailLocale = "en"
@@ -281,30 +339,58 @@ class IdentityService:
         With two-step login turned on at least MFA_RESET_GRACE ago, the code is used up but
         nothing changes yet: the new password's hash waits on a challenge, returned here, for
         ``complete_reset``. Turned on more recently, the reset also removes it (and says so by
-        mail): someone who took over the account and turned it on cannot lock the owner out."""
+        mail): someone who took over the account and turned it on cannot lock the owner out.
+        After a recovery's wait (``start_recovery``) the reset removes it too. Both need the
+        code sent to the account's own address: a code from the backup address always leaves
+        two-step login to the second factor. Every reset sends a notice to the account's
+        addresses."""
         user = await self._repo.get_user_by_email(normalise_email(email))
         if user is None or not user.is_active:
             await self._look_up_code_anyway(CodePurpose.RESET)
             raise InvalidCodeError(INVALID_CODE)
-        if not await self._use_code(user.id, CodePurpose.RESET, code):
-            await self._session.commit()
+        via_backup = False
+        if await self._use_code(user.id, CodePurpose.RESET, code):
+            await self._repo.delete_code(user.id, CodePurpose.RESET_BACKUP)
+        elif await self._use_code(user.id, CodePurpose.RESET_BACKUP, code):
+            via_backup = True
+            await self._repo.delete_code(user.id, CodePurpose.RESET)
+        else:
+            await self._session.commit()  # the counted attempts
             raise InvalidCodeError(INVALID_CODE)
         new_hash = hash_password(new_password)
-        now = datetime.now(UTC)
+        now = clock.utcnow()
         factor = await self._repo.get_totp(user.id)  # locked first (lock order above)
         confirmed_at = factor.confirmed_at if factor is not None else None
-        if confirmed_at is not None and now - confirmed_at >= MFA_RESET_GRACE:
-            challenge = await self._new_challenge(user.id, MfaPurpose.RESET, new_hash)
+        if confirmed_at is not None and via_backup:
+            # The backup inbox never removes or recovers two-step login: the factor decides.
+            challenge = await self._new_challenge(user.id, MfaPurpose.RESET_BACKUP, new_hash)
             await self._session.commit()
             return challenge
+        recovery = await self._repo.open_recovery(user.id) if confirmed_at is not None else None
+        if confirmed_at is not None and now - confirmed_at >= MFA_RESET_GRACE:
+            if recovery is None or now < recovery.eligible_at:
+                challenge = await self._new_challenge(user.id, MfaPurpose.RESET, new_hash)
+                await self._session.commit()
+                return challenge
+            # The phone and the codes are lost and the wait is over: the inbox is enough now.
+            await self._repo.delete_second_factor(user.id)
+            recovery.completed_at = now
+            await self._apply_reset(user, new_hash)
+            await self._session.commit()
+            logger.info("mfa_removed_by_recovery", extra={"user_id": str(user.id)})
+            await self._notify(user, lambda to: recovery_completed_mail(to, locale))
+            return None
         if factor is not None:  # turned on within the grace period, or never confirmed
             await self._repo.delete_second_factor(user.id)
+        if recovery is not None:
+            recovery.completed_at = now
         await self._apply_reset(user, new_hash)
         await self._session.commit()
         logger.info("password_reset", extra={"user_id": str(user.id)})
+        await self._password_reset_notice(user, locale)
         if confirmed_at is not None:
             logger.info("mfa_removed_by_reset", extra={"user_id": str(user.id)})
-            self._send(mfa_disabled_mail(user.email, locale))
+            await self._notify(user, lambda to: mfa_disabled_mail(to, locale))
         return None
 
     async def complete_reset(
@@ -312,15 +398,19 @@ class IdentityService:
     ) -> None:
         """Finish a password reset with the second factor: sets the password kept on the
         challenge and logs out every device. Raises MfaExpiredError or InvalidCodeError."""
-        challenge, user = await self._open_challenge(mfa_token, MfaPurpose.RESET)
+        challenge, user = await self._open_challenge(
+            mfa_token, (MfaPurpose.RESET, MfaPurpose.RESET_BACKUP)
+        )
         left = await self._prove_for_challenge(challenge, method, code)
         new_hash = challenge.new_password_hash
         if new_hash is None:  # never stored without one; refuse rather than guess
             raise MfaExpiredError(MFA_EXPIRED)
+        cancelled = await self._cancel_open_recovery(user.id)
         await self._apply_reset(user, new_hash)
         await self._session.commit()
         logger.info("password_reset", extra={"user_id": str(user.id)})
-        self._recovery_code_used(user, left, locale)
+        await self._password_reset_notice(user, locale)
+        await self._after_second_factor(user, left, cancelled, locale)
 
     def mfa_subject(self, mfa_token: str) -> uuid.UUID | None:
         """The account an ``mfa_token`` names, for its attempt limit; None if it is invalid."""
@@ -334,19 +424,142 @@ class IdentityService:
     ) -> TokenPair:
         """Finish a login with the second factor and issue a token pair. A wrong code counts;
         the challenge is burned after 5. Raises MfaExpiredError or InvalidCodeError."""
-        challenge, user = await self._open_challenge(mfa_token, MfaPurpose.LOGIN)
+        challenge, user = await self._open_challenge(mfa_token, (MfaPurpose.LOGIN,))
         left = await self._prove_for_challenge(challenge, method, code)
+        cancelled = await self._cancel_open_recovery(user.id)  # the owner still has the factor
+        await self._repo.delete_challenges(user.id)  # other waiting steps are no longer needed
         pair = await self._issue_pair(user.id)
         await self._session.commit()
-        self._recovery_code_used(user, left, locale)
+        await self._after_second_factor(user, left, cancelled, locale)
         return pair
 
-    async def mfa_status(self, user_id: uuid.UUID) -> TwoFactorRecord:
-        """Whether two-step login is on and how many recovery codes are left."""
-        return TwoFactorRecord(
-            totp=await self._repo.has_confirmed_totp(user_id),
-            recovery_codes_left=await self._repo.count_recovery_codes(user_id),
+    async def start_recovery(self, mfa_token: str, locale: MailLocale = "en") -> datetime:
+        """The phone and the recovery codes are lost: open a recovery for the account of a
+        waiting login or reset step (so only after the password, or a reset code, and a
+        confirmed address), and return from when a password reset with the e-mailed code alone
+        removes two-step login. Notices with that date go to the account's addresses. An open
+        recovery is kept as it is (same date, no new mails). The step is used up either way.
+        A reset proven with the backup address's code cannot start one. Raises MfaExpiredError
+        or RecoveryNeedsAccountAddressError."""
+        challenge, user = await self._open_challenge(mfa_token, None)  # TOTP row locked first
+        if not await self._repo.has_confirmed_totp(user.id):
+            raise MfaExpiredError(MFA_EXPIRED)
+        if challenge.purpose == MfaPurpose.RESET_BACKUP.value:
+            raise RecoveryNeedsAccountAddressError(
+                "Ask for a reset code to the account's own address to start this."
+            )
+        await self._repo.delete_challenge(challenge.jti_hash)
+        existing = await self._repo.open_recovery(user.id)
+        if existing is not None:
+            await self._session.commit()
+            return existing.eligible_at
+        now = clock.utcnow()
+        eligible_at = now + MFA_RECOVERY_WAIT
+        if not await self._repo.add_recovery(user.id, now, eligible_at):  # opened meanwhile
+            opened = await self._repo.open_recovery(user.id)
+            await self._session.commit()
+            return opened.eligible_at if opened is not None else eligible_at
+        await self._session.commit()
+        logger.info("mfa_recovery_started", extra={"user_id": str(challenge.user_id)})
+        await self._notify(user, lambda to: recovery_started_mail(to, eligible_at, locale))
+        return eligible_at
+
+    async def cancel_recovery(self, user_id: uuid.UUID, locale: MailLocale = "en") -> None:
+        """Cancel the account's open recovery, if any (the owner, logged in); notices go to the
+        account's addresses."""
+        user = await self.get_user(user_id)
+        await self._repo.get_totp(user_id)  # lock order: the TOTP row first
+        cancelled = await self._cancel_open_recovery(user_id)
+        await self._session.commit()
+        if cancelled:
+            await self._after_second_factor(user, None, True, locale)
+
+    async def mfa_status(self, user_id: uuid.UUID) -> MfaStatusOut:
+        """Whether two-step login is on, how many recovery codes are left, the backup address
+        (masked) and an open recovery."""
+        totp = await self._repo.has_confirmed_totp(user_id)
+        codes_left = await self._repo.count_recovery_codes(user_id)
+        backup = await self._repo.get_backup_email(user_id, lock=False)
+        recovery = await self._repo.open_recovery(user_id, lock=False)
+        return MfaStatusOut(
+            totp=totp,
+            recovery_codes_left=codes_left,
+            backup_email=BackupEmailStatus(
+                address=mask_email(backup.email), verified=backup.verified_at is not None
+            )
+            if backup is not None
+            else None,
+            recovery=RecoveryStatus(
+                requested_at=recovery.requested_at, eligible_at=recovery.eligible_at
+            )
+            if recovery is not None
+            else None,
         )
+
+    async def set_backup_email(
+        self,
+        user_id: uuid.UUID,
+        email: str,
+        password: str,
+        code: str | None,
+        locale: MailLocale = "en",
+    ) -> None:
+        """Add or replace the backup address (the password, and a code from the app or a
+        recovery code while two-step login is on). It gets a code to confirm it and no other
+        mail until then; the account's addresses get a notice. Raises InvalidPasswordError,
+        InvalidCodeError or BackupEmailSameError."""
+        user = await self._user_with_password(user_id, password)
+        normalised = normalise_email(email)
+        if normalised == user.email:
+            raise BackupEmailSameError("The backup address must differ from the account's.")
+        proof = await self._prove_if_enabled(user_id, code)
+        cancelled = proof is not None and await self._cancel_open_recovery(user_id)
+        previous = await self._repo.verified_backup_email(user_id)
+        await self._repo.put_backup_email(user_id, normalised, clock.utcnow())
+        new_code = await self._new_code(user_id, CodePurpose.BACKUP)
+        await self._session.commit()
+        logger.info("backup_email_set", extra={"user_id": str(user_id)})
+        self._send(backup_verify_mail(normalised, new_code, locale))
+        for address in (user.email, previous):
+            if address:
+                self._send(backup_set_mail(address, locale))
+        await self._after_second_factor(user, proof.left if proof else None, cancelled, locale)
+
+    async def verify_backup_email(self, user_id: uuid.UUID, code: str) -> None:
+        """Confirm the backup address with the code sent to it. Raises InvalidCodeError."""
+        await self._repo.get_totp(user_id)  # lock order: the TOTP row first
+        backup = await self._repo.get_backup_email(user_id)
+        if backup is None or backup.verified_at is not None:
+            raise InvalidCodeError(INVALID_CODE)
+        if not await self._use_code(user_id, CodePurpose.BACKUP, code):
+            await self._session.commit()  # the counted attempt
+            raise InvalidCodeError(INVALID_CODE)
+        backup.verified_at = clock.utcnow()
+        await self._session.commit()
+        logger.info("backup_email_verified", extra={"user_id": str(user_id)})
+
+    async def remove_backup_email(
+        self, user_id: uuid.UUID, password: str, code: str | None, locale: MailLocale = "en"
+    ) -> None:
+        """Remove the backup address (the password, and a code while two-step login is on);
+        the account's address and the removed one, if it was confirmed, get a notice. Raises
+        InvalidPasswordError or InvalidCodeError."""
+        user = await self._user_with_password(user_id, password)
+        proof = await self._prove_if_enabled(user_id, code)
+        cancelled = proof is not None and await self._cancel_open_recovery(user_id)
+        backup = await self._repo.get_backup_email(user_id)
+        removed = backup.email if backup is not None and backup.verified_at is not None else None
+        if backup is not None:
+            await self._repo.delete_backup_email(user_id)
+            await self._repo.delete_code(user_id, CodePurpose.BACKUP)
+            await self._repo.delete_code(user_id, CodePurpose.RESET_BACKUP)
+        await self._session.commit()
+        if backup is not None:
+            logger.info("backup_email_removed", extra={"user_id": str(user_id)})
+            for address in (user.email, removed):
+                if address:
+                    self._send(backup_removed_mail(address, locale))
+        await self._after_second_factor(user, proof.left if proof else None, cancelled, locale)
 
     async def start_totp(self, user_id: uuid.UUID, password: str) -> tuple[str, str]:
         """Make a new authenticator secret (replacing an unconfirmed one) after checking the
@@ -375,7 +588,7 @@ class IdentityService:
         factor = await self._repo.get_totp(user_id)
         if factor is not None and factor.confirmed_at is not None:
             raise MfaAlreadyEnabledError("Two-step login is already on.")
-        now = datetime.now(UTC)
+        now = clock.utcnow()
         step = None
         if factor is not None:
             step = matching_step(self._open_secret(user_id, factor.secret_sealed), code, now)
@@ -385,9 +598,21 @@ class IdentityService:
         factor.last_used_step = step
         codes = await self._new_recovery_codes(user_id)
         await self._repo.revoke_all_for_user(user_id, now, "mfa_changed")
+        # A backup address confirmed before must be confirmed again: whoever turned two-step
+        # login on may not be the one who added it, and the owner sees it named in the notice.
+        backup = await self._repo.get_backup_email(user_id)
+        backup_code = None
+        if backup is not None and backup.verified_at is not None:
+            backup.verified_at = None
+            backup.created_at = now  # the clean-up counts from this new code
+            backup_code = await self._new_code(user_id, CodePurpose.BACKUP)
+            await self._repo.delete_code(user_id, CodePurpose.RESET_BACKUP)
         await self._session.commit()
         logger.info("mfa_enabled", extra={"user_id": str(user_id)})
-        self._send(mfa_enabled_mail(user.email, locale))
+        masked = mask_email(backup.email) if backup is not None else None
+        self._send(mfa_enabled_mail(user.email, masked, locale))
+        if backup is not None and backup_code is not None:
+            self._send(backup_verify_mail(backup.email, backup_code, locale))
         return codes
 
     async def disable_totp(
@@ -397,21 +622,31 @@ class IdentityService:
         code); every refresh token is revoked, so every device logs in again. Raises
         InvalidPasswordError, MfaNotEnabledError or InvalidCodeError."""
         user = await self._user_with_password(user_id, password)
-        await self._prove_for_change(user_id, code)  # locks the TOTP row first
+        left = await self._prove_for_change(user_id, code)  # locks the TOTP row first
+        await self._cancel_open_recovery(user_id)  # nothing left to recover
         await self._repo.delete_second_factor(user_id)
-        await self._repo.revoke_all_for_user(user_id, datetime.now(UTC), "mfa_changed")
+        await self._repo.revoke_all_for_user(user_id, clock.utcnow(), "mfa_changed")
         await self._session.commit()
         logger.info("mfa_disabled", extra={"user_id": str(user_id)})
-        self._send(mfa_disabled_mail(user.email, locale))
+        await self._after_second_factor(user, left, False, locale)
+        await self._notify(user, lambda to: mfa_disabled_mail(to, locale))
 
-    async def renew_recovery_codes(self, user_id: uuid.UUID, password: str, code: str) -> list[str]:
+    async def renew_recovery_codes(
+        self, user_id: uuid.UUID, password: str, code: str, locale: MailLocale = "en"
+    ) -> list[str]:
         """Replace every recovery code with ten new ones (the old ones stop working). Needs the
-        password and a code from the app (or a recovery code)."""
-        await self._user_with_password(user_id, password)
-        await self._prove_for_change(user_id, code)
+        password and a code from the app (or a recovery code); proving the factor cancels an
+        open recovery."""
+        user = await self._user_with_password(user_id, password)
+        used = await self._prove_for_change(user_id, code)
+        cancelled = await self._cancel_open_recovery(user_id)
         codes = await self._new_recovery_codes(user_id)
         await self._session.commit()
         logger.info("mfa_recovery_codes_renewed", extra={"user_id": str(user_id)})
+        # A recovery code used here: the notice counts the new codes.
+        await self._after_second_factor(
+            user, len(codes) if used is not None else None, cancelled, locale
+        )
         return codes
 
     async def login(self, email: str, password: str) -> LoginResult:
@@ -440,7 +675,7 @@ class IdentityService:
         """Rotate a refresh token. Reusing a revoked token revokes the whole family."""
         claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
-        now = datetime.now(UTC)
+        now = clock.utcnow()
         if stored is None or stored.user_id != claims.subject:
             raise AuthenticationError("Refresh token is not recognised.")
         in_grace = (
@@ -474,7 +709,7 @@ class IdentityService:
             return
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
         if stored is not None and stored.revoked_at is None:
-            stored.revoked_at = datetime.now(UTC)
+            stored.revoked_at = clock.utcnow()
             stored.revoked_reason = "logout"
             await self._session.commit()
 
@@ -498,14 +733,32 @@ class IdentityService:
         return await self._repo.existing_ids(user_ids) if user_ids else set()
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord:
-        """The account (email, creation time, whether two-step login is on), for the data
-        export; never a secret or a code."""
+        """The account (email, creation time, whether two-step login is on, the backup address
+        and the recoveries' dates), for the data export; never a secret or a code."""
         user = await self.get_user(user_id)
+        backup = await self._repo.get_backup_email(user_id, lock=False)
         return AccountRecord(
             email=user.email,
             created_at=user.created_at,
             email_verified_at=user.email_verified_at,
-            two_factor=await self.mfa_status(user_id),
+            two_factor=TwoFactorRecord(
+                totp=await self._repo.has_confirmed_totp(user_id),
+                recovery_codes_left=await self._repo.count_recovery_codes(user_id),
+            ),
+            backup_email=BackupEmailRecord(
+                email=backup.email, verified_at=backup.verified_at, created_at=backup.created_at
+            )
+            if backup is not None
+            else None,
+            mfa_recoveries=[
+                RecoveryRecord(
+                    requested_at=r.requested_at,
+                    eligible_at=r.eligible_at,
+                    cancelled_at=r.cancelled_at,
+                    completed_at=r.completed_at,
+                )
+                for r in await self._repo.recoveries(user_id)
+            ],
         )
 
     async def deactivate(self, user_id: uuid.UUID, password: str) -> None:
@@ -515,7 +768,7 @@ class IdentityService:
         if not verify_password(password, user.password_hash):
             raise InvalidPasswordError("The password is incorrect.")
         user.is_active = False
-        await self._repo.revoke_all_for_user(user_id, datetime.now(UTC), "deleted")
+        await self._repo.revoke_all_for_user(user_id, clock.utcnow(), "deleted")
 
     async def reactivate(self, user_id: uuid.UUID) -> None:
         """Undo ``deactivate`` after a failed deletion; revoked refresh tokens stay revoked, so
@@ -538,8 +791,14 @@ class IdentityService:
         return await self._repo.delete_if_unverified(user_id)
 
     async def purge_expired_records(self, now: datetime) -> int:
-        """Delete expired codes and ended attempt windows; commits. Returns how many rows."""
-        removed = await self._repo.purge_expired(now, now - LONGEST_WINDOW)
+        """Delete expired codes and challenges, ended attempt windows, backup addresses left
+        unconfirmed and long-closed recoveries; commits. Returns how many rows."""
+        removed = await self._repo.purge_expired(
+            now,
+            now - LONGEST_WINDOW,
+            now - UNCONFIRMED_BACKUP_TTL,
+            now - CLOSED_RECOVERY_RETENTION,
+        )
         await self._session.commit()
         return removed
 
@@ -578,7 +837,7 @@ class IdentityService:
         """Replace the user's code for a purpose with a new one. No commit."""
         code = f"{secrets.randbelow(10**CODE_DIGITS):0{CODE_DIGITS}d}"
         await self._repo.replace_code(
-            user_id, purpose, self._code_hmac(user_id, purpose, code), datetime.now(UTC), CODE_TTL
+            user_id, purpose, self._code_hmac(user_id, purpose, code), clock.utcnow(), CODE_TTL
         )
         return code
 
@@ -588,7 +847,7 @@ class IdentityService:
         """Like ``_new_code``, but None (nothing changes) while the last code is younger than
         the resend cooldown. No commit."""
         current = await self._repo.get_code(user_id, purpose)
-        if current is not None and datetime.now(UTC) - current.created_at < CODE_RESEND_COOLDOWN:
+        if current is not None and clock.utcnow() - current.created_at < CODE_RESEND_COOLDOWN:
             return None
         return await self._new_code(user_id, purpose)
 
@@ -598,7 +857,7 @@ class IdentityService:
         stored = await self._repo.get_code(user_id, purpose)
         if stored is None:
             return False
-        if stored.expires_at <= datetime.now(UTC) or stored.attempts >= CODE_MAX_ATTEMPTS:
+        if stored.expires_at <= clock.utcnow() or stored.attempts >= CODE_MAX_ATTEMPTS:
             await self._repo.delete_code(user_id, purpose)
             return False
         if hmac.compare_digest(stored.code_hmac, self._code_hmac(user_id, purpose, code.strip())):
@@ -612,7 +871,7 @@ class IdentityService:
     async def _apply_reset(self, user: User, new_hash: str) -> None:
         """Set the new password: the address counts as verified, every refresh token and every
         waiting second-factor challenge goes. No commit."""
-        now = datetime.now(UTC)
+        now = clock.utcnow()
         user.password_hash = new_hash
         user.email_verified_at = user.email_verified_at or now
         await self._repo.delete_code(user.id, CodePurpose.VERIFY)
@@ -635,10 +894,11 @@ class IdentityService:
         return MfaChallengeIssued(token, int(MFA_TOKEN_TTL.total_seconds()))
 
     async def _open_challenge(
-        self, mfa_token: str, purpose: MfaPurpose
+        self, mfa_token: str, purposes: tuple[MfaPurpose, ...] | None
     ) -> tuple[MfaChallenge, User]:
         """The waiting challenge of a token (locked), and its account. Anything off (signature,
-        expiry, used or burned, another purpose, a blocked account) is MfaExpiredError."""
+        expiry, used or burned, another purpose, a blocked account) is MfaExpiredError.
+        ``purposes`` of None takes any (starting a recovery)."""
         try:
             claims = decode_token(mfa_token, TokenType.MFA, self._settings)
         except AuthenticationError as exc:
@@ -648,8 +908,8 @@ class IdentityService:
         if (
             challenge is None
             or challenge.user_id != claims.subject
-            or challenge.purpose != purpose.value
-            or challenge.expires_at <= datetime.now(UTC)
+            or (purposes is not None and challenge.purpose not in {p.value for p in purposes})
+            or challenge.expires_at <= clock.utcnow()
         ):
             raise MfaExpiredError(MFA_EXPIRED)
         user = await self._repo.get_user(claims.subject)
@@ -674,16 +934,18 @@ class IdentityService:
         await self._repo.delete_challenge(challenge.jti_hash)
         return left
 
-    async def _prove_for_change(self, user_id: uuid.UUID, code: str) -> None:
-        """A code from the app or a recovery code, for turning 2FA off or new recovery codes.
-        Raises MfaNotEnabledError or InvalidCodeError."""
+    async def _prove_for_change(self, user_id: uuid.UUID, code: str) -> int | None:
+        """A code from the app or a recovery code, for changes in the settings; returns how
+        many recovery codes are left when one was used. Raises MfaNotEnabledError or
+        InvalidCodeError."""
         factor = await self._repo.get_totp(user_id)  # lock order: the TOTP row first
         if factor is None or factor.confirmed_at is None:
             raise MfaNotEnabledError("Two-step login is off.")
         method = MfaMethod.TOTP if looks_like_totp(code) else MfaMethod.RECOVERY_CODE
-        proven, _ = await self._prove(user_id, method, code)
+        proven, left = await self._prove(user_id, method, code)
         if not proven:
             raise InvalidCodeError(INVALID_MFA_CODE)
+        return left
 
     async def _prove(
         self, user_id: uuid.UUID, method: MfaMethod, code: str
@@ -702,7 +964,7 @@ class IdentityService:
         step = matching_step(
             self._open_secret(user_id, factor.secret_sealed),
             code,
-            datetime.now(UTC),
+            clock.utcnow(),
             after=factor.last_used_step,
         )
         if step is None:
@@ -746,10 +1008,50 @@ class IdentityService:
             logger.error("totp_secret_unreadable", extra={"user_id": str(user_id)})
             raise
 
-    def _recovery_code_used(self, user: User, left: int | None, locale: MailLocale) -> None:
+    async def _prove_if_enabled(self, user_id: uuid.UUID, code: str | None) -> _Proof | None:
+        """While two-step login is on, a change to the backup address also needs a code from the
+        app or a recovery code; returns the proof then (None while it is off). Locks the TOTP
+        row first. Raises InvalidCodeError."""
+        factor = await self._repo.get_totp(user_id)
+        if factor is None or factor.confirmed_at is None:
+            return None
+        if not code:
+            raise InvalidCodeError(INVALID_MFA_CODE)
+        return _Proof(left=await self._prove_for_change(user_id, code))
+
+    async def _password_reset_notice(self, user: User, locale: MailLocale) -> None:
+        """The "password changed" notice to both addresses, naming the backup address."""
+        backup = await self._repo.get_backup_email(user.id, lock=False)
+        masked = mask_email(backup.email) if backup is not None else None
+        await self._notify(user, lambda to: password_reset_mail(to, masked, locale))
+
+    async def _cancel_open_recovery(self, user_id: uuid.UUID) -> bool:
+        """Cancel the account's open recovery; True if there was one. No commit; the caller
+        holds the TOTP row."""
+        recovery = await self._repo.open_recovery(user_id)
+        if recovery is None:
+            return False
+        recovery.cancelled_at = clock.utcnow()
+        logger.info("mfa_recovery_cancelled", extra={"user_id": str(user_id)})
+        return True
+
+    async def _after_second_factor(
+        self, user: User, left: int | None, cancelled: bool, locale: MailLocale
+    ) -> None:
+        """Notices after the second factor was proven: a recovery code used, a recovery
+        cancelled."""
         if left is not None:
             logger.info("mfa_recovery_code_used", extra={"user_id": str(user.id)})
-            self._send(recovery_code_used_mail(user.email, left, locale))
+            await self._notify(user, lambda to: recovery_code_used_mail(to, left, locale))
+        if cancelled:
+            await self._notify(user, lambda to: recovery_cancelled_mail(to, locale))
+
+    async def _notify(self, user: User, make: Callable[[str], MailMessage]) -> None:
+        """A security notice to the account's address and its confirmed backup address."""
+        backup = await self._repo.verified_backup_email(user.id)
+        for address in (user.email, backup):
+            if address:
+                self._send(make(address))
 
     def _send(self, message: MailMessage) -> None:
         if self._outbox is None:
