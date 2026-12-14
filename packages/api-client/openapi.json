@@ -5022,6 +5022,9 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5072,6 +5075,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "422": {
             "content": {

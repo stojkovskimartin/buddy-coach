@@ -24,7 +24,8 @@ processing, whatever client calls the API.
 - **Protected** (they process health data, reads included): `profile` (profile with body data,
   goals), `checkin`, `nutrition` (targets from body data), `workouts` (also the training load
   and FIT uploads, refused before the file is read), `body`, `meals`, `media` (photos),
-  `recognition`, `integrations` (connect, callback, sync).
+  `recognition`, `integrations` (connect, callback, sync, the import choices and the sync
+  history; the service also checks the consent itself before a sync).
 - **Open on protected routers:** removing what is stored never needs the consent:
   `DELETE` of a weight, a diary entry, a workout, a photo and a connection; and `GET
   /integrations` (which accounts are connected, no health values), so they can be disconnected.

@@ -3949,6 +3949,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderOut"];
                 };
             };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3979,6 +3986,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SyncRunOut"][];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
