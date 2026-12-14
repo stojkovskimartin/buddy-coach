@@ -3,8 +3,7 @@
 - Status: accepted
 - Date: 2026-12-03
 - Builds on: ADR-0011 (accounts v2), ADR-0013 (media key), ADR-0014 (web sessions)
-- Numbering: 0015 and 0016 are left to branches in flight (the connections hub may claim 0015);
-  this ADR takes 0017 so the numbers never collide.
+- Numbering: 0015 is the connections hub, 0016 the enforced health-data consent.
 
 ## Context
 
@@ -85,6 +84,10 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
   day); the account is the user id in the token; `mfa_manage` 10 / 5 per 15 minutes. Someone who already
   has the password gets about 20 guesses a day, each with three valid codes out of a million:
   about 1 in 16,000 a day.
+- **No health-data consent needed:** every `/auth/*` and `/users/me/mfa*` endpoint lives in the
+  open identity router (ADR-0016): protecting the account carries no health data, and a user
+  who withdrew the consent can still log in and change two-step login. The architecture test
+  `test_health_data_consent.py` pins them as open.
 - **Defence in depth:** `POST /auth/verify` refuses (400 `invalid_code`) for an account with
   two-step login, so no code path issues tokens without the second factor.
 - **Mails** (English and Macedonian, neutral subject "Buddy Coach security notice", never a code
