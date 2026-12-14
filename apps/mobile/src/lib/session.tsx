@@ -82,6 +82,11 @@ export interface CoachApi {
   confirmTotp(code: string): Promise<string[]>;
   disableTotp(password: string, code: string): Promise<void>;
   renewRecoveryCodes(password: string, code: string): Promise<string[]>;
+  startMfaRecovery(mfaToken: string): Promise<string>;
+  cancelMfaRecovery(): Promise<void>;
+  setBackupEmail(email: string, password: string, code?: string): Promise<void>;
+  verifyBackupEmail(code: string): Promise<void>;
+  removeBackupEmail(password: string, code?: string): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;

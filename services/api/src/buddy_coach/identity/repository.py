@@ -1,4 +1,5 @@
-"""Persistence for users, refresh tokens, e-mail codes, attempt windows and the second factor."""
+"""Persistence for users, refresh tokens, e-mail codes, attempt windows, the second factor, the
+backup address and recoveries."""
 
 from __future__ import annotations
 
@@ -12,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.identity.models import (
     AttemptWindow,
+    BackupEmail,
     EmailCode,
     MfaChallenge,
+    MfaRecovery,
     RecoveryCode,
     RefreshToken,
     TotpFactor,
@@ -267,9 +270,88 @@ class IdentityRepository:
         """Use up or burn a challenge."""
         await self._session.execute(delete(MfaChallenge).where(MfaChallenge.jti_hash == jti_hash))
 
+    async def get_backup_email(
+        self, user_id: uuid.UUID, *, lock: bool = True
+    ) -> BackupEmail | None:
+        """The user's backup address (confirmed or waiting for its code), locked for update
+        unless ``lock`` is False (reads that change nothing)."""
+        statement = select(BackupEmail).where(BackupEmail.user_id == user_id)
+        if lock:
+            statement = statement.with_for_update()
+        result = await self._session.execute(statement.execution_options(populate_existing=True))
+        return result.scalar_one_or_none()
+
+    async def verified_backup_email(self, user_id: uuid.UUID) -> str | None:
+        """The user's backup address if it is confirmed (only then does it get mail)."""
+        result = await self._session.execute(
+            select(BackupEmail.email).where(
+                BackupEmail.user_id == user_id, BackupEmail.verified_at.is_not(None)
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def put_backup_email(self, user_id: uuid.UUID, email: str, at: datetime) -> None:
+        """Store a new, unconfirmed backup address, replacing the user's earlier one."""
+        values = {"email": email, "verified_at": None, "created_at": at}
+        await self._session.execute(
+            insert(BackupEmail)
+            .values(user_id=user_id, **values)
+            .on_conflict_do_update(index_elements=[BackupEmail.user_id], set_=values)
+        )
+
+    async def delete_backup_email(self, user_id: uuid.UUID) -> None:
+        """Remove the user's backup address, if any."""
+        await self._session.execute(delete(BackupEmail).where(BackupEmail.user_id == user_id))
+
+    async def open_recovery(self, user_id: uuid.UUID, *, lock: bool = True) -> MfaRecovery | None:
+        """The user's recovery that is neither cancelled nor completed, locked for update unless
+        ``lock`` is False (reads that change nothing)."""
+        statement = select(MfaRecovery).where(
+            MfaRecovery.user_id == user_id,
+            MfaRecovery.cancelled_at.is_(None),
+            MfaRecovery.completed_at.is_(None),
+        )
+        if lock:
+            statement = statement.with_for_update()
+        result = await self._session.execute(statement.execution_options(populate_existing=True))
+        return result.scalar_one_or_none()
+
+    async def add_recovery(
+        self, user_id: uuid.UUID, requested_at: datetime, eligible_at: datetime
+    ) -> bool:
+        """Open a recovery; False (nothing changes) when one is open already (the partial
+        unique index decides, so two requests at once open one)."""
+        result = await self._session.execute(
+            insert(MfaRecovery)
+            .values(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                requested_at=requested_at,
+                eligible_at=eligible_at,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[MfaRecovery.user_id],
+                index_where=MfaRecovery.cancelled_at.is_(None) & MfaRecovery.completed_at.is_(None),
+            )
+            .returning(MfaRecovery.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def recoveries(self, user_id: uuid.UUID) -> list[MfaRecovery]:
+        """Every recovery of the user, oldest first (for the export)."""
+        result = await self._session.execute(
+            select(MfaRecovery)
+            .where(MfaRecovery.user_id == user_id)
+            .order_by(MfaRecovery.requested_at)
+        )
+        return list(result.scalars().all())
+
     async def erase(self, user_id: uuid.UUID) -> None:
-        """Delete the user's codes, second factor, refresh tokens and the account itself."""
+        """Delete the user's codes, second factor, backup address, recoveries, refresh tokens and
+        the account itself."""
         await self.delete_second_factor(user_id)
+        await self._session.execute(delete(MfaRecovery).where(MfaRecovery.user_id == user_id))
+        await self.delete_backup_email(user_id)
         await self._session.execute(delete(EmailCode).where(EmailCode.user_id == user_id))
         await self._session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
         await self._session.execute(delete(User).where(User.id == user_id))

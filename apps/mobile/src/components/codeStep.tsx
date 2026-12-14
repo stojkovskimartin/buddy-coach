@@ -1,11 +1,12 @@
 /** Pieces shared by the steps that take a code: confirming the address after sign-up, setting a
  * new password, and the second step of two-step login. */
 import { ApiError, type MfaMethod, type MfaRequired } from "@buddy/api-client";
+import { INTL_LOCALE } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { errorMessage } from "../lib/session";
+import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { Button, ErrorBanner, Field } from "./ui";
 
@@ -83,7 +84,8 @@ export function ResendButton({ wait, onResend }: { wait: number; onResend: () =>
 /**
  * The second step of a login or a password reset: the code from the authenticator app, or a
  * recovery code. The `mfa_token` stays in memory only; an expired or burned step
- * (`mfa_expired`) goes back to the first step.
+ * (`mfa_expired`) goes back to the first step. "Lost your phone and recovery codes?" starts the
+ * 7-day recovery (ADR-0018) and shows the date from which a password reset removes it.
  */
 export function SecondFactor({
   challenge,
@@ -99,6 +101,7 @@ export function SecondFactor({
   onBack: () => void;
 }) {
   const { t } = useI18n();
+  const [lost, setLost] = useState(false);
   const [method, setMethod] = useState<MfaMethod>("totp");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +127,8 @@ export function SecondFactor({
       setCode("");
     }
   }
+
+  if (lost) return <LostPhone mfaToken={challenge.mfa_token} onExpired={onExpired} onBack={() => setLost(false)} />;
 
   return (
     <View style={styles.form}>
@@ -162,13 +167,76 @@ export function SecondFactor({
           }}
         />
       )}
+      <Button variant="secondary" label={t.mfa.lostLink} onPress={() => setLost(true)} />
       <Button variant="secondary" label={t.verify.back} onPress={onBack} />
     </View>
   );
+}
+
+/** The phone and the recovery codes are lost: start the 7-day wait, then show its date. */
+function LostPhone({
+  mfaToken,
+  onExpired,
+  onBack,
+}: {
+  mfaToken: string;
+  onExpired: (message: string) => void;
+  onBack: () => void;
+}) {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [eligibleAt, setEligibleAt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function start() {
+    setError(null);
+    setBusy(true);
+    try {
+      setEligibleAt(await api.startMfaRecovery(mfaToken));
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "mfa_expired") {
+        onExpired(t.mfa.expired);
+        return;
+      }
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const when = eligibleAt ? new Date(eligibleAt) : null;
+  return (
+    <View style={styles.form}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {t.mfa.lostTitle}
+      </Text>
+      {when ? (
+        <Text accessibilityLiveRegion="polite" style={styles.body}>
+          {when.getTime() <= Date.now()
+            ? t.mfa.lostReady
+            : t.mfa.lostPending(momentText(when, INTL_LOCALE[locale]))}
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.subtitle}>{t.mfa.lostText}</Text>
+          <ErrorBanner message={error} />
+          <Button label={t.mfa.lostStart} busy={busy} onPress={() => void start()} />
+        </>
+      )}
+      <Button variant="secondary" label={t.mfa.lostBack} onPress={onBack} />
+    </View>
+  );
+}
+
+/** "21 December 2026 at 09:30" in the phone's time zone (when a recovery becomes possible). */
+export function momentText(at: Date, locale: string): string {
+  return at.toLocaleString(locale, { dateStyle: "long", timeStyle: "short" });
 }
 
 const styles = StyleSheet.create({
   form: { padding: space.xl, gap: space.md },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.primary },
   subtitle: { fontSize: font.body, color: colors.muted, marginBottom: space.sm },
+  body: { fontSize: font.body, color: colors.text },
 });

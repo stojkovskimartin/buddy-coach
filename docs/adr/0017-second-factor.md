@@ -108,10 +108,8 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
 
 ## Planned, not in this PR
 
-- **Total loss** (phone and recovery codes gone): decided as e-mail recovery after a 7-day wait,
-  with notices to the address during the wait; built in a later PR together with the verified
-  backup e-mail. Until then the owner can remove a user's second factor by hand on the server
-  (delete the user's rows in `identity_totp` and `identity_recovery_codes`).
+- **Total loss** (phone and recovery codes gone): e-mail recovery after a 7-day wait, together
+  with a verified backup e-mail: built in ADR-0018.
 - **Passkeys** (WebAuthn) later; passkeys in the phone app need a paid Apple developer account.
 - **Device list** waits for an owner decision (backlog).
 
@@ -131,8 +129,7 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
 - Losing or rotating `BUDDY_MEDIA_KEY` disables every second factor: secrets no longer open (a
   500, logged with the user id) and recovery codes no longer match. Those users cannot log in until
   their rows are removed by hand; the key's safekeeping (ADR-0013) now matters for logins too.
-- A user without the app and without codes is locked out until the total-loss recovery exists
-  (above); the codes screen says so plainly.
+- A user without the app and without codes recovers by e-mail after a 7-day wait (ADR-0018).
 - Accepting one step of drift either way gives an attacker three valid codes per 30 seconds;
   the limits above keep guessing impractical.
 - For 7 days after turning two-step login on, the inbox alone can still remove it; that is the

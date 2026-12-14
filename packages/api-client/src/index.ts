@@ -65,6 +65,10 @@ export type MfaRequired = Schemas["MfaRequiredOut"];
 /** A login or password reset is done (`ok`), or waits for the second factor. */
 export type AuthStep = { status: "ok" } | MfaRequired;
 export type MfaStatus = Schemas["MfaStatusOut"];
+/** The backup address (masked) and whether it is confirmed. */
+export type BackupEmailStatus = Schemas["BackupEmailStatus"];
+/** An open recovery after a lost phone: from `eligible_at` a password reset removes two-step login. */
+export type RecoveryStatus = Schemas["RecoveryStatus"];
 export type TotpSetup = Schemas["TotpSetupOut"];
 /** The language of the e-mails the server sends (codes). */
 export type MailLocale = "en" | "mk";
@@ -173,6 +177,7 @@ const AUTH_FREE = [
   "/api/v1/auth/password/reset",
   "/api/v1/auth/password/reset/mfa",
   "/api/v1/auth/mfa",
+  "/api/v1/auth/mfa/recovery",
   "/api/v1/auth/web/mfa",
 ];
 
@@ -331,6 +336,43 @@ export class BuddyClient {
   async renewRecoveryCodes(password: string, code: string): Promise<string[]> {
     return unwrap(await this.raw.POST("/api/v1/users/me/mfa/recovery-codes", { body: { password, code } }))
       .recovery_codes;
+  }
+
+  /** The phone and the recovery codes are lost: start a recovery from a waiting login or reset
+   * step. Returns `eligible_at` (ISO): from then a password reset with the e-mailed code alone
+   * removes two-step login. An open recovery answers its own date; an old step is `mfa_expired`. */
+  async startMfaRecovery(mfaToken: string): Promise<string> {
+    return unwrap(await this.raw.POST("/api/v1/auth/mfa/recovery", { body: { mfa_token: mfaToken } })).eligible_at;
+  }
+
+  /** Cancel an open recovery (both addresses get a notice). */
+  async cancelMfaRecovery(): Promise<void> {
+    const result = await this.raw.POST("/api/v1/users/me/mfa/recovery/cancel");
+    if (!result.response.ok) unwrap(result);
+  }
+
+  /** Add or replace the backup address (the password, and a code while two-step login is on); a
+   * code goes to the new address for `verifyBackupEmail`. */
+  async setBackupEmail(email: string, password: string, code?: string): Promise<void> {
+    unwrap(
+      await this.raw.PUT("/api/v1/users/me/backup-email", {
+        body: { email, password, ...(code ? { code } : {}) },
+      }),
+    );
+  }
+
+  /** Confirm the backup address with the code sent to it (`invalid_code` when wrong). */
+  async verifyBackupEmail(code: string): Promise<void> {
+    const result = await this.raw.POST("/api/v1/users/me/backup-email/verify", { body: { code } });
+    if (!result.response.ok) unwrap(result);
+  }
+
+  /** Remove the backup address (the password, and a code while two-step login is on). */
+  async removeBackupEmail(password: string, code?: string): Promise<void> {
+    const result = await this.raw.POST("/api/v1/users/me/backup-email/remove", {
+      body: { password, ...(code ? { code } : {}) },
+    });
+    if (!result.response.ok) unwrap(result);
   }
 
   /** Whether a session exists: for the web app, a silent refresh with the session cookie (on

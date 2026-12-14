@@ -86,6 +86,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/mfa/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Recovery
+         * @description The phone and the recovery codes are lost: start a recovery from a waiting login or
+         *     reset step. From ``eligible_at`` (7 days) a password reset with the e-mailed code alone
+         *     removes two-step login; both addresses are told, and a login with the second factor or
+         *     the owner in the settings cancels it. An open recovery answers its own date.
+         */
+        post: operations["start_recovery_api_v1_auth_mfa_recovery_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -1024,6 +1047,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/backup-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Backup Email
+         * @description Add or replace the backup address (the password, and a code from the app or a recovery
+         *     code while two-step login is on). A code goes to the new address; it gets security notices
+         *     and reset codes once confirmed at ``/users/me/backup-email/verify``. It is never a login
+         *     name and never a second factor.
+         */
+        put: operations["set_backup_email_api_v1_users_me_backup_email_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/backup-email/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Backup Email
+         * @description Remove the backup address (the password, and a code while two-step login is on).
+         */
+        post: operations["remove_backup_email_api_v1_users_me_backup_email_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/backup-email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Backup Email
+         * @description Confirm the backup address with the code sent to it.
+         */
+        post: operations["verify_backup_email_api_v1_users_me_backup_email_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/mfa": {
         parameters: {
             query?: never;
@@ -1033,7 +1119,8 @@ export interface paths {
         };
         /**
          * Mfa Status
-         * @description Whether two-step login is on and how many recovery codes are left.
+         * @description Whether two-step login is on, how many recovery codes are left, the backup address
+         *     (masked) and an open recovery with its date.
          */
         get: operations["mfa_status_api_v1_users_me_mfa_get"];
         put?: never;
@@ -1059,6 +1146,28 @@ export interface paths {
          *     the app or a recovery code.
          */
         post: operations["renew_recovery_codes_api_v1_users_me_mfa_recovery_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/mfa/recovery/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Recovery
+         * @description Cancel an open recovery (someone said the phone and the recovery codes are lost); both
+         *     addresses get a notice. 204 also when none is open. No attempt limit: it needs a session,
+         *     and only an open recovery (limited to start) sends mail.
+         */
+        post: operations["cancel_recovery_api_v1_users_me_mfa_recovery_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1319,9 +1428,11 @@ export interface components {
         };
         /**
          * AccountRecord
-         * @description The account for the data export: never the password hash, tokens or 2FA secrets.
+         * @description The account for the data export: never the password hash, tokens, codes or 2FA
+         *     secrets.
          */
         AccountRecord: {
+            backup_email?: components["schemas"]["BackupEmailRecord"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1331,6 +1442,8 @@ export interface components {
             email: string;
             /** Email Verified At */
             email_verified_at: string | null;
+            /** Mfa Recoveries */
+            mfa_recoveries?: components["schemas"]["RecoveryRecord"][];
             two_factor: components["schemas"]["TwoFactorRecord"];
         };
         /**
@@ -1352,6 +1465,53 @@ export interface components {
         AuthorizeOut: {
             /** Authorize Url */
             authorize_url: string;
+        };
+        /**
+         * BackupEmailIn
+         * @description Add or replace the backup address: the password, and a code from the app or a recovery
+         *     code while two-step login is on.
+         */
+        BackupEmailIn: {
+            /**
+             * Code
+             * @description Needed while two-step login is on
+             */
+            code?: string | null;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * BackupEmailRecord
+         * @description The backup address in the data export.
+         */
+        BackupEmailRecord: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Verified At */
+            verified_at: string | null;
+        };
+        /**
+         * BackupEmailStatus
+         * @description The backup address, masked, and whether it is confirmed (only then does it get mail).
+         */
+        BackupEmailStatus: {
+            /**
+             * Address
+             * @description Masked, like a***@example.com
+             */
+            address: string;
+            /** Verified */
+            verified: boolean;
         };
         /**
          * CallbackIn
@@ -1713,6 +1873,17 @@ export interface components {
         DeleteAccountIn: {
             /** Password */
             password: string;
+        };
+        /**
+         * EmailCodeIn
+         * @description A 6-digit code from an e-mail.
+         */
+        EmailCodeIn: {
+            /**
+             * Code
+             * @description The 6-digit code from the e-mail
+             */
+            code: string;
         };
         /**
          * EmailRequest
@@ -2119,13 +2290,24 @@ export interface components {
         };
         /**
          * MfaStatusOut
-         * @description Whether two-step login is on, and how many recovery codes are left.
+         * @description Whether two-step login is on, how many recovery codes are left, the backup address and
+         *     an open recovery.
          */
         MfaStatusOut: {
+            backup_email?: components["schemas"]["BackupEmailStatus"] | null;
+            recovery?: components["schemas"]["RecoveryStatus"] | null;
             /** Recovery Codes Left */
             recovery_codes_left: number;
             /** Totp */
             totp: boolean;
+        };
+        /**
+         * MfaTokenIn
+         * @description The ``mfa_token`` of a waiting login or reset step.
+         */
+        MfaTokenIn: {
+            /** Mfa Token */
+            mfa_token: string;
         };
         /**
          * NutrientTotals
@@ -2148,6 +2330,20 @@ export interface components {
         PasswordAndCodeIn: {
             /** Code */
             code: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * PasswordAndOptionalCodeIn
+         * @description The current password, and a code from the app or a recovery code while two-step login is
+         *     on.
+         */
+        PasswordAndOptionalCodeIn: {
+            /**
+             * Code
+             * @description Needed while two-step login is on
+             */
+            code?: string | null;
             /** Password */
             password: string;
         };
@@ -2396,6 +2592,61 @@ export interface components {
         RecoveryCodesOut: {
             /** Recovery Codes */
             recovery_codes: string[];
+        };
+        /**
+         * RecoveryPendingOut
+         * @description A recovery is open: from ``eligible_at`` a password reset with the e-mailed code alone
+         *     removes two-step login, unless a login with the second factor or the owner cancels it.
+         */
+        RecoveryPendingOut: {
+            /**
+             * Eligible At
+             * Format: date-time
+             */
+            eligible_at: string;
+            /**
+             * Status
+             * @default recovery_pending
+             * @constant
+             */
+            status?: "recovery_pending";
+        };
+        /**
+         * RecoveryRecord
+         * @description A recovery after a lost phone in the data export: its dates only.
+         */
+        RecoveryRecord: {
+            /** Cancelled At */
+            cancelled_at: string | null;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Eligible At
+             * Format: date-time
+             */
+            eligible_at: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
+        /**
+         * RecoveryStatus
+         * @description An open recovery after a lost phone and lost recovery codes.
+         */
+        RecoveryStatus: {
+            /**
+             * Eligible At
+             * Format: date-time
+             * @description From then a password reset with the e-mailed code removes two-step login
+             */
+            eligible_at: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
         };
         /**
          * RefreshRequest
@@ -3111,6 +3362,55 @@ export interface operations {
                 content?: never;
             };
             /** @description mfa_token expired, used, burned or for another step (mfa_expired) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    start_recovery_api_v1_auth_mfa_recovery_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryPendingOut"];
+                };
+            };
+            /** @description mfa_token expired, used or burned (mfa_expired) */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5198,6 +5498,159 @@ export interface operations {
             };
         };
     };
+    set_backup_email_api_v1_users_me_backup_email_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupEmailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckEmailOut"];
+                };
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The account's own address (backup_email_same) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_backup_email_api_v1_users_me_backup_email_remove_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordAndOptionalCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    verify_backup_email_api_v1_users_me_backup_email_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     mfa_status_api_v1_users_me_mfa_get: {
         parameters: {
             query?: never;
@@ -5276,6 +5729,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    cancel_recovery_api_v1_users_me_mfa_recovery_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

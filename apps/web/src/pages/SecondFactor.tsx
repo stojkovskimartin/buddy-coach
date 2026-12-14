@@ -3,13 +3,15 @@ import { ApiError } from "@buddy/api-client";
 import { useState, type FormEvent } from "react";
 
 import { useI18n } from "../i18n";
-import { errorMessage } from "../lib/session";
+import { momentText } from "../lib/greeting";
+import { errorMessage, useSession } from "../lib/session";
 import { CodeField, retryAfter, useCountdown } from "./AuthParts";
 
 /**
  * The second step of a login or a password reset: the code from the authenticator app, or a
  * recovery code. The `mfa_token` of `challenge` stays in this component's memory only. An expired
- * or burned step (`mfa_expired`) sends the user back to start again.
+ * or burned step (`mfa_expired`) sends the user back to start again. "Lost your phone and recovery
+ * codes?" starts the 7-day recovery (ADR-0018) and shows the date from which a reset removes it.
  */
 export function SecondFactor({
   challenge,
@@ -26,6 +28,7 @@ export function SecondFactor({
   onBack: () => void;
 }) {
   const { t } = useI18n();
+  const [lost, setLost] = useState(false);
   const [method, setMethod] = useState<MfaMethod>("totp");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,8 @@ export function SecondFactor({
       setCode("");
     }
   }
+
+  if (lost) return <LostPhone mfaToken={challenge.mfa_token} onExpired={onExpired} onBack={() => setLost(false)} />;
 
   return (
     <>
@@ -94,8 +99,71 @@ export function SecondFactor({
           {recovery ? t.mfa.useApp : t.mfa.useRecovery}
         </button>
       )}
+      <button type="button" className="link small" onClick={() => setLost(true)}>
+        {t.mfa.lostLink}
+      </button>
       <button type="button" className="ghost" onClick={onBack}>
         {t.verify.back}
+      </button>
+    </>
+  );
+}
+
+/** The phone and the recovery codes are lost: start the 7-day wait, then show its date. */
+function LostPhone({
+  mfaToken,
+  onExpired,
+  onBack,
+}: {
+  mfaToken: string;
+  onExpired: (message: string) => void;
+  onBack: () => void;
+}) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [eligibleAt, setEligibleAt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function start() {
+    setError(null);
+    setBusy(true);
+    try {
+      setEligibleAt(await api.startMfaRecovery(mfaToken));
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "mfa_expired") {
+        onExpired(t.mfa.expired);
+        return;
+      }
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const when = eligibleAt ? new Date(eligibleAt) : null;
+  return (
+    <>
+      <h1>{t.mfa.lostTitle}</h1>
+      {when ? (
+        <p role="status" className="notice">
+          {when.getTime() <= Date.now() ? t.mfa.lostReady : t.mfa.lostPending(momentText(when, t.dateLocale))}
+        </p>
+      ) : (
+        <>
+          <p className="muted">{t.mfa.lostText}</p>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button type="button" className="block" disabled={busy} onClick={() => void start()}>
+            {busy ? t.login.busy : t.mfa.lostStart}
+          </button>
+        </>
+      )}
+      <button type="button" className="ghost" onClick={onBack}>
+        {t.mfa.lostBack}
       </button>
     </>
   );

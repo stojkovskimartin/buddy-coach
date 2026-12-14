@@ -24,7 +24,7 @@ from buddy_coach.meals.service import MealService
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import LocalPhotoStorage
 from buddy_coach.models_registry import Base
-from tests.support import enable_totp, make_settings
+from tests.support import enable_totp, last_code, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -145,9 +145,27 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
         },
     )
     a = Athlete(a.id, tokens.json()["access_token"], tokens.json()["refresh_token"])
-    a.recovery_codes = codes[1:]
+    # A confirmed backup address (identity_backup_emails), set with another recovery code.
+    backup = await client.put(
+        "/api/v1/users/me/backup-email",
+        json={"email": "a.backup@example.com", "password": PASSWORD, "code": codes[1]},
+        headers=a.headers,
+    )
+    assert backup.status_code == 202, backup.text
+    confirmed = await client.post(
+        "/api/v1/users/me/backup-email/verify",
+        json={"code": last_code(client, "a.backup@example.com")},
+        headers=a.headers,
+    )
+    assert confirmed.status_code == 204, confirmed.text
+    a.recovery_codes = codes[2:]
     waiting = await client.post(login, json={"email": "a@example.com", "password": PASSWORD})
     assert waiting.json()["status"] == "mfa_required"
+    # A recovery after a lost phone (identity_mfa_recoveries); the login stays waiting.
+    recovery = await client.post(
+        "/api/v1/auth/mfa/recovery", json={"mfa_token": waiting.json()["mfa_token"]}
+    )
+    assert recovery.status_code == 202, recovery.text
     b = await _seeded(app, client, "b@example.com")
     return a, b
 
@@ -278,8 +296,22 @@ async def test_the_export_has_every_section_and_no_secrets(
         "email": "a@example.com",
         "created_at": data["account"]["created_at"],
         "email_verified_at": data["account"]["email_verified_at"],
-        "two_factor": {"totp": True, "recovery_codes_left": 9},
+        "two_factor": {"totp": True, "recovery_codes_left": 8},
+        "backup_email": {
+            "email": "a.backup@example.com",
+            "verified_at": data["account"]["backup_email"]["verified_at"],
+            "created_at": data["account"]["backup_email"]["created_at"],
+        },
+        "mfa_recoveries": [
+            {
+                "requested_at": data["account"]["mfa_recoveries"][0]["requested_at"],
+                "eligible_at": data["account"]["mfa_recoveries"][0]["eligible_at"],
+                "cancelled_at": None,
+                "completed_at": None,
+            }
+        ],
     }
+    assert data["account"]["backup_email"]["verified_at"] is not None
     assert data["account"]["email_verified_at"] is not None
     assert data["profile"]["locale"] == "en"
     assert len(data["goals"]) == counts["profile_goals"]

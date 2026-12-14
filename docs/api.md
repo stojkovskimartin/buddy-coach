@@ -26,7 +26,11 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    ["totp", "recovery_code"], expires_in: 300}` and no tokens: then `POST /auth/mfa` `{mfa_token,
    method: "totp" | "recovery_code", code}` → the token pair. A wrong code is 400 `invalid_code`
    (after 5 the step is burned); an expired, used or burned `mfa_token` is 401 `mfa_expired`
-   (start again with the password). Keep `mfa_token` in memory only.
+   (start again with the password). Keep `mfa_token` in memory only. Phone and recovery codes
+   lost (ADR-0018): `POST /auth/mfa/recovery` `{mfa_token}` (login or reset step) → 202
+   `{status: "recovery_pending", eligible_at}`; from `eligible_at` (7 days) a password reset (step
+   7) with the e-mailed code alone removes two-step login. An open recovery answers its own date;
+   any login with the second factor or `POST /users/me/mfa/recovery/cancel` cancels it.
 4. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
 5. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
    revoked. Reusing it later revokes all of the user's sessions (theft detection); reuse within
@@ -39,7 +43,8 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    tokens already issued run out within 15 minutes). With two-step login turned on at least 7
    days ago the e-mailed code is used up but the answer is `mfa_required` (as in step 3) and
    nothing changes until `POST /auth/password/reset/mfa` `{mfa_token, method, code}` →
-   `{status: "ok"}`; turned on more recently, the reset removes two-step login instead.
+   `{status: "ok"}`; turned on more recently, or once an open recovery's `eligible_at` has passed,
+   the reset removes two-step login instead. A confirmed backup address gets the same code.
 
 Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
 request's `Accept-Language`, else English.
@@ -48,7 +53,8 @@ request's `Accept-Language`, else English.
 register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
 hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min,
 second-factor codes (`/auth/mfa`, `/auth/web/mfa`, `/auth/password/reset/mfa`) 30 / 10 per 15 min
-and 20 wrong codes per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min. Over a limit: 429
+and 20 wrong codes per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min,
+the backup address (`/users/me/backup-email*`) 10 / 5 per 15 min, starting a recovery 10 / 3 per hour. Over a limit: 429
 `too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
 ends; there is no lockout.
 
@@ -100,6 +106,7 @@ such refusal so the apps can show their consent screen.
 | POST | `/auth/password/reset` | Set a new password with the code; logs out every device (or `mfa_required`) |
 | POST | `/auth/password/reset/mfa` | Finish a reset with the second factor |
 | POST | `/auth/mfa` | Finish a login with the second factor; get tokens |
+| POST | `/auth/mfa/recovery` | Phone and recovery codes lost: start the 7-day recovery from a waiting step (`{mfa_token}` → 202 `{eligible_at}`) |
 | POST | `/auth/refresh` | Rotate tokens |
 | POST | `/auth/logout` | Revoke a refresh token |
 | POST | `/auth/web/login` | Web login: the access token, the refresh token as an httpOnly cookie |
@@ -108,7 +115,11 @@ such refusal so the apps can show their consent screen.
 | POST | `/auth/web/session/refresh` | Web: rotate the session cookie, get a new access token |
 | POST | `/auth/web/session/logout` | Web: revoke the session and clear the cookie |
 | GET | `/users/me` | The current account |
-| GET | `/users/me/mfa` | Two-step login on or off, recovery codes left |
+| GET | `/users/me/mfa` | Two-step login on or off, recovery codes left, the backup address (masked, confirmed or not), an open recovery |
+| POST | `/users/me/mfa/recovery/cancel` | Cancel an open recovery (204, also when none is open) |
+| PUT | `/users/me/backup-email` | Add or replace the backup address (`{email, password, code?}`, the code while two-step login is on; 202, a code goes to it; 422 `backup_email_same`) |
+| POST | `/users/me/backup-email/verify` | Confirm it with the mailed code (`{code}`; 204) |
+| POST | `/users/me/backup-email/remove` | Remove it (`{password, code?}`; 204) |
 | POST | `/users/me/mfa/totp` | Start setting up an authenticator app (`{password}` → `{secret, otpauth_uri}`; 409 `mfa_already_enabled`) |
 | POST | `/users/me/mfa/totp/confirm` | Turn it on with the app's first code (`{code}` → ten recovery codes, shown once); ends every session |
 | POST | `/users/me/mfa/totp/disable` | Turn it off (`{password, code}`, a code from the app or a recovery code; 204); ends every session |
@@ -181,6 +192,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `mfa_expired` | 401 | The `mfa_token` of a login or reset is expired, used, burned or for the other step: start again |
 | `mfa_already_enabled` | 409 | Two-step login is already on (turn it off to set up another app) |
 | `mfa_not_enabled` | 409 | Two-step login is off: nothing to turn off or renew |
+| `backup_email_same` | 422 | The backup address is the account's own address |
 | `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |
 | `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (`health_data` on every endpoint that processes health data, `ai_coach`, `food_photos_ai`) |

@@ -225,6 +225,7 @@ describe("Language switch and the profile", () => {
 
       expect(await screen.findByText(RECOVERY_CODES[0]!)).toBeTruthy();
       expect(screen.getByText(RECOVERY_CODES[9]!)).toBeTruthy();
+      expect(screen.getByText(/For the next 7 days a password reset by e-mail still turns two-step login off/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Share or save the codes" }));
       expect(share.mock.calls[0]?.[0].message).toContain(RECOVERY_CODES.join("\n"));
       const done = screen.getByRole("button", { name: "Done" });
@@ -268,6 +269,53 @@ describe("Language switch and the profile", () => {
 
       expect(api.disableTotp).toHaveBeenCalledWith("a long password", "abcde-fghij");
       expect(await screen.findByText(/сите уреди се одјавени\. Најави се повторно\./)).toBeTruthy();
+    });
+
+    it("adds a backup e-mail with the password and a code, then confirms it with the mailed code", async () => {
+      const api = fakeApi({
+        mfaStatus: jest
+          .fn()
+          .mockResolvedValueOnce({ totp: true, recovery_codes_left: 4, backup_email: null })
+          .mockResolvedValueOnce({ totp: true, recovery_codes_left: 4, backup_email: { address: "b***@example.org", verified: false } })
+          .mockResolvedValue({ totp: true, recovery_codes_left: 4, backup_email: { address: "b***@example.org", verified: true } }),
+      });
+      await openProfile(api);
+      expect(await screen.findByText("No backup address yet.")).toBeTruthy();
+      expect(screen.getByText(/never used to log in and never replaces two-step login/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Add a backup e-mail" }));
+      await fireEvent.changeText(screen.getByLabelText("Backup e-mail address"), " backup@example.org ");
+      const passwords = screen.getAllByLabelText("Password");
+      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      expect(screen.getByRole("button", { name: "Send the code" })).toBeDisabled(); // the code is missing
+      await fireEvent.changeText(screen.getByLabelText("Code from the app or a recovery code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Send the code" }));
+      expect(api.setBackupEmail).toHaveBeenCalledWith("backup@example.org", "a long password", "123456");
+
+      expect(await screen.findByText(/code we sent to the backup address/)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Confirm" }));
+
+      expect(api.verifyBackupEmail).toHaveBeenCalledWith("654321");
+      expect(await screen.findByText("b***@example.org: confirmed.")).toBeTruthy();
+      expect(screen.getByText("The backup address is confirmed.")).toBeTruthy();
+    });
+
+    it("shows an open recovery with its date and cancels it", async () => {
+      const recovery = { requested_at: "2026-12-14T09:30:00Z", eligible_at: "2026-12-21T09:30:00Z" };
+      const api = fakeApi({
+        mfaStatus: jest
+          .fn()
+          .mockResolvedValueOnce({ totp: true, recovery_codes_left: 2, recovery })
+          .mockResolvedValue({ totp: true, recovery_codes_left: 2, recovery: null }),
+      });
+      await openProfile(api);
+      expect(await screen.findByText("Request to remove two-step login")).toBeTruthy();
+      expect(screen.getByText(/From December 21, 2026.* a password reset by e-mail removes two-step login/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Cancel the request" }));
+
+      expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText("The request was cancelled.")).toBeTruthy();
+      expect(screen.queryByText("Request to remove two-step login")).toBeNull();
     });
 
     it("is not offered while setting up the first profile", async () => {

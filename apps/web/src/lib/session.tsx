@@ -64,6 +64,11 @@ export interface CoachApi {
   confirmTotp(code: string): Promise<string[]>;
   disableTotp(password: string, code: string): Promise<void>;
   renewRecoveryCodes(password: string, code: string): Promise<string[]>;
+  startMfaRecovery(mfaToken: string): Promise<string>;
+  cancelMfaRecovery(): Promise<void>;
+  setBackupEmail(email: string, password: string, code?: string): Promise<void>;
+  verifyBackupEmail(code: string): Promise<void>;
+  removeBackupEmail(password: string, code?: string): Promise<void>;
   /** Whether the browser has a session (a silent refresh with the httpOnly cookie). */
   restoreSession(): Promise<boolean>;
   /** Drop the in-memory access token (another tab logged out). */

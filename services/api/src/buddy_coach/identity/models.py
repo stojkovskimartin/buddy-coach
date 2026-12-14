@@ -10,12 +10,14 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -134,3 +136,43 @@ class MfaChallenge(Base):
     new_password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BackupEmail(Base):
+    """A second address for security notices and reset codes (ADR-0018); never a login name and
+    never a second factor. It gets mail only once ``verified_at`` is set."""
+
+    __tablename__ = "identity_backup_emails"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Not unique: another account may use the same address (nothing is looked up by it).
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MfaRecovery(Base):
+    """A recovery after losing the phone and the recovery codes: from ``eligible_at`` a password
+    reset with the e-mailed code alone removes two-step login (ADR-0018). At most one is open
+    (neither cancelled nor completed) per account; closed ones stay for the export."""
+
+    __tablename__ = "identity_mfa_recoveries"
+    __table_args__ = (
+        Index(
+            "uq_identity_mfa_recoveries_one_open",
+            "user_id",
+            unique=True,
+            postgresql_where=text("cancelled_at IS NULL AND completed_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    eligible_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

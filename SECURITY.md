@@ -50,7 +50,16 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   it on or off logs out every device. For 7 days after it is turned on, a password reset with the
   e-mailed code removes it (so an intruder who turned it on cannot lock the owner out); after that
   a reset needs it too. These answers are never cached (`Cache-Control: no-store`).
-- Login, sign-up, codes, two-step login, password reset and account deletion have attempt limits per IP address
+- A confirmed backup e-mail address (ADR-0018) gets every security notice and the same reset
+  codes as the account's address; it is never a login name and never replaces the second factor.
+  Adding or removing it needs the password (and a code while two-step login is on) and tells the
+  addresses concerned. Its inbox is as sensitive as the account's own.
+- Lost phone and recovery codes: from the second-factor step (so only after the password or a
+  reset code) a recovery starts; after 7 days a password reset with the e-mailed code removes
+  two-step login and logs out every device. Both addresses are told when it starts, is cancelled
+  and completes; a login with the second factor, turning it off or "Cancel the request" in the
+  settings stops it. One open recovery per account; starting is limited to 3 per account and hour.
+- Login, sign-up, codes, two-step login, the backup address, recovery, password reset and account deletion have attempt limits per IP address
   and per account (429 with `Retry-After`, no lockout); the limiter stores HMACs, never IP
   addresses or e-mails. No third-party CAPTCHA.
 
@@ -70,7 +79,8 @@ limited per user and day.
   database is not encrypted by this.
 - **The key** is kept outside the server and the backups, in the owner's password manager and on
   paper with the age private key. Losing it loses every photo and every second factor (users with
-  two-step login cannot log in until their rows are removed by hand, ADR-0017); there is no
+  two-step login cannot log in until their rows are removed by hand or their 7-day recovery
+  completes, ADR-0017, ADR-0018); there is no
   rotation yet (`docs/backlog.md`).
 
 The product is a wellness and coaching tool, not a medical device: no diagnoses, and red-flag symptoms always lead to "see a professional".

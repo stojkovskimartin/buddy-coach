@@ -4,7 +4,9 @@ The phone app gets both tokens in the body and sends the access token as a beare
 web app uses ``/auth/web/*``: the refresh token lives in an httpOnly cookie and only the access
 token reaches the page (ADR-0014). With two-step login, login and password reset answer
 ``mfa_required`` and finish at ``/auth/mfa`` (``/auth/web/mfa``) or ``/auth/password/reset/mfa``
-(ADR-0017); ``/users/me/mfa/*`` turns it on and off.
+(ADR-0017); ``/users/me/mfa/*`` turns it on and off. A lost phone and lost recovery codes start
+a recovery at ``/auth/mfa/recovery``; ``/users/me/backup-email*`` manage the backup address
+(ADR-0018).
 
 ``POST /auth/register`` lives in the consent router: it records the health-data consent given
 at sign-up in the same transaction, and identity stays unaware of the consent module.
@@ -35,7 +37,9 @@ from buddy_coach.identity.deps import (
 from buddy_coach.identity.domain import AttemptAction, normalise_email
 from buddy_coach.identity.schemas import (
     AccessTokenOut,
+    BackupEmailIn,
     CheckEmailOut,
+    EmailCodeIn,
     EmailRequest,
     LoginOut,
     LoginRequest,
@@ -43,9 +47,12 @@ from buddy_coach.identity.schemas import (
     MfaRequest,
     MfaRequiredOut,
     MfaStatusOut,
+    MfaTokenIn,
     PasswordAndCodeIn,
+    PasswordAndOptionalCodeIn,
     PasswordIn,
     RecoveryCodesOut,
+    RecoveryPendingOut,
     RefreshRequest,
     ResetOut,
     ResetPasswordRequest,
@@ -150,6 +157,34 @@ async def login_mfa(
         return await service.complete_login(
             body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
         )
+
+
+@router.post(
+    "/auth/mfa/recovery",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=RecoveryPendingOut,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "mfa_token expired, used or burned (mfa_expired)"
+        },
+        **TOO_MANY,
+    },
+)
+async def start_recovery(
+    body: MfaTokenIn,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> RecoveryPendingOut:
+    """The phone and the recovery codes are lost: start a recovery from a waiting login or
+    reset step. From ``eligible_at`` (7 days) a password reset with the e-mailed code alone
+    removes two-step login; both addresses are told, and a login with the second factor or
+    the owner in the settings cancels it. An open recovery answers its own date."""
+    subject = service.mfa_subject(body.mfa_token)
+    await limiter.check(AttemptAction.MFA_RECOVERY, ip, str(subject) if subject else None)
+    eligible_at = await service.start_recovery(body.mfa_token, mail_locale(None, accept_language))
+    return RecoveryPendingOut(eligible_at=eligible_at)
 
 
 @router.post("/auth/verify", response_model=TokenPair, responses={**INVALID_CODE, **TOO_MANY})
@@ -383,9 +418,97 @@ async def me(current: CurrentUserDep, service: ServiceDep) -> UserOut:
 
 @router.get("/users/me/mfa", response_model=MfaStatusOut, tags=["users"])
 async def mfa_status(current: CurrentUserDep, service: ServiceDep) -> MfaStatusOut:
-    """Whether two-step login is on and how many recovery codes are left."""
-    record = await service.mfa_status(current.id)
-    return MfaStatusOut(totp=record.totp, recovery_codes_left=record.recovery_codes_left)
+    """Whether two-step login is on, how many recovery codes are left, the backup address
+    (masked) and an open recovery with its date."""
+    return await service.mfa_status(current.id)
+
+
+@router.post(
+    "/users/me/mfa/recovery/cancel", status_code=status.HTTP_204_NO_CONTENT, tags=["users"]
+)
+async def cancel_recovery(
+    current: CurrentUserDep, service: ServiceDep, accept_language: AcceptLanguage = None
+) -> None:
+    """Cancel an open recovery (someone said the phone and the recovery codes are lost); both
+    addresses get a notice. 204 also when none is open. No attempt limit: it needs a session,
+    and only an open recovery (limited to start) sends mail."""
+    await service.cancel_recovery(current.id, mail_locale(None, accept_language))
+
+
+@router.put(
+    "/users/me/backup-email",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CheckEmailOut,
+    responses={
+        **INVALID_CODE,
+        status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "The account's own address (backup_email_same)"
+        },
+        **TOO_MANY,
+    },
+    tags=["users"],
+)
+async def set_backup_email(
+    body: BackupEmailIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> CheckEmailOut:
+    """Add or replace the backup address (the password, and a code from the app or a recovery
+    code while two-step login is on). A code goes to the new address; it gets security notices
+    and reset codes once confirmed at ``/users/me/backup-email/verify``. It is never a login
+    name and never a second factor."""
+    await limiter.check(AttemptAction.BACKUP_EMAIL, ip, str(current.id))
+    await service.set_backup_email(
+        current.id, body.email, body.password, body.code, mail_locale(None, accept_language)
+    )
+    return CheckEmailOut()
+
+
+@router.post(
+    "/users/me/backup-email/verify",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**INVALID_CODE, **TOO_MANY},
+    tags=["users"],
+)
+async def verify_backup_email(
+    body: EmailCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+) -> None:
+    """Confirm the backup address with the code sent to it."""
+    await limiter.check(AttemptAction.BACKUP_EMAIL, ip, str(current.id))
+    await service.verify_backup_email(current.id, body.code)
+
+
+@router.post(
+    "/users/me/backup-email/remove",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **INVALID_CODE,
+        status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"},
+        **TOO_MANY,
+    },
+    tags=["users"],
+)
+async def remove_backup_email(
+    body: PasswordAndOptionalCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> None:
+    """Remove the backup address (the password, and a code while two-step login is on)."""
+    await limiter.check(AttemptAction.BACKUP_EMAIL, ip, str(current.id))
+    await service.remove_backup_email(
+        current.id, body.password, body.code, mail_locale(None, accept_language)
+    )
 
 
 @router.post(

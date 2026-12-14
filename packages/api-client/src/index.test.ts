@@ -846,6 +846,62 @@ describe("BuddyClient", () => {
       expect(await api.calls[4]?.json()).toEqual({ password: "long-password", code: "345678" });
     });
 
+    it("manages the backup address and cancels a recovery with the session", async () => {
+      const api = fakeApi({
+        "PUT /api/v1/users/me/backup-email": () => json(202, { status: "check_email" }),
+        "POST /api/v1/users/me/backup-email/verify": () => new Response(null, { status: 204 }),
+        "POST /api/v1/users/me/backup-email/remove": () => new Response(null, { status: 204 }),
+        "POST /api/v1/users/me/mfa/recovery/cancel": () => new Response(null, { status: 204 }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+      await client.setBackupEmail("b@example.org", "long-password");
+      await client.setBackupEmail("b@example.org", "long-password", "123456");
+      await client.verifyBackupEmail("234567");
+      await client.removeBackupEmail("long-password", "abcde-fghij");
+      await client.cancelMfaRecovery();
+
+      expect(api.calls.every((call) => call.headers.get("Authorization") === "Bearer access-1")).toBe(true);
+      expect(await api.calls[0]?.json()).toEqual({ email: "b@example.org", password: "long-password" });
+      expect(await api.calls[1]?.json()).toEqual({ email: "b@example.org", password: "long-password", code: "123456" });
+      expect(await api.calls[2]?.json()).toEqual({ code: "234567" });
+      expect(await api.calls[3]?.json()).toEqual({ password: "long-password", code: "abcde-fghij" });
+    });
+
+    it("reports a wrong backup code", async () => {
+      const api = fakeApi({
+        "POST /api/v1/users/me/backup-email/verify": () => json(400, { code: "invalid_code", detail: "x" }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+      await expect(client.verifyBackupEmail("000000")).rejects.toMatchObject({ code: "invalid_code" });
+    });
+
+    it("starts a recovery from the waiting step without a session or a refresh", async () => {
+      const api = fakeApi({
+        "POST /api/v1/auth/mfa/recovery": () =>
+          json(202, { status: "recovery_pending", eligible_at: "2026-12-21T09:30:00Z" }),
+      });
+      const onSessionExpired = vi.fn();
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch, onSessionExpired });
+
+      expect(await client.startMfaRecovery("mfa-1")).toBe("2026-12-21T09:30:00Z");
+
+      expect(api.calls[0]?.headers.get("Authorization")).toBeNull();
+      expect(await api.calls[0]?.json()).toEqual({ mfa_token: "mfa-1" });
+    });
+
+    it("does not refresh when a recovery's step expired", async () => {
+      const api = fakeApi({
+        "POST /api/v1/auth/mfa/recovery": () => json(401, { code: "mfa_expired", detail: "Log in again." }),
+      });
+      const onSessionExpired = vi.fn();
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch, onSessionExpired });
+
+      await expect(client.startMfaRecovery("old")).rejects.toMatchObject({ status: 401, code: "mfa_expired" });
+      expect(api.calls).toHaveLength(1);
+      expect(onSessionExpired).not.toHaveBeenCalled();
+    });
+
     it("reports a wrong password when disabling", async () => {
       const api = fakeApi({
         "POST /api/v1/users/me/mfa/totp/disable": () => json(403, { code: "invalid_password", detail: "x" }),

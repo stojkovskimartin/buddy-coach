@@ -181,11 +181,71 @@ class RecoveryCodesOut(BaseModel):
     recovery_codes: list[str]
 
 
+class MfaTokenIn(BaseModel):
+    """The ``mfa_token`` of a waiting login or reset step."""
+
+    mfa_token: str = Field(min_length=1, max_length=2048)
+
+
+class RecoveryPendingOut(BaseModel):
+    """A recovery is open: from ``eligible_at`` a password reset with the e-mailed code alone
+    removes two-step login, unless a login with the second factor or the owner cancels it."""
+
+    status: Literal["recovery_pending"] = "recovery_pending"
+    eligible_at: datetime
+
+
+class BackupEmailIn(BaseModel):
+    """Add or replace the backup address: the password, and a code from the app or a recovery
+    code while two-step login is on."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+    code: str | None = Field(
+        default=None, max_length=32, description="Needed while two-step login is on"
+    )
+
+
+class PasswordAndOptionalCodeIn(BaseModel):
+    """The current password, and a code from the app or a recovery code while two-step login is
+    on."""
+
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+    code: str | None = Field(
+        default=None, max_length=32, description="Needed while two-step login is on"
+    )
+
+
+class EmailCodeIn(BaseModel):
+    """A 6-digit code from an e-mail."""
+
+    code: str = Field(pattern=CODE_PATTERN, description="The 6-digit code from the e-mail")
+
+
+class BackupEmailStatus(BaseModel):
+    """The backup address, masked, and whether it is confirmed (only then does it get mail)."""
+
+    address: str = Field(description="Masked, like a***@example.com")
+    verified: bool
+
+
+class RecoveryStatus(BaseModel):
+    """An open recovery after a lost phone and lost recovery codes."""
+
+    requested_at: datetime
+    eligible_at: datetime = Field(
+        description="From then a password reset with the e-mailed code removes two-step login"
+    )
+
+
 class MfaStatusOut(BaseModel):
-    """Whether two-step login is on, and how many recovery codes are left."""
+    """Whether two-step login is on, how many recovery codes are left, the backup address and
+    an open recovery."""
 
     totp: bool
     recovery_codes_left: int
+    backup_email: BackupEmailStatus | None = None
+    recovery: RecoveryStatus | None = None
 
 
 class UserOut(BaseModel):
@@ -214,13 +274,33 @@ class TwoFactorRecord(BaseModel):
     recovery_codes_left: int
 
 
+class BackupEmailRecord(BaseModel):
+    """The backup address in the data export."""
+
+    email: str
+    verified_at: datetime | None
+    created_at: datetime
+
+
+class RecoveryRecord(BaseModel):
+    """A recovery after a lost phone in the data export: its dates only."""
+
+    requested_at: datetime
+    eligible_at: datetime
+    cancelled_at: datetime | None
+    completed_at: datetime | None
+
+
 class AccountRecord(BaseModel):
-    """The account for the data export: never the password hash, tokens or 2FA secrets."""
+    """The account for the data export: never the password hash, tokens, codes or 2FA
+    secrets."""
 
     email: str
     created_at: datetime
     email_verified_at: datetime | None
     two_factor: TwoFactorRecord
+    backup_email: BackupEmailRecord | None = None
+    mfa_recoveries: list[RecoveryRecord] = Field(default_factory=list)
 
 
 class DeleteAccountIn(BaseModel):

@@ -133,6 +133,11 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     confirmTotp: vi.fn(async () => RECOVERY_CODES),
     disableTotp: vi.fn(async () => undefined),
     renewRecoveryCodes: vi.fn(async () => RECOVERY_CODES.map((c) => c.replace("a", "b"))),
+    startMfaRecovery: vi.fn(async () => "2026-12-21T09:30:00Z"),
+    cancelMfaRecovery: vi.fn(async () => undefined),
+    setBackupEmail: vi.fn(async () => undefined),
+    verifyBackupEmail: vi.fn(async () => undefined),
+    removeBackupEmail: vi.fn(async () => undefined),
     restoreSession: vi.fn(async () => false),
     forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
@@ -319,6 +324,48 @@ describe("web app", () => {
 
       expect(api.completeMfa).toHaveBeenCalledWith("mfa-token", "totp", "123456");
       expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+    });
+
+    it("starts the 7-day recovery when the phone and the codes are lost and shows its date", async () => {
+      const api = fakeApi({ login: vi.fn(async () => MFA_REQUIRED) });
+      await logIn(api);
+      await userEvent.click(screen.getByRole("button", { name: "Lost your phone and recovery codes?" }));
+      expect(screen.getByText(/after a wait of 7 days/)).toBeInTheDocument();
+      expect(api.startMfaRecovery).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Start the 7-day wait" }));
+
+      expect(api.startMfaRecovery).toHaveBeenCalledWith("mfa-token");
+      const status = await screen.findByRole("status");
+      expect(status).toHaveTextContent(/From 21 December 2026 at \d\d:30, choose "Forgot password"/);
+      await userEvent.click(screen.getByRole("button", { name: "Back to the code" }));
+      expect(screen.getByRole("form", { name: "Second step" })).toBeInTheDocument();
+    });
+
+    it("says to reset the password when the recovery's wait is over", async () => {
+      const api = fakeApi({
+        login: vi.fn(async () => MFA_REQUIRED),
+        startMfaRecovery: vi.fn(async () => "2026-01-01T00:00:00Z"),
+      });
+      await logIn(api);
+      await userEvent.click(screen.getByRole("button", { name: "Lost your phone and recovery codes?" }));
+      await userEvent.click(screen.getByRole("button", { name: "Start the 7-day wait" }));
+
+      expect(await screen.findByRole("status")).toHaveTextContent("The wait is over");
+    });
+
+    it("sends back to the password when the step expired before starting a recovery", async () => {
+      const api = fakeApi({
+        login: vi.fn(async () => MFA_REQUIRED),
+        startMfaRecovery: vi.fn(async () => {
+          throw new ApiError(401, "mfa_expired", "This step has expired.");
+        }),
+      });
+      await logIn(api);
+      await userEvent.click(screen.getByRole("button", { name: "Lost your phone and recovery codes?" }));
+      await userEvent.click(screen.getByRole("button", { name: "Start the 7-day wait" }));
+
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("This took too long. Start again.");
     });
 
     it("takes a recovery code instead", async () => {
@@ -2530,6 +2577,7 @@ describe("web app", () => {
 
       const codes = await card.findByRole("list", { name: "Your recovery codes" });
       expect(within(codes).getAllByRole("listitem")).toHaveLength(10);
+      expect(card.getByText(/For the next 7 days a password reset by e-mail still turns two-step login off/)).toBeInTheDocument();
       const done = card.getByRole("button", { name: "Done" });
       expect(done).toBeDisabled();
       await userEvent.click(card.getByRole("button", { name: "Download as .txt" }));
@@ -2557,6 +2605,73 @@ describe("web app", () => {
       expect(api.disableTotp).toHaveBeenCalledWith("long-password-1", "abcde-fghij");
       expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent("Two-step login was changed");
+    });
+
+    it("adds a backup e-mail with the password and a code, then confirms it with the mailed code", async () => {
+      const mfaStatus = vi
+        .fn()
+        .mockResolvedValueOnce({ totp: true, recovery_codes_left: 5, backup_email: null })
+        .mockResolvedValueOnce({ totp: true, recovery_codes_left: 5, backup_email: { address: "b***@example.org", verified: false } })
+        .mockResolvedValue({ totp: true, recovery_codes_left: 5, backup_email: { address: "b***@example.org", verified: true } });
+      const api = fakeApi({ mfaStatus });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Two-step login" }));
+      expect(await card.findByText("No backup address yet.")).toBeInTheDocument();
+      expect(card.getByText(/never used to log in and never replaces two-step login/)).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: "Add a backup e-mail" }));
+      const form = card.getByRole("form", { name: "Backup e-mail" });
+      await userEvent.type(within(form).getByLabelText("Backup e-mail address"), "backup@example.org");
+      await userEvent.type(within(form).getByLabelText("Password"), "long-password-1");
+      await userEvent.type(within(form).getByLabelText("Code from the app or a recovery code"), "123456");
+      await userEvent.click(within(form).getByRole("button", { name: "Send the code" }));
+      expect(api.setBackupEmail).toHaveBeenCalledWith("backup@example.org", "long-password-1", "123456");
+
+      const codeForm = await card.findByRole("form", { name: "Backup e-mail" });
+      expect(within(codeForm).getByText(/code we sent to the backup address/)).toBeInTheDocument();
+      await userEvent.type(within(codeForm).getByLabelText("Code from the e-mail"), "654321");
+      await userEvent.click(within(codeForm).getByRole("button", { name: "Confirm" }));
+
+      expect(api.verifyBackupEmail).toHaveBeenCalledWith("654321");
+      expect(await card.findByText("b***@example.org: confirmed.")).toBeInTheDocument();
+      expect(card.getByRole("status")).toHaveTextContent("The backup address is confirmed.");
+    });
+
+    it("removes the backup e-mail with the password alone while two-step login is off", async () => {
+      const api = fakeApi({
+        mfaStatus: vi
+          .fn()
+          .mockResolvedValueOnce({ totp: false, recovery_codes_left: 0, backup_email: { address: "b***@example.org", verified: true } })
+          .mockResolvedValue({ totp: false, recovery_codes_left: 0, backup_email: null }),
+      });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Protect your account" }));
+      await userEvent.click(await card.findByRole("button", { name: "Remove" }));
+      const form = card.getByRole("form", { name: "Remove the backup e-mail" });
+      expect(within(form).queryByLabelText("Code from the app or a recovery code")).not.toBeInTheDocument();
+      await userEvent.type(within(form).getByLabelText("Password"), "long-password-1");
+      await userEvent.click(within(form).getByRole("button", { name: "Remove the backup e-mail" }));
+
+      expect(api.removeBackupEmail).toHaveBeenCalledWith("long-password-1", undefined);
+      expect(await card.findByText("No backup address yet.")).toBeInTheDocument();
+    });
+
+    it("shows an open recovery with its date and cancels it", async () => {
+      const recovery = { requested_at: "2026-12-14T09:30:00Z", eligible_at: "2026-12-21T09:30:00Z" };
+      const api = fakeApi({
+        mfaStatus: vi
+          .fn()
+          .mockResolvedValueOnce({ totp: true, recovery_codes_left: 2, recovery })
+          .mockResolvedValue({ totp: true, recovery_codes_left: 2, recovery: null }),
+      });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Two-step login" }));
+      const request = await card.findByRole("group", { name: "Request to remove two-step login" });
+      expect(request).toHaveTextContent(/From 21 December 2026 at \d\d:30 a password reset by e-mail removes/);
+      await userEvent.click(within(request).getByRole("button", { name: "Cancel the request" }));
+
+      expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);
+      expect(await card.findByRole("status")).toHaveTextContent("The request was cancelled.");
+      expect(card.queryByRole("group", { name: "Request to remove two-step login" })).not.toBeInTheDocument();
     });
 
     it("makes new recovery codes and shows a wrong password", async () => {

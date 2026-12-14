@@ -2,6 +2,7 @@ import type { MfaStatus, TotpSetup } from "@buddy/api-client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { useI18n } from "../i18n";
+import { momentText } from "../lib/greeting";
 import { saveFile } from "../lib/saveFile";
 import { errorMessage, useSession } from "../lib/session";
 import { CodeField } from "./AuthParts";
@@ -13,12 +14,17 @@ type Step =
   | { kind: "scan"; setup: TotpSetup }
   | { kind: "codes"; codes: string[] }
   | { kind: "disable" }
-  | { kind: "renew" };
+  | { kind: "renew" }
+  | { kind: "backup" }
+  | { kind: "backupCode" }
+  | { kind: "backupRemove" };
 
 /**
  * Two-step login: turned on with the password, the QR code (or key) and a first code from the
  * app; then ten recovery codes are shown once. Turning it off and new codes need the password and
- * a code. While it is off, a short nudge says why to turn it on.
+ * a code. While it is off, a short nudge says why to turn it on. Below: an open recovery after a lost
+ * phone with its date and a cancel button, and the backup address (added with the password, and a
+ * code while two-step login is on, then confirmed with the code mailed to it; ADR-0018).
  */
 export function SecurityCard() {
   const { api, logout } = useSession();
@@ -26,6 +32,7 @@ export function SecurityCard() {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -41,7 +48,19 @@ export function SecurityCard() {
 
   function go(next: Step) {
     setError(null);
+    setNotice(null);
     setStep(next);
+  }
+
+  async function cancelRecovery() {
+    setError(null);
+    try {
+      await api.cancelMfaRecovery();
+      await load();
+      setNotice(t.security.recoveryCancelled);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
   }
 
   /** Whether the codes on screen come from turning two-step login on (not from new codes). */
@@ -55,6 +74,22 @@ export function SecurityCard() {
         <p role="alert" className="error">
           {error}
         </p>
+      )}
+      {notice && (
+        <p role="status" className="notice">
+          {notice}
+        </p>
+      )}
+      {status?.recovery && step.kind === "idle" && (
+        <div role="group" aria-labelledby="s-recovery">
+          <h3 id="s-recovery">{t.security.recoveryTitle}</h3>
+          <p>{t.security.recoveryText(momentText(new Date(status.recovery.eligible_at), t.dateLocale))}</p>
+          <div className="actions">
+            <button type="button" className="danger" onClick={() => void cancelRecovery()}>
+              {t.security.recoveryCancel}
+            </button>
+          </div>
+        </div>
       )}
       {status && step.kind === "idle" && (
         <>
@@ -106,9 +141,51 @@ export function SecurityCard() {
           }}
         />
       )}
+      {status && step.kind === "idle" && (
+        <BackupEmail
+          status={status}
+          onAdd={() => go({ kind: "backup" })}
+          onCode={() => go({ kind: "backupCode" })}
+          onRemove={() => go({ kind: "backupRemove" })}
+        />
+      )}
+      {step.kind === "backup" && (
+        <BackupStep
+          needsCode={status?.totp === true}
+          onCancel={() => go({ kind: "idle" })}
+          onError={setError}
+          onDone={() => {
+            go({ kind: "backupCode" });
+            void load();
+          }}
+        />
+      )}
+      {step.kind === "backupCode" && (
+        <BackupCodeStep
+          onCancel={() => go({ kind: "idle" })}
+          onError={setError}
+          onDone={() => {
+            go({ kind: "idle" });
+            setNotice(t.security.backupDone);
+            void load();
+          }}
+        />
+      )}
+      {step.kind === "backupRemove" && (
+        <BackupRemoveStep
+          needsCode={status?.totp === true}
+          onCancel={() => go({ kind: "idle" })}
+          onError={setError}
+          onDone={() => {
+            go({ kind: "idle" });
+            void load();
+          }}
+        />
+      )}
       {step.kind === "codes" && (
         <RecoveryCodes
           codes={step.codes}
+          enabling={enabling}
           onDone={() => {
             // Turning it on ended every session (this one too): log in again with the app's code.
             // New codes for an account that had it on already keep the session.
@@ -281,7 +358,7 @@ function ChangeStep({
 }
 
 /** The ten codes, shown once: a download and an "I saved them" check before closing. */
-function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+function RecoveryCodes({ codes, enabling, onDone }: { codes: string[]; enabling: boolean; onDone: () => void }) {
   const { t } = useI18n();
   const [saved, setSaved] = useState(false);
 
@@ -294,6 +371,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
     <div role="group" aria-labelledby="s-codes">
       <h3 id="s-codes">{t.security.codesTitle}</h3>
       <p>{t.security.codesText}</p>
+      {enabling && <p className="muted">{t.security.enabledWindow}</p>}
       <ul className="recovery-codes" aria-label={t.security.codesTitle}>
         {codes.map((code) => (
           <li key={code}>
@@ -316,5 +394,201 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         </button>
       </div>
     </div>
+  );
+}
+
+/** The backup address: what it is for, its state, and add, change, confirm or remove. */
+function BackupEmail({
+  status,
+  onAdd,
+  onCode,
+  onRemove,
+}: {
+  status: MfaStatus;
+  onAdd: () => void;
+  onCode: () => void;
+  onRemove: () => void;
+}) {
+  const { t } = useI18n();
+  const backup = status.backup_email;
+  return (
+    <div role="group" aria-labelledby="s-backup">
+      <h3 id="s-backup">{t.security.backupTitle}</h3>
+      <p className="muted">{t.security.backupText}</p>
+      <p>
+        {!backup
+          ? t.security.backupNone
+          : backup.verified
+            ? t.security.backupVerified(backup.address)
+            : t.security.backupPending(backup.address)}
+      </p>
+      <div className="actions">
+        {backup && !backup.verified && (
+          <button type="button" onClick={onCode}>
+            {t.security.backupEnterCode}
+          </button>
+        )}
+        <button type="button" className="secondary" onClick={onAdd}>
+          {backup ? t.security.backupChange : t.security.backupAdd}
+        </button>
+        {backup && (
+          <button type="button" className="secondary" onClick={onRemove}>
+            {t.security.backupRemove}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PasswordAndCode({
+  password,
+  setPassword,
+  code,
+  setCode,
+  needsCode,
+}: {
+  password: string;
+  setPassword: (value: string) => void;
+  code: string;
+  setCode: (value: string) => void;
+  needsCode: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <label>
+        {t.login.password}
+        <input
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      {needsCode && (
+        <label>
+          {t.security.codeOrRecovery}
+          <input
+            autoComplete="one-time-code"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={32}
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
+function BackupStep({ needsCode, onCancel, onError, onDone }: StepProps<void> & { needsCode: boolean }) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, run] = useSubmit(onError);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void run(async () => {
+      await api.setBackupEmail(email, password, needsCode ? code : undefined);
+      onDone();
+    });
+  }
+
+  return (
+    <form onSubmit={submit} aria-label={t.security.backupTitle}>
+      <p className="muted">{t.security.backupText}</p>
+      <label>
+        {t.security.backupEmail}
+        <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <PasswordAndCode
+        password={password}
+        setPassword={setPassword}
+        code={code}
+        setCode={setCode}
+        needsCode={needsCode}
+      />
+      <div className="actions">
+        <button type="submit" disabled={busy}>
+          {busy ? t.security.busy : t.security.backupSend}
+        </button>
+        <button type="button" className="ghost" onClick={onCancel}>
+          {t.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function BackupCodeStep({ onCancel, onError, onDone }: StepProps<void>) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [code, setCode] = useState("");
+  const [busy, run] = useSubmit(onError);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void run(async () => {
+      await api.verifyBackupEmail(code);
+      onDone();
+    });
+  }
+
+  return (
+    <form onSubmit={submit} aria-label={t.security.backupTitle}>
+      <p className="muted">{t.security.backupCodeText}</p>
+      <CodeField value={code} onChange={setCode} />
+      <div className="actions">
+        <button type="submit" disabled={busy || code.length !== 6}>
+          {busy ? t.security.busy : t.security.backupConfirm}
+        </button>
+        <button type="button" className="ghost" onClick={onCancel}>
+          {t.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function BackupRemoveStep({ needsCode, onCancel, onError, onDone }: StepProps<void> & { needsCode: boolean }) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, run] = useSubmit(onError);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void run(async () => {
+      await api.removeBackupEmail(password, needsCode ? code : undefined);
+      onDone();
+    });
+  }
+
+  return (
+    <form onSubmit={submit} aria-label={t.security.backupRemoveButton}>
+      <PasswordAndCode
+        password={password}
+        setPassword={setPassword}
+        code={code}
+        setCode={setCode}
+        needsCode={needsCode}
+      />
+      <div className="actions">
+        <button type="submit" className="danger" disabled={busy}>
+          {busy ? t.security.busy : t.security.backupRemoveButton}
+        </button>
+        <button type="button" className="ghost" onClick={onCancel}>
+          {t.cancel}
+        </button>
+      </div>
+    </form>
   );
 }

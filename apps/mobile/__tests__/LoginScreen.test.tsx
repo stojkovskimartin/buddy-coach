@@ -150,6 +150,32 @@ describe("LoginScreen", () => {
       expect(api.completeMfa).toHaveBeenLastCalledWith("mfa-token", "recovery_code", "klmno-pqrst");
     });
 
+    it("starts the 7-day recovery when the phone and the codes are lost and shows its date", async () => {
+      const api = fakeApi({ login: jest.fn().mockResolvedValue(MFA_REQUIRED) });
+      await logIn(api);
+      await fireEvent.press(screen.getByRole("button", { name: "Lost your phone and recovery codes?" }));
+      expect(screen.getByText(/after a wait of 7 days/)).toBeTruthy();
+      expect(api.startMfaRecovery).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole("button", { name: "Start the 7-day wait" }));
+
+      expect(api.startMfaRecovery).toHaveBeenCalledWith("mfa-token");
+      expect(await screen.findByText(/^From December 21, 2026.*choose "Forgot password"/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Back to the code" }));
+      expect(screen.getByLabelText("Code from the app")).toBeTruthy();
+    });
+
+    it("says to reset the password when the recovery's wait is over", async () => {
+      const api = fakeApi({
+        login: jest.fn().mockResolvedValue(MFA_REQUIRED),
+        startMfaRecovery: jest.fn().mockResolvedValue("2026-01-01T00:00:00Z"),
+      });
+      await logIn(api);
+      await fireEvent.press(screen.getByRole("button", { name: "Lost your phone and recovery codes?" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Start the 7-day wait" }));
+
+      expect(await screen.findByText(/^The wait is over/)).toBeTruthy();
+    });
+
     it("goes back to the password when the step has expired", async () => {
       const api = fakeApi({
         login: jest.fn().mockResolvedValue(MFA_REQUIRED),
