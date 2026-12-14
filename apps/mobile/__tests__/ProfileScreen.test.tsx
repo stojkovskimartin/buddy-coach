@@ -1,9 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { Linking, Share } from "react-native";
 import { getLocales } from "expo-localization";
 
 import App from "../App";
-import { appProps, fakeApi, profile } from "../test/fakeApi";
+import { RECOVERY_CODES, TOTP_URI, appProps, fakeApi, profile } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
 
@@ -192,5 +193,90 @@ describe("Language switch and the profile", () => {
     await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
     expect(api.getProfile).not.toHaveBeenCalled();
     expect(api.saveProfile).not.toHaveBeenCalled();
+  });
+
+  describe("security", () => {
+    async function openProfile(api: ReturnType<typeof fakeApi>) {
+      api.getProfile.mockResolvedValue(profile());
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+      return screen.findByRole("header", { name: "Security" });
+    }
+
+    it("nudges to turn two-step login on and sets it up with the key, the app link and the codes", async () => {
+      const api = fakeApi();
+      const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+      const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+      await openProfile(api);
+      expect(await screen.findByText("Protect your account")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Turn on two-step login" }));
+      const passwords = screen.getAllByLabelText("Password");
+      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+      expect(api.startTotp).toHaveBeenCalledWith("a long password");
+
+      expect(await screen.findByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Open in authenticator app" }));
+      expect(openURL).toHaveBeenCalledWith(TOTP_URI);
+      expect(screen.getByRole("button", { name: "Turn on" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Code from the app"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Turn on" }));
+      expect(api.confirmTotp).toHaveBeenCalledWith("123456");
+
+      expect(await screen.findByText(RECOVERY_CODES[0]!)).toBeTruthy();
+      expect(screen.getByText(RECOVERY_CODES[9]!)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Share or save the codes" }));
+      expect(share.mock.calls[0]?.[0].message).toContain(RECOVERY_CODES.join("\n"));
+      const done = screen.getByRole("button", { name: "Done" });
+      expect(done).toBeDisabled();
+      await fireEvent.press(screen.getByRole("checkbox", { name: "I have saved my recovery codes" }));
+      await fireEvent.press(done);
+
+      // Turning it on ended every session: log in again, now with the app's code.
+      expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
+      expect(screen.getByText(/every device was logged out\. Log in again\./)).toBeTruthy();
+      expect(api.logout).toHaveBeenCalledTimes(1);
+      openURL.mockRestore();
+      share.mockRestore();
+    });
+
+    it("says when no app opens the link", async () => {
+      const api = fakeApi();
+      const openURL = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no handler"));
+      await openProfile(api);
+      await fireEvent.press(await screen.findByRole("button", { name: "Turn on two-step login" }));
+      const passwords = screen.getAllByLabelText("Password");
+      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Open in authenticator app" }));
+      expect(await screen.findByText(/Enter the key in your app by hand/)).toBeTruthy();
+      openURL.mockRestore();
+    });
+
+    it("turns two-step login off with the password and a code, in Macedonian too", async () => {
+      deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+      const api = fakeApi({ mfaStatus: jest.fn().mockResolvedValue({ totp: true, recovery_codes_left: 1 }) });
+      api.getProfile.mockResolvedValue(profile({ locale: "mk" }));
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Уреди го профилот" }));
+      expect(await screen.findByText(/Преостануваат 1 код за обнова\./)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Исклучи најава во два чекора" }));
+      const passwords = screen.getAllByLabelText("Лозинка");
+      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.changeText(screen.getByLabelText("Код од апликацијата или код за обнова"), "abcde-fghij");
+      await fireEvent.press(screen.getByRole("button", { name: "Исклучи" }));
+
+      expect(api.disableTotp).toHaveBeenCalledWith("a long password", "abcde-fghij");
+      expect(await screen.findByText(/сите уреди се одјавени\. Најави се повторно\./)).toBeTruthy();
+    });
+
+    it("is not offered while setting up the first profile", async () => {
+      const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
+      expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
+      expect(screen.queryByRole("header", { name: "Security" })).toBeNull();
+      expect(api.mfaStatus).not.toHaveBeenCalled();
+    });
   });
 });

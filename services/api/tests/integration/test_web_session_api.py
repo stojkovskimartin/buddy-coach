@@ -55,7 +55,8 @@ async def test_web_login_puts_the_refresh_token_only_into_an_httponly_cookie(
     response = await _web_login(client)
 
     body = response.json()
-    assert set(body) == {"access_token", "token_type", "expires_in"}
+    assert set(body) == {"status", "access_token", "token_type", "expires_in"}
+    assert body["status"] == "ok"
     header = _set_cookie(response)
     assert header.startswith(f"{SESSION_COOKIE}=")
     assert "httponly" in header
@@ -312,7 +313,7 @@ async def test_phone_app_bearer_flow_is_unchanged_and_sets_no_cookie(
     assert login.status_code == 200
     assert "set-cookie" not in login.headers
     pair = login.json()
-    assert set(pair) == {"access_token", "refresh_token", "token_type", "expires_in"}
+    assert set(pair) == {"status", "access_token", "refresh_token", "token_type", "expires_in"}
 
     rotated = await client.post(
         "/api/v1/auth/refresh", json={"refresh_token": pair["refresh_token"]}

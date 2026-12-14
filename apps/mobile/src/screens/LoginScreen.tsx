@@ -1,4 +1,4 @@
-import { ApiError } from "@buddy/api-client";
+import { ApiError, type MfaRequired } from "@buddy/api-client";
 import { useState } from "react";
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -10,6 +10,7 @@ import {
   MIN_PASSWORD_LENGTH,
   RESEND_WAIT_SECONDS,
   ResendButton,
+  SecondFactor,
   retryAfter,
   useCountdown,
 } from "../components/codeStep";
@@ -20,7 +21,7 @@ import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, space } from "../theme";
 
 export function LoginScreen() {
-  const { login, register, expired } = useSession();
+  const { login, completeMfa, register, expired, notice } = useSession();
   const insets = useSafeAreaInsets();
   const { t, locale } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -33,6 +34,8 @@ export function LoginScreen() {
   const [verifying, setVerifying] = useState<"sent" | "unverified" | null>(null);
   const [forgot, setForgot] = useState(false);
   const [passwordReset, setPasswordReset] = useState(false);
+  /** The password was right and the account has two-step login: the second step comes next. */
+  const [challenge, setChallenge] = useState<MfaRequired | null>(null);
 
   const registering = mode === "register";
   const passwordTooShort = registering && password.length < MIN_PASSWORD_LENGTH;
@@ -47,7 +50,10 @@ export function LoginScreen() {
       if (registering) {
         await register(email.trim(), password, consent, locale);
         setVerifying("sent");
-      } else await login(email.trim(), password);
+      } else {
+        const step = await login(email.trim(), password);
+        if (step.status === "mfa_required") setChallenge(step);
+      }
     } catch (e) {
       if (e instanceof ApiError && e.code === "email_not_verified") setVerifying("unverified");
       else setError(errorMessage(e));
@@ -68,6 +74,23 @@ export function LoginScreen() {
             setPassword("");
             setPasswordReset(true);
           }}
+        />
+      </KeyboardAvoidingView>
+    );
+  }
+
+  if (challenge) {
+    return (
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.screen}>
+        <SecondFactor
+          challenge={challenge}
+          intro={t.mfa.text}
+          onSubmit={(token, method, code) => completeMfa(token, method, code)}
+          onExpired={(message) => {
+            setChallenge(null);
+            setError(message);
+          }}
+          onBack={() => setChallenge(null)}
         />
       </KeyboardAvoidingView>
     );
@@ -103,7 +126,17 @@ export function LoginScreen() {
         <Text style={styles.subtitle}>
           {registering ? t.login.create : t.login.welcome}
         </Text>
-        <InfoBanner message={passwordReset ? t.reset.done : expired ? t.login.expired : null} />
+        <InfoBanner
+          message={
+            passwordReset
+              ? t.reset.done
+              : notice === "mfaChanged"
+                ? t.security.loggedOut
+                : expired
+                  ? t.login.expired
+                  : null
+          }
+        />
         <Field
           label={t.login.email}
           autoCapitalize="none"
@@ -327,13 +360,20 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   const [wait, startWait] = useCountdown();
   const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
   const tooShort = password.length < MIN_PASSWORD_LENGTH;
+  /** The e-mailed code was right (and is used up); with two-step login the app's code comes next. */
+  const [challenge, setChallenge] = useState<MfaRequired | null>(null);
 
   async function save() {
     setError(null);
     setInfo(null);
     setBusy(true);
     try {
-      await api.resetPassword(email, code, password);
+      const step = await api.resetPassword(email, code, password);
+      if (step.status === "mfa_required") {
+        setChallenge(step);
+        setBusy(false);
+        return;
+      }
       onDone();
     } catch (e) {
       const seconds = retryAfter(e);
@@ -354,6 +394,26 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
       startResendWait(retryAfter(e) ?? 0);
       setError(errorMessage(e));
     }
+  }
+
+  if (challenge) {
+    return (
+      <SecondFactor
+        challenge={challenge}
+        intro={t.mfa.resetText}
+        onSubmit={async (token, method, mfaCode) => {
+          await api.resetPasswordMfa(token, method, mfaCode);
+          onDone();
+        }}
+        onExpired={(message) => {
+          // The e-mailed code is used up: ask for a new one.
+          setChallenge(null);
+          setCode("");
+          setError(message);
+        }}
+        onBack={onBack}
+      />
+    );
   }
 
   return (

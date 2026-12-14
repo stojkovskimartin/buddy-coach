@@ -1,3 +1,4 @@
+import type { MfaRequired } from "@buddy/api-client";
 import { useState, type FormEvent } from "react";
 
 import { useI18n } from "../i18n";
@@ -10,6 +11,7 @@ import {
   retryAfter,
   useCountdown,
 } from "./AuthParts";
+import { SecondFactor } from "./SecondFactor";
 
 /**
  * A forgotten password: the e-mail address, then the e-mailed code with a new password. The first
@@ -88,6 +90,8 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
   const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
+  /** The e-mailed code was right (and is used up); with two-step login the app's code comes next. */
+  const [challenge, setChallenge] = useState<MfaRequired | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -95,7 +99,12 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
     setStatus(null);
     setBusy(true);
     try {
-      await api.resetPassword(email, code, password);
+      const step = await api.resetPassword(email, code, password);
+      if (step.status === "mfa_required") {
+        setChallenge(step);
+        setBusy(false);
+        return;
+      }
       onDone();
     } catch (e) {
       const seconds = retryAfter(e);
@@ -116,6 +125,26 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
       startResendWait(retryAfter(e) ?? 0);
       setError(errorMessage(e));
     }
+  }
+
+  if (challenge) {
+    return (
+      <SecondFactor
+        challenge={challenge}
+        intro={t.mfa.resetText}
+        onSubmit={async (token, method, mfaCode) => {
+          await api.resetPasswordMfa(token, method, mfaCode);
+          onDone();
+        }}
+        onExpired={(message) => {
+          // The e-mailed code is used up: ask for a new one.
+          setChallenge(null);
+          setCode("");
+          setError(message);
+        }}
+        onBack={onBack}
+      />
+    );
   }
 
   return (

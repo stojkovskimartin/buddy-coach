@@ -8,15 +8,20 @@ import pytest
 
 from buddy_coach.core.errors import AuthenticationError
 from buddy_coach.core.security import (
+    SEALED_VERSION,
     TokenType,
+    UnsealError,
     create_token,
     decode_token,
     hash_password,
+    media_derived_key,
     password_needs_rehash,
+    seal,
     sha256_hex,
+    unseal,
     verify_password,
 )
-from tests.support import make_settings
+from tests.support import PRODUCTION_MEDIA_KEY, make_settings
 
 
 def test_hash_and_verify_password() -> None:
@@ -119,3 +124,48 @@ def test_token_for_other_audience_is_rejected() -> None:
     other = make_settings(jwt_audience="another-service")
     with pytest.raises(AuthenticationError, match="invalid"):
         decode_token(token, TokenType.ACCESS, other)
+
+
+def test_media_derived_keys_differ_by_label_and_never_equal_the_media_key() -> None:
+    settings = make_settings()
+    totp_key = media_derived_key(settings, "buddy-coach/totp/v1")
+    codes_key = media_derived_key(settings, "buddy-coach/recovery-codes/v1")
+    assert len(totp_key) == len(codes_key) == 32
+    assert totp_key != codes_key != settings.media_key_bytes()
+    assert totp_key == media_derived_key(settings, "buddy-coach/totp/v1")
+    assert totp_key != media_derived_key(
+        make_settings(media_key=PRODUCTION_MEDIA_KEY), "buddy-coach/totp/v1"
+    )
+
+
+def test_seal_round_trip_and_every_tamper_is_refused() -> None:
+    key = media_derived_key(make_settings(), "buddy-coach/totp/v1")
+    owner, other = uuid.uuid4().bytes, uuid.uuid4().bytes
+    sealed = seal(key, b"JBSWY3DPEHPK3PXP", owner)
+    assert sealed[0] == SEALED_VERSION
+    assert b"JBSWY3DPEHPK3PXP" not in sealed
+    assert unseal(key, sealed, owner) == b"JBSWY3DPEHPK3PXP"
+    assert seal(key, b"JBSWY3DPEHPK3PXP", owner) != sealed  # a new nonce each time
+    with pytest.raises(UnsealError):
+        unseal(key, sealed, other)  # moved to another user
+    with pytest.raises(UnsealError):
+        unseal(key, sealed[:-1] + bytes([sealed[-1] ^ 1]), owner)
+    with pytest.raises(UnsealError):
+        unseal(key, bytes([2]) + sealed[1:], owner)  # unknown version
+    with pytest.raises(UnsealError):
+        unseal(key, sealed[:10], owner)
+    with pytest.raises(UnsealError):
+        unseal(media_derived_key(make_settings(), "buddy-coach/recovery-codes/v1"), sealed, owner)
+
+
+def test_mfa_tokens_live_five_minutes_and_are_no_access_tokens() -> None:
+    settings = make_settings()
+    now = datetime.now(UTC)
+    token, claims = create_token(uuid.uuid4(), TokenType.MFA, settings, now=now)
+    assert claims.expires_at - now == timedelta(minutes=5)
+    assert decode_token(token, TokenType.MFA, settings).subject == claims.subject
+    with pytest.raises(AuthenticationError):
+        decode_token(token, TokenType.ACCESS, settings)
+    access, _ = create_token(uuid.uuid4(), TokenType.ACCESS, settings)
+    with pytest.raises(AuthenticationError):
+        decode_token(access, TokenType.MFA, settings)

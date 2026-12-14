@@ -58,6 +58,14 @@ export type RecognitionStatus = Schemas["RecognitionStatusOut"];
 export type Recognition = Schemas["RecognitionOut"];
 export type RecognisedItem = Schemas["RecognisedItemOut"];
 export type CheckEmail = Schemas["CheckEmailOut"];
+export type MfaMethod = Schemas["MfaMethod"];
+/** The password (or reset code) was right; the second factor finishes the step with `mfa_token`
+ * (keep it in memory only; it expires after `expires_in` seconds). */
+export type MfaRequired = Schemas["MfaRequiredOut"];
+/** A login or password reset is done (`ok`), or waits for the second factor. */
+export type AuthStep = { status: "ok" } | MfaRequired;
+export type MfaStatus = Schemas["MfaStatusOut"];
+export type TotpSetup = Schemas["TotpSetupOut"];
 /** The language of the e-mails the server sends (codes). */
 export type MailLocale = "en" | "mk";
 
@@ -163,6 +171,9 @@ const AUTH_FREE = [
   "/api/v1/auth/verify/resend",
   "/api/v1/auth/password/forgot",
   "/api/v1/auth/password/reset",
+  "/api/v1/auth/password/reset/mfa",
+  "/api/v1/auth/mfa",
+  "/api/v1/auth/web/mfa",
 ];
 
 /** Sends and receives the session cookie, also when the API is on another origin (development). */
@@ -212,16 +223,34 @@ export class BuddyClient {
   }
 
   /** Log in; fails with `email_not_verified` (403) after a correct password while the address
-   * is unconfirmed, and with `too_many_attempts` (429) after too many tries. */
-  async login(email: string, password: string): Promise<void> {
+   * is unconfirmed, and with `too_many_attempts` (429) after too many tries. With two-step login
+   * the answer is `mfa_required` and nothing is stored until `completeMfa`. */
+  async login(email: string, password: string): Promise<AuthStep> {
     if (this.options.transport === "cookie") {
-      this.accessToken = unwrap(
+      const answer = unwrap(
         await this.raw.POST("/api/v1/auth/web/login", { body: { email, password }, ...WITH_COOKIE }),
-      ).access_token;
+      );
+      if (answer.status === "mfa_required") return answer;
+      this.accessToken = answer.access_token;
+      return { status: "ok" };
+    }
+    const answer = unwrap(await this.raw.POST("/api/v1/auth/login", { body: { email, password } }));
+    if (answer.status === "mfa_required") return answer;
+    const { status: _status, ...tokens } = answer;
+    await this.options.tokens.set(tokens);
+    return { status: "ok" };
+  }
+
+  /** Finish a login with a code from the authenticator app or a recovery code. A wrong code
+   * fails with `invalid_code` (400; after 5 the step is burned), an old step with `mfa_expired`
+   * (401: log in again). */
+  async completeMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void> {
+    const body = { mfa_token: mfaToken, method, code };
+    if (this.options.transport === "cookie") {
+      this.accessToken = unwrap(await this.raw.POST("/api/v1/auth/web/mfa", { body, ...WITH_COOKIE })).access_token;
       return;
     }
-    const tokens = unwrap(await this.raw.POST("/api/v1/auth/login", { body: { email, password } }));
-    await this.options.tokens.set(tokens);
+    await this.options.tokens.set(unwrap(await this.raw.POST("/api/v1/auth/mfa", { body })));
   }
 
   /** Confirm the address with the e-mailed code and the password chosen at sign-up; logs in
@@ -255,14 +284,53 @@ export class BuddyClient {
     );
   }
 
-  /** Set a new password with the e-mailed code; every device is logged out, so log in again. */
-  async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
-    unwrap(
+  /** Set a new password with the e-mailed code; every device is logged out, so log in again.
+   * With two-step login the answer is `mfa_required` and `resetPasswordMfa` finishes it. */
+  async resetPassword(email: string, code: string, newPassword: string): Promise<AuthStep> {
+    const answer = unwrap(
       await this.raw.POST("/api/v1/auth/password/reset", {
         body: { email, code, new_password: newPassword },
         ...WITH_COOKIE, // the answer clears this browser's session cookie
       }),
     );
+    return answer.status === "mfa_required" ? answer : { status: "ok" };
+  }
+
+  /** Finish a password reset with the second factor; every device is logged out. */
+  async resetPasswordMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void> {
+    unwrap(
+      await this.raw.POST("/api/v1/auth/password/reset/mfa", {
+        body: { mfa_token: mfaToken, method, code },
+        ...WITH_COOKIE,
+      }),
+    );
+  }
+
+  /** Whether two-step login is on and how many recovery codes are left. */
+  async mfaStatus(): Promise<MfaStatus> {
+    return unwrap(await this.raw.GET("/api/v1/users/me/mfa"));
+  }
+
+  /** Start setting up an authenticator app (needs the password; `invalid_password` is 403). */
+  async startTotp(password: string): Promise<TotpSetup> {
+    return unwrap(await this.raw.POST("/api/v1/users/me/mfa/totp", { body: { password } }));
+  }
+
+  /** Turn two-step login on with the app's first code; the ten recovery codes, shown once. */
+  async confirmTotp(code: string): Promise<string[]> {
+    return unwrap(await this.raw.POST("/api/v1/users/me/mfa/totp/confirm", { body: { code } })).recovery_codes;
+  }
+
+  /** Turn two-step login off with the password and a code from the app or a recovery code. */
+  async disableTotp(password: string, code: string): Promise<void> {
+    const result = await this.raw.POST("/api/v1/users/me/mfa/totp/disable", { body: { password, code } });
+    if (!result.response.ok) unwrap(result);
+  }
+
+  /** Ten new recovery codes (the old ones stop working); needs the password and a code. */
+  async renewRecoveryCodes(password: string, code: string): Promise<string[]> {
+    return unwrap(await this.raw.POST("/api/v1/users/me/mfa/recovery-codes", { body: { password, code } }))
+      .recovery_codes;
   }
 
   /** Whether a session exists: for the web app, a silent refresh with the session cookie (on

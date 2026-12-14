@@ -28,6 +28,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
       throw new ApiError(401, "unauthenticated", "Email or password is incorrect.");
     }),
     restoreSession: vi.fn(async () => false),
+    mfaStatus: vi.fn(async () => ({ totp: false, recovery_codes_left: 0 })),
     forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE as never),
@@ -211,6 +212,16 @@ describe("Macedonian", () => {
 });
 
 describe("Macedonian details", () => {
+  it("has two-step login in Macedonian, with the codes left counted", async () => {
+    renderIn("/settings", api({ mfaStatus: vi.fn(async () => ({ totp: true, recovery_codes_left: 1 })) }), true, "mk");
+    expect(await screen.findByText(/Преостануваат 1 код за обнова\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Исклучи најава во два чекора" })).toBeInTheDocument();
+    expect(MESSAGES.mk.security.codesLeft(5)).toBe("Преостануваат 5 кодови за обнова.");
+    expect(MESSAGES.mk.security.codesLeft(21)).toBe("Преостануваат 21 код за обнова.");
+    expect(MESSAGES.en.security.codesLeft(1)).toBe("1 recovery code left.");
+  });
+
+
   it("has the settings page in Macedonian, with a wrong password explained", async () => {
     const client = api({
       deleteAccount: vi.fn(async () => {

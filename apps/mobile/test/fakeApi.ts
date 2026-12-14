@@ -181,14 +181,32 @@ export function account(changes: Partial<ProviderStatus> = {}): ProviderStatus {
   };
 }
 
+export const TOTP_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+export const TOTP_URI = `otpauth://totp/Buddy%20Coach:ana@example.com?secret=${TOTP_SECRET}&issuer=Buddy%20Coach`;
+export const RECOVERY_CODES = ["abcde-fghij", "klmno-pqrst", "uvwxy-z2345", "bcdef-ghijk", "lmnop-qrstu",
+  "vwxyz-23456", "cdefg-hijkl", "mnopq-rstuv", "wxyz2-34567", "defgh-ijklm"];
+export const MFA_REQUIRED = {
+  status: "mfa_required" as const,
+  mfa_token: "mfa-token",
+  methods: ["totp" as const, "recovery_code" as const],
+  expires_in: 300,
+};
+
 export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
   const api = {
     register: jest.fn().mockResolvedValue({ status: "check_email" }),
-    login: jest.fn().mockResolvedValue(undefined),
+    login: jest.fn().mockResolvedValue({ status: "ok" }),
+    completeMfa: jest.fn().mockResolvedValue(undefined),
     verify: jest.fn().mockResolvedValue(undefined),
     resendVerification: jest.fn().mockResolvedValue(undefined),
     forgotPassword: jest.fn().mockResolvedValue(undefined),
-    resetPassword: jest.fn().mockResolvedValue(undefined),
+    resetPassword: jest.fn().mockResolvedValue({ status: "ok" }),
+    resetPasswordMfa: jest.fn().mockResolvedValue(undefined),
+    mfaStatus: jest.fn().mockResolvedValue({ totp: false, recovery_codes_left: 0 }),
+    startTotp: jest.fn().mockResolvedValue({ secret: TOTP_SECRET, otpauth_uri: TOTP_URI }),
+    confirmTotp: jest.fn().mockResolvedValue(RECOVERY_CODES),
+    disableTotp: jest.fn().mockResolvedValue(undefined),
+    renewRecoveryCodes: jest.fn().mockResolvedValue(RECOVERY_CODES),
     logout: jest.fn().mockResolvedValue(undefined),
     getProfile: jest.fn().mockResolvedValue({} as Profile),
     saveProfile: jest.fn(async (p: ProfileIn) => profile(p)),

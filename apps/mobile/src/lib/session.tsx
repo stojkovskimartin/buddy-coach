@@ -6,6 +6,7 @@
 import {
   ApiError,
   BuddyClient,
+  type AuthStep,
   type ChatReply,
   type Checkin,
   type Consent,
@@ -26,6 +27,8 @@ import {
   type MealDay,
   type MealEntry,
   type MealEntryIn,
+  type MfaMethod,
+  type MfaStatus,
   type NutritionTargets,
   type Photo,
   type PhotoKind,
@@ -35,6 +38,7 @@ import {
   type SyncResult,
   type SyncRun,
   type TokenStore,
+  type TotpSetup,
   type TrainingLoad,
   type Weight,
   type WeightHistory,
@@ -66,11 +70,18 @@ export interface CoachApi {
   recognitionStatus(): Promise<RecognitionStatus>;
   recognisePhoto(id: string, signal?: AbortSignal): Promise<Recognition>;
   register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
-  login(email: string, password: string): Promise<void>;
+  login(email: string, password: string): Promise<AuthStep>;
+  completeMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
   verify(email: string, code: string, password: string): Promise<void>;
   resendVerification(email: string, locale?: MailLocale): Promise<void>;
   forgotPassword(email: string, locale?: MailLocale): Promise<void>;
-  resetPassword(email: string, code: string, newPassword: string): Promise<void>;
+  resetPassword(email: string, code: string, newPassword: string): Promise<AuthStep>;
+  resetPasswordMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
+  mfaStatus(): Promise<MfaStatus>;
+  startTotp(password: string): Promise<TotpSetup>;
+  confirmTotp(code: string): Promise<string[]>;
+  disableTotp(password: string, code: string): Promise<void>;
+  renewRecoveryCodes(password: string, code: string): Promise<string[]>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;
@@ -122,12 +133,18 @@ interface SessionValue {
   status: SessionStatus;
   /** True after the server ended the session (refresh token expired or revoked). */
   expired: boolean;
-  login(email: string, password: string): Promise<void>;
+  /** Log in; with two-step login the answer is `mfa_required` and `completeMfa` finishes it. */
+  login(email: string, password: string): Promise<AuthStep>;
+  /** The second step of a login (a code from the app or a recovery code). */
+  completeMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
   /** Start a sign-up; the e-mailed code then goes to `verify`. */
   register(email: string, password: string, healthDataConsent: boolean, locale: MailLocale): Promise<void>;
   /** Confirm the address with the e-mailed code and the sign-up password, and log in. */
   verify(email: string, code: string, password: string): Promise<void>;
-  logout(): Promise<void>;
+  /** End the session; `notice` explains why on the login screen. */
+  logout(notice?: SessionNotice): Promise<void>;
+  /** Why the last session ended, when the user should know (two-step login changed). */
+  notice: SessionNotice | null;
   /** False after a call was refused for want of the health-data consent (403
    * `consent_required`): the consent screen takes over until it is given. */
   healthConsent: boolean | null;
@@ -136,6 +153,9 @@ interface SessionValue {
   /** Record that the health-data consent was given or withdrawn in the app. */
   healthConsentChanged(granted: boolean): void;
 }
+
+/** Shown on the login screen after the session ended for a reason the user should know. */
+export type SessionNotice = "mfaChanged";
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -172,6 +192,7 @@ export function SessionProvider({
 }) {
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [expired, setExpired] = useState(false);
+  const [notice, setNotice] = useState<SessionNotice | null>(null);
   const tokens = useMemo(() => tokenStore ?? secureTokenStore(), [tokenStore]);
   const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
   const [consentEpoch, setConsentEpoch] = useState(0);
@@ -209,7 +230,18 @@ export function SessionProvider({
 
   const login = useCallback(
     async (email: string, password: string) => {
-      await client.login(email, password);
+      const step = await client.login(email, password);
+      if (step.status === "ok") {
+        setExpired(false);
+        setStatus("loggedIn");
+      }
+      return step;
+    },
+    [client],
+  );
+  const completeMfa = useCallback(
+    async (mfaToken: string, method: MfaMethod, code: string) => {
+      await client.completeMfa(mfaToken, method, code);
       setExpired(false);
       setStatus("loggedIn");
     },
@@ -229,24 +261,30 @@ export function SessionProvider({
     },
     [client],
   );
-  const logout = useCallback(async () => {
-    try {
-      await client.logout();
-    } catch {
-      // The server could not revoke the token; still make sure nothing stays on the device.
-      await tokens.set(null).catch(() => undefined);
-    } finally {
-      setExpired(false);
-      setStatus("loggedOut");
-    }
-  }, [client, tokens]);
+  const logout = useCallback(
+    async (reason?: SessionNotice) => {
+      try {
+        await client.logout();
+      } catch {
+        // The server could not revoke the token; still make sure nothing stays on the device.
+        await tokens.set(null).catch(() => undefined);
+      } finally {
+        setExpired(false);
+        setNotice(reason ?? null);
+        setStatus("loggedOut");
+      }
+    },
+    [client, tokens],
+  );
 
   const value = useMemo(
     () => ({
       api: client,
       status,
       expired,
+      notice,
       login,
+      completeMfa,
       register,
       verify,
       logout,
@@ -254,7 +292,7 @@ export function SessionProvider({
       consentEpoch,
       healthConsentChanged,
     }),
-    [client, status, expired, login, register, verify, logout, healthConsent, consentEpoch, healthConsentChanged],
+    [client, status, expired, notice, login, completeMfa, register, verify, logout, healthConsent, consentEpoch, healthConsentChanged],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

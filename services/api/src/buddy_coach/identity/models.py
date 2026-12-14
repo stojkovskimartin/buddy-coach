@@ -6,10 +6,12 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -82,3 +84,53 @@ class AttemptWindow(Base):
         DateTime(timezone=True), primary_key=True, index=True
     )
     count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class TotpFactor(Base):
+    """A user's authenticator-app secret, sealed with AES-256-GCM under a key derived from the
+    media key (bound to the user's id). The account has two-step login once ``confirmed_at`` is
+    set; before that it is an enrolment waiting for its first code."""
+
+    __tablename__ = "identity_totp"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    secret_sealed: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The newest 30-second step whose code was accepted: that step and older ones are refused.
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class RecoveryCode(Base):
+    """One unused recovery code, stored as a keyed HMAC; deleted when used."""
+
+    __tablename__ = "identity_recovery_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    code_hmac: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class MfaChallenge(Base):
+    """A login or password reset waiting for the second factor, keyed by the hash of its token's
+    id. Single use; burned after 5 wrong codes; a reset keeps the new password's hash here."""
+
+    __tablename__ = "identity_mfa_challenges"
+
+    jti_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    purpose: Mapped[str] = mapped_column(String(8), nullable=False)
+    new_password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

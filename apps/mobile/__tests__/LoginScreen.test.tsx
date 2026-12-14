@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { ApiError } from "@buddy/api-client";
 
 import App from "../App";
-import { appProps, fakeApi } from "../test/fakeApi";
+import { MFA_REQUIRED, appProps, fakeApi } from "../test/fakeApi";
 
 async function renderLoggedOut(api = fakeApi()) {
   await render(<App {...appProps(api, false)} />);
@@ -107,6 +107,79 @@ describe("LoginScreen", () => {
   it("limits the password to 128 characters", async () => {
     await renderLoggedOut();
     expect(screen.getByLabelText("Password")).toHaveProp("maxLength", 128);
+  });
+
+  describe("two-step login", () => {
+    async function logIn(api: ReturnType<typeof fakeApi>) {
+      await renderLoggedOut(api);
+      await fill("ana@example.com", "a long password");
+      await fireEvent.press(screen.getByRole("button", { name: "Log in" }));
+      await screen.findByRole("header", { name: "Two-step login" });
+    }
+
+    it("asks for the app's code after the password, then shows Today", async () => {
+      const api = fakeApi({ login: jest.fn().mockResolvedValue(MFA_REQUIRED) });
+      await logIn(api);
+      const code = screen.getByLabelText("Code from the app");
+      expect(code).toHaveProp("textContentType", "oneTimeCode");
+      expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+      await fireEvent.changeText(code, "123 456");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByRole("header", { name: "Today" })).toBeTruthy();
+      expect(api.completeMfa).toHaveBeenCalledWith("mfa-token", "totp", "123456");
+    });
+
+    it("takes a recovery code, and explains a wrong one", async () => {
+      const api = fakeApi({
+        login: jest.fn().mockResolvedValue(MFA_REQUIRED),
+        completeMfa: jest
+          .fn()
+          .mockRejectedValueOnce(new ApiError(400, "invalid_code", "The code is wrong."))
+          .mockResolvedValueOnce(undefined),
+      });
+      await logIn(api);
+      await fireEvent.press(screen.getByRole("button", { name: "Use a recovery code instead" }));
+      await fireEvent.changeText(screen.getByLabelText("Recovery code"), "abcde-fghij");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Check that your phone's clock is right/);
+
+      await fireEvent.changeText(screen.getByLabelText("Recovery code"), "klmno-pqrst");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("header", { name: "Today" })).toBeTruthy();
+      expect(api.completeMfa).toHaveBeenLastCalledWith("mfa-token", "recovery_code", "klmno-pqrst");
+    });
+
+    it("goes back to the password when the step has expired", async () => {
+      const api = fakeApi({
+        login: jest.fn().mockResolvedValue(MFA_REQUIRED),
+        completeMfa: jest.fn().mockRejectedValue(new ApiError(401, "mfa_expired", "Expired.")),
+      });
+      await logIn(api);
+      await fireEvent.changeText(screen.getByLabelText("Code from the app"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("This took too long. Start again.");
+      expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();
+    });
+
+    it("asks for the app's code to finish a password reset", async () => {
+      const api = fakeApi({ resetPassword: jest.fn().mockResolvedValue(MFA_REQUIRED) });
+      await renderLoggedOut(api);
+      await fireEvent.changeText(screen.getByLabelText("Email"), "ana@example.com");
+      await fireEvent.press(screen.getByRole("button", { name: "Forgot password?" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
+      await fireEvent.changeText(await screen.findByLabelText("Code from the e-mail"), "042317");
+      await fireEvent.changeText(screen.getByLabelText("New password"), "new-long-password");
+      await fireEvent.press(screen.getByRole("button", { name: "Set new password" }));
+
+      expect(await screen.findByText(/to set the new password/)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Code from the app"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+      expect(await screen.findByText(/Log in with the new password/)).toBeTruthy();
+      expect(api.resetPasswordMfa).toHaveBeenCalledWith("mfa-token", "totp", "654321");
+    });
   });
 
   it("shows the error when login fails", async () => {

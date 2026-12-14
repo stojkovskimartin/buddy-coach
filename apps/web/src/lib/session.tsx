@@ -4,6 +4,7 @@
  */
 import {
   BuddyClient,
+  type AuthStep,
   type ChatReply,
   type Checkin,
   type Consent,
@@ -18,6 +19,8 @@ import {
   type IntegrationProvider,
   type MailLocale,
   type MealDay,
+  type MfaMethod,
+  type MfaStatus,
   type MealEntry,
   type MealEntryIn,
   type NutritionTargets,
@@ -30,6 +33,7 @@ import {
   type RecognitionStatus,
   type SyncResult,
   type SyncRun,
+  type TotpSetup,
   type TrainingLoad,
   type Weight,
   type WeightSourceSummary,
@@ -48,11 +52,18 @@ import { errorText } from "../i18n";
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
   register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
-  login(email: string, password: string): Promise<void>;
+  login(email: string, password: string): Promise<AuthStep>;
+  completeMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
   verify(email: string, code: string, password: string): Promise<void>;
   resendVerification(email: string, locale?: MailLocale): Promise<void>;
   forgotPassword(email: string, locale?: MailLocale): Promise<void>;
-  resetPassword(email: string, code: string, newPassword: string): Promise<void>;
+  resetPassword(email: string, code: string, newPassword: string): Promise<AuthStep>;
+  resetPasswordMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
+  mfaStatus(): Promise<MfaStatus>;
+  startTotp(password: string): Promise<TotpSetup>;
+  confirmTotp(code: string): Promise<string[]>;
+  disableTotp(password: string, code: string): Promise<void>;
+  renewRecoveryCodes(password: string, code: string): Promise<string[]>;
   /** Whether the browser has a session (a silent refresh with the httpOnly cookie). */
   restoreSession(): Promise<boolean>;
   /** Drop the in-memory access token (another tab logged out). */
@@ -131,17 +142,21 @@ export function clearAppStorage(storage: Storage = window.localStorage): void {
 }
 
 /** Shown on the login page after the session ended for a reason the user should know. */
-export type SessionNotice = "accountDeleted";
+export type SessionNotice = "accountDeleted" | "mfaChanged";
 
 interface SessionValue {
   api: CoachApi;
   loggedIn: boolean;
-  login(email: string, password: string): Promise<void>;
+  /** Log in; with two-step login the answer is `mfa_required` and `completeMfa` finishes it. */
+  login(email: string, password: string): Promise<AuthStep>;
+  /** The second step of a login (a code from the app or a recovery code). */
+  completeMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
   /** Start a sign-up; the e-mailed code then goes to `verify`. */
   register(email: string, password: string, healthDataConsent: boolean, locale: MailLocale): Promise<void>;
   /** Confirm the address with the e-mailed code and the sign-up password, and log in. */
   verify(email: string, code: string, password: string): Promise<void>;
-  logout(): Promise<void>;
+  /** End the session; `notice` explains why on the login page (e.g. two-step login changed). */
+  logout(notice?: SessionNotice): Promise<void>;
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
   notice: SessionNotice | null;
@@ -228,7 +243,18 @@ export function SessionProvider({
 
   const login = useCallback(
     async (email: string, password: string) => {
-      await client.login(email, password);
+      const step = await client.login(email, password);
+      if (step.status === "ok") {
+        setNotice(null);
+        setLoggedIn(true);
+      }
+      return step;
+    },
+    [client],
+  );
+  const completeMfa = useCallback(
+    async (mfaToken: string, method: MfaMethod, code: string) => {
+      await client.completeMfa(mfaToken, method, code);
       setNotice(null);
       setLoggedIn(true);
     },
@@ -248,16 +274,20 @@ export function SessionProvider({
     },
     [client],
   );
-  const logout = useCallback(async () => {
-    try {
-      await client.logout();
-    } catch {
-      // The access token is already forgotten; a failed server-side revoke must not keep the user in.
-    } finally {
-      announceLogout();
-      setLoggedIn(false);
-    }
-  }, [client]);
+  const logout = useCallback(
+    async (reason?: SessionNotice) => {
+      try {
+        await client.logout();
+      } catch {
+        // The access token is already forgotten; a failed server-side revoke must not keep the user in.
+      } finally {
+        announceLogout();
+        setNotice(reason ?? null);
+        setLoggedIn(false);
+      }
+    },
+    [client],
+  );
 
   const deleteAccount = useCallback(
     async (password: string) => {
@@ -275,6 +305,7 @@ export function SessionProvider({
       api: client,
       loggedIn: loggedIn ?? false,
       login,
+      completeMfa,
       register,
       verify,
       logout,
@@ -284,7 +315,7 @@ export function SessionProvider({
       consentEpoch,
       healthConsentChanged,
     }),
-    [client, loggedIn, login, register, verify, logout, deleteAccount, notice, healthConsent, consentEpoch, healthConsentChanged],
+    [client, loggedIn, login, completeMfa, register, verify, logout, deleteAccount, notice, healthConsent, consentEpoch, healthConsentChanged],
   );
   // Nothing is shown until the session is known, so a signed-in reload never flashes the login page.
   if (loggedIn === null) return null;

@@ -1,4 +1,4 @@
-import { ApiError } from "@buddy/api-client";
+import { ApiError, type MfaRequired } from "@buddy/api-client";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -15,11 +15,12 @@ import {
   useCountdown,
 } from "./AuthParts";
 import { ForgotPassword } from "./ForgotPassword";
+import { SecondFactor } from "./SecondFactor";
 
 type Mode = "login" | "register";
 
 export function LoginPage() {
-  const { login, register, notice } = useSession();
+  const { login, completeMfa, register, notice } = useSession();
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("login");
@@ -32,6 +33,8 @@ export function LoginPage() {
   const [verifying, setVerifying] = useState<"sent" | "unverified" | null>(null);
   const [forgot, setForgot] = useState(false);
   const [passwordReset, setPasswordReset] = useState(false);
+  /** The password was right and the account has two-step login: the second step comes next. */
+  const [challenge, setChallenge] = useState<MfaRequired | null>(null);
   const registering = mode === "register";
 
   function choose(next: Mode) {
@@ -51,7 +54,11 @@ export function LoginPage() {
         setVerifying("sent");
         return;
       }
-      await login(email, password);
+      const step = await login(email, password);
+      if (step.status === "mfa_required") {
+        setChallenge(step);
+        return;
+      }
       navigate("/");
     } catch (e) {
       if (e instanceof ApiError && e.code === "email_not_verified") setVerifying("unverified");
@@ -73,6 +80,26 @@ export function LoginPage() {
             setPassword("");
             setPasswordReset(true);
           }}
+        />
+      </AuthLayout>
+    );
+  }
+
+  if (challenge) {
+    return (
+      <AuthLayout>
+        <SecondFactor
+          challenge={challenge}
+          intro={t.mfa.text}
+          onSubmit={async (token, method, code) => {
+            await completeMfa(token, method, code);
+            navigate("/");
+          }}
+          onExpired={(message) => {
+            setChallenge(null);
+            setError(message);
+          }}
+          onBack={() => setChallenge(null)}
         />
       </AuthLayout>
     );
@@ -104,9 +131,9 @@ export function LoginPage() {
           {t.reset.done}
         </p>
       )}
-      {notice === "accountDeleted" && (
+      {notice && !passwordReset && (
         <p role="status" className="notice">
-          {t.login.accountDeleted}
+          {notice === "accountDeleted" ? t.login.accountDeleted : t.security.loggedOut}
         </p>
       )}
       <div className="segmented auth-switch" role="group" aria-label={t.login.account}>

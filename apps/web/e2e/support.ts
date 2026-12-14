@@ -1,11 +1,13 @@
 /** Shared steps for the end-to-end tests: accounts made through the API, login through the UI. */
-import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, request, type Page } from "@playwright/test";
 
-import { API_URL, MAIL_DIR } from "../playwright.config";
+import { API_DIR, API_URL, MAIL_DIR, WORK_DIR, apiEnv } from "../playwright.config";
 
 /** Seeded by global-setup.ts with four months of data (and the AI coach allowed). */
 export const DEMO = { email: "e2e@example.com", password: "demo-password-2026" } as const;
@@ -108,4 +110,81 @@ export async function newAthlete(page: Page, prefix: string): Promise<string> {
   await logIn(page, email);
   await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   return email;
+}
+
+/** The 30-second step of an authenticator app at `at` (milliseconds). */
+export function totpStep(at = Date.now()): number {
+  return Math.floor(at / 1000 / 30);
+}
+
+/** The 6-digit code an authenticator app shows for a base32 `secret` at a step (RFC 6238, SHA-1). */
+export function totp(secret: string, step = totpStep()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const char of secret.replace(/[\s=]/g, "").toUpperCase()) {
+    bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
+  }
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = mac[mac.length - 1]! & 0x0f;
+  const value = mac.readUInt32BE(offset) & 0x7fffffff;
+  return String(value % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * A code the server has not seen yet: the server refuses a step already used (replay) and
+ * accepts one step ahead. Waits (at most 30 s) until the step after `usedStep` is in reach.
+ * Returns the code and its step, to pass as `usedStep` next time.
+ */
+export async function freshTotp(secret: string, usedStep: number): Promise<{ code: string; step: number }> {
+  const step = usedStep + 1;
+  while (totpStep() + 1 < step) await new Promise((resolve) => setTimeout(resolve, 500));
+  return { code: totp(secret, step), step };
+}
+
+/** Turn two-step login on for an account through the API; returns the secret, the ten recovery
+ * codes and the step the first code used. */
+export async function enableTwoStep(
+  email: string,
+  password = PASSWORD,
+): Promise<{ secret: string; codes: string[]; step: number }> {
+  const api = await request.newContext({ baseURL: `${API_URL}/api/v1/` });
+  try {
+    const login = await api.post("auth/login", { data: { email, password } });
+    const { access_token } = (await login.json()) as { access_token: string };
+    const headers = { Authorization: `Bearer ${access_token}` };
+    const started = await api.post("users/me/mfa/totp", { data: { password }, headers });
+    expect(started.ok()).toBe(true);
+    const { secret } = (await started.json()) as { secret: string };
+    const step = totpStep();
+    const confirmed = await api.post("users/me/mfa/totp/confirm", { data: { code: totp(secret, step) }, headers });
+    expect(confirmed.ok()).toBe(true);
+    const { recovery_codes } = (await confirmed.json()) as { recovery_codes: string[] };
+    return { secret, codes: recovery_codes, step };
+  } finally {
+    await api.dispose();
+  }
+}
+
+/** The login form up to the second step of two-step login. */
+export async function logInToSecondStep(page: Page, email: string, password = PASSWORD): Promise<void> {
+  await page.goto("/login");
+  const form = page.getByRole("form", { name: "Log in" });
+  await form.getByLabel("Email").fill(email);
+  await form.getByLabel("Password", { exact: true }).fill(password);
+  await form.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Two-step login" })).toBeVisible();
+}
+
+/** Make an account's two-step login 8 days old, so a password reset still asks for it (one
+ * turned on within 7 days is removed by a reset, ADR-0017). */
+export function ageTwoStep(email: string): void {
+  const script = join(dirname(fileURLToPath(import.meta.url)), "age_second_factor.py");
+  execFileSync("uv", ["run", "--project", API_DIR, "python", script, email], {
+    cwd: WORK_DIR,
+    env: { ...process.env, ...apiEnv },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
 }

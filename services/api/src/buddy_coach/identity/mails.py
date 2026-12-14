@@ -34,6 +34,31 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "to get a code for a new one.\n\n"
             "If this was not you, ignore this e-mail; nothing has changed.\n",
         ),
+        "mfa_on": (
+            "Buddy Coach security notice",
+            "Two-step login is now on for your Buddy Coach account: logging in asks for a code "
+            "from your authenticator app after the password.\n\n"
+            "Keep your recovery codes somewhere safe; each one works once if you lose your "
+            "phone. Every device was logged out; log in again with a code from the app.\n\n"
+            'If this was not you, use "Forgot password" in the app within 7 days: it removes '
+            "two-step login and logs out every device.\n",
+        ),
+        "mfa_off": (
+            "Buddy Coach security notice",
+            "Two-step login is now off for your Buddy Coach account: logging in asks only for "
+            "the password. Every device was logged out.\n\n"
+            'If this was not you, choose "Forgot password" in the app at once to set a new '
+            "password, then turn two-step login on again in the settings.\n",
+        ),
+        "recovery_used": (
+            "Buddy Coach security notice",
+            "A recovery code was just used to log in to your Buddy Coach account or to set a "
+            "new password. Recovery codes left: {left}.\n\n"
+            "When few are left, make new ones in the settings (the old ones then stop "
+            "working).\n\n"
+            'If this was not you, choose "Forgot password" in the app at once to set a new '
+            "password.\n",
+        ),
     },
     "mk": {
         "verify": (
@@ -60,16 +85,41 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "во апликацијата за да добиеш код за нова.\n\n"
             "Ако тоа не беше ти, игнорирај ја пораката; ништо не е променето.\n",
         ),
+        "mfa_on": (
+            "Безбедносно известување од Buddy Coach",
+            "Најавата во два чекора е вклучена за твојата сметка на Buddy Coach: по лозинката "
+            "најавата бара код од твојата апликација за автентикација.\n\n"
+            "Чувај ги кодовите за обнова на безбедно место; секој важи еднаш ако го изгубиш "
+            "телефонот. Сите уреди се одјавени; најави се повторно со код од апликацијата.\n\n"
+            "Ако тоа не беше ти, искористи „Заборавена лозинка“ во апликацијата во рок од 7 "
+            "дена: тоа ја отстранува најавата во два чекора и ги одјавува сите уреди.\n",
+        ),
+        "mfa_off": (
+            "Безбедносно известување од Buddy Coach",
+            "Најавата во два чекора е исклучена за твојата сметка на Buddy Coach: најавата бара "
+            "само лозинка. Сите уреди се одјавени.\n\n"
+            "Ако тоа не беше ти, веднаш избери „Заборавена лозинка“ во апликацијата, постави нова "
+            "лозинка и повторно вклучи ја најавата во два чекора во поставките.\n",
+        ),
+        "recovery_used": (
+            "Безбедносно известување од Buddy Coach",
+            "Штотуку е искористен код за обнова за најава на твојата сметка на Buddy Coach или "
+            "за нова лозинка. Преостанати кодови за обнова: {left}.\n\n"
+            "Кога ќе останат малку, направи нови во поставките (старите тогаш престануваат да "
+            "важат).\n\n"
+            "Ако тоа не беше ти, веднаш избери „Заборавена лозинка“ во апликацијата и постави "
+            "нова лозинка.\n",
+        ),
     },
 }
 
 
-def _mail(kind: str, to: str, locale: MailLocale, code: str = "") -> MailMessage:
+def _mail(kind: str, to: str, locale: MailLocale, code: str = "", left: int = 0) -> MailMessage:
     subject, body = _TEXTS[locale][kind]
     return MailMessage(
         to=to,
         subject=subject,
-        body=body.format(code=code, minutes=_MINUTES),
+        body=body.format(code=code, minutes=_MINUTES, left=left),
     )
 
 
@@ -86,3 +136,18 @@ def reset_mail(to: str, code: str, locale: MailLocale) -> MailMessage:
 def account_exists_mail(to: str, locale: MailLocale) -> MailMessage:
     """Sent instead of a code when someone signs up with an address that has an account."""
     return _mail("exists", to, locale)
+
+
+def mfa_enabled_mail(to: str, locale: MailLocale) -> MailMessage:
+    """Two-step login was turned on (no code or secret in it)."""
+    return _mail("mfa_on", to, locale)
+
+
+def mfa_disabled_mail(to: str, locale: MailLocale) -> MailMessage:
+    """Two-step login was turned off."""
+    return _mail("mfa_off", to, locale)
+
+
+def recovery_code_used_mail(to: str, left: int, locale: MailLocale) -> MailMessage:
+    """A recovery code was used; says how many are left."""
+    return _mail("recovery_used", to, locale, left=left)

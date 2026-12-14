@@ -40,6 +40,16 @@ OPEN = {
     ("POST", f"{V1}/auth/web/session/logout"),
     ("GET", f"{V1}/users/me"),
     ("POST", f"{V1}/auth/register"),
+    # Two-step login: its second step and turning it on and off protect the account itself
+    # (ADR-0017); the identity router is open.
+    ("POST", f"{V1}/auth/mfa"),
+    ("POST", f"{V1}/auth/web/mfa"),
+    ("POST", f"{V1}/auth/password/reset/mfa"),
+    ("GET", f"{V1}/users/me/mfa"),
+    ("POST", f"{V1}/users/me/mfa/totp"),
+    ("POST", f"{V1}/users/me/mfa/totp/confirm"),
+    ("POST", f"{V1}/users/me/mfa/totp/disable"),
+    ("POST", f"{V1}/users/me/mfa/recovery-codes"),
     # Giving the consent again must always be possible.
     ("GET", f"{V1}/privacy/consents"),
     ("PUT", f"{V1}/privacy/consents/{{purpose}}"),

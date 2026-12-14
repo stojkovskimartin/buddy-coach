@@ -56,3 +56,9 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: media key rotation (a second key id, `encrypt-photos` re-encrypting to the new key, the old key kept until done) | #65 | Before beta |
 | Photos: the daily limits count the photos kept for that day, so deleting one frees its place, and the avatar limit (10) never binds because a new avatar replaces the old one; count uploads (a small table per user and day) if this is abused | #65 | When it bites |
 | Web: a reload while offline shows the login page (the silent refresh cannot reach the API and counts as "no session"); show an offline notice and retry instead | #67 review | When it bites |
+| Second factor, total loss (phone and recovery codes gone): e-mail recovery after a 7-day wait with notices during the wait, together with a verified backup e-mail (decided by the owner) | #72, ADR-0017 | Next 12.9 PR |
+| Passkeys (WebAuthn) as a second factor on the web; on the phone they need a paid Apple developer account | #72, ADR-0017 | After 12.9 part 2 |
+| Device list (active sessions with "log out this device") – waits for an owner decision | #72 | Product decision |
+| Second factor: pending (unconfirmed) authenticator secrets stay until the next setup or account deletion; purge them nightly after a day | #72 | When it bites |
+| Phone app: two-step login screens use the light theme only, like the rest of the app (no dark mode on the phone yet) | #72 | With the phone's dark mode |
+| Second factor: a refresh token revoked with reason `mfa_changed` (or `reset`) and used again is logged as `refresh_token_reuse`; log those reasons as a plain "session ended" instead | #72 review | When it bites |
