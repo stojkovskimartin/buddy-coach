@@ -214,16 +214,15 @@ describe("Food recognition on meal photos", () => {
     expect(api.recognisePhoto).not.toHaveBeenCalled();
   });
 
-  it("shows the general error, not the photo consent, when the server wants the health-data consent", async () => {
+  it("shows the app's consent screen, not the photo consent, when the server wants the health-data consent", async () => {
     const recognisePhoto = jest
       .fn()
       .mockRejectedValue(new ApiError(403, "consent_required", "This needs your consent for 'health_data'.", "health_data"));
     const api = withPhoto({ recognisePhoto }, true);
     await recognise(api);
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Your consent is needed" })).toBeTruthy();
     expect(screen.queryByText("Allow food recognition on photos?")).toBeNull();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("asks the server when the consents cannot be loaded (the server decides)", async () => {

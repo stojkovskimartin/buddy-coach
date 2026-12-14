@@ -95,6 +95,45 @@ export class ApiError extends Error {
   }
 }
 
+/** A refusal for want of consent (403 `consent_required`); `purpose` names the consent. */
+export class ConsentRequiredError extends ApiError {
+  constructor(
+    detail: string,
+    override readonly purpose: string,
+  ) {
+    super(403, "consent_required", detail, purpose);
+    this.name = "ConsentRequiredError";
+  }
+}
+
+/** True when the server refused because the health-data consent is missing or withdrawn: the
+ * app then shows its consent screen instead of an error. */
+export function isHealthConsentRequired(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "consent_required" && error.purpose === "health_data";
+}
+
+/**
+ * Wraps an API object (the client or a test fake) so that every call refused with 403
+ * `consent_required` for `health_data` also calls `onRequired` before the error reaches the
+ * caller. The apps use it to show one consent screen whatever screen made the call.
+ */
+export function watchHealthConsent<T extends object>(api: T, onRequired: () => void): T {
+  return new Proxy(api, {
+    get(target, key, receiver) {
+      const value: unknown = Reflect.get(target, key, receiver);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        const result: unknown = value.apply(target, args);
+        if (!(result instanceof Promise)) return result;
+        return result.catch((error: unknown) => {
+          if (isHealthConsentRequired(error)) onRequired();
+          throw error;
+        });
+      };
+    },
+  });
+}
+
 interface CommonOptions {
   baseUrl: string;
   /** Called when the session cannot be refreshed; the app should show the login screen. */
@@ -533,7 +572,8 @@ export class BuddyClient {
     return unwrap(await this.raw.GET("/api/v1/privacy/consents"));
   }
 
-  /** Give or withdraw consent for one purpose (health data is withdrawn by deleting the account). */
+  /** Give or withdraw consent for one purpose. Without the health-data consent every call that
+   * processes health data is refused with `ConsentRequiredError` (purpose `health_data`). */
   async setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent> {
     return unwrap(
       await this.raw.PUT("/api/v1/privacy/consents/{purpose}", {
@@ -673,6 +713,9 @@ function unwrap<T>(result: Result<T>): T {
   };
   if (result.response.status === 404 && !problem.code) {
     throw new ApiError(404, "server_outdated", SERVER_OUTDATED);
+  }
+  if (result.response.status === 403 && problem.code === "consent_required" && typeof problem.purpose === "string") {
+    throw new ConsentRequiredError(problem.detail ?? "Consent required", problem.purpose);
   }
   throw new ApiError(
     result.response.status,

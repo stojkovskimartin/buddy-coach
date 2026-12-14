@@ -3,7 +3,8 @@
 Tokens are encrypted at rest. A sync claims the connection under a row lock (so two syncs never
 refresh the same token), commits the claim and any rotated token at once, and saves the cursor
 only after every page was imported. Every sync leaves a run with counts and an error code only
-(ADR-0015).
+(ADR-0015). The health-data consent is checked before a sync and again right before each batch
+is stored (ADR-0016): a withdrawal during a slow pull stops the sync.
 """
 
 from __future__ import annotations
@@ -346,10 +347,12 @@ class IntegrationsService:
         chosen_workouts = pulled.workouts if DataKind.WORKOUTS in kinds else []
         for start in range(0, len(chosen_weights), MAX_WEIGHTS):
             weights = chosen_weights[start : start + MAX_WEIGHTS]
+            await self._check_consent(user_id)  # each batch commits; the consent may be gone
             result = await self._weights.import_weights(user_id, weights)
             counts = counts.add(result.created, result.updated, result.skipped)
         for start in range(0, len(chosen_workouts), MAX_WORKOUTS):
             workouts = chosen_workouts[start : start + MAX_WORKOUTS]
+            await self._check_consent(user_id)
             done = await self._workouts.import_workouts(user_id, workouts)
             counts = counts.add(done.created, done.updated, done.skipped)
         return counts, pulled.cursor

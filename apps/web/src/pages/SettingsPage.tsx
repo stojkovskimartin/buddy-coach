@@ -55,8 +55,8 @@ export function SettingsPage() {
   );
 }
 
-/** The AI coach and food-photo consents (switches), the health-data consent and the privacy
- * notice. The food-photo switch shows where recognition is on, or while the consent is given. */
+/** The health-data, AI coach and food-photo consents (switches) and the privacy notice. The
+ * food-photo switch shows where recognition is on, or while the consent is given. */
 function PrivacyCard() {
   const { t } = useI18n();
   const { consents, error, set } = useConsents();
@@ -67,6 +67,9 @@ function PrivacyCard() {
   const allowed = ai?.current === true;
   const photos = findConsent(consents, "food_photos_ai");
   const photosAllowed = photos?.current === true;
+  const health = findConsent(consents, "health_data");
+  const healthAllowed = health?.current === true;
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   async function toggle(purpose: ConsentPurpose, granted: boolean) {
     setBusy(true);
@@ -90,6 +93,42 @@ function PrivacyCard() {
       )}
       {consents && (
         <>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={healthAllowed}
+              disabled={busy || confirmWithdraw}
+              onChange={(e) => (e.target.checked ? void toggle("health_data", true) : setConfirmWithdraw(true))}
+            />
+            {t.settings.healthLabel}
+          </label>
+          {confirmWithdraw && (
+            <div role="group" aria-label={t.settings.healthWithdraw} className="stack">
+              <p>{t.settings.healthConfirm}</p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmWithdraw(false);
+                    void toggle("health_data", false);
+                  }}
+                >
+                  {t.settings.healthWithdraw}
+                </button>
+                <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmWithdraw(false)}>
+                  {t.cancel}
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="muted">
+            {healthAllowed && health?.changed_at
+              ? t.settings.aiGiven(new Date(health.changed_at).toLocaleDateString(t.dateLocale))
+              : t.settings.healthOff}
+          </p>
           <label className="checkbox">
             <input
               type="checkbox"
@@ -128,7 +167,6 @@ function PrivacyCard() {
           )}
         </>
       )}
-      <p>{t.settings.healthLine}</p>
       <p>
         <Link to="/privacy">{t.settings.noticeLink}</Link>
       </p>

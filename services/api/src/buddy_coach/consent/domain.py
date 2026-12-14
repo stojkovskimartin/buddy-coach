@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 class ConsentPurpose(StrEnum):
     """What the user consents to. Each purpose is asked for and withdrawn on its own."""
 
-    HEALTH_DATA = "health_data"  # processing health data at all; given at registration
+    HEALTH_DATA = "health_data"  # processing health data at all; given at sign-up
     AI_COACH = "ai_coach"  # sending the coach's task context to the AI provider
     FOOD_PHOTOS_AI = "food_photos_ai"  # sending a meal photo to the vision model
 
@@ -20,9 +20,6 @@ CURRENT_VERSIONS: dict[ConsentPurpose, int] = {
     ConsentPurpose.FOOD_PHOTOS_AI: 1,
 }
 """Raise a purpose's version when what it covers changes: everyone is asked again."""
-
-WITHDRAW_BY_DELETION = frozenset({ConsentPurpose.HEALTH_DATA})
-"""Purposes the app cannot work without: withdrawing them means deleting the account."""
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"})
 

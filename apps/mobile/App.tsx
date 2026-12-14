@@ -10,6 +10,7 @@ import { I18nProvider, useI18n } from "./src/i18n";
 import { SessionProvider, useSession, type CreateApi } from "./src/lib/session";
 import { CoachScreen } from "./src/screens/CoachScreen";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
+import { ConsentScreen } from "./src/screens/ConsentScreen";
 import { FoodScreen } from "./src/screens/FoodScreen";
 import { ProgressScreen } from "./src/screens/ProgressScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -42,7 +43,7 @@ export default function App({
 }
 
 function Root() {
-  const { status } = useSession();
+  const { status, healthConsent, consentEpoch } = useSession();
   const { t } = useI18n();
   if (status === "loading") {
     return (
@@ -58,7 +59,15 @@ function Root() {
       </SafeAreaView>
     );
   }
-  return <LoggedIn />;
+  if (healthConsent === false) {
+    return (
+      <SafeAreaView style={styles.fill}>
+        <ConsentScreen />
+      </SafeAreaView>
+    );
+  }
+  // A new epoch after the consent was given again: the tabs load what was refused.
+  return <LoggedIn key={consentEpoch} />;
 }
 
 /** Tabs stay mounted, so the chat survives switching tabs; logging out resets them. Screens load

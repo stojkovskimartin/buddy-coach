@@ -39,6 +39,7 @@ import {
   type Workout,
   type WorkoutFeedback,
   type WorkoutIn,
+  watchHealthConsent,
 } from "@buddy/api-client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -144,6 +145,14 @@ interface SessionValue {
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
   notice: SessionNotice | null;
+  /** The health-data consent as this tab last learnt it: false after a call was refused for
+   * want of it (403 `consent_required`) or after a withdrawal, true after it was given, null
+   * when only the consents loaded from the server know (`ConsentGate`). */
+  healthConsent: boolean | null;
+  /** Changes when the consent is given again, so the screens remount and load again. */
+  consentEpoch: number;
+  /** Record a health-data decision made in the app (consent screen or Settings). */
+  healthConsentChanged(granted: boolean): void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -175,7 +184,22 @@ export function SessionProvider({
   /** null until the silent refresh on load has answered. */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(initiallyLoggedIn ?? null);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
-  const client = useMemo(() => api ?? createDefaultApi(() => setLoggedIn(false)), [api]);
+  const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
+  const [consentEpoch, setConsentEpoch] = useState(0);
+  const client = useMemo(
+    () => watchHealthConsent(api ?? createDefaultApi(() => setLoggedIn(false)), () => setHealthConsent(false)),
+    [api],
+  );
+  useEffect(() => {
+    if (!loggedIn) setHealthConsent(null); // never carry a decision to another account
+  }, [loggedIn]);
+  const healthConsentChanged = useCallback(
+    (granted: boolean) => {
+      if (granted && healthConsent === false) setConsentEpoch((epoch) => epoch + 1); // retry what was refused
+      setHealthConsent(granted);
+    },
+    [healthConsent],
+  );
 
   useEffect(() => {
     if (initiallyLoggedIn !== undefined) return;
@@ -247,8 +271,20 @@ export function SessionProvider({
   );
 
   const value = useMemo(
-    () => ({ api: client, loggedIn: loggedIn ?? false, login, register, verify, logout, deleteAccount, notice }),
-    [client, loggedIn, login, register, verify, logout, deleteAccount, notice],
+    () => ({
+      api: client,
+      loggedIn: loggedIn ?? false,
+      login,
+      register,
+      verify,
+      logout,
+      deleteAccount,
+      notice,
+      healthConsent,
+      consentEpoch,
+      healthConsentChanged,
+    }),
+    [client, loggedIn, login, register, verify, logout, deleteAccount, notice, healthConsent, consentEpoch, healthConsentChanged],
   );
   // Nothing is shown until the session is known, so a signed-in reload never flashes the login page.
   if (loggedIn === null) return null;

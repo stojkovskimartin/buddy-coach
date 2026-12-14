@@ -148,8 +148,14 @@ and a consent counts only for the current version, so raising one asks everyone 
 
 - Sign-up (`POST /auth/register`, served by the consent router so `identity` never imports
   `consent`) needs `health_data_consent: true` and stores that consent in a new account's
-  transaction (a sign-up with a taken address stores nothing). It is withdrawn only by deleting the account; users without it (accounts from
-  before consents existed) see a blocking screen in the web app: agree, or delete the account.
+  transaction (a sign-up with a taken address stores nothing). It can be withdrawn in Settings.
+- Every router that processes health data (profile, check-in, nutrition, workouts, body, meals,
+  media, recognition, integrations) gets `require_health_data_consent` in the app factory: 403
+  `consent_required` with `purpose: "health_data"` without the current consent. Identity,
+  consent, privacy (export, deletion), the probes, the `DELETE` endpoints of single entries,
+  photos and connections and `GET /integrations` stay open; the coach checks it itself after
+  the Safety Guard. Stored data stays until the user deletes it (ADR-0016). The web and the
+  phone show one consent screen whenever a call is refused for it.
 - The Head Coach checks `health_data` and `ai_coach` after the input Safety Guard and before routing or any model
   call (`docs/agents.md`).
 - `GET /privacy/consents` also names who receives the coach's task context (`ai_recipient`,

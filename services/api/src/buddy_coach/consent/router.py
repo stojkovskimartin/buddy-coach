@@ -80,18 +80,11 @@ async def list_consents(
     )
 
 
-@router.put(
-    "/privacy/consents/{purpose}",
-    response_model=ConsentOut,
-    tags=["privacy"],
-    responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "Health-data consent is withdrawn only by deleting the account"
-        }
-    },
-)
+@router.put("/privacy/consents/{purpose}", response_model=ConsentOut, tags=["privacy"])
 async def set_consent(
     purpose: ConsentPurpose, body: ConsentIn, current: CurrentUserDep, service: ConsentServiceDep
 ) -> ConsentOut:
-    """Give or withdraw consent for one purpose (for its current version)."""
+    """Give or withdraw consent for one purpose (for its current version). Without the
+    health-data consent every endpoint that processes health data answers 403
+    ``consent_required``; stored data stays until the account is deleted."""
     return await service.set(current.id, purpose, body.granted)

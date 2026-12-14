@@ -1,8 +1,9 @@
 import type { Consent, ConsentPurpose, Consents } from "@buddy/api-client";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { useI18n } from "../i18n";
+import { saveInProfile } from "../i18n/LanguageSwitcher";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
 
@@ -26,7 +27,8 @@ export function findConsent(consents: Consents | null, purpose: ConsentPurpose):
 
 /** The user's consents; `null` until loaded (or when loading failed, with `error` set). */
 export function useConsents() {
-  const { api, loggedIn } = useSession();
+  const { api, loggedIn, healthConsentChanged } = useSession();
+  const { locale } = useI18n();
   const [consents, setConsents] = useState<Consents | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,9 +55,14 @@ export function useConsents() {
           ? { ...current, consents: current.consents.map((c) => (c.purpose === purpose ? updated : c)) }
           : current,
       );
+      if (purpose === "health_data") {
+        healthConsentChanged(updated.current);
+        // A language chosen while the profile was refused is saved now, so the coach follows it.
+        if (updated.current) void saveInProfile(api, locale);
+      }
       return updated;
     },
-    [api],
+    [api, healthConsentChanged, locale],
   );
 
   return { consents, error, reload: load, set };
@@ -64,15 +71,19 @@ export function useConsents() {
 /** Pages a user without the health-data consent may still open. */
 const OPEN_PATHS = ["/settings", "/privacy"];
 
-/** Logged-in users without the current health-data consent see a blocking screen: agree, or
- * delete the account (Settings and the privacy notice stay reachable). */
+/** Logged-in users without the current health-data consent see one consent screen: when the
+ * consents say so on load, and whenever the server refuses a call for want of it (403
+ * `consent_required`, purpose `health_data`). Agreeing loads the page again; Settings (download
+ * or delete the data) and the privacy notice stay reachable. */
 export function ConsentGate({ children }: { children: ReactNode }) {
-  const { loggedIn } = useSession();
+  const { loggedIn, healthConsent, consentEpoch } = useSession();
   const { pathname } = useLocation();
   const { t } = useI18n();
   const { consents, error, reload, set } = useConsents();
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Only gated pages remount when the consent comes back; Settings and the notice keep their state.
+  const page = <Fragment key={consentEpoch}>{children}</Fragment>;
 
   if (!loggedIn || OPEN_PATHS.includes(pathname)) return <>{children}</>;
   if (error)
@@ -87,7 +98,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
       </main>
     );
   if (!consents) return null;
-  if (findConsent(consents, "health_data")?.current) return <>{children}</>;
+  if (healthConsent ?? findConsent(consents, "health_data")?.current) return page;
 
   async function agree() {
     setBusy(true);
@@ -105,6 +116,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
     <main className="card stack" aria-labelledby="consent-gate-title">
       <h1 id="consent-gate-title">{t.consentGate.title}</h1>
       <p>{t.consentGate.text}</p>
+      <p>{t.consentGate.kept}</p>
       <p>
         <Link to="/privacy">{t.login.noticeLink}</Link>
       </p>
@@ -119,7 +131,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
         </button>
       </div>
       <p className="muted">
-        {t.consentGate.instead} <Link to="/settings">{t.consentGate.deleteLink}</Link>
+        {t.consentGate.instead} <Link to="/settings">{t.consentGate.settingsLink}</Link>
       </p>
     </main>
   );

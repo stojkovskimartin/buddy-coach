@@ -61,6 +61,20 @@ refresh token never reaches the page.
 - The access token is sent as in step 4 and kept in memory only; after a reload the app calls the
   refresh endpoint.
 
+## Health-data consent
+
+Without the current `health_data` consent (withdrawn, never given, or given for an older
+version) every endpoint under `/profile`, `/goals`, `/checkins`, `/nutrition`, `/workouts`,
+`/training`, `/body`, `/meals`, `/photos`, `/food-recognition` and `/integrations` answers 403
+`consent_required` with `"purpose": "health_data"`, reads included, and stores nothing (ADR-0016).
+Open without it: `/auth/*`, `/users/me`, `/privacy/consents` (to consent again),
+`/privacy/export`, `/account/delete`, `/health/*`, removing what is stored (`DELETE` of
+`/body/weights/{id}`, `/meals/entries/{id}`, `/workouts/{id}`, `/photos/{id}`,
+`/integrations/{provider}`) and `GET /integrations` (connection status). `/coach/chat` checks it
+itself after the Safety Guard, so a crisis message is still answered. A sync stops with 403 if
+the consent is withdrawn while it runs. Stored data stays until the user deletes it. The TypeScript client throws `ConsentRequiredError`; `watchHealthConsent` reports every
+such refusal so the apps can show their consent screen.
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -120,7 +134,7 @@ refresh token never reaches the page.
 | GET | `/food-recognition/status` | `{enabled, provider_label}`: whether this server recognises food on meal photos, and who receives the photos (same labels as `ai_recipient`; null when off) |
 | POST | `/coach/chat` | Ask the coach (single message, max 2000 characters). Without the current `health_data` or `ai_coach` consent: 403 `consent_required` with the missing `purpose` (`health_data` first), and no model is called; red-flag messages still get the Safety Guard's fixed reply |
 | GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`, `food_photos_ai`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
-| PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Withdrawing `health_data` is 422 `validation_failed` (delete the account instead); giving it is allowed (accounts from before consents existed) |
+| PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Every purpose can be given and withdrawn; without `health_data` the endpoints listed under "Health-data consent" answer 403 |
 | GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at, needs_reauth, provider_user_id, imports, runs), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
 | POST | `/account/delete` | `{password}` → 204 (clears the web session cookie): the account and all its rows, photo files and connections are deleted for good; connected Polar accounts are deregistered at Polar first (best effort). A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing; attempt limits apply |
 | GET | `/health/live`, `/health/ready` | Probes for load balancers (no `/api/v1` prefix) |
@@ -145,7 +159,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `invalid_password` | 403 | The password confirming a sensitive action (account deletion) is wrong |
 | `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |
-| `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (e.g. `ai_coach`) |
+| `consent_required` | 403 | The user has not given the consent this needs; `purpose` names it (`health_data` on every endpoint that processes health data, `ai_coach`, `food_photos_ai`) |
 | `invalid_code` | 400 | The e-mailed code is wrong, expired, used or burned; ask for a new one |
 | `not_found` | 404 | Missing, or not yours |
 | `payload_too_large` | 413 | Upload larger than the endpoint accepts (photos and FIT files: 10 MB) |

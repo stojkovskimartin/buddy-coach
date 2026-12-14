@@ -9,7 +9,7 @@ const SHORT: Record<Locale, string> = { en: "EN", mk: "МК" };
 
 /** The coach writes in the profile's language, so a logged-in choice is saved there too. Without
  * a profile (before onboarding) or when saving fails, the choice applies on this device only. */
-async function saveInProfile(api: CoachApi, locale: Locale): Promise<void> {
+export async function saveInProfile(api: CoachApi, locale: Locale): Promise<void> {
   try {
     const profile = await api.getProfile();
     if (!profile || profile.locale === locale) return;

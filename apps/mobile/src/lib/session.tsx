@@ -45,6 +45,7 @@ import {
   type WorkoutFeedback,
   type WorkoutIn,
   type WorkoutSourceSummary,
+  watchHealthConsent,
 } from "@buddy/api-client";
 import {
   createContext,
@@ -127,6 +128,13 @@ interface SessionValue {
   /** Confirm the address with the e-mailed code and the sign-up password, and log in. */
   verify(email: string, code: string, password: string): Promise<void>;
   logout(): Promise<void>;
+  /** False after a call was refused for want of the health-data consent (403
+   * `consent_required`): the consent screen takes over until it is given. */
+  healthConsent: boolean | null;
+  /** Changes when the consent is given again, so the tabs remount and load again. */
+  consentEpoch: number;
+  /** Record that the health-data consent was given or withdrawn in the app. */
+  healthConsentChanged(granted: boolean): void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -165,13 +173,28 @@ export function SessionProvider({
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [expired, setExpired] = useState(false);
   const tokens = useMemo(() => tokenStore ?? secureTokenStore(), [tokenStore]);
+  const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
+  const [consentEpoch, setConsentEpoch] = useState(0);
   const client = useMemo(
     () =>
-      createApi(tokens, () => {
-        setExpired(true);
-        setStatus("loggedOut");
-      }),
+      watchHealthConsent(
+        createApi(tokens, () => {
+          setExpired(true);
+          setStatus("loggedOut");
+        }),
+        () => setHealthConsent(false),
+      ),
     [createApi, tokens],
+  );
+  useEffect(() => {
+    if (status !== "loggedIn") setHealthConsent(null); // never carry a refusal to another account
+  }, [status]);
+  const healthConsentChanged = useCallback(
+    (granted: boolean) => {
+      if (granted && healthConsent === false) setConsentEpoch((epoch) => epoch + 1); // retry what was refused
+      setHealthConsent(granted);
+    },
+    [healthConsent],
   );
 
   useEffect(() => {
@@ -219,8 +242,19 @@ export function SessionProvider({
   }, [client, tokens]);
 
   const value = useMemo(
-    () => ({ api: client, status, expired, login, register, verify, logout }),
-    [client, status, expired, login, register, verify, logout],
+    () => ({
+      api: client,
+      status,
+      expired,
+      login,
+      register,
+      verify,
+      logout,
+      healthConsent,
+      consentEpoch,
+      healthConsentChanged,
+    }),
+    [client, status, expired, login, register, verify, logout, healthConsent, consentEpoch, healthConsentChanged],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

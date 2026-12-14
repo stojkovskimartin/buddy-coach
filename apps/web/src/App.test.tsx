@@ -28,7 +28,7 @@ import type {
   WorkoutIn,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { ApiError } from "@buddy/api-client";
+import { ApiError, ConsentRequiredError } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -388,11 +388,113 @@ describe("web app", () => {
 
     expect(await screen.findByRole("heading", { name: "Your consent is needed" })).toBeInTheDocument();
     expect(screen.queryByText("Half Ironman")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Delete my account" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByText(/download your data or delete your account/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "I agree" }));
 
     expect(api.setConsent).toHaveBeenCalledWith("health_data", true);
     expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+  });
+
+  it("shows the consent screen when the server refuses for want of the health-data consent, then retries", async () => {
+    let given = false;
+    const getMealDay = vi.fn(async (): Promise<MealDay> => {
+      if (!given) throw new ConsentRequiredError("This needs your consent for 'health_data'.", "health_data");
+      return { day: "2026-11-19", entries: [mealOf("Oats")], totals: ZERO };
+    });
+    const api = fakeApi({
+      getMealDay,
+      setConsent: vi.fn(async (purpose, granted) => {
+        given = granted;
+        return { purpose, granted, current: granted, changed_at: "2026-11-24T09:00:00Z" };
+      }),
+    });
+    renderAt("/food", api, true); // the consents loaded on start still say "given"
+
+    expect(await screen.findByRole("heading", { name: "Your consent is needed" })).toBeInTheDocument();
+    expect(screen.getByText(/stays until you delete it/)).toBeInTheDocument();
+    const calls = getMealDay.mock.calls.length;
+    await userEvent.click(screen.getByRole("button", { name: "I agree" }));
+
+    expect(api.setConsent).toHaveBeenCalledWith("health_data", true);
+    expect(await screen.findByText("Oats")).toBeInTheDocument();
+    expect(getMealDay.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("ignores consent refusals for other purposes in the consent screen", async () => {
+    const api = fakeApi({
+      chat: vi.fn(async (): Promise<ChatReply> => {
+        throw new ConsentRequiredError("This needs your consent for 'ai_coach'.", "ai_coach");
+      }),
+    });
+    renderAt("/coach", api, true);
+    await userEvent.type(await screen.findByRole("textbox"), "hi");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(api.chat).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Your consent is needed" })).not.toBeInTheDocument();
+  });
+
+  it("withdraws the health-data consent in Settings; the other pages then show the consent screen", async () => {
+    let given = true;
+    const refuseUnlessGiven = <T,>(value: T) =>
+      vi.fn(async () => {
+        if (!given) throw new ConsentRequiredError("This needs your consent for 'health_data'.", "health_data");
+        return value;
+      });
+    const api = fakeApi({
+      listGoals: refuseUnlessGiven([GOAL]),
+      getProfile: refuseUnlessGiven(PROFILE),
+      setConsent: vi.fn(async (purpose, granted) => {
+        if (purpose === "health_data") given = granted;
+        return { purpose, granted, current: granted, changed_at: "2026-11-24T09:00:00Z" };
+      }),
+    });
+    renderAt("/settings", api, true);
+    const card = within(await screen.findByRole("region", { name: "Privacy" }));
+    const toggle = await card.findByRole("switch", { name: "Allow processing of my health data" });
+    expect(toggle).toBeChecked();
+    // A typed password in the same page survives the consent changes (Settings never remounts).
+    await userEvent.type(screen.getByLabelText("Password"), "kept-password");
+
+    await userEvent.click(toggle); // asks first; Cancel keeps the consent
+    expect(card.getByText(/Withdraw your consent\?/)).toBeInTheDocument();
+    await userEvent.click(card.getByRole("button", { name: "Cancel" }));
+    expect(api.setConsent).not.toHaveBeenCalled();
+    expect(toggle).toBeChecked();
+
+    await userEvent.click(toggle);
+    await userEvent.click(card.getByRole("button", { name: "Withdraw consent" }));
+    expect(api.setConsent).toHaveBeenCalledWith("health_data", false);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(card.getByText(/Stored data stays until you delete it\./)).toBeInTheDocument();
+    await userEvent.click(toggle); // giving it again needs no confirmation
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(screen.getByLabelText("Password")).toHaveValue("kept-password");
+    await userEvent.click(toggle);
+    await userEvent.click(card.getByRole("button", { name: "Withdraw consent" }));
+    await waitFor(() => expect(toggle).not.toBeChecked());
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    await userEvent.click(within(nav).getByRole("link", { name: "Dashboard" }));
+    expect(await screen.findByRole("heading", { name: "Your consent is needed" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "I agree" }));
+    expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+  });
+
+  it("saves the language in the profile again once the health-data consent is given", async () => {
+    let given = false;
+    const api = fakeApi({
+      getConsents: vi.fn(async () => consents(MISSING)),
+      setConsent: vi.fn(async (purpose, granted) => {
+        given = granted;
+        return { purpose, granted, current: granted, changed_at: "2026-11-24T09:00:00Z" };
+      }),
+    });
+    window.history.pushState({}, "", "/");
+    render(<App api={api} initiallyLoggedIn locale="mk" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Се согласувам" }));
+    expect(given).toBe(true);
+    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" })));
   });
 
   it("keeps settings reachable without the health-data consent, to delete the account", async () => {
@@ -1535,12 +1637,12 @@ describe("web app", () => {
 
       it("asks only for the food-photo consent, never for another purpose", async () => {
         const recognisePhoto = vi.fn(async (): Promise<Recognition> => {
-          throw new ApiError(403, "consent_required", "This needs your consent for 'health_data'.", "health_data");
+          throw new ApiError(403, "consent_required", "This needs your consent for 'ai_coach'.", "ai_coach");
         });
         const api = withPhoto({ recognisePhoto });
         renderAt("/food", api, true);
         await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("health_data");
+        expect(await screen.findByRole("alert")).toHaveTextContent("ai_coach");
         expect(screen.queryByRole("region", { name: /Allow food recognition/ })).not.toBeInTheDocument();
       });
 
@@ -2323,8 +2425,7 @@ describe("web app", () => {
       const card = settingsCard("Privacy");
       const toggle = await card.findByRole("switch", { name: "Allow the AI coach" });
       expect(toggle).toBeChecked();
-      expect(card.getByText(/Allowed on 18\/11\/2026\./)).toBeInTheDocument();
-      expect(card.getByText(/withdraw by deleting your account/)).toBeInTheDocument();
+      expect(card.getAllByText(/Allowed on 18\/11\/2026\./)).toHaveLength(2); // health data and AI coach
       expect(card.getByRole("link", { name: "Read the privacy notice" })).toHaveAttribute("href", "/privacy");
 
       await userEvent.click(toggle);
