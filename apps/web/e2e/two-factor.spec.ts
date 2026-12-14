@@ -46,7 +46,7 @@ test("turns two-step login on in Settings; then a login needs the app's code", a
   // The QR code is drawn in the page (allowed by the Content Security Policy) next to the key.
   const qr = page.getByRole("img", { name: "QR code for your authenticator app" });
   await expect(qr).toBeVisible();
-  expect(await qr.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  expect(await qr.evaluate((node) => node.tagName.toLowerCase())).toBe("svg");
   const secret = ((await page.locator(".secret-key").textContent()) ?? "").replace(/\s/g, "");
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
   const enrolStep = totpStep();

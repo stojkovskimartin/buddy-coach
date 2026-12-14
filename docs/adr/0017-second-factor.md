@@ -95,16 +95,13 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
   password, owner decision: whoever holds a session and the password may delete).
 - **Clients:** the web shows a third login state (reusing the code field, with "Use a recovery
   code instead"), the same step after a reset, and a Settings card: password → QR code drawn in
-  the page from `otpauth_uri` (the `qrcode` package, MIT, rendered to an SVG data URL; the CSP
-  already allows `img-src data:`) and the key as text → first code → the recovery codes once, with
+  the page from `otpauth_uri` (the connections hub's `QrCode` component on `qrcode-generator`,
+  an inline SVG with no inline styles, so the CSP is unchanged) and the key as text → first code → the recovery codes once, with
   "Download as .txt" and an "I have saved them" check before closing. The phone shows the same
   login step and a "Security" section on the Profile screen with the key, a button that opens the
   `otpauth://` link in an authenticator app on the phone, and Share for the codes. On Android any
   installed app can register the `otpauth://` scheme and so receive the secret from that button;
   the key shown for typing in is the safer way, and the screen offers both.
-- **QR library:** the web draws the code with `qrcode` (MIT). The connections hub uses
-  `qrcode-generator`; the web switches to it when the branches meet, so the repository keeps one QR
-  library.
 
 ## Planned, not in this PR
 

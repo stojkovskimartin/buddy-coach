@@ -61,5 +61,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Device list (active sessions with "log out this device") – waits for an owner decision | #72 | Product decision |
 | Second factor: pending (unconfirmed) authenticator secrets stay until the next setup or account deletion; purge them nightly after a day | #72 | When it bites |
 | Phone app: two-step login screens use the light theme only, like the rest of the app (no dark mode on the phone yet) | #72 | With the phone's dark mode |
-| Web: one QR library – switch the Settings QR code from `qrcode` to the hub's `qrcode-generator` and drop `qrcode` (TODO in `SecurityCard.tsx`) | #72 review | At the rebase onto the hub |
 | Second factor: a refresh token revoked with reason `mfa_changed` (or `reset`) and used again is logged as `refresh_token_reuse`; log those reasons as a plain "session ended" instead | #72 review | When it bites |

@@ -480,13 +480,13 @@ svg.qr rect {
 }
 svg.qr path {
   fill: var(--qr-ink);
-/* Two-step login (Settings): the QR code stays dark on white in both themes, so every
-   authenticator app can read it. */
-.qr-code {
-  display: block;
-  background: #fff;
-  border-radius: var(--radius-sm);
-  padding: var(--space-2);
+}
+
+/* Two-step login (Settings): the QR code of the authenticator app's link holds more data than the
+   hub's, so it is drawn larger. */
+svg.qr.large {
+  width: 200px;
+  height: 200px;
 }
 
 .secret-key,

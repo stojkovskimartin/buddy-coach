@@ -2519,7 +2519,8 @@ describe("web app", () => {
       expect(api.startTotp).toHaveBeenCalledWith("long-password-1");
 
       const qr = await card.findByRole("img", { name: "QR code for your authenticator app" });
-      expect(qr.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+      expect(qr.tagName.toLowerCase()).toBe("svg");
+      expect(qr.querySelector("path")?.getAttribute("d")).toMatch(/^M\d/);
       expect(card.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
       const turnOn = card.getByRole("button", { name: "Turn on" });
       expect(turnOn).toBeDisabled();

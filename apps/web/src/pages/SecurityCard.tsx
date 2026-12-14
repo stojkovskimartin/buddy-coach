@@ -1,13 +1,11 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
-// TODO(rebase): the connections hub uses `qrcode-generator`; switch to it here and drop `qrcode`
-// so the repository has one QR library.
-import { toString as qrSvg } from "qrcode";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { useI18n } from "../i18n";
 import { saveFile } from "../lib/saveFile";
 import { errorMessage, useSession } from "../lib/session";
 import { CodeField } from "./AuthParts";
+import { QrCode } from "./QrCode";
 
 type Step =
   | { kind: "idle" }
@@ -16,26 +14,6 @@ type Step =
   | { kind: "codes"; codes: string[] }
   | { kind: "disable" }
   | { kind: "renew" };
-
-/** The `otpauth://` link as a QR code, drawn here as an SVG data URL (allowed by the CSP's
- * `img-src data:`); the secret never leaves the page. */
-function useQrCode(uri: string): string | null {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    qrSvg(uri, { type: "svg", errorCorrectionLevel: "M", margin: 2 })
-      .then((svg) => {
-        if (current) setSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-      })
-      .catch(() => {
-        if (current) setSrc(null); // the key below can still be typed in
-      });
-    return () => {
-      current = false;
-    };
-  }, [uri]);
-  return src;
-}
 
 /**
  * Two-step login: turned on with the password, the QR code (or key) and a first code from the
@@ -210,7 +188,6 @@ function PasswordStep({ onCancel, onError, onDone }: StepProps<TotpSetup>) {
 function ScanStep({ setup, onCancel, onError, onDone }: StepProps<string[]> & { setup: TotpSetup }) {
   const { api } = useSession();
   const { t } = useI18n();
-  const qr = useQrCode(setup.otpauth_uri);
   const [code, setCode] = useState("");
   const [busy, run] = useSubmit(onError);
 
@@ -222,7 +199,8 @@ function ScanStep({ setup, onCancel, onError, onDone }: StepProps<string[]> & { 
   return (
     <form onSubmit={submit} aria-label={t.security.enableForm}>
       <p>{t.security.scan}</p>
-      {qr && <img className="qr-code" src={qr} alt={t.security.qrAlt} width={200} height={200} />}
+      {/* Drawn in the page from the link; the secret never leaves it. */}
+      <QrCode value={setup.otpauth_uri} label={t.security.qrAlt} large />
       <p>
         {t.security.key}: <code className="secret-key">{setup.secret.replace(/(.{4})(?=.)/g, "$1 ")}</code>
       </p>
