@@ -1,0 +1,95 @@
+/** Rules of a workout typed in by hand, the same on the web and the phone. */
+
+/** A workout lasts at most a day, as the API allows. */
+export const MAX_WORKOUT_MINUTES = 1440;
+
+const pad = (n: number) => String(Math.abs(n)).padStart(2, "0");
+
+/**
+ * Minutes as typed ("45", "45,5"); null when empty, not a number or outside 1 to 1440.
+ */
+export function parseWorkoutMinutes(text: string): number | null {
+  const value = Number(text.trim().replace(",", "."));
+  if (!text.trim() || !Number.isFinite(value) || value < 1 || value > MAX_WORKOUT_MINUTES) return null;
+  return value;
+}
+
+/**
+ * A local date ("2026-11-19") and time ("07:30") as an ISO time with this device's UTC offset.
+ * A time that does not exist on that day (skipped when clocks go forward, e.g. 02:30 on
+ * 2027-03-28 in Zurich) is moved forward the way the platform normalises it (03:30 +02:00): the
+ * fields and the offset are all read from that one normalised moment.
+ */
+export function localStartedAt(day: string, time: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  const local = new Date(y ?? 0, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
+  const offset = -local.getTimezoneOffset(); // minutes east of UTC at that moment
+  const sign = offset >= 0 ? "+" : "-";
+  const date = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
+  return `${date}T${localTime(local)}:00${sign}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)}`;
+}
+
+/** "07:30" of a moment in local time. */
+export function localTime(now: Date): string {
+  return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+/** The effort scale (RPE): 1 very easy to 10 max. */
+export const EFFORT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+/** Distance in km and average heart rate, as the API accepts them. */
+export const DISTANCE_KM_RANGE = { min: 0, max: 1000 } as const;
+export const AVG_HR_RANGE = { min: 30, max: 230 } as const;
+
+/**
+ * An optional number as typed ("20,5" or "20.5"): undefined when empty, null when no number or
+ * outside min to max.
+ */
+export function parseOptionalNumber(text: string, range: { min: number; max: number }): number | undefined | null {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed.replace(",", "."));
+  return Number.isFinite(value) && value >= range.min && value <= range.max ? value : null;
+}
+
+/** A typed ISO day ("2026-11-19"), or null when it is no real date. */
+export function parseWorkoutDay(text: string): string | null {
+  const day = text.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const parsed = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : null;
+}
+
+/** A typed time ("7:30", "07.30") as "07:30", or null when it is no time of day. */
+export function parseWorkoutTime(text: string): string | null {
+  const match = /^(\d{1,2})[:.](\d{2})$/.exec(text.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return `${String(hours).padStart(2, "0")}:${match[2]}`;
+}
+
+/** What a workout's feedback says now. */
+export interface FeedbackValues {
+  rpe?: number | null;
+  feeling?: number | null;
+  pain: boolean;
+}
+
+/**
+ * Only what the athlete changed: an untouched device RPE (e.g. 6.5, shown as 7) is never
+ * rounded, and an empty answer never clears a rating. Empty when nothing changed.
+ */
+export function feedbackChanges(
+  workout: FeedbackValues,
+  answers: { effort: number | null; feeling: number | null; pain: boolean },
+): { rpe?: number; feeling?: number; pain?: boolean } {
+  const changes: { rpe?: number; feeling?: number; pain?: boolean } = {};
+  const shownEffort = workout.rpe !== null && workout.rpe !== undefined ? Math.round(workout.rpe) : null;
+  if (answers.effort !== null && answers.effort !== shownEffort) changes.rpe = answers.effort;
+  if (answers.feeling !== null && answers.feeling !== (workout.feeling ?? null)) changes.feeling = answers.feeling;
+  if (answers.pain !== workout.pain) changes.pain = answers.pain;
+  return changes;
+}

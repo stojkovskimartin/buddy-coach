@@ -41,7 +41,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
 | Server-side enforcement of health_data consent (router dependency on profile, check-in, meals, body, workouts, media, integrations; 403 consent_required) and one generic phone screen | #58 | Before beta |
-| Web: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
+| Web and phone: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
 | Web: editing a goal (title, date, targets) – only Achieved / Abandon / Reactivate for now | #60 (deliberate cut) | When asked |
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
 | Phone: a privacy screen with every consent (the AI coach switch too); the food-photo switch sits in the profile for now | #70 | With phone settings |
@@ -55,4 +55,3 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: media key rotation (a second key id, `encrypt-photos` re-encrypting to the new key, the old key kept until done) | #65 | Before beta |
 | Photos: the daily limits count the photos kept for that day, so deleting one frees its place, and the avatar limit (10) never binds because a new avatar replaces the old one; count uploads (a small table per user and day) if this is abused | #65 | When it bites |
 | Web: a reload while offline shows the login page (the silent refresh cannot reach the API and counts as "no session"); show an offline notice and retry instead | #67 review | When it bites |
-| Phone: log a workout by hand (the phone has no Training screen; workouts arrive from the health app), then a "Log a workout" quick action on Today | #69 | Product decision |

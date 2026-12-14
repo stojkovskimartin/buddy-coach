@@ -1,5 +1,5 @@
 import type { TrainingLoad, Workout } from "@buddy/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
@@ -22,6 +22,7 @@ export function QuickActions({
   onCheckIn,
   onLogMeal,
   onLogWeight,
+  onLogWorkout,
   onAskCoach,
 }: {
   /** False only when known that there is no check-in today (else the action is hidden). */
@@ -31,6 +32,7 @@ export function QuickActions({
   onCheckIn: () => void;
   onLogMeal: (action: MealAction) => void;
   onLogWeight: () => void;
+  onLogWorkout: () => void;
   onAskCoach: () => void;
 }) {
   const { t } = useI18n();
@@ -39,6 +41,7 @@ export function QuickActions({
     { label: t.today.searchFood, onPress: () => onLogMeal("search") },
     { label: t.today.scanBarcode, onPress: () => onLogMeal("scan") },
     { label: t.home.askCoach, onPress: onAskCoach },
+    { label: t.today.logWorkout, onPress: onLogWorkout },
     checkedIn ? null : { label: t.today.checkIn, onPress: onCheckIn },
     weighedToday ? null : { label: t.today.logWeight, onPress: onLogWeight },
   ].filter((a) => a !== null);
@@ -64,9 +67,15 @@ type Session = { load: TrainingLoad; workouts: Workout[] };
 export function SessionCard({
   reloadKey = 0,
   onDay,
+  onLogWorkout,
+  headingRef,
 }: {
   reloadKey?: number;
   onDay: (day: string | null) => void;
+  /** Open the form to log a workout by hand. */
+  onLogWorkout: () => void;
+  /** The card's heading, for moving screen-reader focus to it. */
+  headingRef?: Ref<ComponentRef<typeof Text>>;
 }) {
   const { api } = useSession();
   const { t, s } = useI18n();
@@ -99,7 +108,7 @@ export function SessionCard({
   const rampColors = LEVEL_COLORS[ramp?.verdict === "too_steep" ? "amber" : "green"];
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.heading}>
+      <Text ref={headingRef} accessibilityRole="header" style={styles.heading}>
         {t.today.session}
       </Text>
       <ErrorBanner message={error} />
@@ -125,6 +134,7 @@ export function SessionCard({
           </Text>
         </View>
       )}
+      <Button variant="secondary" label={t.today.logWorkout} onPress={onLogWorkout} />
     </Card>
   );
 }

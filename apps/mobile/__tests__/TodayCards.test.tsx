@@ -16,7 +16,7 @@ async function quickActions(api: ReturnType<typeof fakeApi>) {
 describe("Today: quick actions", () => {
   it("offers check-in and weight until they are done today", async () => {
     const group = await quickActions(fakeApi({ getProfile: jest.fn().mockResolvedValue(profile()) }));
-    for (const name of ["Check in", "Meal photo", "Search food", "Scan barcode", "Log weight", "Ask your coach"]) {
+    for (const name of ["Check in", "Meal photo", "Search food", "Scan barcode", "Log weight", "Ask your coach", "Log a workout"]) {
       expect(await within(group).findByRole("button", { name })).toBeTruthy();
     }
   });
@@ -57,6 +57,7 @@ describe("Today: quick actions", () => {
       "Search food",
       "Scan barcode",
       "Ask your coach",
+      "Log a workout",
       "Check in",
       "Log weight",
     ]);

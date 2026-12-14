@@ -11,3 +11,4 @@ export * from "./progress";
 export * from "./connections";
 export * from "./i18n";
 export * from "./rules";
+export * from "./workouts";

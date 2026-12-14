@@ -18,6 +18,8 @@ import {
   type Weight,
   type WeightIn,
   type Workout,
+  type WorkoutFeedback,
+  type WorkoutIn,
 } from "@buddy/api-client";
 
 import type { CoachApi } from "../src/lib/session";
@@ -213,6 +215,25 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     listDailyTotals: jest.fn().mockResolvedValue([]),
     getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
     listWorkouts: jest.fn().mockResolvedValue([]),
+    logWorkout: jest.fn(async (w: WorkoutIn) =>
+      workout({
+        id: "new",
+        source: "manual",
+        ...w,
+        day: w.started_at.slice(0, 10),
+        distance_km: w.distance_km ?? null,
+        avg_hr: w.avg_hr ?? null,
+        max_hr: null,
+        kcal: null,
+        rpe: w.rpe ?? null,
+        feeling: w.feeling ?? null,
+        pain: w.pain ?? false,
+        load: 0,
+        load_source: w.rpe ? "rpe" : "typical",
+      }),
+    ),
+    workoutFeedback: jest.fn(async (id: string, f: WorkoutFeedback) => workout({ id, ...f, pain: f.pain ?? false })),
+    deleteWorkout: jest.fn().mockResolvedValue(undefined),
     listCheckins: jest.fn().mockResolvedValue([]),
     uploadPhoto: jest.fn().mockResolvedValue({}),
     listPhotos: jest.fn().mockResolvedValue([]),

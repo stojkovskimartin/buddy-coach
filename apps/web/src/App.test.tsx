@@ -1767,6 +1767,29 @@ describe("web app", () => {
       expect(api.logWorkout).not.toHaveBeenCalled();
     });
 
+    it("reads a decimal comma and refuses a distance or heart rate out of range", async () => {
+      const api = fakeApi();
+      renderAt("/training", api, true);
+      const form = await screen.findByRole("form", { name: "Log a workout" });
+      await userEvent.type(within(form).getByLabelText("Minutes"), "30");
+      await userEvent.type(within(form).getByLabelText("Distance (km) – optional"), "1001");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(within(form).getByRole("alert")).toHaveTextContent("Enter the distance in km (0–1000).");
+
+      await userEvent.clear(within(form).getByLabelText("Distance (km) – optional"));
+      await userEvent.type(within(form).getByLabelText("Distance (km) – optional"), "12,5");
+      await userEvent.type(within(form).getByLabelText("Average heart rate – optional"), "231");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      expect(within(form).getByRole("alert")).toHaveTextContent("Enter the average heart rate (30–230).");
+      expect(api.logWorkout).not.toHaveBeenCalled();
+
+      await userEvent.clear(within(form).getByLabelText("Average heart rate – optional"));
+      await userEvent.type(within(form).getByLabelText("Average heart rate – optional"), "150");
+      await userEvent.click(within(form).getByRole("button", { name: "Save workout" }));
+      await waitFor(() => expect(api.logWorkout).toHaveBeenCalled());
+      expect(vi.mocked(api.logWorkout).mock.calls[0]![0]).toMatchObject({ distance_km: 12.5, avg_hr: 150 });
+    });
+
     it("shows the server's refusal", async () => {
       const api = fakeApi({
         logWorkout: vi.fn(async () => {
