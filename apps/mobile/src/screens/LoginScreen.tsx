@@ -132,9 +132,11 @@ export function LoginScreen() {
               ? t.reset.done
               : notice === "mfaChanged"
                 ? t.security.loggedOut
-                : expired
-                  ? t.login.expired
-                  : null
+                : notice === "accountDeleted"
+                  ? t.settings.accountDeleted
+                  : expired
+                    ? t.login.expired
+                    : null
           }
         />
         <Field

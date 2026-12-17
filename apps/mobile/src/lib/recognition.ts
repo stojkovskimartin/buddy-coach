@@ -1,10 +1,12 @@
 /**
  * Food recognition on meal photos (ADR-0012): the server's status, and the consent helpers the
- * Food and Profile screens share with the coach's consent card.
+ * Food and Settings screens share with the coach's consent card.
  */
 import type { Consent, ConsentPurpose, Consents, RecognitionStatus } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useI18n } from "../i18n";
+import { saveInProfile } from "../i18n/LanguageSwitch";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "./session";
 
@@ -28,9 +30,11 @@ export function useRecognitionStatus(): RecognitionStatus | null {
 
 /** The user's consents: `null` until loaded (or when loading failed, with `error` set). `reload`
  * asks again (an earlier answer still on its way is then ignored); `set` gives or withdraws one
- * consent and updates the list. */
+ * consent and updates the list. A changed health-data consent goes to the session too, so the
+ * consent screen takes over (withdrawn) or the tabs load again (given), as on the web. */
 export function useConsents() {
-  const { api } = useSession();
+  const { api, healthConsentChanged } = useSession();
+  const { locale } = useI18n();
   const [consents, setConsents] = useState<Consents | null>(null);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
@@ -62,9 +66,14 @@ export function useConsents() {
       setConsents((c) =>
         c ? { ...c, consents: c.consents.map((x) => (x.purpose === purpose ? updated : x)) } : c,
       );
+      if (purpose === "health_data") {
+        healthConsentChanged(updated.current);
+        // A language chosen while the profile was refused is saved now, so the coach follows it.
+        if (updated.current) void saveInProfile(api, locale);
+      }
       return updated;
     },
-    [api],
+    [api, healthConsentChanged, locale],
   );
 
   return { consents, error, reload, set };

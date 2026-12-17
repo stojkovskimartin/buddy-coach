@@ -21,7 +21,7 @@ type Step =
   | { kind: "backupRemove" };
 
 /**
- * The profile's "Security" section: two-step login with an authenticator app. Turning it on
+ * The "Security" section of Settings: two-step login with an authenticator app. Turning it on
  * needs the password, then the key (typed in, or the `otpauth://` link opened in the app on this
  * phone) and the app's first code; the ten recovery codes are shown once, with a share button.
  * Turning it off and new codes need the password and a code. While it is off, a short nudge says

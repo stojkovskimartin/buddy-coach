@@ -40,12 +40,10 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
-| Phone: Settings with the health-data switch, data download and account deletion (the phone's consent screen points to the web app) | #71 | With phone Settings |
 | A background sync of connected accounts, when added, must skip users without the current health-data consent | #71 (ADR-0016) | With background sync |
 | Web and phone: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
 | Web: editing a goal (title, date, targets) – only Achieved / Abandon / Reactivate for now | #60 (deliberate cut) | When asked |
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
-| Phone: a privacy screen with every consent (the AI coach switch too); the food-photo switch sits in the profile for now | #70 | With phone settings |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
 | Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |
 | Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |
@@ -65,3 +63,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | TypeScript 7 (native compiler): `openapi-typescript` 7.13 needs `typescript` ^5 (it uses the compiler's JavaScript API, which TypeScript 7 does not offer) and Expo SDK 58 expects TypeScript 6.0 in the mobile app; web and packages stay on 5.9 | #75 | When openapi-typescript supports TypeScript 7 |
 | Expo SDK 59 (React Native 0.89): only a preview on 14 Dec 2026 (npm tag `next`), so the app stays on SDK 58 with aligned patches; with SDK 59 come React Native 0.89, `@react-native/jest-preset` 0.89, `react-native-health-connect` 6 (needs React Native 0.89), the async-storage and React versions SDK 59 pins, and a check of the config plugins `expo install` adds (`expo-secure-store`, `expo-status-bar`; left out in #75 to keep the native build unchanged). Needs a test on real iOS and Android devices | #75 | When SDK 59 is stable |
 | PostgreSQL 17/18: the production database stays on 16; a major version needs a dump and restore of the `pgdata` volume (and the 18 image keeps its data in another folder), tried with `restore.sh` first | #75 | Own task before beta |
+| Phone: "Download my data" shares the JSON as text through the share menu, and an export over 400,000 characters points to the web app's Settings; save a real file with `expo-file-system` + `expo-sharing` (new native modules, so with the next native build) | #77 | With the next native build |
+| Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |
