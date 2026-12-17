@@ -1,15 +1,13 @@
 import type { Profile, ProfileIn } from "@buddy/api-client";
-import { INTL_LOCALE, PROFILE_LIMITS as L, maxBirthYear, parseAmount } from "@buddy/shared";
+import { PROFILE_LIMITS as L, maxBirthYear, parseAmount } from "@buddy/shared";
 import { getCalendars } from "expo-localization";
 import { useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { SecurityCard } from "../components/SecurityCard";
 import { Button, Card, Choices, ErrorBanner, Field } from "../components/ui";
 import { useI18n, type Locale } from "../i18n";
 import type { Messages } from "../i18n/messages";
-import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 
@@ -106,15 +104,18 @@ function phoneTimeZone(): string {
 }
 
 /** Body data and availability, the same as the web's profile page: first setup or editing; when
- * editing, also the account's security (two-step login). */
+ * editing, a way to Settings (consents, security, data download, account deletion). */
 export function ProfileScreen({
   initial,
   onSaved,
   onCancel,
+  onOpenSettings,
 }: {
   initial: Profile | null;
   onSaved: (profile: Profile) => void;
   onCancel: () => void;
+  /** Leaves the form (unsaved changes are dropped) and opens Settings. */
+  onOpenSettings?: () => void;
 }) {
   const { api } = useSession();
   const { t, locale, num } = useI18n();
@@ -227,76 +228,15 @@ export function ProfileScreen({
             onChangeText={(v) => set("minutes_per_session", v)}
           />
         </Card>
-        {initial && <PrivacyCard />}
         <ErrorBanner message={error} />
         <Button label={initial ? p.save : p.saveContinue} busy={busy} onPress={() => void submit()} />
         <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />
-        {/* Account security, once the profile exists (not during the first setup). */}
-        {initial && <SecurityCard />}
+        {/* Consents and security live in Settings, once the profile exists (not during the first setup). */}
+        {initial && onOpenSettings && (
+          <Button variant="secondary" label={t.settings.open} disabled={busy} onPress={onOpenSettings} />
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
-  );
-}
-
-/** The food-photo consent as a switch, like the web's Settings: shown where the server recognises
- * food, or while the consent is given (so it can always be withdrawn). */
-function PrivacyCard() {
-  const { t, locale } = useI18n();
-  const status = useRecognitionStatus();
-  const { consents, error: loadError, set } = useConsents();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const photos = findConsent(consents, "food_photos_ai");
-  const allowed = photos?.current === true;
-  if (!status?.enabled && !allowed) return null;
-
-  async function toggle(granted: boolean) {
-    setBusy(true);
-    setError(null);
-    try {
-      await set("food_photos_ai", granted);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const v = t.privacy;
-  const given =
-    allowed && photos?.changed_at
-      ? v.photosGiven(new Date(photos.changed_at).toLocaleDateString(INTL_LOCALE[locale]))
-      : v.photosOff;
-  return (
-    <Card>
-      <Text accessibilityRole="header" style={styles.heading}>
-        {v.title}
-      </Text>
-      <ErrorBanner message={error ?? loadError} />
-      {consents && (
-        <>
-          <View style={styles.switchRow}>
-            <Text style={[styles.body, styles.switchLabel]} accessible={false} importantForAccessibility="no">
-              {v.photosLabel}
-            </Text>
-            <Switch
-              accessibilityRole="switch"
-              accessibilityLabel={v.photosLabel}
-              accessibilityState={{ checked: allowed, disabled: busy }}
-              value={allowed}
-              disabled={busy}
-              trackColor={{ true: colors.primary, false: colors.border }}
-              onValueChange={(on) => void toggle(on)}
-            />
-          </View>
-          <Text style={styles.muted}>
-            {given}
-            {status?.provider_label ? ` ${v.photosRecipient(recipientLabel(status.provider_label, t))}` : ""}
-          </Text>
-        </>
-      )}
-    </Card>
   );
 }
 
@@ -306,7 +246,4 @@ const styles = StyleSheet.create({
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
-  muted: { fontSize: font.small, color: colors.muted },
-  switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
-  switchLabel: { flexShrink: 1 },
 });

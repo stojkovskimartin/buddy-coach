@@ -278,6 +278,8 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
       current: granted,
       changed_at: "2026-11-24T09:00:00Z",
     })),
+    exportData: jest.fn(async () => new Blob([JSON.stringify({ account: { email: "ana@example.com" } })])),
+    deleteAccount: jest.fn().mockResolvedValue(undefined),
     recognitionStatus: jest.fn(async (): Promise<RecognitionStatus> => ({ enabled: false, provider_label: null })),
     recognisePhoto: jest.fn(async () => recognition()),
     ...overrides,

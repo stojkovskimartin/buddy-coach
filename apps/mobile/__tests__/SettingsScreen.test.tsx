@@ -1,0 +1,359 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { ApiError, ConsentRequiredError, memoryTokenStore, type Consents } from "@buddy/api-client";
+import { localToday } from "@buddy/shared";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { getLocales } from "expo-localization";
+import { BackHandler, Linking, Share } from "react-native";
+
+import App from "../App";
+import { MAX_SHARED_EXPORT_CHARS } from "../src/screens/SettingsScreen";
+import { appProps, consents, fakeApi, goal, profile } from "../test/fakeApi";
+
+const deviceLocales = getLocales as jest.Mock;
+
+afterEach(async () => {
+  jest.restoreAllMocks();
+  deviceLocales.mockImplementation(() => [{ languageTag: "en-US", languageCode: "en" }]);
+  await AsyncStorage.clear();
+});
+
+/** Opens Settings from Today. */
+async function openSettings(api: ReturnType<typeof fakeApi>, props: Partial<ReturnType<typeof appProps>> = {}) {
+  await render(<App {...appProps(api, true)} {...props} />);
+  await screen.findByLabelText("Quick actions");
+  await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+  return screen.findByRole("header", { name: "Settings" });
+}
+
+/** The newest back-button listener, as Android would call it. */
+function backListener(spy: jest.SpyInstance) {
+  return spy.mock.calls[spy.mock.calls.length - 1]![1] as () => boolean;
+}
+
+/** Consents with the health-data consent withdrawn. */
+function healthRefused(): Consents {
+  const all = consents();
+  return {
+    ...all,
+    consents: all.consents.map((c) =>
+      c.purpose === "health_data" ? { ...c, granted: false, current: false, changed_at: null } : c,
+    ),
+  };
+}
+
+describe("Settings: open and close", () => {
+  it("opens from Today with every section and goes back", async () => {
+    const api = fakeApi();
+    expect(await openSettings(api)).toBeTruthy();
+    expect(screen.queryByLabelText("Quick actions")).toBeNull();
+    for (const name of ["Language", "Privacy", "Security", "Download my data", "Delete account"]) {
+      expect(screen.getByRole("header", { name })).toBeTruthy();
+    }
+    expect(await screen.findByRole("switch", { name: "Allow processing of my health data" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("Quick actions")).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Settings" })).toBeNull();
+  });
+
+  it("closes with Android's back button", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    await openSettings(fakeApi());
+    let handled = false;
+    await act(async () => {
+      handled = backListener(add)();
+    });
+    expect(handled).toBe(true);
+    expect(screen.queryByRole("header", { name: "Settings" })).toBeNull();
+    expect(screen.getByLabelText("Quick actions")).toBeTruthy();
+  });
+
+  it("opens from the profile form", async () => {
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(profile()) });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+    expect(screen.queryByRole("switch", { name: "Allow food recognition on meal photos" })).toBeNull();
+    expect(screen.queryByRole("header", { name: "Security" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("header", { name: "Settings" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Your profile" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("Quick actions")).toBeTruthy();
+  });
+});
+
+describe("Settings: language", () => {
+  it("switches to Macedonian and saves it in the profile", async () => {
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(profile({ locale: "en" })) });
+    await openSettings(api);
+    await fireEvent.press(screen.getByRole("radio", { name: "Македонски" }));
+    expect(await screen.findByRole("header", { name: "Поставки" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Избриши ја сметката" })).toBeTruthy();
+    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" })));
+    expect(await AsyncStorage.getItem("buddy-locale")).toBe("mk");
+  });
+
+  it("speaks Macedonian throughout", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    await render(<App {...appProps(fakeApi(), true)} />);
+    await screen.findByLabelText("Брзи акции");
+    await fireEvent.press(screen.getByRole("button", { name: "Поставки" }));
+    expect(await screen.findByRole("header", { name: "Поставки" })).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: "Дозволи обработка на моите здравствени податоци" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Дозволи го AI-тренерот" })).toBeTruthy();
+    expect(screen.getByText(/Податоците за тренерот одат до: Anthropic \(САД\)\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Преземи ги моите податоци" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Прочитај ја политиката за приватност" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Назад" })).toBeTruthy();
+  });
+});
+
+describe("Settings: consents", () => {
+  it("asks before withdrawing the health-data consent; Cancel keeps it", async () => {
+    const api = fakeApi();
+    await openSettings(api);
+    const health = await screen.findByRole("switch", { name: "Allow processing of my health data" });
+    expect(health).toBeChecked();
+    expect(screen.getAllByText(/^Allowed on /).length).toBeGreaterThan(0);
+
+    await fireEvent(health, "valueChange", false);
+    expect(screen.getByText(/^Withdraw your consent\? Buddy Coach then stops processing/)).toBeTruthy();
+    expect(api.setConsent).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByText(/^Withdraw your consent\?/)).toBeNull();
+    expect(api.setConsent).not.toHaveBeenCalled();
+    expect(screen.getByRole("switch", { name: "Allow processing of my health data" })).toBeChecked();
+  });
+
+  it("withdraws the health-data consent after the confirmation, and the consent screen takes over", async () => {
+    const api = fakeApi();
+    await openSettings(api);
+    await fireEvent(await screen.findByRole("switch", { name: "Allow processing of my health data" }), "valueChange", false);
+    await fireEvent.press(screen.getByRole("button", { name: "Withdraw consent" }));
+
+    expect(api.setConsent).toHaveBeenCalledWith("health_data", false);
+    expect(await screen.findByRole("header", { name: "Your consent is needed" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Food" })).toBeNull();
+  });
+
+  it("turns the AI coach off and on, naming who receives the coach's data", async () => {
+    const api = fakeApi();
+    await openSettings(api);
+    const ai = await screen.findByRole("switch", { name: "Allow the AI coach" });
+    expect(ai).toBeChecked();
+    await fireEvent(ai, "valueChange", false);
+    expect(api.setConsent).toHaveBeenCalledWith("ai_coach", false);
+    expect(await screen.findByText("Off: the coach does not answer. The coach's data goes to: Anthropic (USA).")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Allow the AI coach" })).not.toBeChecked();
+
+    await fireEvent(screen.getByRole("switch", { name: "Allow the AI coach" }), "valueChange", true);
+    expect(api.setConsent).toHaveBeenLastCalledWith("ai_coach", true);
+    expect(await screen.findByRole("switch", { name: "Allow the AI coach" })).toBeChecked();
+  });
+
+  it("shows a failed change and keeps the switch as it was", async () => {
+    const api = fakeApi({ setConsent: jest.fn().mockRejectedValue(new Error("The server is down.")) });
+    await openSettings(api);
+    await fireEvent(await screen.findByRole("switch", { name: "Allow the AI coach" }), "valueChange", false);
+    expect(await screen.findByText("The server is down.")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Allow the AI coach" })).toBeChecked();
+  });
+
+  it("shows when the consents cannot be loaded", async () => {
+    const api = fakeApi({ getConsents: jest.fn().mockRejectedValue(new Error("No connection.")) });
+    await openSettings(api);
+    expect(await screen.findByText("No connection.")).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Allow the AI coach" })).toBeNull();
+  });
+
+  it("opens the privacy notice in the browser, and says where it is when that fails", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("no browser"));
+    await openSettings(fakeApi());
+    await fireEvent.press(screen.getByRole("link", { name: "Read the privacy notice" }));
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https?:\/\/[^/]+\/privacy$/));
+    expect(screen.queryByText(/The browser could not be opened/)).toBeNull();
+
+    await fireEvent.press(screen.getByRole("link", { name: "Read the privacy notice" }));
+    expect(await screen.findByText(/^The browser could not be opened\. The page is at http\S+\/privacy$/)).toBeTruthy();
+  });
+});
+
+describe("Settings from the consent screen", () => {
+  function refusedUntilGiven() {
+    const state = { given: false };
+    const listGoals = jest.fn(async () => {
+      if (!state.given) throw new ConsentRequiredError("This needs your consent for 'health_data'.", "health_data");
+      return [goal()];
+    });
+    const api = fakeApi({
+      listGoals,
+      getConsents: jest.fn(async () => (state.given ? consents() : healthRefused())),
+      setConsent: jest.fn(async (purpose: string, granted: boolean) => {
+        if (purpose === "health_data") state.given = granted;
+        return { purpose, granted, current: granted, changed_at: "2026-12-17T09:00:00Z" };
+      }),
+    });
+    return api;
+  }
+
+  it("points to Settings instead of the web app, and comes back", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    await render(<App {...appProps(refusedUntilGiven(), true)} />);
+    await screen.findByRole("header", { name: "Your consent is needed" });
+    expect(screen.queryByText(/web app/)).toBeNull();
+    expect(screen.getByText(/In Settings you can download your data, delete your account/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open Settings" }));
+    expect(await screen.findByRole("header", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy();
+    await act(async () => {
+      backListener(add)();
+    });
+    expect(screen.getByRole("header", { name: "Your consent is needed" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open Settings" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Back" }));
+    expect(screen.getByRole("header", { name: "Your consent is needed" })).toBeTruthy();
+  });
+
+  it("gives the health-data consent with the switch, and the tabs load again", async () => {
+    const api = refusedUntilGiven();
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Settings" }));
+    const health = await screen.findByRole("switch", { name: "Allow processing of my health data" });
+    expect(health).not.toBeChecked();
+    expect(screen.getByText(/^Off: nothing is shown, saved or synced/)).toBeTruthy();
+
+    await fireEvent(health, "valueChange", true);
+
+    expect(api.setConsent).toHaveBeenCalledWith("health_data", true);
+    expect(await screen.findByText("Zurich Marathon")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Food" })).toBeTruthy();
+  });
+
+  it("downloads the data without the health-data consent", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+    const api = refusedUntilGiven();
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Settings" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Download my data" }));
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    expect(api.exportData).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Settings: download my data", () => {
+  it("hands the JSON export to the share menu with a dated file name", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+    const api = fakeApi();
+    await openSettings(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
+
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(api.exportData).toHaveBeenCalledTimes(1);
+    const content = share.mock.calls[0]![0] as { title?: string; message?: string };
+    expect(content.title).toBe(`buddy-coach-export-${localToday()}.json`);
+    expect(JSON.parse(content.message!)).toEqual({ account: { email: "ana@example.com" } });
+    expect(await screen.findByRole("button", { name: "Download my data" })).toBeEnabled();
+  });
+
+  it("sends a file too large for the share menu to the web app's Settings", async () => {
+    const share = jest.spyOn(Share, "share");
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const big = `{"notes":"${"x".repeat(MAX_SHARED_EXPORT_CHARS)}"}`;
+    const api = fakeApi({ exportData: jest.fn().mockResolvedValue(new Blob([big])) });
+    await openSettings(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
+
+    expect(await screen.findByText(/too large to share from the phone/)).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Open Settings in the web app" }));
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https?:\/\/[^/]+\/settings$/));
+  });
+
+  it("shows a failed download", async () => {
+    const share = jest.spyOn(Share, "share");
+    const api = fakeApi({ exportData: jest.fn().mockRejectedValue(new Error("The export failed.")) });
+    await openSettings(api);
+    await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
+    expect(await screen.findByText("The export failed.")).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+  });
+});
+
+describe("Settings: delete account", () => {
+  const stored = { access_token: "access-1", refresh_token: "refresh-1", expires_in: 900 };
+
+  async function fillIn(password: string) {
+    await fireEvent.changeText(screen.getByLabelText("Password"), password);
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I understand that my account and data are deleted for good." }));
+  }
+
+  it("needs the password and the confirmation tick", async () => {
+    const api = fakeApi();
+    await openSettings(api);
+    const button = screen.getByRole("button", { name: "Delete my account" });
+    expect(button).toBeDisabled();
+    expect(screen.getByText(/connected accounts \(Withings, WHOOP, Polar\)/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I understand that my account and data are deleted for good." }));
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeEnabled();
+    expect(api.deleteAccount).not.toHaveBeenCalled();
+  });
+
+  it("deletes the account, clears the stored tokens and says so on the login screen", async () => {
+    const tokens = memoryTokenStore(stored);
+    const api = fakeApi();
+    await openSettings(api, { tokens });
+    await fillIn("a long password");
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+
+    expect(api.deleteAccount).toHaveBeenCalledWith("a long password");
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
+    expect(screen.getByText("Your account and all its data have been deleted.")).toBeTruthy();
+    expect(await tokens.get()).toBeNull();
+    expect(api.logout).not.toHaveBeenCalled();
+  });
+
+  it("keeps the session after a wrong password", async () => {
+    const tokens = memoryTokenStore(stored);
+    const api = fakeApi({
+      deleteAccount: jest.fn().mockRejectedValue(new ApiError(403, "invalid_password", "The password is incorrect.")),
+    });
+    await openSettings(api, { tokens });
+    await fillIn("wrong password");
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+
+    expect(await screen.findByText("The password is incorrect.")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeEnabled();
+    expect(await tokens.get()).toEqual(stored);
+  });
+
+  it("translates a wrong password in Macedonian", async () => {
+    deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const api = fakeApi({
+      deleteAccount: jest.fn().mockRejectedValue(new ApiError(403, "invalid_password", "The password is incorrect.")),
+    });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Поставки" }));
+    await fireEvent.changeText(await screen.findByLabelText("Лозинка"), "wrong password");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Разбирам дека сметката и податоците ќе бидат трајно избришани." }));
+    await fireEvent.press(screen.getByRole("button", { name: "Избриши ја мојата сметка" }));
+    expect(await screen.findByText("Лозинката не е точна.")).toBeTruthy();
+    expect(screen.queryByText("The password is incorrect.")).toBeNull();
+  });
+
+  it("with two-step login on, asks only for the password, as the API does", async () => {
+    const api = fakeApi({ mfaStatus: jest.fn().mockResolvedValue({ totp: true, recovery_codes_left: 8 }) });
+    await openSettings(api);
+    expect(await screen.findByText(/^On: logging in asks for a code/)).toBeTruthy();
+    expect(screen.queryByLabelText("Code from the app or a recovery code")).toBeNull();
+    await fillIn("a long password");
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+
+    await screen.findByRole("button", { name: "Log in" });
+    expect(api.deleteAccount.mock.calls).toEqual([["a long password"]]);
+  });
+});
