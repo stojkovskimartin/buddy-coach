@@ -33,7 +33,8 @@ function backListener(spy: jest.SpyInstance) {
 /** Fakes Android's back button: the newest listener is asked first, and the first that handles the
  * press stops it. Returns the function that presses it. */
 function fakeBackButton() {
-  const listeners: (() => boolean | null | undefined)[] = [];
+  type Listener = Parameters<typeof BackHandler.addEventListener>[1];
+  const listeners: Listener[] = [];
   jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
     listeners.push(handler);
     return {
@@ -45,7 +46,7 @@ function fakeBackButton() {
   });
   return () =>
     act(async () => {
-      [...listeners].reverse().some((listener) => listener() === true);
+      [...listeners].reverse().some((listener) => (listener as () => unknown)() === true);
     });
 }
 
