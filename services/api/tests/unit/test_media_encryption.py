@@ -118,6 +118,17 @@ async def test_an_unknown_key_id_or_format_is_refused(tmp_path: Path) -> None:
         await storage.get(user, photo, "full")
 
 
+@pytest.mark.parametrize("cut", [4, 5, 16, 32])
+async def test_a_cut_off_file_is_refused_as_unreadable(tmp_path: Path, cut: int) -> None:
+    storage = _storage(tmp_path)
+    user, photo = uuid.uuid4(), uuid.uuid4()
+    await storage.put(user, photo, _jpeg(), b"thumb")
+    path = tmp_path / str(user) / f"{photo}.jpg"
+    path.write_bytes(path.read_bytes()[:cut])  # a write that stopped part-way
+    with pytest.raises(PhotoUnreadableError):
+        await storage.get(user, photo, "full")
+
+
 async def test_a_plain_jpeg_from_before_encryption_is_still_read_and_logged_with_the_user_only(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

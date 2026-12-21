@@ -140,6 +140,15 @@ class PrivacyService:
         return self._archive(user_id, data)
 
     async def _archive(self, user_id: uuid.UUID, data: DataExport) -> AsyncIterator[bytes]:
+        try:
+            async for piece in self._pieces(user_id, data):
+                yield piece
+        except Exception:
+            # The 200 is already sent, so the download just stops; this line makes it visible.
+            logger.warning("export_archive_failed", extra={"user_id": str(user_id)})
+            raise
+
+    async def _pieces(self, user_id: uuid.UUID, data: DataExport) -> AsyncIterator[bytes]:
         out = _Pieces()
         errors: list[ExportError] = []
         with zipfile.ZipFile(out, "w") as archive:

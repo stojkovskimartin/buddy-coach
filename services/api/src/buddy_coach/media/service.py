@@ -164,11 +164,11 @@ class PhotoService:
 
     async def export_file(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> bytes | None:
         """The original-size JPEG of one of the user's photos for the data export, decrypted; None
-        if its file is missing or does not decrypt (logged with the ids only). Reads the storage
-        only, not the database, so it works after the request's session is closed."""
+        if its file is missing, unreadable or does not decrypt (logged with the ids only). Reads
+        the storage only, not the database, so it works after the request's session is closed."""
         try:
             return await self._storage.get(user_id, photo_id, "full")
-        except (NotFoundError, PhotoUnreadableError):
+        except (NotFoundError, PhotoUnreadableError, OSError):
             logger.warning(
                 "photo_not_exported", extra={"user_id": str(user_id), "photo_id": str(photo_id)}
             )

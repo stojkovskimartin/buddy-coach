@@ -42,6 +42,14 @@ a temporary file would put decrypted health data on the server's disk.
 - The user gets every photo in a form any system opens, without our key.
 - A photo that fails mid-way cannot change headers already sent: an unexpected error after the
   first piece ends the download with a broken ZIP (the browser reports a failed download), and
-  the user tries again within the limit.
+  the user tries again within the limit; the server logs `export_archive_failed` with the user
+  id. A photo file that is missing, cut short or unreadable never ends the download: it is
+  listed in `export_errors`, which also lists photos deleted between reading the database and
+  sending their file.
 - Without `Content-Length` the browser shows no progress percentage.
 - A ZIP of the largest account is a few gigabytes; `zipfile` writes ZIP64 records where needed.
+- The web app receives the ZIP as one blob before saving it, so the whole archive sits in the
+  browser's memory; a very large account can strain a phone browser (backlog: a single-use
+  download link the browser saves straight to disk).
+- Entries carry data descriptors (streamed); readers that use the central directory (Windows,
+  macOS, Info-ZIP, Python) open them, a few purely streaming readers cannot.

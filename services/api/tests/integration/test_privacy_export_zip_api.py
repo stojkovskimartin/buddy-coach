@@ -127,6 +127,20 @@ async def test_an_unreadable_photo_is_listed_and_left_out(
     assert sorted(p["id"] for p in data["photos"]) == sorted([kept, broken])
 
 
+async def test_a_cut_off_photo_file_is_listed_and_the_zip_still_completes(
+    client: httpx.AsyncClient, setup: Path
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+    short = await _upload(client, headers, "meal", "red")
+    (path,) = _stored(setup, f"{short}.jpg")
+    path.write_bytes(b"BCE1\x01")  # a write that stopped part-way
+
+    archive = _open(await client.get(ZIP_URL, headers=headers))
+
+    assert archive.namelist() == ["data.json"]
+    assert json.loads(archive.read("data.json"))["export_errors"] == [{"photo_id": short}]
+
+
 async def test_a_missing_photo_file_is_listed(client: httpx.AsyncClient, setup: Path) -> None:
     headers = await _athlete(client, "a@example.com")
     gone = await _upload(client, headers, "meal", "red")
