@@ -207,7 +207,7 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     confirmTotp: jest.fn().mockResolvedValue(RECOVERY_CODES),
     disableTotp: jest.fn().mockResolvedValue(undefined),
     renewRecoveryCodes: jest.fn().mockResolvedValue(RECOVERY_CODES),
-    startMfaRecovery: jest.fn().mockResolvedValue("2026-12-21T09:30:00Z"),
+    startMfaRecovery: jest.fn().mockResolvedValue("2099-12-21T09:30:00Z"),
     cancelMfaRecovery: jest.fn().mockResolvedValue(undefined),
     setBackupEmail: jest.fn().mockResolvedValue(undefined),
     verifyBackupEmail: jest.fn().mockResolvedValue(undefined),

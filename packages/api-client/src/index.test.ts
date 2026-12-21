@@ -879,12 +879,12 @@ describe("BuddyClient", () => {
     it("starts a recovery from the waiting step without a session or a refresh", async () => {
       const api = fakeApi({
         "POST /api/v1/auth/mfa/recovery": () =>
-          json(202, { status: "recovery_pending", eligible_at: "2026-12-21T09:30:00Z" }),
+          json(202, { status: "recovery_pending", eligible_at: "2099-12-21T09:30:00Z" }),
       });
       const onSessionExpired = vi.fn();
       const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch, onSessionExpired });
 
-      expect(await client.startMfaRecovery("mfa-1")).toBe("2026-12-21T09:30:00Z");
+      expect(await client.startMfaRecovery("mfa-1")).toBe("2099-12-21T09:30:00Z");
 
       expect(api.calls[0]?.headers.get("Authorization")).toBeNull();
       expect(await api.calls[0]?.json()).toEqual({ mfa_token: "mfa-1" });

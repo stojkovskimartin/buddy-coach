@@ -299,7 +299,7 @@ describe("Language switch and the profile", () => {
     });
 
     it("shows an open recovery with its date and cancels it", async () => {
-      const recovery = { requested_at: "2026-12-14T09:30:00Z", eligible_at: "2026-12-21T09:30:00Z" };
+      const recovery = { requested_at: "2099-12-14T09:30:00Z", eligible_at: "2099-12-21T09:30:00Z" };
       const api = fakeApi({
         mfaStatus: jest
           .fn()
@@ -308,7 +308,7 @@ describe("Language switch and the profile", () => {
       });
       await openProfile(api);
       expect(await screen.findByText("Request to remove two-step login")).toBeTruthy();
-      expect(screen.getByText(/From December 21, 2026.* a password reset by e-mail removes two-step login/)).toBeTruthy();
+      expect(screen.getByText(/From December 21, 2099.* a password reset by e-mail removes two-step login/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Cancel the request" }));
 
       expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);
