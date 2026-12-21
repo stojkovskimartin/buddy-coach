@@ -108,16 +108,27 @@ class GoalSpec:
     event_distance_km: float | None = None
 
 
-def validate_goal(spec: GoalSpec, today: date, current_weight_kg: float | None) -> None:
-    """Check a goal against business rules. Raises ValidationFailedError with a clear reason."""
-    if spec.target_date is not None:
+def validate_goal(
+    spec: GoalSpec,
+    today: date,
+    current_weight_kg: float | None,
+    *,
+    check_date: bool = True,
+    check_weight_direction: bool = True,
+) -> None:
+    """Check a goal against business rules. Raises ValidationFailedError with a clear reason.
+
+    An edit leaves out the checks against today and the current weight for a target date or
+    target weight it does not change, so a goal whose date has passed or whose weight was
+    reached can still be renamed."""
+    if check_date and spec.target_date is not None:
         if spec.target_date <= today:
             raise ValidationFailedError("The target date must be in the future.")
         if (spec.target_date - today).days > MAX_GOAL_HORIZON_DAYS:
             raise ValidationFailedError("The target date must be within 3 years.")
 
     if spec.goal_type in WEIGHT_GOALS:
-        _validate_weight_goal(spec, current_weight_kg)
+        _validate_weight_goal(spec, current_weight_kg if check_weight_direction else None)
     elif spec.target_weight_kg is not None and spec.goal_type is not GoalType.RECOMPOSITION:
         raise ValidationFailedError("A target weight only applies to weight goals.")
 

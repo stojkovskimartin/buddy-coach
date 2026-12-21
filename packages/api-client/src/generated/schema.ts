@@ -598,10 +598,12 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update Goal Status
-         * @description Change a goal's status.
+         * Update Goal
+         * @description Change a goal's status, or correct an active goal's title, sport, targets and date (only
+         *     the fields sent). Fields of an achieved or abandoned goal are refused (409
+         *     `goal_not_active`).
          */
-        patch: operations["update_goal_status_api_v1_goals__goal_id__patch"];
+        patch: operations["update_goal_api_v1_goals__goal_id__patch"];
         trace?: never;
     };
     "/api/v1/integrations": {
@@ -1364,7 +1366,12 @@ export interface paths {
         delete: operations["delete_workout_api_v1_workouts__workout_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit Workout
+         * @description Correct a workout logged by hand (activity, start, minutes, distance, average heart
+         *     rate); only the fields sent change. A synced workout keeps its device's values (409).
+         */
+        patch: operations["edit_workout_api_v1_workouts__workout_id__patch"];
         trace?: never;
     };
     "/api/v1/workouts/{workout_id}/feedback": {
@@ -2014,18 +2021,29 @@ export interface components {
          */
         GoalStatus: "active" | "achieved" | "abandoned";
         /**
-         * GoalStatusUpdate
-         * @description Change a goal's status.
-         */
-        GoalStatusUpdate: {
-            status: components["schemas"]["GoalStatus"];
-        };
-        /**
          * GoalType
          * @description What the user wants to achieve.
          * @enum {string}
          */
         GoalType: "lose_weight" | "gain_weight" | "maintain_weight" | "recomposition" | "endurance_event" | "mountain_sport" | "strength" | "general_fitness";
+        /**
+         * GoalUpdate
+         * @description Change a goal's status, or correct an active goal's title, sport, targets and date. Only
+         *     the fields sent are changed; the targets and the date can be cleared with null where the
+         *     goal type allows it. The goal type and the priority stay.
+         */
+        GoalUpdate: {
+            /** Event Distance Km */
+            event_distance_km?: number | null;
+            sport?: components["schemas"]["Sport"] | null;
+            status?: components["schemas"]["GoalStatus"] | null;
+            /** Target Date */
+            target_date?: string | null;
+            /** Target Weight Kg */
+            target_weight_kg?: number | null;
+            /** Title */
+            title?: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3110,6 +3128,25 @@ export interface components {
              * @description Start time with its UTC offset
              */
             started_at: string;
+        };
+        /**
+         * WorkoutEdit
+         * @description Corrections to a workout logged by hand. Only the fields sent are changed; distance and
+         *     average heart rate can be cleared with null.
+         */
+        WorkoutEdit: {
+            activity?: components["schemas"]["ActivityType"] | null;
+            /** Avg Hr */
+            avg_hr?: number | null;
+            /** Distance Km */
+            distance_km?: number | null;
+            /** Duration Min */
+            duration_min?: number | null;
+            /**
+             * Started At
+             * @description Start time with its offset
+             */
+            started_at?: string | null;
         };
         /**
          * WorkoutOut
@@ -4578,7 +4615,7 @@ export interface operations {
             };
         };
     };
-    update_goal_status_api_v1_goals__goal_id__patch: {
+    update_goal_api_v1_goals__goal_id__patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -4589,7 +4626,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GoalStatusUpdate"];
+                "application/json": components["schemas"]["GoalUpdate"];
             };
         };
         responses: {
@@ -4604,6 +4641,20 @@ export interface operations {
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not yours or gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Fields of a goal that is not active */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6210,6 +6261,62 @@ export interface operations {
             };
             /** @description Not yours or gone */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_workout_api_v1_workouts__workout_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkoutEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not yours or gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description From a device or app (`workout_synced`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

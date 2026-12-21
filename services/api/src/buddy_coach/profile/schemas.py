@@ -6,7 +6,7 @@ import uuid
 from datetime import date, datetime
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from buddy_coach.profile.domain import (
     MAX_WEIGHT_KG,
@@ -67,10 +67,26 @@ class GoalIn(BaseModel):
     priority: GoalPriority = GoalPriority.PRIMARY
 
 
-class GoalStatusUpdate(BaseModel):
-    """Change a goal's status."""
+class GoalUpdate(BaseModel):
+    """Change a goal's status, or correct an active goal's title, sport, targets and date. Only
+    the fields sent are changed; the targets and the date can be cleared with null where the
+    goal type allows it. The goal type and the priority stay."""
 
-    status: GoalStatus
+    status: GoalStatus | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    sport: Sport | None = None
+    target_weight_kg: float | None = Field(default=None, ge=MIN_WEIGHT_KG, le=MAX_WEIGHT_KG)
+    event_distance_km: float | None = Field(default=None, gt=0, le=10_000)
+    target_date: date | None = None
+
+    @model_validator(mode="after")
+    def _something_and_no_null_status_or_title(self) -> GoalUpdate:
+        if not self.model_fields_set:
+            raise ValueError("Send at least one field to change.")
+        for name in ("status", "title"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
 
 
 class GoalOut(BaseModel):

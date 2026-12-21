@@ -92,3 +92,33 @@ def test_invalid_goals_fail_with_reason(spec: GoalSpec, message: str) -> None:
 
 def test_weight_direction_is_not_checked_without_current_weight() -> None:
     validate_goal(GoalSpec(goal_type=GoalType.LOSE_WEIGHT, target_weight_kg=90), TODAY, None)
+
+
+def test_an_edit_skips_the_today_check_of_an_unchanged_date_only() -> None:
+    passed = GoalSpec(
+        goal_type=GoalType.ENDURANCE_EVENT, sport=Sport.RUNNING, target_date=date(2026, 11, 1)
+    )
+    validate_goal(passed, TODAY, None, check_date=False)
+    with pytest.raises(ValidationFailedError, match="future"):
+        validate_goal(passed, TODAY, None)
+    with pytest.raises(ValidationFailedError, match="target date"):
+        validate_goal(
+            GoalSpec(goal_type=GoalType.ENDURANCE_EVENT, sport=Sport.RUNNING),
+            TODAY,
+            None,
+            check_date=False,
+        )
+
+
+def test_an_edit_skips_the_direction_check_of_an_unchanged_weight_only() -> None:
+    reached = GoalSpec(goal_type=GoalType.LOSE_WEIGHT, target_weight_kg=76)
+    validate_goal(reached, TODAY, 75, check_weight_direction=False)
+    with pytest.raises(ValidationFailedError, match="below"):
+        validate_goal(reached, TODAY, 75)
+    with pytest.raises(ValidationFailedError, match="between"):
+        validate_goal(
+            GoalSpec(goal_type=GoalType.LOSE_WEIGHT, target_weight_kg=20),
+            TODAY,
+            75,
+            check_weight_direction=False,
+        )

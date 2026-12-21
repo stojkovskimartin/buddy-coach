@@ -11,11 +11,12 @@ import {
   mkNumber,
   parseOptionalNumber,
   parseWorkoutMinutes,
+  workoutChanges,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { failure, type Locale, useI18n, useMessage } from "../i18n";
+import { failure, type Locale, type TextPick, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { shortDay } from "../lib/greeting";
 import { useSession } from "../lib/session";
@@ -153,16 +154,139 @@ function monthName(month: string, locale: string): string {
   });
 }
 
+/** What the workout form holds, as typed. */
+interface WorkoutFieldsValue {
+  activity: ActivityType;
+  minutes: string;
+  day: string;
+  time: string;
+  distance: string;
+  avgHr: string;
+}
+
+type WorkoutFieldsData = Pick<WorkoutIn, "activity" | "started_at" | "duration_min" | "distance_km" | "avg_hr">;
+
+function emptyFields(): WorkoutFieldsValue {
+  return { activity: "running", minutes: "", day: localToday(), time: localTime(new Date()), distance: "", avgHr: "" };
+}
+
+/** The form's values for a stored workout, in this device's time zone (as it was logged). */
+function fieldsOf(workout: Workout): WorkoutFieldsValue {
+  const start = new Date(workout.started_at);
+  return {
+    activity: workout.activity,
+    minutes: String(workout.duration_min),
+    day: localToday(start),
+    time: localTime(start),
+    distance: workout.distance_km !== null && workout.distance_km !== undefined ? String(workout.distance_km) : "",
+    avgHr: workout.avg_hr !== null && workout.avg_hr !== undefined ? String(workout.avg_hr) : "",
+  };
+}
+
+/** The workout the fields describe, or what is wrong with them (checked before sending). */
+function readFields(v: WorkoutFieldsValue): { data: WorkoutFieldsData } | { error: TextPick } {
+  const duration = parseWorkoutMinutes(v.minutes);
+  if (duration === null) return { error: ({ t }) => t.training.minutesError };
+  const startedAt = localStartedAt(v.day, v.time);
+  if (Date.parse(startedAt) > Date.now()) return { error: ({ t }) => t.training.future };
+  const km = parseOptionalNumber(v.distance, DISTANCE_KM_RANGE);
+  if (km === null) return { error: ({ t }) => t.training.distanceError };
+  const hr = parseOptionalNumber(v.avgHr, AVG_HR_RANGE);
+  if (hr === null) return { error: ({ t }) => t.training.avgHrError };
+  const data: WorkoutFieldsData = { activity: v.activity, started_at: startedAt, duration_min: duration };
+  if (km !== undefined) data.distance_km = km;
+  if (hr !== undefined) data.avg_hr = hr;
+  return { data };
+}
+
+/** Activity, minutes, date, time, distance and average heart rate: logging and editing alike. */
+function WorkoutFields({
+  value,
+  onChange,
+  name,
+}: {
+  value: WorkoutFieldsValue;
+  onChange: (value: WorkoutFieldsValue) => void;
+  name: string;
+}) {
+  const { t, s } = useI18n();
+  const set = (field: keyof WorkoutFieldsValue) => (e: { target: { value: string } }) =>
+    onChange({ ...value, [field]: e.target.value });
+  return (
+    <>
+      <fieldset className="scale">
+        <legend>{t.training.activity}</legend>
+        <div className="choice-chips">
+          {(Object.keys(s.activityLabel) as ActivityType[]).map((activity) => (
+            <label key={activity} className={value.activity === activity ? "selected" : ""}>
+              <input
+                type="radio"
+                name={name}
+                value={activity}
+                checked={value.activity === activity}
+                onChange={() => onChange({ ...value, activity })}
+              />
+              {s.activityLabel[activity]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="grid">
+        <label>
+          {t.training.minutes}
+          <input type="text" inputMode="numeric" required value={value.minutes} onChange={set("minutes")} />
+        </label>
+        <label>
+          {t.training.date}
+          <input type="date" required max={localToday()} value={value.day} onChange={set("day")} />
+        </label>
+        <label>
+          {t.training.time}
+          <input type="time" required value={value.time} onChange={set("time")} />
+        </label>
+      </div>
+    </>
+  );
+}
+
+/** Distance and average heart rate (text, so a decimal comma reaches the shared check). */
+function WorkoutNumbers({
+  value,
+  onChange,
+}: {
+  value: WorkoutFieldsValue;
+  onChange: (value: WorkoutFieldsValue) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="grid">
+      <label>
+        {t.training.distance}
+        <input
+          type="text"
+          inputMode="decimal"
+          value={value.distance}
+          onChange={(e) => onChange({ ...value, distance: e.target.value })}
+        />
+      </label>
+      <label>
+        {t.training.avgHr}
+        <input
+          type="text"
+          inputMode="numeric"
+          value={value.avgHr}
+          onChange={(e) => onChange({ ...value, avgHr: e.target.value })}
+        />
+      </label>
+    </div>
+  );
+}
+
 function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) {
   const { api } = useSession();
   const { t, s } = useI18n();
-  const [activity, setActivity] = useState<ActivityType>("running");
-  const [minutes, setMinutes] = useState("");
+  const [fields, setFields] = useState<WorkoutFieldsValue>(emptyFields);
   const [effort, setEffort] = useState<number | null>(null);
-  const [distance, setDistance] = useState("");
-  const [avgHr, setAvgHr] = useState("");
-  const [day, setDay] = useState(() => localToday());
-  const [time, setTime] = useState(() => localTime(new Date()));
   const [feeling, setFeeling] = useState<number | null>(null);
   const [pain, setPain] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -172,44 +296,23 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
-    const duration = parseWorkoutMinutes(minutes);
-    if (duration === null) {
-      setError(({ t }) => t.training.minutesError);
+    const read = readFields(fields);
+    if ("error" in read) {
+      setError(read.error);
       return;
     }
-    const startedAt = localStartedAt(day, time);
-    if (Date.parse(startedAt) > Date.now()) {
-      setError(({ t }) => t.training.future);
-      return;
-    }
-    const km = parseOptionalNumber(distance, DISTANCE_KM_RANGE);
-    if (km === null) {
-      setError(({ t }) => t.training.distanceError);
-      return;
-    }
-    const hr = parseOptionalNumber(avgHr, AVG_HR_RANGE);
-    if (hr === null) {
-      setError(({ t }) => t.training.avgHrError);
-      return;
-    }
-    const workout: WorkoutIn = { activity, started_at: startedAt, duration_min: duration };
+    const workout: WorkoutIn = { ...read.data };
     if (effort !== null) workout.rpe = effort;
-    if (km !== undefined) workout.distance_km = km;
-    if (hr !== undefined) workout.avg_hr = hr;
     if (feeling !== null) workout.feeling = feeling;
     if (pain) workout.pain = true;
     setError(null);
     setBusy(true);
     try {
       const logged = await api.logWorkout(workout);
-      setMinutes("");
+      setFields((current) => ({ ...emptyFields(), activity: current.activity }));
       setEffort(null);
-      setDistance("");
-      setAvgHr("");
       setFeeling(null);
       setPain(false);
-      setDay(localToday());
-      setTime(localTime(new Date()));
       setSaved(true);
       onLogged(logged);
     } catch (e) {
@@ -223,55 +326,9 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
     <section className="card" aria-labelledby="t-log">
       <h2 id="t-log">{t.training.log}</h2>
       <form onSubmit={submit} aria-label={t.training.log} className="stack">
-        <fieldset className="scale">
-          <legend>{t.training.activity}</legend>
-          <div className="choice-chips">
-            {(Object.keys(s.activityLabel) as ActivityType[]).map((value) => (
-              <label key={value} className={activity === value ? "selected" : ""}>
-                <input
-                  type="radio"
-                  name="activity"
-                  value={value}
-                  checked={activity === value}
-                  onChange={() => setActivity(value)}
-                />
-                {s.activityLabel[value]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="grid">
-          <label>
-            {t.training.minutes}
-            <input
-              type="text"
-              inputMode="numeric"
-              required
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-            />
-          </label>
-          <label>
-            {t.training.date}
-            <input type="date" required max={localToday()} value={day} onChange={(e) => setDay(e.target.value)} />
-          </label>
-          <label>
-            {t.training.time}
-            <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-          </label>
-        </div>
+        <WorkoutFields value={fields} onChange={setFields} name="activity" />
         <EffortScale value={effort} onChange={setEffort} name="effort" />
-        <div className="grid">
-          <label>
-            {t.training.distance}
-            {/* Text, so a decimal comma reaches the shared check instead of being dropped. */}
-            <input type="text" inputMode="decimal" value={distance} onChange={(e) => setDistance(e.target.value)} />
-          </label>
-          <label>
-            {t.training.avgHr}
-            <input type="text" inputMode="numeric" value={avgHr} onChange={(e) => setAvgHr(e.target.value)} />
-          </label>
-        </div>
+        <WorkoutNumbers value={fields} onChange={setFields} />
         <details>
           <summary>{t.training.more}</summary>
           <FeelingScale value={feeling} onChange={setFeeling} name="feeling" />
@@ -370,7 +427,7 @@ function FeelingScale({
   );
 }
 
-type Mode = "view" | "feedback" | "confirmDelete";
+type Mode = "view" | "edit" | "feedback" | "confirmDelete";
 
 function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () => void }) {
   const { api } = useSession();
@@ -378,7 +435,17 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
   const [mode, setMode] = useState<Mode>("view");
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
   const name = s.activityLabel[workout.activity];
+
+  useEffect(() => {
+    // Cancelling an edit returns focus to its button, so keyboard users keep their place.
+    if (mode === "view" && refocus.current) {
+      refocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [mode]);
   const day = shortDay(workout.day, t.dateLocale);
   const time = new Date(workout.started_at).toLocaleTimeString(t.dateLocale, { hour: "2-digit", minute: "2-digit" });
   const details = [
@@ -415,6 +482,18 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
         </div>
         {mode === "view" && (
           <div className="actions">
+            {workout.source === "manual" && (
+              // A synced workout keeps its device's values: the next sync would overwrite a change.
+              <button
+                ref={editButton}
+                type="button"
+                className="secondary small-button"
+                aria-label={t.training.editFor(name, day)}
+                onClick={() => setMode("edit")}
+              >
+                {t.training.edit}
+              </button>
+            )}
             <button
               type="button"
               className="secondary small-button"
@@ -446,6 +525,17 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
             </button>
           </div>
         </div>
+      )}
+      {mode === "edit" && (
+        <EditWorkoutForm
+          workout={workout}
+          label={t.training.editFor(name, day)}
+          onDone={(saved) => {
+            setMode("view");
+            if (saved) onChanged(); // the list reloads; this item may move or leave the month
+            else refocus.current = true;
+          }}
+        />
       )}
       {mode === "feedback" && (
         <FeedbackForm
@@ -519,6 +609,72 @@ function FeedbackForm({
       <div className="actions">
         <button type="submit" disabled={busy}>
           {t.training.saveFeedback}
+        </button>
+        <button type="button" className="ghost" onClick={() => onDone(false)}>
+          {t.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Correct a workout logged by hand; only the fields changed are sent (feedback stays). */
+function EditWorkoutForm({
+  workout,
+  label,
+  onDone,
+}: {
+  workout: Workout;
+  label: string;
+  onDone: (saved: boolean) => void;
+}) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [fields, setFields] = useState<WorkoutFieldsValue>(() => fieldsOf(workout));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useMessage();
+  const form = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    form.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const read = readFields(fields);
+    if ("error" in read) {
+      setError(read.error);
+      return;
+    }
+    const changes = workoutChanges(workout, read.data);
+    if (Object.keys(changes).length === 0) {
+      onDone(false); // nothing changed: nothing to send
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.editWorkout(workout.id, changes);
+      onDone(true);
+    } catch (e) {
+      setError(failure(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form ref={form} onSubmit={submit} aria-label={label} className="drawer stack">
+      <WorkoutFields value={fields} onChange={setFields} name={`activity-${workout.id}`} />
+      <WorkoutNumbers value={fields} onChange={setFields} />
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" disabled={busy}>
+          {busy ? t.training.saving : t.training.saveChanges}
         </button>
         <button type="button" className="ghost" onClick={() => onDone(false)}>
           {t.cancel}

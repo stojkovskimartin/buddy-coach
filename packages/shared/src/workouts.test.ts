@@ -10,6 +10,7 @@ import {
   parseWorkoutDay,
   parseWorkoutMinutes,
   parseWorkoutTime,
+  workoutChanges,
 } from "./workouts";
 
 describe("workout minutes", () => {
@@ -96,5 +97,31 @@ describe("workout feedback changes", () => {
   it("sends only the changed answers", () => {
     expect(feedbackChanges(device, { effort: 7, feeling: 4, pain: true })).toEqual({ feeling: 4, pain: true });
     expect(feedbackChanges({ rpe: null, pain: false }, { effort: 5, feeling: null, pain: false })).toEqual({ rpe: 5 });
+  });
+});
+
+describe("workout edit changes", () => {
+  const typed = {
+    activity: "running",
+    started_at: "2026-11-18T07:00:20+01:00",
+    duration_min: 40,
+    distance_km: 8,
+    avg_hr: null,
+  };
+  const same = { activity: "running", started_at: "2026-11-18T06:00:00Z", duration_min: 40, distance_km: 8 };
+
+  it("sends nothing when the form shows what is stored (seconds are kept)", () => {
+    expect(workoutChanges(typed, same)).toEqual({});
+  });
+
+  it("sends only the changed fields and null for a cleared one", () => {
+    expect(
+      workoutChanges(typed, { ...same, activity: "cycling", started_at: "2026-11-18T07:30:00+01:00", avg_hr: 150 }),
+    ).toEqual({ activity: "cycling", started_at: "2026-11-18T07:30:00+01:00", avg_hr: 150 });
+    const { distance_km: _, ...withoutDistance } = same;
+    expect(workoutChanges(typed, { ...withoutDistance, duration_min: 45 })).toEqual({
+      duration_min: 45,
+      distance_km: null,
+    });
   });
 });

@@ -140,6 +140,27 @@ describe("BuddyClient", () => {
     expect(await api.calls[0]?.json()).toEqual({ status: "achieved" });
   });
 
+  it("edits a goal's fields and reports a goal that is not active", async () => {
+    const api = fakeApi({
+      "PATCH /api/v1/goals/g-1": async (req) => json(200, { id: "g-1", ...(await req.json()) }),
+      "PATCH /api/v1/goals/done": () =>
+        json(409, { code: "goal_not_active", detail: "Reactivate the goal before changing it." }),
+    });
+    const client = new BuddyClient({
+      baseUrl: BASE,
+      tokens: memoryTokenStore(tokens(1)),
+      fetch: api.fetch,
+    });
+
+    const changes = { title: "Marathon", target_date: "2027-10-10", event_distance_km: null };
+    expect((await client.updateGoal("g-1", changes)).title).toBe("Marathon");
+    expect(await api.calls[0]?.json()).toEqual(changes);
+    await expect(client.updateGoal("done", { title: "x" })).rejects.toMatchObject({
+      status: 409,
+      code: "goal_not_active",
+    });
+  });
+
   it("returns null profile before onboarding", async () => {
     const api = fakeApi({
       "GET /api/v1/profile": () => json(404, { code: "not_found", detail: "Profile not found." }),
@@ -245,6 +266,20 @@ describe("BuddyClient", () => {
       });
       expect((await client.workoutFeedback("r1", { feeling: 4, pain: true })).feeling).toBe(4);
       expect(await api.calls[0]?.json()).toEqual({ feeling: 4, pain: true });
+    });
+
+    it("edits only the fields given, and reports a synced workout", async () => {
+      const { api, client } = authed({
+        "PATCH /api/v1/workouts/r1": () => json(200, { ...run, duration_min: 50 }),
+        "PATCH /api/v1/workouts/g1": () =>
+          json(409, { code: "workout_synced", detail: "Only workouts logged by hand can be edited." }),
+      });
+      expect((await client.editWorkout("r1", { duration_min: 50, distance_km: null })).duration_min).toBe(50);
+      expect(await api.calls[0]?.json()).toEqual({ duration_min: 50, distance_km: null });
+      await expect(client.editWorkout("g1", { duration_min: 50 })).rejects.toMatchObject({
+        status: 409,
+        code: "workout_synced",
+      });
     });
 
     it("deletes, and reports a missing workout", async () => {

@@ -1,4 +1,4 @@
-import type { Checkin, Goal, GoalIn } from "@buddy/api-client";
+import type { Checkin, Goal, GoalIn, GoalUpdate } from "@buddy/api-client";
 import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -76,7 +76,7 @@ export function DashboardPage() {
 
 type GoalTab = "active" | "done";
 
-/** Active goals with Achieved / Abandon; done goals with Reactivate. Goals are not edited. */
+/** Active goals with Edit / Achieved / Abandon; done goals with Reactivate (edited once active). */
 function GoalsCard() {
   const { api } = useSession();
   const { t } = useI18n();
@@ -86,7 +86,14 @@ function GoalsCard() {
   const [tab, setTab] = useState<GoalTab>("active");
   const [confirming, setConfirming] = useState<Goal | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const focusEdit = useRef<string | null>(null); // the goal whose Edit button gets focus back
+
+  function closeEdit(goal: Goal) {
+    focusEdit.current = goal.id;
+    setEditing(null);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -174,7 +181,19 @@ function GoalsCard() {
                 {goal.status !== "active" && t.dashboard.status[goal.status]}
                 {goal.status === "active" && goal.target_date && t.dashboard.daysToGo(daysUntil(goal.target_date))}
               </span>
-              {confirming?.id === goal.id ? (
+              {editing === goal.id ? (
+                <div className="drawer">
+                  <GoalForm
+                    goal={goal}
+                    hasPrimary={hasPrimary}
+                    onSaved={async () => {
+                      await load();
+                      closeEdit(goal);
+                    }}
+                    onCancel={() => closeEdit(goal)}
+                  />
+                </div>
+              ) : confirming?.id === goal.id ? (
                 <div className="confirm" role="group" aria-label={t.dashboard.reactivateGoal(goal.title)}>
                   <p>{t.dashboard.confirmMain(goal.title)}</p>
                   <div className="actions">
@@ -195,6 +214,24 @@ function GoalsCard() {
                 <div className="actions">
                   {goal.status === "active" ? (
                     <>
+                      <button
+                        type="button"
+                        className="secondary small-button"
+                        disabled={busy}
+                        aria-label={t.dashboard.editGoal(goal.title)}
+                        ref={(button) => {
+                          if (button && focusEdit.current === goal.id) {
+                            focusEdit.current = null;
+                            button.focus();
+                          }
+                        }}
+                        onClick={() => {
+                          setConfirming(null);
+                          setEditing(goal.id);
+                        }}
+                      >
+                        {t.dashboard.edit}
+                      </button>
                       <button
                         type="button"
                         className="secondary small-button"
@@ -233,9 +270,9 @@ function GoalsCard() {
       )}
       {adding && (
         <div id="new-goal" className="drawer">
-          <NewGoalForm
+          <GoalForm
             hasPrimary={hasPrimary}
-            onCreated={async () => {
+            onSaved={async () => {
               await load();
               setTab("active");
               setAdding(false);
@@ -302,22 +339,31 @@ function HistoryCard({ version, today }: { version: number; today: string | null
   );
 }
 
-function NewGoalForm({
-  onCreated,
+/** A new goal, or corrections to an active one (`goal`): its type and priority stay, and only
+ * the fields changed are sent. */
+function GoalForm({
+  goal,
+  onSaved,
+  onCancel,
   hasPrimary,
 }: {
-  onCreated: () => Promise<void>;
+  goal?: Goal;
+  onSaved: () => Promise<void>;
+  onCancel?: () => void;
   hasPrimary: boolean;
 }) {
   const { api } = useSession();
   const { t } = useI18n();
-  const [goalType, setGoalType] = useState<GoalIn["goal_type"]>("general_fitness");
-  const [title, setTitle] = useState("");
-  const [sport, setSport] = useState<NonNullable<GoalIn["sport"]>>("running");
-  const [targetDate, setTargetDate] = useState("");
-  const [targetWeight, setTargetWeight] = useState("");
-  const [distance, setDistance] = useState("");
+  const [goalType, setGoalType] = useState<GoalIn["goal_type"]>(goal?.goal_type ?? "general_fitness");
+  const [title, setTitle] = useState(goal?.title ?? "");
+  const [sport, setSport] = useState<NonNullable<GoalIn["sport"]>>(
+    goal?.sport ?? (goal?.goal_type === "mountain_sport" ? "hiking" : "running"),
+  );
+  const [targetDate, setTargetDate] = useState(goal?.target_date ?? "");
+  const [targetWeight, setTargetWeight] = useState(numberText(goal?.target_weight_kg));
+  const [distance, setDistance] = useState(numberText(goal?.event_distance_km));
   const [makeMain, setMakeMain] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const titleInput = useRef<HTMLInputElement>(null);
 
@@ -330,6 +376,9 @@ function NewGoalForm({
   // The first goal is the main goal; later ones only replace it when the user says so.
   const main = makeMain ?? !hasPrimary;
   const bounds = goalDateBounds();
+  const heading = goal ? t.goalForm.edit(goal.title) : t.goalForm.title;
+  // An unchanged target date that has passed is kept as it is (the server checks only a new one).
+  const dateMin = goal && targetDate === (goal.target_date ?? "") ? undefined : bounds.min;
 
   function chooseType(next: GoalIn["goal_type"]) {
     setGoalType(next);
@@ -338,32 +387,60 @@ function NewGoalForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setError(null);
-    const goal: GoalIn = { goal_type: goalType, title, priority: main ? "primary" : "secondary" };
-    if (needsSport) goal.sport = sport;
-    if (targetDate) goal.target_date = targetDate;
-    if (allowsWeight && targetWeight) goal.target_weight_kg = Number(targetWeight);
-    if (isEndurance && distance) goal.event_distance_km = Number(distance);
+    setBusy(true);
     try {
-      await api.createGoal(goal);
+      if (goal) {
+        const changes = goalChanges(goal);
+        if (Object.keys(changes).length > 0) await api.updateGoal(goal.id, changes);
+        await onSaved();
+        return;
+      }
+      const created: GoalIn = { goal_type: goalType, title, priority: main ? "primary" : "secondary" };
+      if (needsSport) created.sport = sport;
+      if (targetDate) created.target_date = targetDate;
+      if (allowsWeight && targetWeight) created.target_weight_kg = Number(targetWeight);
+      if (isEndurance && distance) created.event_distance_km = Number(distance);
+      await api.createGoal(created);
       setTitle("");
       setTargetWeight("");
       setDistance("");
       setTargetDate("");
       setMakeMain(null);
-      await onCreated();
+      await onSaved();
     } catch (e) {
       setError(failure(e));
+    } finally {
+      setBusy(false);
     }
+  }
+
+  /** What the form changes in a stored goal; an emptied optional target is sent as null. */
+  function goalChanges(stored: Goal): GoalUpdate {
+    const changes: GoalUpdate = {};
+    if (title !== stored.title) changes.title = title;
+    if (needsSport && sport !== stored.sport) changes.sport = sport;
+    const date = targetDate || null;
+    if (date !== (stored.target_date ?? null)) changes.target_date = date;
+    const weight = allowsWeight && targetWeight ? Number(targetWeight) : null;
+    if (weight !== (stored.target_weight_kg ?? null)) changes.target_weight_kg = weight;
+    const km = isEndurance && distance ? Number(distance) : null;
+    if (km !== (stored.event_distance_km ?? null)) changes.event_distance_km = km;
+    return changes;
   }
 
   return (
     <>
-      <h3>{t.goalForm.title}</h3>
-      <form onSubmit={submit} aria-label={t.goalForm.title} className="grid">
+      <h3>{heading}</h3>
+      <form onSubmit={submit} aria-label={heading} className="grid">
         <label>
           {t.goalForm.type}
-          <select value={goalType} onChange={(e) => chooseType(e.target.value as GoalIn["goal_type"])}>
+          <select
+            value={goalType}
+            disabled={goal !== undefined} // the type stays: another type is a new goal
+            onChange={(e) => chooseType(e.target.value as GoalIn["goal_type"])}
+          >
             {Object.entries(t.goalTypes).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -439,27 +516,45 @@ function NewGoalForm({
           {isEndurance ? "" : t.goalForm.optional}
           <input
             type="date"
-            min={bounds.min}
+            min={dateMin}
             max={bounds.max}
             required={isEndurance}
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
           />
         </label>
-        <label className="checkbox span">
-          <input type="checkbox" checked={main} onChange={(e) => setMakeMain(e.target.checked)} />
-          {t.goalForm.makeMain}
-          {hasPrimary && main && <span className="muted">{t.goalForm.mainReplaced}</span>}
-        </label>
+        {!goal && (
+          <label className="checkbox span">
+            <input type="checkbox" checked={main} onChange={(e) => setMakeMain(e.target.checked)} />
+            {t.goalForm.makeMain}
+            {hasPrimary && main && <span className="muted">{t.goalForm.mainReplaced}</span>}
+          </label>
+        )}
         {error && (
           <p role="alert" className="error span">
             {error}
           </p>
         )}
-        <button type="submit" className="span">
-          {t.goalForm.add}
-        </button>
+        {goal ? (
+          <div className="actions span">
+            <button type="submit" disabled={busy}>
+              {t.goalForm.save}
+            </button>
+            <button type="button" className="ghost" onClick={onCancel}>
+              {t.cancel}
+            </button>
+          </div>
+        ) : (
+          <button type="submit" className="span" disabled={busy}>
+            {t.goalForm.add}
+          </button>
+        )}
       </form>
     </>
   );
+}
+
+/** A stored number for a text field: "" when there is none. */
+function numberText(value: number | null | undefined): string {
+  return value === null || value === undefined ? "" : String(value);
 }

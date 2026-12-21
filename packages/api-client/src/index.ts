@@ -17,6 +17,7 @@ export type User = Schemas["UserOut"];
 export type ProfileIn = Schemas["ProfileIn"];
 export type Profile = Schemas["ProfileOut"];
 export type GoalIn = Schemas["GoalIn"];
+export type GoalUpdate = Schemas["GoalUpdate"];
 export type Goal = Schemas["GoalOut"];
 export type ChatReply = Schemas["ChatReply"];
 export type CheckinIn = Schemas["CheckinIn"];
@@ -28,6 +29,7 @@ export type ImportResult = Schemas["ImportResult"];
 export type WorkoutIn = Schemas["WorkoutData"];
 export type Workout = Schemas["WorkoutOut"];
 export type WorkoutFeedback = Schemas["FeedbackIn"];
+export type WorkoutEdit = Schemas["WorkoutEdit"];
 export type ActivityType = Schemas["ActivityType"];
 export type WorkoutSource = Schemas["WorkoutSource"];
 export type WeightIn = Schemas["WeightIn"];
@@ -441,6 +443,19 @@ export class BuddyClient {
     );
   }
 
+  /**
+   * Correct an active goal's title, sport, targets or date; only the fields sent change (null
+   * clears an optional target). A goal that is not active answers 409 `goal_not_active`.
+   */
+  async updateGoal(id: string, changes: GoalUpdate): Promise<Goal> {
+    return unwrap(
+      await this.raw.PATCH("/api/v1/goals/{goal_id}", {
+        params: { path: { goal_id: id } },
+        body: changes,
+      }),
+    );
+  }
+
   /** Today's check-in in the athlete's time zone, or null when it has not been entered yet. */
   async getTodayCheckin(): Promise<Checkin | null> {
     const result = await this.raw.GET("/api/v1/checkins/today");
@@ -485,6 +500,20 @@ export class BuddyClient {
   /** Workouts between two ISO dates (default: the last 28 days, max 366), newest first. */
   async listWorkouts(range: { from?: string; to?: string } = {}): Promise<Workout[]> {
     return unwrap(await this.raw.GET("/api/v1/workouts", { params: { query: range } }));
+  }
+
+  /**
+   * Correct a workout logged by hand (activity, start, minutes, distance, average heart rate);
+   * only the fields sent change and null clears distance or heart rate. A synced workout answers
+   * 409 `workout_synced`.
+   */
+  async editWorkout(id: string, changes: WorkoutEdit): Promise<Workout> {
+    return unwrap(
+      await this.raw.PATCH("/api/v1/workouts/{workout_id}", {
+        params: { path: { workout_id: id } },
+        body: changes,
+      }),
+    );
   }
 
   /** How a session felt; only the fields sent change, and the load follows a new RPE. */

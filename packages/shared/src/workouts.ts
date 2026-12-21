@@ -93,3 +93,45 @@ export function feedbackChanges(
   if (answers.pain !== workout.pain) changes.pain = answers.pain;
   return changes;
 }
+
+/** The fields of a workout typed in by hand that can be corrected. */
+export interface WorkoutFieldValues {
+  activity: string;
+  started_at: string;
+  duration_min: number;
+  distance_km?: number | null;
+  avg_hr?: number | null;
+}
+
+/**
+ * Only the fields the athlete changed in the edit form, null for a cleared distance or heart
+ * rate. The start counts as changed only when its minute differs, so seconds the form cannot
+ * show are never dropped. Empty when nothing changed.
+ */
+export function workoutChanges<T extends WorkoutFieldValues>(
+  workout: T,
+  edited: {
+    activity: T["activity"];
+    started_at: string;
+    duration_min: number;
+    distance_km?: number | null;
+    avg_hr?: number | null;
+  },
+): {
+  activity?: T["activity"];
+  started_at?: string;
+  duration_min?: number;
+  distance_km?: number | null;
+  avg_hr?: number | null;
+} {
+  const changes: ReturnType<typeof workoutChanges<T>> = {};
+  const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
+  if (edited.activity !== workout.activity) changes.activity = edited.activity;
+  if (minute(edited.started_at) !== minute(workout.started_at)) changes.started_at = edited.started_at;
+  if (edited.duration_min !== workout.duration_min) changes.duration_min = edited.duration_min;
+  const distance = edited.distance_km ?? null;
+  if (distance !== (workout.distance_km ?? null)) changes.distance_km = distance;
+  const hr = edited.avg_hr ?? null;
+  if (hr !== (workout.avg_hr ?? null)) changes.avg_hr = hr;
+  return changes;
+}

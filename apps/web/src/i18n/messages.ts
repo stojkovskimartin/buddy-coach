@@ -85,8 +85,10 @@ const en = {
     achieved: "Achieved",
     abandon: "Abandon",
     reactivate: "Reactivate",
+    edit: "Edit",
     markAchieved: (title: string) => `Mark ${title} as achieved`,
     abandonGoal: (title: string) => `Abandon ${title}`,
+    editGoal: (title: string) => `Edit ${title}`,
     reactivateGoal: (title: string) => `Reactivate ${title}`,
     status: { achieved: " · achieved", abandoned: " · abandoned" } satisfies Record<
       Exclude<Goal["status"], "active">,
@@ -128,6 +130,8 @@ const en = {
     makeMain: "Make this my main goal",
     mainReplaced: " (your current main goal becomes secondary)",
     add: "Add goal",
+    edit: (title: string) => `Edit ${title}`,
+    save: "Save changes",
   },
   checkin: {
     form: "Daily check-in",
@@ -190,6 +194,9 @@ const en = {
     feedback: "Feedback",
     feedbackFor: (name: string, day: string) => `Feedback for ${name} on ${day}`,
     saveFeedback: "Save feedback",
+    edit: "Edit",
+    editFor: (name: string, day: string) => `Edit ${name} on ${day}`,
+    saveChanges: "Save changes",
     deleteWorkout: (name: string, day: string) => `Delete ${name} on ${day}`,
     confirmDelete: "Delete this workout? A sync from your watch or phone will not bring it back.",
     sources: {
@@ -741,6 +748,8 @@ const en = {
     mfa_already_enabled: "",
     mfa_not_enabled: "",
     backup_email_same: "",
+    workout_synced: "",
+    goal_not_active: "",
     recovery_needs_account_address: "",
     provider_error: "",
     reconnect_required: "",
@@ -812,8 +821,10 @@ const mk: Messages = {
     achieved: "Постигната",
     abandon: "Напушти",
     reactivate: "Врати ја",
+    edit: "Измени",
     markAchieved: (title) => `Означи ја „${title}“ како постигната`,
     abandonGoal: (title) => `Напушти ја целта „${title}“`,
+    editGoal: (title) => `Измени ја целта „${title}“`,
     reactivateGoal: (title) => `Врати ја целта „${title}“ меѓу активните`,
     status: { achieved: " · постигната", abandoned: " · напуштена" },
     confirmMain: (title) =>
@@ -852,6 +863,8 @@ const mk: Messages = {
     makeMain: "Направи ја оваа цел главна",
     mainReplaced: " (сегашната главна цел станува споредна)",
     add: "Додади цел",
+    edit: (title) => `Измени ја целта „${title}“`,
+    save: "Зачувај ги промените",
   },
   checkin: {
     form: "Дневна проверка",
@@ -914,6 +927,9 @@ const mk: Messages = {
     feedback: "Оцена",
     feedbackFor: (name, day) => `Оцена за ${name} на ${day}`,
     saveFeedback: "Зачувај оцена",
+    edit: "Измени",
+    editFor: (name, day) => `Измени ${name} на ${day}`,
+    saveChanges: "Зачувај ги промените",
     deleteWorkout: (name, day) => `Избриши ${name} на ${day}`,
     confirmDelete:
       "Да се избрише овој тренинг? Синхронизацијата од часовникот или телефонот нема да го врати.",
@@ -1492,6 +1508,9 @@ const mk: Messages = {
     mfa_already_enabled: "Најавата во два чекора е веќе вклучена.",
     mfa_not_enabled: "Најавата во два чекора е исклучена.",
     backup_email_same: "Резервната адреса мора да се разликува од адресата на сметката.",
+    workout_synced:
+      "Тренинг од часовник или апликација не може да се менува: следната синхронизација би ја вратила промената.",
+    goal_not_active: "Најпрвин врати ја целта меѓу активните, па потоа измени ја.",
     recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",

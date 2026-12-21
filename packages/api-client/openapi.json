@@ -1256,19 +1256,6 @@
         "title": "GoalStatus",
         "type": "string"
       },
-      "GoalStatusUpdate": {
-        "description": "Change a goal's status.",
-        "properties": {
-          "status": {
-            "$ref": "#/components/schemas/GoalStatus"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "GoalStatusUpdate",
-        "type": "object"
-      },
       "GoalType": {
         "description": "What the user wants to achieve.",
         "enum": [
@@ -1283,6 +1270,84 @@
         ],
         "title": "GoalType",
         "type": "string"
+      },
+      "GoalUpdate": {
+        "description": "Change a goal's status, or correct an active goal's title, sport, targets and date. Only\nthe fields sent are changed; the targets and the date can be cleared with null where the\ngoal type allows it. The goal type and the priority stay.",
+        "properties": {
+          "event_distance_km": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Distance Km"
+          },
+          "sport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "target_weight_kg": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 30.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight Kg"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "GoalUpdate",
+        "type": "object"
       },
       "HTTPValidationError": {
         "properties": {
@@ -3498,6 +3563,75 @@
         "title": "WorkoutData",
         "type": "object"
       },
+      "WorkoutEdit": {
+        "description": "Corrections to a workout logged by hand. Only the fields sent are changed; distance and\naverage heart rate can be cleared with null.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avg_hr": {
+            "anyOf": [
+              {
+                "maximum": 230.0,
+                "minimum": 30.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Hr"
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "duration_min": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1440.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Min"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start time with its offset",
+            "title": "Started At"
+          }
+        },
+        "title": "WorkoutEdit",
+        "type": "object"
+      },
       "WorkoutOut": {
         "description": "A stored workout with its training load.",
         "properties": {
@@ -5645,8 +5779,8 @@
     },
     "/api/v1/goals/{goal_id}": {
       "patch": {
-        "description": "Change a goal's status.",
-        "operationId": "update_goal_status_api_v1_goals__goal_id__patch",
+        "description": "Change a goal's status, or correct an active goal's title, sport, targets and date (only\nthe fields sent). Fields of an achieved or abandoned goal are refused (409\n`goal_not_active`).",
+        "operationId": "update_goal_api_v1_goals__goal_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -5663,7 +5797,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GoalStatusUpdate"
+                "$ref": "#/components/schemas/GoalUpdate"
               }
             }
           },
@@ -5683,6 +5817,12 @@
           "403": {
             "description": "No current health-data consent (consent_required, purpose health_data)"
           },
+          "404": {
+            "description": "Not yours or gone"
+          },
+          "409": {
+            "description": "Fields of a goal that is not active"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5699,7 +5839,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Update Goal Status",
+        "summary": "Update Goal",
         "tags": [
           "profile",
           "goals"
@@ -7825,6 +7965,72 @@
           }
         ],
         "summary": "Delete Workout",
+        "tags": [
+          "workouts"
+        ]
+      },
+      "patch": {
+        "description": "Correct a workout logged by hand (activity, start, minutes, distance, average heart\nrate); only the fields sent change. A synced workout keeps its device's values (409).",
+        "operationId": "edit_workout_api_v1_workouts__workout_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workout_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Workout Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkoutEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkoutOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "Not yours or gone"
+          },
+          "409": {
+            "description": "From a device or app (`workout_synced`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edit Workout",
         "tags": [
           "workouts"
         ]
