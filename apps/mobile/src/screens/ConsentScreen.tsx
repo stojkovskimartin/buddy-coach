@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet, Text } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, Text } from "react-native";
 
 import { Button, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -20,15 +20,25 @@ export function ConsentScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+
+  /** Close Settings and give the screen reader back this screen's heading. */
+  const closeSettings = useCallback(() => {
+    setSettings(false);
+    // After the heading is shown again (the next frame), not while Settings is still up.
+    setTimeout(() => {
+      if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, "focus");
+    }, 0);
+  }, []);
 
   useEffect(() => {
     if (!settings) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      setSettings(false);
+      closeSettings();
       return true;
     });
     return () => subscription.remove();
-  }, [settings]);
+  }, [settings, closeSettings]);
 
   async function agree() {
     setBusy(true);
@@ -44,11 +54,11 @@ export function ConsentScreen() {
     }
   }
 
-  if (settings) return <SettingsScreen onClose={() => setSettings(false)} />;
+  if (settings) return <SettingsScreen onClose={closeSettings} />;
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text ref={heading} accessibilityRole="header" style={styles.title}>
         {t.consentScreen.title}
       </Text>
       <Text style={styles.text}>{t.consentScreen.text}</Text>

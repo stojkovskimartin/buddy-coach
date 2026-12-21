@@ -600,8 +600,8 @@ const en = {
       "connected accounts (Withings, WHOOP, Polar) and their sync history",
     ],
     deleteHint:
-      "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings " +
-      "or WHOOP stay; you can remove Buddy Coach's access there.",
+      "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings, " +
+      "WHOOP or Polar stay; you can remove Buddy Coach's access there.",
     deleteConfirm: "I understand that my account and data are deleted for good.",
     deleteButton: "Delete my account",
     deleting: "Deleting…",
@@ -1330,8 +1330,8 @@ const mk: Messages = {
       "поврзаните сметки (Withings, WHOOP, Polar) и нивната историја на синхронизации",
     ],
     deleteHint:
-      "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings " +
-      "или WHOOP остануваат; таму можеш да му го одземеш пристапот на Buddy Coach.",
+      "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings, " +
+      "WHOOP или Polar остануваат; таму можеш да му го одземеш пристапот на Buddy Coach.",
     deleteConfirm: "Разбирам дека сметката и податоците ќе бидат трајно избришани.",
     deleteButton: "Избриши ја мојата сметка",
     deleting: "Се брише…",

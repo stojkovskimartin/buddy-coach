@@ -134,9 +134,11 @@ export function LoginScreen() {
                 ? t.security.loggedOut
                 : notice === "accountDeleted"
                   ? t.settings.accountDeleted
-                  : expired
-                    ? t.login.expired
-                    : null
+                  : notice === "deleteFailed"
+                    ? t.settings.deleteFailed
+                    : expired
+                      ? t.login.expired
+                      : null
           }
         />
         <Field

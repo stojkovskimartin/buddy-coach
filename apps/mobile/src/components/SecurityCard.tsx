@@ -1,7 +1,7 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
 import { INTL_LOCALE } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { BackHandler, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
@@ -24,10 +24,11 @@ type Step =
  * The "Security" section of Settings: two-step login with an authenticator app. Turning it on
  * needs the password, then the key (typed in, or the `otpauth://` link opened in the app on this
  * phone) and the app's first code; the ten recovery codes are shown once, with a share button.
- * Turning it off and new codes need the password and a code. While it is off, a short nudge says
- * why to turn it on. An open recovery after a lost phone shows its date and a cancel button; the
- * backup address is added with the password (and a code while two-step login is on) and confirmed
- * with the code mailed to it (ADR-0018).
+ * Android's back button is ignored while the codes are shown. Turning it off and new codes need
+ * the password and a code. While it is off, a short nudge says why to turn it on. An open recovery
+ * after a lost phone shows its date and a cancel button; the backup address is added with the
+ * password (and a code while two-step login is on) and confirmed with the code mailed to it
+ * (ADR-0018).
  */
 export function SecurityCard() {
   const { api, logout } = useSession();
@@ -54,6 +55,15 @@ export function SecurityCard() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The recovery codes are shown only once: Android's back button does nothing until "Done", so it
+  // cannot close Settings and lose them. Added last, this listener is asked first.
+  const showingCodes = step.kind === "codes";
+  useEffect(() => {
+    if (!showingCodes) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => subscription.remove();
+  }, [showingCodes]);
 
   function go(next: Step) {
     setError(null);

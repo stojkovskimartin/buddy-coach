@@ -3,11 +3,11 @@ import { ApiError, ConsentRequiredError, memoryTokenStore, type Consents } from 
 import { localToday } from "@buddy/shared";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { BackHandler, Linking, Share } from "react-native";
+import { AccessibilityInfo, BackHandler, Linking, Share } from "react-native";
 
 import App from "../App";
 import { MAX_SHARED_EXPORT_CHARS } from "../src/screens/SettingsScreen";
-import { appProps, consents, fakeApi, goal, profile } from "../test/fakeApi";
+import { RECOVERY_CODES, appProps, consents, fakeApi, goal, profile } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
 
@@ -28,6 +28,25 @@ async function openSettings(api: ReturnType<typeof fakeApi>, props: Partial<Retu
 /** The newest back-button listener, as Android would call it. */
 function backListener(spy: jest.SpyInstance) {
   return spy.mock.calls[spy.mock.calls.length - 1]![1] as () => boolean;
+}
+
+/** Fakes Android's back button: the newest listener is asked first, and the first that handles the
+ * press stops it. Returns the function that presses it. */
+function fakeBackButton() {
+  const listeners: (() => boolean | null | undefined)[] = [];
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    listeners.push(handler);
+    return {
+      remove: () => {
+        const index = listeners.indexOf(handler);
+        if (index >= 0) listeners.splice(index, 1);
+      },
+    };
+  });
+  return () =>
+    act(async () => {
+      [...listeners].reverse().some((listener) => listener() === true);
+    });
 }
 
 /** Consents with the health-data consent withdrawn. */
@@ -125,6 +144,16 @@ describe("Settings: consents", () => {
     expect(screen.getByRole("switch", { name: "Allow processing of my health data" })).toBeChecked();
   });
 
+  it("reads the withdraw question out to the screen reader when it appears", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    await openSettings(fakeApi());
+    const health = await screen.findByRole("switch", { name: "Allow processing of my health data" });
+    expect(announce).not.toHaveBeenCalled();
+    await fireEvent(health, "valueChange", false);
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/^Withdraw your consent\? Buddy Coach then stops/));
+  });
+
   it("withdraws the health-data consent after the confirmation, and the consent screen takes over", async () => {
     const api = fakeApi();
     await openSettings(api);
@@ -176,6 +205,25 @@ describe("Settings: consents", () => {
     await fireEvent.press(screen.getByRole("link", { name: "Read the privacy notice" }));
     expect(await screen.findByText(/^The browser could not be opened\. The page is at http\S+\/privacy$/)).toBeTruthy();
   });
+
+  it("shows an error instead of opening a link when the web app's address is not usable", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await openSettings(fakeApi());
+    const runtime = globalThis as { __DEV__?: boolean };
+    const dev = runtime.__DEV__;
+    const configured = process.env.EXPO_PUBLIC_WEB_URL;
+    runtime.__DEV__ = false; // a release build with a plain-http address
+    process.env.EXPO_PUBLIC_WEB_URL = "http://web.example";
+    try {
+      await fireEvent.press(screen.getByRole("link", { name: "Read the privacy notice" }));
+    } finally {
+      runtime.__DEV__ = dev;
+      if (configured === undefined) delete process.env.EXPO_PUBLIC_WEB_URL;
+      else process.env.EXPO_PUBLIC_WEB_URL = configured;
+    }
+    expect(await screen.findByText(/must be an https:\/\/ URL/)).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+  });
 });
 
 describe("Settings from the consent screen", () => {
@@ -216,6 +264,17 @@ describe("Settings from the consent screen", () => {
     expect(screen.getByRole("header", { name: "Your consent is needed" })).toBeTruthy();
   });
 
+  it("gives the screen reader back the consent heading after closing Settings", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    await render(<App {...appProps(refusedUntilGiven(), true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Open Settings" }));
+    await screen.findByRole("header", { name: "Settings" });
+    focus.mockClear(); // Settings took the focus for its own heading
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("header", { name: "Your consent is needed" })).toBeTruthy();
+    await waitFor(() => expect(focus).toHaveBeenCalledWith(expect.anything(), "focus"));
+  });
+
   it("gives the health-data consent with the switch, and the tabs load again", async () => {
     const api = refusedUntilGiven();
     await render(<App {...appProps(api, true)} />);
@@ -251,6 +310,7 @@ describe("Settings: download my data", () => {
 
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(api.exportData).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/receives your health data: pick one you trust/)).toBeTruthy();
     const content = share.mock.calls[0]![0] as { title?: string; message?: string };
     expect(content.title).toBe(`buddy-coach-export-${localToday()}.json`);
     expect(JSON.parse(content.message!)).toEqual({ account: { email: "ana@example.com" } });
@@ -271,6 +331,17 @@ describe("Settings: download my data", () => {
     expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https?:\/\/[^/]+\/settings$/));
   });
 
+  it("sends an export the share menu refuses to the web app's Settings", async () => {
+    const share = jest.spyOn(Share, "share").mockRejectedValue(new Error("TransactionTooLargeException"));
+    await openSettings(fakeApi());
+    await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
+
+    expect(await screen.findByText(/too large to share from the phone/)).toBeTruthy();
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("TransactionTooLargeException")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Settings in the web app" })).toBeTruthy();
+  });
+
   it("shows a failed download", async () => {
     const share = jest.spyOn(Share, "share");
     const api = fakeApi({ exportData: jest.fn().mockRejectedValue(new Error("The export failed.")) });
@@ -285,7 +356,7 @@ describe("Settings: delete account", () => {
   const stored = { access_token: "access-1", refresh_token: "refresh-1", expires_in: 900 };
 
   async function fillIn(password: string) {
-    await fireEvent.changeText(screen.getByLabelText("Password"), password);
+    await fireEvent.changeText(screen.getByLabelText("Password to delete the account"), password);
     await fireEvent.press(screen.getByRole("checkbox", { name: "I understand that my account and data are deleted for good." }));
   }
 
@@ -295,7 +366,8 @@ describe("Settings: delete account", () => {
     const button = screen.getByRole("button", { name: "Delete my account" });
     expect(button).toBeDisabled();
     expect(screen.getByText(/connected accounts \(Withings, WHOOP, Polar\)/)).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
+    expect(screen.getByText(/Your accounts at Withings, WHOOP or Polar stay/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Password to delete the account"), "a long password");
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
     await fireEvent.press(screen.getByRole("checkbox", { name: "I understand that my account and data are deleted for good." }));
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeEnabled();
@@ -331,6 +403,20 @@ describe("Settings: delete account", () => {
     expect(await tokens.get()).toEqual(stored);
   });
 
+  it("logs out and says to check after a server error, as the account may be gone", async () => {
+    const api = fakeApi({
+      deleteAccount: jest.fn().mockRejectedValue(new ApiError(503, "unavailable", "Service unavailable.")),
+    });
+    await openSettings(api);
+    await fillIn("a long password");
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
+    expect(screen.getByText(/^Deleting the account did not finish because of a server error/)).toBeTruthy();
+    expect(screen.queryByText("Service unavailable.")).toBeNull();
+    expect(api.logout).toHaveBeenCalledTimes(1);
+  });
+
   it("translates a wrong password in Macedonian", async () => {
     deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
     const api = fakeApi({
@@ -338,7 +424,7 @@ describe("Settings: delete account", () => {
     });
     await render(<App {...appProps(api, true)} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Поставки" }));
-    await fireEvent.changeText(await screen.findByLabelText("Лозинка"), "wrong password");
+    await fireEvent.changeText(await screen.findByLabelText("Лозинка за бришење на сметката"), "wrong password");
     await fireEvent.press(screen.getByRole("checkbox", { name: "Разбирам дека сметката и податоците ќе бидат трајно избришани." }));
     await fireEvent.press(screen.getByRole("button", { name: "Избриши ја мојата сметка" }));
     expect(await screen.findByText("Лозинката не е точна.")).toBeTruthy();
@@ -355,5 +441,28 @@ describe("Settings: delete account", () => {
 
     await screen.findByRole("button", { name: "Log in" });
     expect(api.deleteAccount.mock.calls).toEqual([["a long password"]]);
+  });
+});
+
+describe("Settings: security", () => {
+  it("ignores Android's back button while new recovery codes are shown, until Done", async () => {
+    const pressBack = fakeBackButton();
+    await openSettings(fakeApi({ mfaStatus: jest.fn().mockResolvedValue({ totp: true, recovery_codes_left: 2 }) }));
+    await fireEvent.press(await screen.findByRole("button", { name: "New recovery codes" }));
+    await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
+    await fireEvent.changeText(screen.getByLabelText("Code from the app or a recovery code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Make new codes" }));
+    expect(await screen.findByText(RECOVERY_CODES[0]!)).toBeTruthy();
+
+    await pressBack();
+    expect(screen.getByRole("header", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByText(RECOVERY_CODES[0]!)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I have saved my recovery codes" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByText(RECOVERY_CODES[0]!)).toBeNull();
+    await pressBack();
+    expect(screen.queryByRole("header", { name: "Settings" })).toBeNull();
+    expect(screen.getByLabelText("Quick actions")).toBeTruthy();
   });
 });

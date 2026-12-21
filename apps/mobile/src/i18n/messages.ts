@@ -494,9 +494,10 @@ const en = {
     linkFailed: (url: string) => `The browser could not be opened. The page is at ${url}`,
     exportTitle: "Download my data",
     exportText:
-      "One JSON file with your account, profile, goals, check-ins, workouts, weights, food diary, photo " +
-      "details, connected accounts and consents. The photos themselves are not included. The phone's share " +
-      "menu saves it (for example to Files) or sends it where you choose.",
+      "Your account, profile, goals, check-ins, workouts, weights, food diary, photo details, connected " +
+      "accounts and consents, shared as text. The photos themselves are not included. The app you choose in " +
+      "the share menu receives your health data: pick one you trust, such as Files or your mail, not the " +
+      "clipboard or a chat.",
     exportButton: "Download my data",
     exporting: "Preparing…",
     exportTooLarge:
@@ -512,12 +513,16 @@ const en = {
       "connected accounts (Withings, WHOOP, Polar) and their sync history",
     ],
     deleteHint:
-      "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings " +
-      "or WHOOP stay; you can remove Buddy Coach's access there.",
+      "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings, " +
+      "WHOOP or Polar stay; you can remove Buddy Coach's access there.",
+    deletePassword: "Password to delete the account",
     deleteConfirm: "I understand that my account and data are deleted for good.",
     deleteButton: "Delete my account",
     deleting: "Deleting…",
     accountDeleted: "Your account and all its data have been deleted.",
+    deleteFailed:
+      "Deleting the account did not finish because of a server error, so you were logged out. Log in to " +
+      "check: if the account is still there, delete it again in Settings.",
   },
   progress: {
     title: "Progress",
@@ -1150,10 +1155,11 @@ const mk: Messages = {
     linkFailed: (url) => `Прелистувачот не можеше да се отвори. Страницата е на ${url}`,
     exportTitle: "Преземи ги моите податоци",
     exportText:
-      "Една JSON-датотека со твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, " +
-      "дневникот за исхрана, податоците за фотографиите, поврзаните сметки и согласностите. Самите фотографии " +
-      "не се вклучени. Менито за споделување на телефонот ја зачувува (на пример во Датотеки) или ја испраќа " +
-      "каде што ќе избереш.",
+      "Твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, дневникот за исхрана, " +
+      "податоците за фотографиите, поврзаните сметки и согласностите, споделени како текст. Самите " +
+      "фотографии не се вклучени. Апликацијата што ќе ја избереш во менито за споделување ги добива твоите " +
+      "здравствени податоци: избери една на која ѝ веруваш, на пример Датотеки или е-пошта, а не клипбордот " +
+      "или некој разговор.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
     exportTooLarge:
@@ -1170,12 +1176,16 @@ const mk: Messages = {
       "поврзаните сметки (Withings, WHOOP, Polar) и нивната историја на синхронизации",
     ],
     deleteHint:
-      "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings " +
-      "или WHOOP остануваат; таму можеш да му го одземеш пристапот на Buddy Coach.",
+      "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings, " +
+      "WHOOP или Polar остануваат; таму можеш да му го одземеш пристапот на Buddy Coach.",
+    deletePassword: "Лозинка за бришење на сметката",
     deleteConfirm: "Разбирам дека сметката и податоците ќе бидат трајно избришани.",
     deleteButton: "Избриши ја мојата сметка",
     deleting: "Се брише…",
     accountDeleted: "Твојата сметка и сите нејзини податоци се избришани.",
+    deleteFailed:
+      "Бришењето на сметката не заврши поради грешка на серверот, па те одјавивме. Најави се за да " +
+      "провериш: ако сметката сè уште постои, избриши ја повторно во Поставки.",
   },
   progress: {
     title: "Напредок",

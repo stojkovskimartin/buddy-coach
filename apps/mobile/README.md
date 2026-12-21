@@ -26,11 +26,14 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   who receives the data (withdrawing the health-data consent asks first; the consent screen then
   takes over, and giving it again there loads the tabs again; the food-photo switch shows where
   the server recognises food or while it is on); Security (two-step login, backup e-mail,
-  recovery); "Download my data", which hands the JSON export to the phone's share menu as text
-  (save it to Files or send it; the app has no file-system or sharing module yet, and an export
-  too large for the share menu points to the web app's Settings); "Delete account" with the
-  password and a confirmation tick, which removes the stored tokens and returns to the login
-  screen; the privacy notice in the browser. Everything in English and Macedonian.
+  recovery; Android's back button is ignored while new recovery codes are shown); "Download my
+  data", which hands the JSON export to the phone's share menu as text (the app chosen there
+  receives the health data, so the screen says to pick a trusted one; the app has no file-system
+  or sharing module yet, and an export over 150,000 characters, or one the share menu refuses,
+  points to the web app's Settings); "Delete account" with its own password field and a
+  confirmation tick, which removes the stored tokens and returns to the login screen (a server
+  error logs out and says to log in to check); the privacy notice in the browser. Everything in
+  English and Macedonian.
 - **Consent screen** – shown while the health-data consent is missing: agree, open Settings
   (download the data, delete the account, read the privacy notice) or log out.
 - **Food** – the food diary of a day against today's targets, entries per meal, earlier days;
@@ -74,7 +77,8 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
    Android emulator: `http://10.0.2.2:8000`. iOS simulator: `http://localhost:8000`.
    Settings opens the privacy notice and the web app's Settings in the browser at
    `EXPO_PUBLIC_WEB_URL`, else at the API's address (in production both share one domain); for
-   the web app's dev server add `EXPO_PUBLIC_WEB_URL=http://192.168.1.20:5173`.
+   the web app's dev server add `EXPO_PUBLIC_WEB_URL=http://192.168.1.20:5173`. Without it,
+   development builds print a warning on start.
 5. In the repo root: `pnpm install`, then `pnpm --filter @buddy/mobile start` and scan the QR
    code with the camera (iOS) or Expo Go (Android). Phone and computer must be on the same Wi-Fi;
    allow port 8000 in the Windows firewall if the phone cannot connect.
@@ -104,8 +108,8 @@ Health Connect after its session was already synced are not picked up.
   development and release builds, not to Expo Go, which is only for trying the app.
 - iOS keeps Keychain items after an uninstall. On the first start after an install the app
   deletes any old tokens, so a reinstall always starts logged out.
-- Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL`, so tokens never travel in
-  clear text. Plain http is only accepted in development.
+- Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL` or `EXPO_PUBLIC_WEB_URL` on start,
+  so tokens never travel in clear text. Plain http is only accepted in development.
 - No health data is stored on the device: only the sync position (an opaque cursor), whether
   sync is connected and the last sync time.
 - `EXPO_PUBLIC_*` values are bundled into the app: never put secrets there.

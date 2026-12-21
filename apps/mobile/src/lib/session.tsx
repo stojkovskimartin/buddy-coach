@@ -165,7 +165,7 @@ interface SessionValue {
 }
 
 /** Shown on the login screen after the session ended for a reason the user should know. */
-export type SessionNotice = "accountDeleted" | "mfaChanged";
+export type SessionNotice = "accountDeleted" | "deleteFailed" | "mfaChanged";
 
 const SessionContext = createContext<SessionValue | null>(null);
 
@@ -202,8 +202,16 @@ export function webBaseUrl(
   return url;
 }
 
-export const createDefaultApi: CreateApi = (tokens, onSessionExpired) =>
-  new BuddyClient({ baseUrl: apiBaseUrl(), tokens, onSessionExpired });
+/** The real client. Both addresses are checked here, on start, so a bad release configuration
+ * fails at once rather than on the first link to the web app. */
+export const createDefaultApi: CreateApi = (tokens, onSessionExpired) => {
+  const baseUrl = apiBaseUrl();
+  webBaseUrl();
+  if (__DEV__ && !process.env.EXPO_PUBLIC_WEB_URL?.trim()) {
+    console.warn("EXPO_PUBLIC_WEB_URL is not set: links to the web app use the API's address.");
+  }
+  return new BuddyClient({ baseUrl, tokens, onSessionExpired });
+};
 
 export function SessionProvider({
   children,
@@ -227,6 +235,7 @@ export function SessionProvider({
       watchHealthConsent(
         createApi(tokens, () => {
           setExpired(true);
+          setNotice(null); // the login screen says the session expired, not an older reason
           setStatus("loggedOut");
         }),
         () => setHealthConsent(false),
@@ -259,6 +268,7 @@ export function SessionProvider({
       const step = await client.login(email, password);
       if (step.status === "ok") {
         setExpired(false);
+        setNotice(null);
         setStatus("loggedIn");
       }
       return step;
@@ -269,6 +279,7 @@ export function SessionProvider({
     async (mfaToken: string, method: MfaMethod, code: string) => {
       await client.completeMfa(mfaToken, method, code);
       setExpired(false);
+      setNotice(null);
       setStatus("loggedIn");
     },
     [client],
@@ -283,6 +294,7 @@ export function SessionProvider({
     async (email: string, code: string, password: string) => {
       await client.verify(email, code, password);
       setExpired(false);
+      setNotice(null);
       setStatus("loggedIn");
     },
     [client],

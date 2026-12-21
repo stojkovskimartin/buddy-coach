@@ -1,4 +1,4 @@
-import type { Consent, ConsentPurpose, Profile } from "@buddy/api-client";
+import { ApiError, type Consent, type ConsentPurpose, type Profile } from "@buddy/api-client";
 import { INTL_LOCALE, localToday } from "@buddy/shared";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
@@ -23,9 +23,10 @@ import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "
 import { errorMessage, useSession, webBaseUrl } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
-/** The largest export handed to the share menu as text. Android refuses larger payloads between
- * apps (about 1 MB per transaction), so a larger file is downloaded in the web app instead. */
-export const MAX_SHARED_EXPORT_CHARS = 400_000;
+/** The largest export, in characters, handed to the share menu as text. Android refuses larger
+ * payloads between apps (about 1 MB per transaction, for everything in it, and a character can
+ * take several bytes), so a larger export is downloaded in the web app instead. */
+export const MAX_SHARED_EXPORT_CHARS = 150_000;
 
 /**
  * The phone's Settings, like the web's: language, the health-data, AI coach and food-photo
@@ -77,12 +78,13 @@ function useWebLink() {
   const { t } = useI18n();
   const [failed, setFailed] = useState<string | null>(null);
   async function open(path: string) {
-    const url = `${webBaseUrl()}${path}`;
     setFailed(null);
+    let url: string | null = null;
     try {
+      url = `${webBaseUrl()}${path}`;
       await Linking.openURL(url);
-    } catch {
-      setFailed(t.settings.linkFailed(url));
+    } catch (e) {
+      setFailed(url ? t.settings.linkFailed(url) : errorMessage(e));
     }
   }
   return { open, failed };
@@ -137,6 +139,11 @@ function PrivacyCard() {
   const [error, setError] = useState<string | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const link = useWebLink();
+
+  // The question appears below the switch: the screen reader reads it out at once.
+  useEffect(() => {
+    if (confirmWithdraw) AccessibilityInfo.announceForAccessibility(v.healthConfirm);
+  }, [confirmWithdraw, v.healthConfirm]);
 
   const health = findConsent(consents, "health_data");
   const ai = findConsent(consents, "ai_coach");
@@ -233,9 +240,10 @@ function blobText(blob: Blob): Promise<string> {
   });
 }
 
-/** All data as JSON, handed to the phone's share menu (save to Files, send by mail, ...). The app
- * has no file-system or sharing module, and adding native modules needs a new build, so the
- * JSON goes as text; a file too large for that is downloaded in the web app's Settings. */
+/** All data as JSON text, handed to the phone's share menu (the app the user picks receives it).
+ * The app has no file-system or sharing module, and adding native modules needs a new build, so
+ * the JSON goes as text; an export too large for that, or one the share menu refuses, is
+ * downloaded in the web app's Settings. */
 function ExportCard() {
   const { api } = useSession();
   const { t } = useI18n();
@@ -255,7 +263,11 @@ function ExportCard() {
         setTooLarge(true);
         return;
       }
-      await Share.share({ title: `buddy-coach-export-${localToday()}.json`, message: json });
+      try {
+        await Share.share({ title: `buddy-coach-export-${localToday()}.json`, message: json });
+      } catch {
+        setTooLarge(true); // refused, mostly because the payload was too large for the system
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -290,7 +302,7 @@ function ExportCard() {
 /** Deletes the account with the password after a confirmation tick; the session then ends, the
  * stored tokens are removed and the login screen says so. */
 function DeleteCard() {
-  const { deleteAccount } = useSession();
+  const { deleteAccount, logout } = useSession();
   const { t } = useI18n();
   const v = t.settings;
   const [password, setPassword] = useState("");
@@ -305,6 +317,11 @@ function DeleteCard() {
     try {
       await deleteAccount(password); // on success the login screen takes over
     } catch (e) {
+      if (e instanceof ApiError && e.status >= 500) {
+        // The server may have deleted part of it: end the session and say to check by logging in.
+        await logout("deleteFailed");
+        return;
+      }
       setError(errorMessage(e));
       setBusy(false);
     }
@@ -325,7 +342,7 @@ function DeleteCard() {
       </View>
       <Text style={styles.muted}>{v.deleteHint}</Text>
       <Field
-        label={t.login.password}
+        label={v.deletePassword}
         secureTextEntry
         autoComplete="current-password"
         textContentType="password"
