@@ -15,10 +15,10 @@ import {
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { useI18n, type Locale } from "../i18n";
+import { failure, type Locale, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { shortDay } from "../lib/greeting";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { monthOf, monthRange, shiftMonth } from "../lib/training";
 
 
@@ -32,8 +32,8 @@ export function TrainingPage() {
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [load, setLoad] = useState<TrainingLoad | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [listError, setListError] = useMessage();
+  const [loadError, setLoadError] = useMessage();
   const [version, setVersion] = useState(0);
   const request = useRef(0);
 
@@ -46,7 +46,7 @@ export function TrainingPage() {
         setWorkouts(list);
         setListError(null);
       },
-      (e: unknown) => id === request.current && setListError(errorMessage(e)),
+      (e: unknown) => id === request.current && setListError(failure(e)),
     );
   }, [api, month, version]);
 
@@ -58,7 +58,7 @@ export function TrainingPage() {
         setLoad(result);
         setLoadError(null);
       },
-      (e: unknown) => active && setLoadError(errorMessage(e)),
+      (e: unknown) => active && setLoadError(failure(e)),
     );
     return () => {
       active = false;
@@ -166,7 +166,7 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const [feeling, setFeeling] = useState<number | null>(null);
   const [pain, setPain] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [saved, setSaved] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -174,22 +174,22 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
     setSaved(false);
     const duration = parseWorkoutMinutes(minutes);
     if (duration === null) {
-      setError(t.training.minutesError);
+      setError(({ t }) => t.training.minutesError);
       return;
     }
     const startedAt = localStartedAt(day, time);
     if (Date.parse(startedAt) > Date.now()) {
-      setError(t.training.future);
+      setError(({ t }) => t.training.future);
       return;
     }
     const km = parseOptionalNumber(distance, DISTANCE_KM_RANGE);
     if (km === null) {
-      setError(t.training.distanceError);
+      setError(({ t }) => t.training.distanceError);
       return;
     }
     const hr = parseOptionalNumber(avgHr, AVG_HR_RANGE);
     if (hr === null) {
-      setError(t.training.avgHrError);
+      setError(({ t }) => t.training.avgHrError);
       return;
     }
     const workout: WorkoutIn = { activity, started_at: startedAt, duration_min: duration };
@@ -213,7 +213,7 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
       setSaved(true);
       onLogged(logged);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -376,7 +376,7 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [mode, setMode] = useState<Mode>("view");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   const name = s.activityLabel[workout.activity];
   const day = shortDay(workout.day, t.dateLocale);
@@ -398,7 +398,7 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
       await api.deleteWorkout(workout.id);
       onChanged();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
       setBusy(false);
     }
   }
@@ -482,7 +482,7 @@ function FeedbackForm({
   const [feeling, setFeeling] = useState<number | null>(workout.feeling ?? null);
   const [pain, setPain] = useState(workout.pain);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -498,7 +498,7 @@ function FeedbackForm({
       await api.workoutFeedback(workout.id, feedback);
       onDone(true);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
       setBusy(false);
     }
   }

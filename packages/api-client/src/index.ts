@@ -190,9 +190,13 @@ async function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
   return locks ? locks.request("buddy-coach-session", task) : task();
 }
 
-/** The raw typed client plus convenience methods for the main flows. */
 type RefreshOutcome = "refreshed" | "expired" | "unavailable";
 
+/** The answer of `restoreSession`: signed in, signed out, or not known (the server could not be
+ * reached or failed). */
+export type SessionRestore = "active" | "none" | "unavailable";
+
+/** The raw typed client plus convenience methods for the main flows. */
 export class BuddyClient {
   readonly raw: Client<paths>;
   private refreshing: Promise<RefreshOutcome> | null = null;
@@ -376,9 +380,11 @@ export class BuddyClient {
   }
 
   /** Whether a session exists: for the web app, a silent refresh with the session cookie (on
-   * load); for the phone app, a refresh with the stored tokens. */
-  async restoreSession(): Promise<boolean> {
-    return (await this.refreshOnce()) === "refreshed";
+   * load); for the phone app, a refresh with the stored tokens. `unavailable` when the server
+   * could not answer (offline, a server error): the session may still exist, so try again. */
+  async restoreSession(): Promise<SessionRestore> {
+    const outcome = await this.refreshOnce();
+    return outcome === "refreshed" ? "active" : outcome === "expired" ? "none" : "unavailable";
   }
 
   /** Drop the in-memory access token of a cookie session without calling the server, e.g. when

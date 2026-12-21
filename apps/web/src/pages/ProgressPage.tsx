@@ -2,8 +2,8 @@ import type { Checkin, DailyTotals, NutritionTargets, TrainingLoad, WeightHistor
 import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, daysBefore, localToday, mkNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, useMessage } from "../i18n";
+import { useSession } from "../lib/session";
 import { BarChart, LineChart } from "./Charts";
 import { CheckinHistory } from "./CheckinHistory";
 import { PhotoStrip } from "./Photos";
@@ -26,7 +26,7 @@ export function ProgressPage() {
   const { t, s } = useI18n();
   const [days, setDays] = useState<number>(PROGRESS_RANGES[0].days);
   const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   // The history goes under the readiness chart once the page has loaded, and stays (keeping its
   // paging) while another period loads.
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -60,7 +60,7 @@ export function ProgressPage() {
       setLoadedOnce(true);
       setError(null);
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id === request.current) setError(failure(e));
     }
   }, [api, days]);
 
@@ -77,7 +77,7 @@ export function ProgressPage() {
       const checkins = await api.listCheckins({ from: range[0], to: range[1] });
       if (id === request.current) setData((d) => d && { ...d, checkins });
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id === request.current) setError(failure(e));
     }
   }
 

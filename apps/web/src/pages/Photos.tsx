@@ -1,8 +1,8 @@
 import type { Photo, PhotoKind } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
-import { useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, useMessage } from "../i18n";
+import { useSession } from "../lib/session";
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -57,7 +57,7 @@ export function PhotoStrip({
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [open, setOpen] = useState<Photo | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const request = useRef(0);
   const from = range?.from;
   const to = range?.to;
@@ -68,7 +68,7 @@ export function PhotoStrip({
       const list = await api.listPhotos({ kind, ...(from && to ? { from, to } : {}) });
       if (id === request.current) setPhotos(list);
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id === request.current) setError(failure(e));
     }
   }, [api, kind, from, to]);
 
@@ -84,7 +84,7 @@ export function PhotoStrip({
       setOpen(null);
       await load();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -94,8 +94,8 @@ export function PhotoStrip({
     const file = event.target.files?.[0];
     event.target.value = ""; // the same file can be picked again
     if (!file) return;
-    if (!ACCEPT.split(",").includes(file.type)) return setError(t.photos.wrongType);
-    if (file.size > MAX_BYTES) return setError(t.photos.tooBig);
+    if (!ACCEPT.split(",").includes(file.type)) return setError(({ t }) => t.photos.wrongType);
+    if (file.size > MAX_BYTES) return setError(({ t }) => t.photos.tooBig);
     void change(() => api.uploadPhoto(kind, file));
   }
 

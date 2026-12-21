@@ -2,9 +2,9 @@ import type { Checkin } from "@buddy/api-client";
 import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, checkinEditable, daysBefore, mkNumber, todayIn } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import { shortDay } from "../lib/greeting";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { CheckinForm } from "./CheckinCard";
 
 type Row = { day: string; checkin: Checkin | null };
@@ -21,7 +21,7 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
   const [today, setToday] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [checkins, setCheckins] = useState<Checkin[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [editing, setEditing] = useState<string | null>(null);
   const request = useRef(0);
 
@@ -58,7 +58,7 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
       setCheckins([...list].sort((a, b) => b.day.localeCompare(a.day)));
       setError(null);
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id === request.current) setError(failure(e));
     }
   }, [api, from, to]);
 

@@ -2,10 +2,10 @@ import { ApiError, type MfaRequired } from "@buddy/api-client";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { BrandMark } from "../lib/icons";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import {
   CodeField,
   PasswordField,
@@ -27,7 +27,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   /** Set once a code is on its way (sign-up) or the address still needs confirming (login). */
   const [verifying, setVerifying] = useState<"sent" | "unverified" | null>(null);
@@ -62,7 +62,7 @@ export function LoginPage() {
       navigate("/");
     } catch (e) {
       if (e instanceof ApiError && e.code === "email_not_verified") setVerifying("unverified");
-      else setError(errorMessage(e));
+      else setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -189,6 +189,28 @@ export function LoginPage() {
   );
 }
 
+/** Shown instead of the login page when the server could not be reached on load: the session may
+ * still exist, so the user tries again rather than logs in. */
+export function ServerUnavailable() {
+  const { restoreFailed, retrySession } = useSession();
+  const { t } = useI18n();
+  const retrying = restoreFailed === "retrying";
+  return (
+    <AuthLayout>
+      <h1>{t.unavailable.title}</h1>
+      <p role="alert" className="muted">
+        {t.unavailable.text}
+      </p>
+      <p role="status" className="muted">
+        {retrying ? t.unavailable.checking : ""}
+      </p>
+      <button type="button" className="block" disabled={retrying} onClick={retrySession}>
+        {t.tryAgain}
+      </button>
+    </AuthLayout>
+  );
+}
+
 function AuthLayout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   return (
@@ -224,8 +246,8 @@ function VerifyEmail({
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useMessage();
+  const [status, setStatus] = useMessage();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
   // After a sign-up a code was just sent; after a login none was.
@@ -242,7 +264,7 @@ function VerifyEmail({
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -253,11 +275,11 @@ function VerifyEmail({
     setStatus(null);
     try {
       await api.resendVerification(email, locale);
-      setStatus(t.verify.resent);
+      setStatus(({ t }) => t.verify.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
       startResendWait(retryAfter(e) ?? 0);
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }
 

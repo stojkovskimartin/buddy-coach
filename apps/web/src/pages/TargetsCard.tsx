@@ -2,18 +2,19 @@ import type { NutritionTargets } from "@buddy/api-client";
 import { INTL_LOCALE, MACROS } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, type TextPick } from "../i18n";
+import { useSession } from "../lib/session";
 
 type Load =
   | { state: "loading" }
-  | { state: "failed"; error: string }
+  | { state: "failed"; error: TextPick }
   | { state: "ready"; targets: NutritionTargets | null };
 
 /** Today's calorie and macro targets, with the reasons behind them. Reloads when the tab is shown again. */
 export function TargetsCard() {
   const { api } = useSession();
-  const { t, s, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, s, locale } = i18n;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const request = useRef(0);
 
@@ -25,7 +26,7 @@ export function TargetsCard() {
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
       if (id === request.current)
-        setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: errorMessage(e) }));
+        setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: failure(e) }));
     }
   }, [api]);
 
@@ -46,7 +47,7 @@ export function TargetsCard() {
     body = (
       <>
         <p role="alert" className="error">
-          {load.error}
+          {load.error(i18n)}
         </p>
         <button type="button" onClick={() => void fetchTargets()}>
           {t.tryAgain}

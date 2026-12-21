@@ -1,10 +1,10 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { momentText } from "../lib/greeting";
 import { saveFile } from "../lib/saveFile";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { CodeField } from "./AuthParts";
 import { QrCode } from "./QrCode";
 
@@ -31,14 +31,14 @@ export function SecurityCard() {
   const { t } = useI18n();
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useMessage();
+  const [notice, setNotice] = useMessage();
 
   const load = useCallback(async () => {
     try {
       setStatus(await api.mfaStatus());
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }, [api]);
 
@@ -57,9 +57,9 @@ export function SecurityCard() {
     try {
       await api.cancelMfaRecovery();
       await load();
-      setNotice(t.security.recoveryCancelled);
+      setNotice(({ t }) => t.security.recoveryCancelled);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }
 
@@ -166,7 +166,7 @@ export function SecurityCard() {
           onError={setError}
           onDone={() => {
             go({ kind: "idle" });
-            setNotice(t.security.backupDone);
+            setNotice(({ t }) => t.security.backupDone);
             void load();
           }}
         />
@@ -203,11 +203,11 @@ export function SecurityCard() {
 
 interface StepProps<T> {
   onCancel: () => void;
-  onError: (message: string | null) => void;
+  onError: (message: TextPick | null) => void;
   onDone: (result: T) => void;
 }
 
-function useSubmit(onError: (message: string | null) => void) {
+function useSubmit(onError: (message: TextPick | null) => void) {
   const [busy, setBusy] = useState(false);
   const run = useCallback(
     async (task: () => Promise<void>) => {
@@ -216,7 +216,7 @@ function useSubmit(onError: (message: string | null) => void) {
       try {
         await task();
       } catch (e) {
-        onError(errorMessage(e));
+        onError(failure(e));
       } finally {
         setBusy(false);
       }

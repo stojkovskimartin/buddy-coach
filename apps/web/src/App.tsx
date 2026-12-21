@@ -14,16 +14,16 @@ import {
   SettingsIcon,
   TrainingIcon,
 } from "./lib/icons";
-import { I18nProvider, useI18n, type Locale } from "./i18n";
+import { failure, I18nProvider, useI18n, useMessage, type Locale } from "./i18n";
 import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
-import { errorMessage, SessionProvider, useSession, type CoachApi } from "./lib/session";
+import { SessionProvider, useSession, type CoachApi } from "./lib/session";
 import { ThemeSwitcher } from "./lib/ThemeSwitcher";
 import { CoachPage } from "./pages/CoachPage";
 import { ConsentGate } from "./pages/Consent";
 import { ConnectionCallback, ConnectionsPage } from "./pages/ConnectionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FoodPage } from "./pages/FoodPage";
-import { LoginPage } from "./pages/LoginPage";
+import { LoginPage, ServerUnavailable } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { PhotoStrip } from "./pages/Photos";
 import { PrivacyPage } from "./pages/PrivacyPage";
@@ -35,14 +35,14 @@ import { TrainingPage } from "./pages/TrainingPage";
 function RequireProfile({ children }: { children: ReactNode }) {
   const { api, loggedIn } = useSession();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   useEffect(() => {
     if (!loggedIn) return;
     let active = true;
     api.getProfile().then(
       (p) => active && setProfile(p),
-      (e: unknown) => active && setError(errorMessage(e)),
+      (e: unknown) => active && setError(failure(e)),
     );
     return () => {
       active = false;
@@ -119,14 +119,14 @@ function ProfileEditor() {
   const { api, loggedIn } = useSession();
   const { t } = useI18n();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   useEffect(() => {
     if (!loggedIn) return;
     let active = true;
     api.getProfile().then(
       (p) => active && setProfile(p),
       // Never fall back to an empty form: saving it would overwrite the real profile.
-      (e: unknown) => active && setError(errorMessage(e)),
+      (e: unknown) => active && setError(failure(e)),
     );
     return () => {
       active = false;
@@ -153,8 +153,9 @@ function ProfileEditor() {
 }
 
 export function AppRoutes() {
-  const { loggedIn } = useSession();
+  const { loggedIn, restoreFailed } = useSession();
   const { t } = useI18n();
+  if (restoreFailed) return <ServerUnavailable />;
   return (
     <div className={loggedIn ? "shell" : "shell guest"}>
       <a href="#content" className="skip-link">

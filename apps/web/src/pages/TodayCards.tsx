@@ -2,9 +2,9 @@ import type { TrainingLoad, Workout } from "@buddy/api-client";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import { CheckIcon, CoachIcon, FoodIcon, ProgressIcon, TrainingIcon } from "../lib/icons";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { distanceText } from "./TrainingPage";
 
 /**
@@ -67,7 +67,7 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   useEffect(() => {
     let active = true;
@@ -82,7 +82,7 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
       (e: unknown) => {
         if (!active) return;
         setSession(null);
-        setError(errorMessage(e));
+        setError(failure(e));
         onDay(null);
       },
     );

@@ -23,6 +23,8 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    Languages: English and Macedonian. Shared wording lives in `@buddy/shared` (`SHARED_TEXT`), each app's
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
+   The web app keeps an error or status message on screen as what picks its text (`useMessage`,
+   `failure(e)`), not as the text, so it follows a language switch.
 2. **API** – FastAPI app in `services/api`, versioned under `/api/v1`, JWT auth, RFC 9457 errors.
 3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `meals` (food diary), `media` (photos), `recognition` (food on meal photos, no tables), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
 4. **Engines** – pure, deterministic science code in `science/`: nutrition targets, micronutrients, recovery nutrition, supplements, training load, readiness.
@@ -121,7 +123,9 @@ Accounts v2 (ADR-0011) lives in `identity`:
   `BUDDY_CORS_ORIGINS`, and `POST /account/delete` (privacy) clears the cookie through them. The
   phone app's bearer endpoints are unchanged; both use the same service (rotation, grace, theft
   detection). The web client keeps the access token in memory and restores the session on load
-  with a silent refresh, one tab at a time (Web Locks).
+  with a silent refresh, one tab at a time (Web Locks). Only a rejected refresh (401) means signed
+  out; when the server cannot be reached, fails or does not answer in 15 s, the app says so with "Try again" instead of
+  showing the login page.
 - Two-step login (ADR-0017): `identity/totp.py` is RFC 6238 (and RFC 4226) as pure functions,
   plus recovery codes. `identity_totp` holds the user's secret sealed with AES-256-GCM
   (`core/security.py` `seal`/`unseal`, the user id as associated data) under an HKDF sub-key of

@@ -1,5 +1,3 @@
-import { localToday } from "@buddy/shared";
-
 export type DayPart = "morning" | "afternoon" | "evening";
 
 /** Morning until noon, afternoon until 6 pm, evening after that (device time). */
@@ -32,19 +30,20 @@ export function momentText(at: Date, locale = "en-GB"): string {
 
 const SKIP_KEY = "buddy-checkin-skipped";
 
-/** True when the athlete chose "Not now" for today's check-in on this device. */
-export function checkinSkippedToday(now: Date = new Date()): boolean {
+/** True when the athlete chose "Not now" on this device for `day` (the server's today, which
+ * follows the profile's time zone, not the device's). */
+export function checkinSkippedOn(day: string): boolean {
   try {
-    return window.localStorage.getItem(SKIP_KEY) === localToday(now);
+    return window.localStorage.getItem(SKIP_KEY) === day;
   } catch {
     return false;
   }
 }
 
-/** Remember (or forget) "Not now" for today. One key, so old days never pile up. */
-export function skipCheckinToday(skip: boolean, now: Date = new Date()): void {
+/** Remember "Not now" for `day`, or forget it (null). One key, so old days never pile up. */
+export function skipCheckinOn(day: string | null): void {
   try {
-    if (skip) window.localStorage.setItem(SKIP_KEY, localToday(now));
+    if (day) window.localStorage.setItem(SKIP_KEY, day);
     else window.localStorage.removeItem(SKIP_KEY);
   } catch {
     // Not remembered: the check-in shows again after a reload, which is harmless.

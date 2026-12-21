@@ -2,9 +2,9 @@ import type { MfaMethod, MfaRequired } from "@buddy/api-client";
 import { ApiError } from "@buddy/api-client";
 import { useState, type FormEvent } from "react";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { momentText } from "../lib/greeting";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { CodeField, retryAfter, useCountdown } from "./AuthParts";
 
 /**
@@ -24,14 +24,14 @@ export function SecondFactor({
   intro: string;
   onSubmit: (mfaToken: string, method: MfaMethod, code: string) => Promise<void>;
   /** The step is gone: show the first step again with `message`. */
-  onExpired: (message: string) => void;
+  onExpired: (message: TextPick) => void;
   onBack: () => void;
 }) {
   const { t } = useI18n();
   const [lost, setLost] = useState(false);
   const [method, setMethod] = useState<MfaMethod>("totp");
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
   const recovery = method === "recovery_code";
@@ -52,12 +52,12 @@ export function SecondFactor({
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.code === "mfa_expired") {
-        onExpired(t.mfa.expired);
+        onExpired(({ t }) => t.mfa.expired);
         return;
       }
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
-      setError(e instanceof ApiError && e.code === "invalid_code" ? t.mfa.wrongCode : errorMessage(e));
+      setError(e instanceof ApiError && e.code === "invalid_code" ? ({ t }) => t.mfa.wrongCode : failure(e));
       setCode("");
     }
   }
@@ -120,7 +120,7 @@ function LostPhone({
   onDone,
 }: {
   mfaToken: string;
-  onExpired: (message: string) => void;
+  onExpired: (message: TextPick) => void;
   onBack: () => void;
   /** After starting: the step is used up, so leave it. */
   onDone: () => void;
@@ -128,7 +128,7 @@ function LostPhone({
   const { api } = useSession();
   const { t } = useI18n();
   const [eligibleAt, setEligibleAt] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
   async function start() {
@@ -138,10 +138,10 @@ function LostPhone({
       setEligibleAt(await api.startMfaRecovery(mfaToken));
     } catch (e) {
       if (e instanceof ApiError && e.code === "mfa_expired") {
-        onExpired(t.mfa.expired);
+        onExpired(({ t }) => t.mfa.expired);
         return;
       }
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }

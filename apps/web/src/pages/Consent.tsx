@@ -2,10 +2,10 @@ import type { Consent, ConsentPurpose, Consents } from "@buddy/api-client";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import { saveInProfile } from "../i18n/LanguageSwitcher";
 import type { Messages } from "../i18n/messages";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 
 /** The server's fixed `ai_recipient` values, by catalog key; any other value is a host name. */
 const RECIPIENTS: Record<string, keyof Messages["recipients"]> = {
@@ -30,14 +30,14 @@ export function useConsents() {
   const { api, loggedIn, healthConsentChanged } = useSession();
   const { locale } = useI18n();
   const [consents, setConsents] = useState<Consents | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   const load = useCallback(async () => {
     try {
       setConsents(await api.getConsents());
       setError(null);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }, [api]);
 
@@ -81,7 +81,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const { consents, error, reload, set } = useConsents();
   const [busy, setBusy] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useMessage();
   // Only gated pages remount when the consent comes back; Settings and the notice keep their state.
   const page = <Fragment key={consentEpoch}>{children}</Fragment>;
 
@@ -106,7 +106,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
     try {
       await set("health_data", true);
     } catch (e) {
-      setSaveError(errorMessage(e));
+      setSaveError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -176,7 +176,7 @@ export function ConsentCard({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   async function allow() {
     setBusy(true);
@@ -184,7 +184,7 @@ export function ConsentCard({
     try {
       await onAllow();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
       setBusy(false);
     }
   }

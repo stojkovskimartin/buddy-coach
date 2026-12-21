@@ -2,38 +2,46 @@ import type { Checkin, CheckinIn } from "@buddy/api-client";
 import { SCALE_VALUES, parseSleepHours, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { useI18n } from "../i18n";
-import { checkinSkippedToday, dayPart, skipCheckinToday } from "../lib/greeting";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, useMessage, type TextPick } from "../i18n";
+import { checkinSkippedOn, dayPart, skipCheckinOn } from "../lib/greeting";
+import { useSession } from "../lib/session";
 
-type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready" };
+type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready" };
 
 /**
  * Daily check-in: three taps, then today's readiness. Optional: "Not now" folds it away for the
- * day. Asks about the day so far after the morning. Reloads when the tab is shown again.
+ * server's today (`serverDay`); chosen while that day could not be loaded, it folds away on this
+ * page and is remembered for the day once it is known. Asks about the day so far after the morning. Reloads when the tab is shown again.
  */
 export function CheckinCard({
   onSaved,
   onToday,
   openRequest = 0,
+  serverDay,
 }: {
   onSaved?: () => void;
   /** Today's check-in (null: none yet) after each load and save. */
   onToday?: (checkin: Checkin | null) => void;
   /** A new value (a quick action) opens the form, even after "Not now", and focuses it. */
   openRequest?: number;
-} = {}) {
+  /** The athlete's today as the server counts it (the profile's time zone): undefined while
+   * loading (the card waits for it), null when it could not be loaded. */
+  serverDay: string | null | undefined;
+}) {
   const { api } = useSession();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [part, setPart] = useState(dayPart);
-  const [skipped, setSkipped] = useState(checkinSkippedToday);
+  const [skipped, setSkipped] = useState(() => typeof serverDay === "string" && checkinSkippedOn(serverDay));
+  /** "Not now" chosen while the server's day was unknown: remembered once it is known. */
+  const pendingSkip = useRef(false);
   const checkInButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const changedByClick = useRef(false);
   const [today, setToday] = useState<Checkin | null>(null);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [editing, setEditing] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useMessage();
   const request = useRef(0);
   const card = useRef<HTMLElement>(null);
   const [focusForm, setFocusForm] = useState(false);
@@ -50,9 +58,9 @@ export function CheckinCard({
       if (id !== request.current) return;
       // After a first successful load, a failed background refresh keeps what is on screen
       // (and anything being typed) and only reports the problem.
-      const message = errorMessage(e);
+      const message = failure(e);
       setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: message }));
-      setSaveError((current) => current ?? message);
+      setSaveError(message, true);
     }
   }, [api, onToday]);
 
@@ -62,7 +70,6 @@ export function CheckinCard({
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       setPart(dayPart());
-      setSkipped(checkinSkippedToday());
       void fetchToday();
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -78,8 +85,19 @@ export function CheckinCard({
   }, [skipped]);
 
   useEffect(() => {
+    // A new day (or the day becoming known) decides "Not now" again; never the device's day.
+    if (typeof serverDay !== "string") return;
+    if (pendingSkip.current) {
+      pendingSkip.current = false;
+      skipCheckinOn(serverDay);
+      setSkipped(true);
+    } else setSkipped(checkinSkippedOn(serverDay));
+  }, [serverDay]);
+
+  useEffect(() => {
     if (!openRequest) return;
-    skipCheckinToday(false);
+    pendingSkip.current = false;
+    skipCheckinOn(null);
     setSkipped(false);
     setFocusForm(true);
   }, [openRequest]);
@@ -94,13 +112,17 @@ export function CheckinCard({
   }, [focusForm, load, skipped]);
 
   function skip(value: boolean) {
-    skipCheckinToday(value);
+    const known = typeof serverDay === "string";
+    pendingSkip.current = value && !known;
+    if (!value) skipCheckinOn(null);
+    else if (known) skipCheckinOn(serverDay);
     changedByClick.current = true;
     setSkipped(value);
   }
 
   let body;
-  if (load.state === "loading") {
+  if (load.state === "loading" || (load.state === "ready" && !today && serverDay === undefined)) {
+    // Without today's check-in, wait for the server's day: it decides whether "Not now" holds.
     body = (
       <p className="muted">{t.loading}</p>
     );
@@ -109,7 +131,7 @@ export function CheckinCard({
     body = (
       <>
         <p role="alert" className="error">
-          {load.error}
+          {load.error(i18n)}
         </p>
         <button type="button" onClick={() => void fetchToday()}>
           {t.tryAgain}
@@ -201,7 +223,7 @@ export function CheckinForm({
   day?: string;
   onSaving: () => void;
   onSaved: (checkin: Checkin) => void;
-  onError: (message: string) => void;
+  onError: (message: TextPick) => void;
   /** Only for a new check-in: fold the card away for today. */
   onSkip?: () => void;
 }) {
@@ -238,7 +260,7 @@ export function CheckinForm({
       const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
       onSaved(saved);
     } catch (e) {
-      onError(errorMessage(e));
+      onError(failure(e));
     } finally {
       setBusy(false);
     }

@@ -12,8 +12,8 @@ import {
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { LocalizedError, useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { errorText, failure, LocalizedError, useI18n, useMessage } from "../i18n";
+import { useSession } from "../lib/session";
 import { PhotoStrip } from "./Photos";
 import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
 
@@ -37,7 +37,7 @@ export function FoodPage() {
   const [picked, setPicked] = useState(""); // "" = today in the athlete's time zone
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const request = useRef(0);
   const status = useRecognitionStatus();
   const [recognising, setRecognising] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export function FoodPage() {
       setTargets(t);
       setError(null);
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id === request.current) setError(failure(e));
     }
   }, [api, picked]);
 
@@ -71,7 +71,7 @@ export function FoodPage() {
       await api.deleteMeal(entry.id);
       await load();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }
 
@@ -205,13 +205,15 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
 
 function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: Prefill | null }) {
   const { api } = useSession();
-  const { t, s, locale } = useI18n();
+  const { t, s } = useI18n();
   // Open Food Facts errors are English; other languages show their own text.
   const lookup = async <T,>(action: () => Promise<T>) => {
     try {
       return await action();
     } catch (e) {
-      throw locale === "en" ? e : new LocalizedError(t.food.searchUnavailable);
+      throw new LocalizedError(({ t, locale }) =>
+        locale === "en" ? errorText(e, locale) : t.food.searchUnavailable,
+      );
     }
   };
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
@@ -222,7 +224,7 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
   const [grams, setGrams] = useState("100");
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -230,7 +232,7 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
     try {
       await action();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -270,7 +272,7 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
     event.preventDefault();
     void run(async () => {
       const found = await lookup(() => foodByBarcode(barcode.trim(), fetch));
-      if (!found) throw new LocalizedError(t.food.noBarcode);
+      if (!found) throw new LocalizedError(({ t }) => t.food.noBarcode);
       setResults(null);
       setFood(found);
     });
@@ -279,7 +281,7 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
   const add = (event: FormEvent) => {
     event.preventDefault();
     const g = parseGrams(grams);
-    if (!food || g === null) return setError(t.food.gramsError);
+    if (!food || g === null) return setError(({ t }) => t.food.gramsError);
     void run(async () => {
       await api.logMeal({
         meal,
@@ -431,7 +433,7 @@ function ManualFood({
     carbs_g: "",
     fat_g: "",
   });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -444,7 +446,7 @@ function ManualFood({
       fat_g: parseAmount(fields.fat_g || "0"),
     };
     if (!fields.name.trim() || grams === null || Object.values(values).some((v) => v === null)) {
-      return setError(t.food.manualError);
+      return setError(({ t }) => t.food.manualError);
     }
     setBusy(true);
     setError(null);
@@ -457,7 +459,7 @@ function ManualFood({
       });
       await onDone();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }

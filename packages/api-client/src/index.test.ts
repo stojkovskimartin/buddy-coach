@@ -983,7 +983,7 @@ describe("BuddyClient with the web cookie session", () => {
     });
     const client = cookieClient(api);
 
-    await expect(client.restoreSession()).resolves.toBe(true);
+    await expect(client.restoreSession()).resolves.toBe("active");
     await client.listGoals();
 
     expect(api.calls[0]?.credentials).toBe("include");
@@ -995,18 +995,25 @@ describe("BuddyClient with the web cookie session", () => {
     const api = fakeApi({
       "POST /api/v1/auth/web/session/refresh": () => json(401, { code: "unauthenticated", detail: "No session." }),
     });
-    await expect(cookieClient(api).restoreSession()).resolves.toBe(false);
+    await expect(cookieClient(api).restoreSession()).resolves.toBe("none");
   });
 
-  it("has no session when the server cannot be reached, without ending it", async () => {
+  it("does not know the session when the server cannot be reached, without ending it", async () => {
     const onSessionExpired = vi.fn();
     const api = fakeApi({
       "POST /api/v1/auth/web/session/refresh": () => {
         throw new TypeError("network down");
       },
     });
-    await expect(cookieClient(api, onSessionExpired).restoreSession()).resolves.toBe(false);
+    await expect(cookieClient(api, onSessionExpired).restoreSession()).resolves.toBe("unavailable");
     expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("does not know the session when the server fails", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/web/session/refresh": () => json(503, { code: "unavailable", detail: "Down." }),
+    });
+    await expect(cookieClient(api).restoreSession()).resolves.toBe("unavailable");
   });
 
   it("refreshes with the cookie once for parallel 401s and retries them", async () => {
@@ -1049,7 +1056,7 @@ describe("BuddyClient with the web cookie session", () => {
     const client = cookieClient(api, onSessionExpired);
     await client.login("a@b.ch", "long-password");
 
-    await expect(client.restoreSession()).resolves.toBe(false);
+    await expect(client.restoreSession()).resolves.toBe("unavailable");
     await expect(client.listGoals()).rejects.toMatchObject({ status: 401 });
 
     expect(onSessionExpired).not.toHaveBeenCalled();
@@ -1079,7 +1086,7 @@ describe("BuddyClient with the web cookie session", () => {
     vi.stubGlobal("navigator", { locks: { request } });
     try {
       const api = fakeApi({ "POST /api/v1/auth/web/session/refresh": () => json(200, access(2)) });
-      await expect(cookieClient(api).restoreSession()).resolves.toBe(true);
+      await expect(cookieClient(api).restoreSession()).resolves.toBe("active");
       expect(request).toHaveBeenCalledWith("buddy-coach-session", expect.any(Function));
     } finally {
       vi.unstubAllGlobals();

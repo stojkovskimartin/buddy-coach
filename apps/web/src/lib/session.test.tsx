@@ -2,9 +2,11 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createDefaultApi, SessionProvider, useSession, type CoachApi } from "./session";
+import type { SessionRestore } from "@buddy/api-client";
 
-function fakeApi(restored: boolean | Promise<boolean>): CoachApi {
+import { createDefaultApi, RESTORE_TIMEOUT_MS, SessionProvider, useSession, type CoachApi } from "./session";
+
+function fakeApi(restored: SessionRestore | Promise<SessionRestore>): CoachApi {
   return {
     restoreSession: vi.fn(async () => restored),
     forgetAccessToken: vi.fn(),
@@ -13,7 +15,13 @@ function fakeApi(restored: boolean | Promise<boolean>): CoachApi {
 }
 
 function Status() {
-  const { loggedIn, logout } = useSession();
+  const { loggedIn, logout, restoreFailed, retrySession } = useSession();
+  if (restoreFailed)
+    return (
+      <button type="button" disabled={restoreFailed === "retrying"} onClick={retrySession}>
+        Retry
+      </button>
+    );
   return (
     <>
       <p>{loggedIn ? "signed in" : "signed out"}</p>
@@ -28,8 +36,8 @@ afterEach(() => window.localStorage.clear());
 
 describe("web session", () => {
   it("restores the session with a silent refresh on load and shows nothing until it answers", async () => {
-    let answer: (value: boolean) => void = () => undefined;
-    const api = fakeApi(new Promise<boolean>((resolve) => (answer = resolve)));
+    let answer: (value: SessionRestore) => void = () => undefined;
+    const api = fakeApi(new Promise<SessionRestore>((resolve) => (answer = resolve)));
     render(
       <SessionProvider api={api}>
         <Status />
@@ -37,25 +45,71 @@ describe("web session", () => {
     );
 
     expect(screen.queryByText(/signed/)).not.toBeInTheDocument();
-    await act(async () => answer(true));
+    await act(async () => answer("active"));
     expect(screen.getByText("signed in")).toBeInTheDocument();
     expect(api.restoreSession).toHaveBeenCalledOnce();
   });
 
   it("is signed out when the browser has no session", async () => {
     render(
-      <SessionProvider api={fakeApi(false)}>
+      <SessionProvider api={fakeApi("none")}>
         <Status />
       </SessionProvider>,
     );
     expect(await screen.findByText("signed out")).toBeInTheDocument();
   });
 
+  it("is not signed out when the server cannot be reached, and asks again on retry", async () => {
+    const api = fakeApi("unavailable");
+    render(
+      <SessionProvider api={api}>
+        <Status />
+      </SessionProvider>,
+    );
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByText(/signed/)).not.toBeInTheDocument();
+
+    vi.mocked(api.restoreSession).mockResolvedValueOnce("active");
+    await userEvent.click(retry);
+    expect(await screen.findByText("signed in")).toBeInTheDocument();
+    expect(api.restoreSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts a restore without an answer in time as unreachable", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <SessionProvider api={fakeApi(new Promise<SessionRestore>(() => undefined))}>
+          <Status />
+        </SessionProvider>,
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(RESTORE_TIMEOUT_MS - 1));
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(screen.queryByText(/signed/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts a failed restore call as unreachable, not as signed out", async () => {
+    const api = fakeApi("none");
+    vi.mocked(api.restoreSession).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(
+      <SessionProvider api={api}>
+        <Status />
+      </SessionProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByText("signed out")).not.toBeInTheDocument();
+  });
+
   it("tells the other tabs on logout", async () => {
     const otherTab = new BroadcastChannel("buddy-coach-session");
     const heard = new Promise((resolve) => (otherTab.onmessage = (event) => resolve(event.data)));
     render(
-      <SessionProvider api={fakeApi(true)}>
+      <SessionProvider api={fakeApi("active")}>
         <Status />
       </SessionProvider>,
     );
@@ -66,7 +120,7 @@ describe("web session", () => {
   });
 
   it("logs out and forgets this tab's access token when another tab logs out", async () => {
-    const api = fakeApi(true);
+    const api = fakeApi("active");
     render(
       <SessionProvider api={api} initiallyLoggedIn>
         <Status />
