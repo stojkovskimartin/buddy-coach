@@ -30,6 +30,7 @@ import {
   type ProfileIn,
   type ProviderStatus,
   type Recognition,
+  type SessionRestore,
   type RecognitionStatus,
   type SyncResult,
   type SyncRun,
@@ -70,7 +71,7 @@ export interface CoachApi {
   verifyBackupEmail(code: string): Promise<void>;
   removeBackupEmail(password: string, code?: string): Promise<void>;
   /** Whether the browser has a session (a silent refresh with the httpOnly cookie). */
-  restoreSession(): Promise<boolean>;
+  restoreSession(): Promise<SessionRestore>;
   /** Drop the in-memory access token (another tab logged out). */
   forgetAccessToken(): void;
   logout(): Promise<void>;
@@ -165,6 +166,11 @@ interface SessionValue {
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
   notice: SessionNotice | null;
+  /** The silent refresh on load could not reach the server (offline, a server error), so whether
+   * a session exists is not known: "failed", or "retrying" while `retrySession` asks again. Only a
+   * rejected session (401) means logged out. */
+  restoreFailed: "failed" | "retrying" | null;
+  retrySession(): void;
   /** The health-data consent as this tab last learnt it: false after a call was refused for
    * want of it (403 `consent_required`) or after a withdrawal, true after it was given, null
    * when only the consents loaded from the server know (`ConsentGate`). */
@@ -204,6 +210,8 @@ export function SessionProvider({
   /** null until the silent refresh on load has answered. */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(initiallyLoggedIn ?? null);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
+  const [restoreFailed, setRestoreFailed] = useState<"failed" | "retrying" | null>(null);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
   const [consentEpoch, setConsentEpoch] = useState(0);
   const client = useMemo(
@@ -226,14 +234,25 @@ export function SessionProvider({
     let current = true;
     client
       .restoreSession()
-      .catch(() => false)
-      .then((restored) => {
-        if (current) setLoggedIn((known) => known ?? restored);
+      .catch((): SessionRestore => "unavailable")
+      .then((outcome) => {
+        if (!current) return;
+        if (outcome === "unavailable") {
+          setRestoreFailed("failed"); // never the login page: the session may still exist
+          return;
+        }
+        setRestoreFailed(null);
+        setLoggedIn((known) => known ?? outcome === "active");
       });
     return () => {
       current = false;
     };
-  }, [client, initiallyLoggedIn]);
+  }, [client, initiallyLoggedIn, restoreAttempt]);
+
+  const retrySession = useCallback(() => {
+    setRestoreFailed("retrying");
+    setRestoreAttempt((attempt) => attempt + 1);
+  }, []);
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -316,14 +335,32 @@ export function SessionProvider({
       logout,
       deleteAccount,
       notice,
+      restoreFailed: loggedIn === null ? restoreFailed : null,
+      retrySession,
       healthConsent,
       consentEpoch,
       healthConsentChanged,
     }),
-    [client, loggedIn, login, completeMfa, register, verify, logout, deleteAccount, notice, healthConsent, consentEpoch, healthConsentChanged],
+    [
+      client,
+      loggedIn,
+      login,
+      completeMfa,
+      register,
+      verify,
+      logout,
+      deleteAccount,
+      notice,
+      restoreFailed,
+      retrySession,
+      healthConsent,
+      consentEpoch,
+      healthConsentChanged,
+    ],
   );
-  // Nothing is shown until the session is known, so a signed-in reload never flashes the login page.
-  if (loggedIn === null) return null;
+  // Nothing is shown until the session is known, so a signed-in reload never flashes the login
+  // page; when the server could not be reached, the app shows that instead (`restoreFailed`).
+  if (loggedIn === null && restoreFailed === null) return null;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -39,3 +39,18 @@ test("is signed out after logging out and reloading", async ({ page, context }) 
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test("shows an unreachable server on a reload instead of the login page, and retries", async ({ page }) => {
+  await newAthlete(page, "offline");
+
+  await page.route("**/api/v1/auth/web/session/refresh", (route) => route.abort("internetdisconnected"));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Can't reach Buddy Coach" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("You may be offline");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toHaveCount(0);
+
+  await page.unroute("**/api/v1/auth/web/session/refresh");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+});

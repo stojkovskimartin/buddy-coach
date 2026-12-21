@@ -1,8 +1,8 @@
 import type { MfaRequired } from "@buddy/api-client";
 import { useState, type FormEvent } from "react";
 
-import { useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, useMessage } from "../i18n";
+import { useSession } from "../lib/session";
 import {
   CodeField,
   PasswordField,
@@ -32,7 +32,7 @@ export function ForgotPassword({
   const { t, locale } = useI18n();
   const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
 
@@ -46,7 +46,7 @@ export function ForgotPassword({
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -85,8 +85,8 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   const { t, locale } = useI18n();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useMessage();
+  const [status, setStatus] = useMessage();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
   const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
@@ -109,7 +109,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
-      setError(errorMessage(e));
+      setError(failure(e));
       setBusy(false);
     }
   }
@@ -119,11 +119,11 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
     setStatus(null);
     try {
       await api.forgotPassword(email, locale);
-      setStatus(t.reset.resent);
+      setStatus(({ t }) => t.reset.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
       startResendWait(retryAfter(e) ?? 0);
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }
 

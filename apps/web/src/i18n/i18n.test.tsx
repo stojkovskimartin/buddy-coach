@@ -27,7 +27,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
     login: vi.fn(async () => {
       throw new ApiError(401, "unauthenticated", "Email or password is incorrect.");
     }),
-    restoreSession: vi.fn(async () => false),
+    restoreSession: vi.fn(async () => "none" as const),
     mfaStatus: vi.fn(async () => ({ totp: false, recovery_codes_left: 0 })),
     forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
@@ -381,6 +381,48 @@ describe("error texts", () => {
     expect(errorText(limit, "en")).toBe("At most 20 meal photos per day. Try again tomorrow.");
     expect(errorText(limit, "mk")).toBe(MESSAGES.mk.errors.photo_quota_exceeded);
     expect(MESSAGES.mk.errors.photo_quota_exceeded).toMatch(/фотографии/);
+  });
+});
+
+describe("switching the language", () => {
+  it("shows a login error already on screen in the new language", async () => {
+    renderIn("/login", api(), false);
+    await userEvent.type(screen.getByLabelText("Email"), "a@b.mk");
+    await userEvent.type(screen.getByLabelText("Password"), "wrong");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Email or password is incorrect.");
+
+    await userEvent.click(screen.getByRole("radio", { name: "Македонски" }));
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Е-поштата или лозинката не се точни");
+    expect(alert).not.toHaveTextContent("incorrect");
+  });
+
+  it("shows a failed card and a form message already on screen in the new language", async () => {
+    const client = api({
+      getTodayCheckin: vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+    });
+    renderIn("/", client, true);
+    const checkin = await screen.findByRole("region", { name: /How do you feel this morning|How is your day going|How was your day/ });
+    expect(await within(checkin).findByRole("alert")).toHaveTextContent("Failed to fetch");
+    const weight = screen.getByRole("region", { name: "Weight" });
+    await userEvent.type(within(weight).getByLabelText("Weight now (kg)"), "5");
+    await userEvent.click(within(weight).getByRole("button", { name: "Save weight" }));
+    expect(within(weight).getByRole("alert")).toHaveTextContent("Enter a weight between 30 and 300 kg.");
+
+    await userEvent.click(screen.getAllByRole("radio", { name: "Македонски" })[0]!);
+
+    expect(within(checkin).getByRole("alert")).toHaveTextContent(MESSAGES.mk.errors.network);
+    expect(within(weight).getByRole("alert")).toHaveTextContent("Внеси тежина помеѓу 30 и 300 кг.");
+  });
+
+  it("shows the unreachable server in Macedonian", async () => {
+    window.history.pushState({}, "", "/");
+    render(<App api={api({ restoreSession: vi.fn(async () => "unavailable" as const) })} locale="mk" />);
+    expect(await screen.findByRole("heading", { name: "Buddy Coach не е достапен" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Можеби си офлајн");
+    expect(screen.getByRole("button", { name: "Обиди се повторно" })).toBeInTheDocument();
   });
 });
 

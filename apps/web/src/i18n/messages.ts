@@ -32,6 +32,11 @@ const en = {
   dateLocale: "en-GB",
   loading: "Loading…",
   tryAgain: "Try again",
+  unavailable: {
+    title: "Can't reach Buddy Coach",
+    text: "You may be offline, or the server is not answering right now. Nothing is lost: try again in a moment.",
+    checking: "Checking…",
+  },
   delete: "Delete",
   close: "Close",
   cancel: "Cancel",
@@ -753,6 +758,11 @@ const mk: Messages = {
   dateLocale: "mk-MK",
   loading: "Се вчитува…",
   tryAgain: "Обиди се повторно",
+  unavailable: {
+    title: "Buddy Coach не е достапен",
+    text: "Можеби си офлајн или серверот моментално не одговара. Ништо не е изгубено: обиди се повторно за момент.",
+    checking: "Се проверува…",
+  },
   delete: "Избриши",
   close: "Затвори",
   cancel: "Откажи",

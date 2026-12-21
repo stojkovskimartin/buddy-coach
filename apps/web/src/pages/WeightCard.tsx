@@ -2,23 +2,24 @@ import type { WeightHistory } from "@buddy/api-client";
 import { mkNumber, parseWeightKg, scaleSeries } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, useMessage, type TextPick } from "../i18n";
+import { useSession } from "../lib/session";
 
 const CHART = { width: 560, height: 140 };
 const RECENT = 5;
 
-type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready"; history: WeightHistory };
+type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready"; history: WeightHistory };
 
 /** Latest weight, its 90-day trend, quick entry and the last few measurements. */
 export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null) => void } = {}) {
   const { api } = useSession();
-  const { t, s, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, s, locale } = i18n;
   const kg = (value: number) => (locale === "mk" ? mkNumber(value.toFixed(1)) : value.toFixed(1));
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const request = useRef(0);
 
   const fetchHistory = useCallback(async () => {
@@ -30,7 +31,7 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
       onLatestDay?.(history.weights[0]?.day ?? null);
     } catch (e) {
       if (id === request.current)
-        setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: errorMessage(e) }));
+        setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: failure(e) }));
     }
   }, [api, onLatestDay]);
 
@@ -52,7 +53,7 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
       await fetchHistory();
       return true;
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
       return false;
     } finally {
       setBusy(false);
@@ -63,7 +64,7 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
     event.preventDefault();
     const weight_kg = parseWeightKg(text);
     if (weight_kg === null) {
-      setError(s.weightInputError);
+      setError(({ s }) => s.weightInputError);
       return;
     }
     if (await change(() => api.logWeight({ weight_kg }))) setText("");
@@ -76,7 +77,7 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
     body = (
       <>
         <p role="alert" className="error">
-          {load.error}
+          {load.error(i18n)}
         </p>
         <button type="button" onClick={() => void fetchHistory()}>
           {t.tryAgain}

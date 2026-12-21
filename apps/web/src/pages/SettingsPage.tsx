@@ -3,10 +3,10 @@ import { localToday } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { saveFile } from "../lib/saveFile";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
 import { findConsent, recipientLabel, useConsents } from "./Consent";
 import { useRecognitionStatus } from "./Recognition";
@@ -53,7 +53,7 @@ function PrivacyCard() {
   const { consents, error, set } = useConsents();
   const status = useRecognitionStatus();
   const [busy, setBusy] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useMessage();
   const ai = findConsent(consents, "ai_coach");
   const allowed = ai?.current === true;
   const photos = findConsent(consents, "food_photos_ai");
@@ -68,7 +68,7 @@ function PrivacyCard() {
     try {
       await set(purpose, granted);
     } catch (e) {
-      setSaveError(errorMessage(e));
+      setSaveError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -169,7 +169,7 @@ function ExportCard() {
   const { api } = useSession();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   async function download() {
     setBusy(true);
@@ -177,7 +177,7 @@ function ExportCard() {
     try {
       saveFile(await api.exportArchive(), `buddy-coach-export-${localToday()}.zip`);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -205,7 +205,7 @@ function DeleteCard() {
   const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -214,7 +214,7 @@ function DeleteCard() {
     try {
       await deleteAccount(password); // on success the login page takes over
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
       setBusy(false);
     }
   }

@@ -1,5 +1,5 @@
 import { MESSAGES } from "../i18n/messages";
-import { checkinSkippedToday, dayPart, shortDay, skipCheckinToday } from "./greeting";
+import { checkinSkippedOn, dayPart, shortDay, skipCheckinOn } from "./greeting";
 
 afterEach(() => window.localStorage.clear());
 
@@ -25,13 +25,11 @@ it("shows an ISO day as that day in every time zone", () => {
   expect(shortDay("2026-11-20", "mk-MK")).toMatch(/20/);
 });
 
-it("remembers 'Not now' for today only", () => {
-  const today = new Date(2026, 10, 20, 9);
-  const tomorrow = new Date(2026, 10, 21, 9);
-  expect(checkinSkippedToday(today)).toBe(false);
-  skipCheckinToday(true, today);
-  expect(checkinSkippedToday(today)).toBe(true);
-  expect(checkinSkippedToday(tomorrow)).toBe(false);
-  skipCheckinToday(false, today);
-  expect(checkinSkippedToday(today)).toBe(false);
+it("remembers 'Not now' for the given day only", () => {
+  expect(checkinSkippedOn("2026-11-20")).toBe(false);
+  skipCheckinOn("2026-11-20");
+  expect(checkinSkippedOn("2026-11-20")).toBe(true);
+  expect(checkinSkippedOn("2026-11-21")).toBe(false);
+  skipCheckinOn(null);
+  expect(checkinSkippedOn("2026-11-20")).toBe(false);
 });

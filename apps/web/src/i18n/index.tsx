@@ -68,8 +68,41 @@ export function useI18n(): I18n {
 
 type ErrorCode = keyof Messages["errors"];
 
-/** A failure whose text is already in the user's language (e.g. "no food with this barcode"). */
-export class LocalizedError extends Error {}
+/** Picks a text in the language shown; kept instead of the text, so a message already on screen
+ * follows a language switch. */
+export type TextPick = (i18n: { t: Messages; s: SharedText; locale: Locale }) => string;
+
+function textsIn(locale: Locale) {
+  return { t: MESSAGES[locale], s: SHARED_TEXT[locale], locale };
+}
+
+/** A failure with its own wording in the app's texts (e.g. "no food with this barcode"). */
+export class LocalizedError extends Error {
+  constructor(readonly pick: TextPick) {
+    super(pick(textsIn("en")));
+  }
+}
+
+/** The text of a failure, picked in the language shown. */
+export function failure(error: unknown): TextPick {
+  return ({ locale }) => errorText(error, locale);
+}
+
+/**
+ * An error or status message for the screen: the text is picked when rendered, so it follows a
+ * language switch. Set a `TextPick` (`failure(e)` for a thrown value), or null to clear it;
+ * `unlessShown` keeps a message already on screen.
+ */
+export function useMessage(): [string | null, (pick: TextPick | null, unlessShown?: boolean) => void] {
+  const { locale } = useI18n();
+  const [shown, setShown] = useState<{ pick: TextPick } | null>(null);
+  const set = useCallback(
+    (pick: TextPick | null, unlessShown = false) =>
+      setShown((current) => (unlessShown && current ? current : pick ? { pick } : null)),
+    [],
+  );
+  return [shown ? shown.pick(textsIn(locale)) : null, set];
+}
 
 /** Server codes that mean the same to the user as one of the translated codes. */
 const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed" };
@@ -80,7 +113,7 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
  */
 export function errorText(error: unknown, locale: Locale = current): string {
   const errors = MESSAGES[locale].errors;
-  if (error instanceof LocalizedError) return error.message;
+  if (error instanceof LocalizedError) return error.pick(textsIn(locale));
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
     const code = SAME_AS[error.code] ?? error.code;

@@ -3,8 +3,8 @@ import { PROFILE_LIMITS as L, maxBirthYear } from "@buddy/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useI18n } from "../i18n";
-import { errorMessage, useSession } from "../lib/session";
+import { failure, useI18n, useMessage } from "../i18n";
+import { useSession } from "../lib/session";
 
 /** Form state keeps text, so body data starts empty instead of with made-up numbers. */
 interface FormState {
@@ -55,7 +55,7 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
   const { api } = useSession();
   const navigate = useNavigate();
   const [form, setForm] = useState<FormState>(() => toForm(initial));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -70,7 +70,7 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
       await api.saveProfile(toProfile(form, initial, locale));
       navigate("/");
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }

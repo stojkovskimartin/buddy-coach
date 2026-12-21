@@ -37,6 +37,23 @@ test("switches the theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("colours the browser bar for the chosen theme", async ({ page }) => {
+  await newAthlete(page, "theme-color");
+  await page.goto("/settings");
+  const main = page.getByRole("main");
+  const barColours = () =>
+    page.locator('meta[name="theme-color"]').evaluateAll((metas) => metas.map((m) => m.getAttribute("content")));
+  await expect.poll(barColours).toEqual(["#f4f6f5", "#0c1311"]); // one per device scheme
+
+  await main.getByRole("radio", { name: "Dark" }).check();
+  await expect.poll(barColours).toEqual(["#0c1311", "#0c1311"]);
+  await page.reload();
+  await expect.poll(barColours).toEqual(["#0c1311", "#0c1311"]); // before the first paint, too
+
+  await page.getByRole("main").getByRole("radio", { name: "System" }).check();
+  await expect.poll(barColours).toEqual(["#f4f6f5", "#0c1311"]);
+});
+
 test("downloads my data as one ZIP file", async ({ page }) => {
   const email = await newAthlete(page, "export");
   await page.goto("/settings");

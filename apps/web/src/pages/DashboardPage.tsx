@@ -1,10 +1,10 @@
 import type { Checkin, Goal, GoalIn } from "@buddy/api-client";
-import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, localToday, weighedToday } from "@buddy/shared";
+import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import { dayPart, longDate, shortDay } from "../lib/greeting";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
 import { TargetsCard } from "./TargetsCard";
 import { QuickActions, SessionCard } from "./TodayCards";
@@ -57,6 +57,7 @@ export function DashboardPage() {
             onSaved={() => setHistoryVersion((v) => v + 1)}
             onToday={setCheckin}
             openRequest={openCheckin}
+            serverDay={serverToday}
           />
           <SessionCard version={sessionVersion} onDay={setServerToday} />
           <TargetsCard />
@@ -64,7 +65,7 @@ export function DashboardPage() {
         <div className="stack">
           <GoalsCard />
           <WeightCard onLatestDay={setWeighedOn} />
-          <HistoryCard version={historyVersion} />
+          <HistoryCard version={historyVersion} today={serverToday} />
         </div>
       </div>
     </main>
@@ -78,7 +79,7 @@ function GoalsCard() {
   const { api } = useSession();
   const { t } = useI18n();
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [adding, setAdding] = useState(false);
   const [tab, setTab] = useState<GoalTab>("active");
   const [confirming, setConfirming] = useState<Goal | null>(null);
@@ -90,7 +91,7 @@ function GoalsCard() {
       setGoals(await api.listGoals());
       setError(null);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }, [api]);
 
@@ -111,7 +112,7 @@ function GoalsCard() {
       setConfirming(null);
       await load();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -245,28 +246,29 @@ function GoalsCard() {
   );
 }
 
-/** The last week's check-ins: only days with one, newest first. */
-function HistoryCard({ version }: { version: number }) {
+/** The last week's check-ins up to the server's today (null while unknown: nothing is loaded,
+ * never the device's day): only days with one, newest first. */
+function HistoryCard({ version, today }: { version: number; today: string | null }) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [days, setDays] = useState<Checkin[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   useEffect(() => {
+    if (today === null) return;
     let active = true;
-    const to = localToday();
-    api.listCheckins({ from: daysBefore(to, HISTORY_DAYS - 1), to }).then(
+    api.listCheckins({ from: daysBefore(today, HISTORY_DAYS - 1), to: today }).then(
       (checkins) => {
         if (!active) return;
         setDays([...checkins].sort((a, b) => b.day.localeCompare(a.day)));
         setError(null);
       },
-      (e: unknown) => active && setError(errorMessage(e)),
+      (e: unknown) => active && setError(failure(e)),
     );
     return () => {
       active = false;
     };
-  }, [api, version]);
+  }, [api, version, today]);
 
   return (
     <section className="card" aria-labelledby="history-title">
@@ -312,7 +314,7 @@ function NewGoalForm({
   const [targetWeight, setTargetWeight] = useState("");
   const [distance, setDistance] = useState("");
   const [makeMain, setMakeMain] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const titleInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => titleInput.current?.focus(), []);
@@ -347,7 +349,7 @@ function NewGoalForm({
       setMakeMain(null);
       await onCreated();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }
 

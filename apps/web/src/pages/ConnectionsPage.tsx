@@ -10,7 +10,7 @@ import { INTL_LOCALE, SOURCE_NAME, type Locale, type UnavailableSource } from "@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
 import { QrCode } from "./QrCode";
@@ -44,9 +44,9 @@ export function ConnectionsPage() {
   const [workouts, setWorkouts] = useState<WorkoutSourceSummary[] | null>(null);
   const [accounts, setAccounts] = useState<ProviderStatus[]>([]);
   const [weights, setWeights] = useState<WeightSourceSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [fitMessage, setFitMessage] = useState<string | null>(null);
+  const [error, setError] = useMessage();
+  const [message, setMessage] = useMessage();
+  const [fitMessage, setFitMessage] = useMessage();
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -58,7 +58,7 @@ export function ConnectionsPage() {
       setWeights(s);
       setAccounts(a);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     }
   }, [api]);
 
@@ -72,15 +72,16 @@ export function ConnectionsPage() {
     if (!file) return;
     setFitMessage(null);
     if (!file.name.toLowerCase().endsWith(".fit"))
-      return setError(t.connections.notFit);
-    if (file.size > MAX_FIT_BYTES) return setError(t.connections.fitTooBig);
+      return setError(({ t }) => t.connections.notFit);
+    if (file.size > MAX_FIT_BYTES) return setError(({ t }) => t.connections.fitTooBig);
     setUploading(true);
     setError(null);
     try {
-      setFitMessage(`${s.importText(await api.uploadFit(file))}.`);
+      const imported = await api.uploadFit(file);
+      setFitMessage(({ s }) => `${s.importText(imported)}.`);
       await load();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setUploading(false);
     }
@@ -96,11 +97,13 @@ export function ConnectionsPage() {
         window.location.assign(await api.connectIntegration(provider));
         return;
       }
-      if (action === "sync") setMessage(`${s.syncText(await api.syncIntegration(provider), DATA[provider])}.`);
-      else await api.disconnectIntegration(provider);
+      if (action === "sync") {
+        const synced = await api.syncIntegration(provider);
+        setMessage(({ s }) => `${s.syncText(synced, DATA[provider])}.`);
+      } else await api.disconnectIntegration(provider);
       await load();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
       await load(); // a failed sync changes the status
     } finally {
       setBusy(false);
@@ -115,9 +118,9 @@ export function ConnectionsPage() {
     try {
       const updated = await api.setIntegrationImports(provider, kinds);
       setAccounts((all) => all.map((a) => (a.provider === provider ? updated : a)));
-      setMessage(updated.imports.length ? t.connections.importsSaved : t.connections.paused);
+      setMessage(({ t }) => (updated.imports.length ? t.connections.importsSaved : t.connections.paused));
     } catch (e) {
-      setError(errorMessage(e));
+      setError(failure(e));
     } finally {
       setBusy(false);
     }
@@ -306,14 +309,14 @@ function History({ provider, version }: { provider: IntegrationProvider; version
   const { t, s, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [runs, setRuns] = useState<SyncRun[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
 
   useEffect(() => {
     if (!open) return;
     let current = true;
     api.integrationRuns(provider).then(
       (r) => current && setRuns(r),
-      (e: unknown) => current && setError(errorMessage(e)),
+      (e: unknown) => current && setError(failure(e)),
     );
     return () => {
       current = false;

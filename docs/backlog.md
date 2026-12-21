@@ -26,12 +26,10 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Direct accounts: webhooks and background sync, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
 | Photos: S3-compatible storage with pre-signed URLs, one avatar per user enforced in the database (the per-user quota is done: #65) | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
-| Web: the browser bar colour (`theme-color`) follows the device, not a theme chosen in the app | #52 review | With Settings |
-| Web: the dashboard's "Recent days" range and the check-in's "Not now" use the device's day; the server's "today" follows the profile's time zone, so a device in another zone can be a day off | #53 review | With Settings (time zone) |
 | Coach: router keywords in Macedonian (Macedonian questions go to the Head Coach); a native speaker reviews the Macedonian safety patterns and replies | #54 review | With the Macedonian UI |
 | Safety Guard: dose patterns are slow on very long runs of digits (5,000 digits take seconds; already so before #54); cap the checked length or bound the number patterns | #54 review | Before public launch |
 | Macedonian: the reasons under today's food targets come from the server in English; send codes and translate them in the apps. Product names from Open Food Facts stay as the database has them | #55 | With the target engine's next change |
-| Web: an error or status message already on screen stays in the old language after switching; the next one uses the new language | #55 review | When it bites |
+| Web: a coach reply that failed, a failed food recognition and the connection callback's result keep the language they were shown in (the other error and status messages follow a switch, #79) | #79 | When it bites |
 | Phone: Macedonian dates use Intl `mk-MK`, which Hermes on Android may lack; check or fall back to month names from the catalog in the phone PR | #55 review | Languages on the phone |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Units (imperial) in Settings | #57 review | With Settings |
@@ -49,7 +47,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: remove the read fallback for plain JPEGs (`photo_plaintext_read`, `BUDDY_MEDIA_READ_PLAINTEXT`) once the server runs with it off | #65 | Next media change |
 | Photos: media key rotation (a second key id, `encrypt-photos` re-encrypting to the new key, the old key kept until done) | #65 | Before beta |
 | Photos: the daily limits count the photos kept for that day, so deleting one frees its place, and the avatar limit (10) never binds because a new avatar replaces the old one; count uploads (a small table per user and day) if this is abused | #65 | When it bites |
-| Web: a reload while offline shows the login page (the silent refresh cannot reach the API and counts as "no session"); show an offline notice and retry instead | #67 review | When it bites |
 | Passkeys (WebAuthn) as a second factor on the web; on the phone they need a paid Apple developer account | #72, ADR-0017 | Next 12.9 PR |
 | Device list (active sessions with "log out this device") – waits for an owner decision | #72 | Product decision |
 | Second factor: pending (unconfirmed) authenticator secrets stay until the next setup or account deletion; purge them nightly after a day | #72 | When it bites |

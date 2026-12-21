@@ -34,7 +34,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
-import { skipCheckinToday } from "./lib/greeting";
+import { skipCheckinOn } from "./lib/greeting";
 import type { CoachApi } from "./lib/session";
 
 const PROFILE: Profile = {
@@ -138,7 +138,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     setBackupEmail: vi.fn(async () => undefined),
     verifyBackupEmail: vi.fn(async () => undefined),
     removeBackupEmail: vi.fn(async () => undefined),
-    restoreSession: vi.fn(async () => false),
+    restoreSession: vi.fn(async () => "none" as const),
     forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE),
@@ -287,6 +287,20 @@ function renderAt(path: string, api: CoachApi, loggedIn: boolean) {
 }
 
 describe("web app", () => {
+  it("shows an unreachable server on load instead of the login page, and tries again", async () => {
+    const api = fakeApi({ restoreSession: vi.fn(async () => "unavailable" as const) });
+    window.history.pushState({}, "", "/");
+    render(<App api={api} />);
+    expect(await screen.findByRole("heading", { name: "Can't reach Buddy Coach" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("You may be offline");
+    expect(screen.queryByRole("form", { name: "Log in" })).not.toBeInTheDocument();
+
+    vi.mocked(api.restoreSession).mockResolvedValueOnce("none");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    expect(api.restoreSession).toHaveBeenCalledTimes(2);
+  });
+
   it("sends logged-out users to the login page", async () => {
     renderAt("/coach", fakeApi(), false);
     expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
@@ -960,10 +974,17 @@ describe("web app", () => {
         expect.stringMatching(/^Thu 19 Nov.*81$/),
         expect.stringMatching(/^Tue 17 Nov.*30$/),
       ]);
-      const range = vi.mocked(api.listCheckins).mock.calls[0]?.[0];
-      expect(range?.from && range.to && Date.parse(range.to) - Date.parse(range.from)).toBe(
-        6 * 86_400_000,
-      );
+      // The server's today (the training load's day), not the device's.
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-11-13", to: "2026-11-19" });
+    });
+
+    it("loads the recent days only once the server's day is known", async () => {
+      const api = fakeApi({ getTrainingLoad: vi.fn(() => new Promise<TrainingLoad>(() => undefined)) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Recent days" });
+      expect(within(card).getByText("Loading…")).toBeInTheDocument();
+      await screen.findByRole("form", { name: "Daily check-in" });
+      expect(api.listCheckins).not.toHaveBeenCalled();
     });
 
     it("says when there is no history yet", async () => {
@@ -1012,7 +1033,7 @@ describe("web app", () => {
     });
 
     it("opens the check-in form after 'Not now' and focuses the first answer", async () => {
-      skipCheckinToday(true);
+      skipCheckinOn("2026-11-19");
       renderAt("/", fakeApi(), true);
       expect(await screen.findByText(/Skipped for today/)).toBeInTheDocument();
       await userEvent.click(await within(await actions()).findByRole("button", { name: "Daily check-in" }));
@@ -1157,6 +1178,18 @@ describe("web app", () => {
       expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument();
     });
 
+    it("remembers 'Not now' for the server's day, not the device's", async () => {
+      const first = renderAt("/", fakeApi(), true);
+      await userEvent.click(await screen.findByRole("button", { name: "Not now" }));
+      expect(window.localStorage.getItem("buddy-checkin-skipped")).toBe("2026-11-19");
+      first.unmount();
+
+      skipCheckinOn("2026-11-18"); // chosen on an earlier server day
+      renderAt("/", fakeApi(), true);
+      expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument();
+      expect(screen.queryByText(/Skipped for today/)).not.toBeInTheDocument();
+    });
+
     it("asks about the day so far in the afternoon", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date(2026, 10, 20, 15, 0));
@@ -1171,7 +1204,7 @@ describe("web app", () => {
     });
 
     it("shows today's readiness even after 'Not now' was chosen", async () => {
-      skipCheckinToday(true);
+      skipCheckinOn("2026-11-19");
       const today = checkinFor("2026-11-20", { sleep_quality: 4, soreness: 4, mood: 4 });
       renderAt("/", fakeApi({ getTodayCheckin: vi.fn(async () => today) }), true);
       expect(await screen.findByText(/Readiness 81\/100/)).toBeInTheDocument();
