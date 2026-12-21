@@ -9,6 +9,8 @@ This is the short version.
 2. Small commits with [Conventional Commits](https://www.conventionalcommits.org) messages,
    pushed to GitHub after every finished step (nothing is lost if a session ends).
 3. Lint, types and all tests green locally, and the CI run on GitHub green.
+   CI also checks the production deploy setup (scripts, Caddyfile, compose file, both images;
+   docs/hosting.md, step 12).
 4. An independent reviewer agent reviews the diff; findings are fixed or tracked in
    `docs/backlog.md`.
 5. Merge into `main` with `--no-ff`; the merge commit carries the summary and the review result.
