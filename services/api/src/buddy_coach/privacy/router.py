@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response, status
+from fastapi.responses import StreamingResponse
 
 from buddy_coach.core.deps import Clock, get_clock
 from buddy_coach.identity.deps import (
@@ -20,6 +21,8 @@ from buddy_coach.privacy.deps import PrivacyServiceDep
 from buddy_coach.privacy.schemas import DataExport
 
 router = APIRouter(tags=["privacy"])
+
+_ZIP: dict[str, Any] = {"application/zip": {"schema": {"type": "string", "format": "binary"}}}
 
 
 @router.get(
@@ -39,6 +42,38 @@ async def export_data(
     return Response(
         content=data.model_dump_json(),
         media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get(
+    "/privacy/export.zip",
+    response_class=Response,
+    responses={
+        status.HTTP_200_OK: {"description": "Downloaded as a ZIP file", "content": _ZIP},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "too_many_attempts (Retry-After)"},
+    },
+)
+async def export_archive(
+    current: CurrentUserDep,
+    service: PrivacyServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> Response:
+    """The JSON export and every photo at its original size, decrypted, as one ZIP file
+    (ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that
+    cannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour."""
+    await limiter.check(AttemptAction.EXPORT_ARCHIVE, ip, str(current.id))
+    now = clock()
+    pieces = await service.archive(current.id, now)
+    filename = f"buddy-coach-export-{now.date().isoformat()}.zip"
+    return StreamingResponse(
+        pieces,
+        media_type="application/zip",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
             "Cache-Control": "no-store",

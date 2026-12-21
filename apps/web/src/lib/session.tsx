@@ -113,7 +113,7 @@ export interface CoachApi {
   integrationRuns(provider: IntegrationProvider): Promise<SyncRun[]>;
   saveTodayCheckin(checkin: CheckinIn): Promise<Checkin>;
   saveCheckin(day: string, checkin: CheckinIn): Promise<Checkin>;
-  exportData(): Promise<Blob>;
+  exportArchive(): Promise<Blob>;
   deleteAccount(password: string): Promise<void>;
   getConsents(): Promise<Consents>;
   setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent>;

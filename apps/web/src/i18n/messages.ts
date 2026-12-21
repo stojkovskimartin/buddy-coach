@@ -586,8 +586,8 @@ const en = {
     lookTitle: "Language and theme",
     exportTitle: "Download my data",
     exportText:
-      "One JSON file with your account, profile, goals, check-ins, workouts, weights, food diary, photo " +
-      "details, connected accounts and consents. The photos themselves are not included.",
+      "One ZIP file with your account, profile, goals, check-ins, workouts, weights, food diary, connected " +
+      "accounts and consents (data.json) and all your photos at full size. You can download it 3 times an hour.",
     exportButton: "Download my data",
     exporting: "Preparing…",
     deleteTitle: "Delete account",
@@ -706,7 +706,8 @@ const en = {
       "internal account IDs) and no health data. The app and web server keep no access logs with IP addresses.",
     rightsTitle: "Your rights",
     rights:
-      "In Settings you can download all your data as one file and delete your account with all its data. " +
+      "In Settings you can download all your data, photos included, as one ZIP file and delete your account " +
+      "with all its data. " +
       "You can correct your profile at any time.",
     adultsTitle: "Adults only",
     adults: "Buddy Coach is for adults (18 and over).",
@@ -1315,9 +1316,9 @@ const mk: Messages = {
     lookTitle: "Јазик и изглед",
     exportTitle: "Преземи ги моите податоци",
     exportText:
-      "Една JSON-датотека со твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, " +
-      "дневникот за исхрана, податоците за фотографиите, поврзаните сметки и согласностите. Самите фотографии " +
-      "не се вклучени.",
+      "Една ZIP-датотека со твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, " +
+      "дневникот за исхрана, поврзаните сметки и согласностите (data.json) и сите твои фотографии во полна " +
+      "големина. Може да ја преземеш 3 пати на час.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
     deleteTitle: "Избриши ја сметката",
@@ -1450,8 +1451,8 @@ const mk: Messages = {
       "не водат записи за пристап со IP-адреси.",
     rightsTitle: "Твоите права",
     rights:
-      "Во Поставки можеш да ги преземеш сите свои податоци како една датотека и да ја избришеш сметката со " +
-      "сите податоци. Профилот можеш да го поправиш во секое време.",
+      "Во Поставки можеш да ги преземеш сите свои податоци, заедно со фотографиите, како една ZIP-датотека и " +
+      "да ја избришеш сметката со сите податоци. Профилот можеш да го поправиш во секое време.",
     adultsTitle: "Само за полнолетни",
     adults: "Buddy Coach е само за полнолетни лица (18 години и повеќе).",
     controllerTitle: "Контролор и контакт",

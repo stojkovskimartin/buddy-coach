@@ -677,6 +677,13 @@ export class BuddyClient {
     return unwrap(result as Result<Blob>);
   }
 
+  /** The same export with every photo at its original size as one ZIP file (`data.json` and
+   * `photos/<kind>/<id>.jpg`); at most 3 an hour, then `too_many_attempts` (429). */
+  async exportArchive(): Promise<Blob> {
+    const result = await this.raw.GET("/api/v1/privacy/export.zip", { parseAs: "blob" });
+    return unwrap(result as Result<Blob>);
+  }
+
   /** Every consent and who receives the AI coach's task context. */
   async getConsents(): Promise<Consents> {
     return unwrap(await this.raw.GET("/api/v1/privacy/consents"));

@@ -6791,6 +6791,37 @@
         ]
       }
     },
+    "/api/v1/privacy/export.zip": {
+      "get": {
+        "description": "The JSON export and every photo at its original size, decrypted, as one ZIP file\n(ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that\ncannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour.",
+        "operationId": "export_archive_api_v1_privacy_export_zip_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Downloaded as a ZIP file"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Archive",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
     "/api/v1/profile": {
       "get": {
         "description": "Return the caller's profile.",

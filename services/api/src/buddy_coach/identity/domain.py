@@ -68,6 +68,7 @@ class AttemptAction(StrEnum):
     MFA_MANAGE = "mfa_manage"
     MFA_RECOVERY = "mfa_recovery"
     BACKUP_EMAIL = "backup_email"
+    EXPORT_ARCHIVE = "export_archive"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +102,8 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     AttemptAction.BACKUP_EMAIL: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
     # Starting a recovery after a lost phone (each start mails both addresses).
     AttemptAction.MFA_RECOVERY: (Limit(10, _HOUR), Limit(3, _HOUR)),
+    # The ZIP data export decrypts every photo of the account (ADR-0019).
+    AttemptAction.EXPORT_ARCHIVE: (Limit(10, _HOUR), Limit(3, _HOUR)),
 }
 # A second, daily limit per account where guessing pays most: a reset code sets the password,
 # and a second-factor code is all that stands between a known password and the account.

@@ -21,7 +21,9 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   carry ids, not content.
 - Never send names, emails or user ids to an LLM provider; send only the minimum task context.
 - Encrypt in transit (TLS) and at rest; encrypt device tokens and health-screening answers at field level.
-- Users can export and delete all their data, including AI memory.
+- Users can export and delete all their data, including AI memory. The ZIP export (ADR-0019)
+  decrypts the user's own photos only, streams them without writing them to disk, is limited to 3
+  per account an hour, and logs photos it cannot read by id only.
 - Host in Switzerland or the EU; sign data processing agreements with every sub-processor (also
   the e-mail provider).
 

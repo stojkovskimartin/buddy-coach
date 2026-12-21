@@ -985,6 +985,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/privacy/export.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Archive
+         * @description The JSON export and every photo at its original size, decrypted, as one ZIP file
+         *     (ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that
+         *     cannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour.
+         */
+        get: operations["export_archive_api_v1_privacy_export_zip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profile": {
         parameters: {
             query?: never;
@@ -5379,6 +5401,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DataExport"];
                 };
+            };
+        };
+    };
+    export_archive_api_v1_privacy_export_zip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloaded as a ZIP file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

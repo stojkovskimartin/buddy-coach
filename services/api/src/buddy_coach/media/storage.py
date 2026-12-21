@@ -159,7 +159,9 @@ def decrypt_photo(
 ) -> bytes:
     """The JPEG of an encrypted photo file; ``PhotoUnreadableError`` if it does not decrypt."""
     header = len(MAGIC) + 1
-    if not is_encrypted(data) or data[len(MAGIC)] != KEY_ID:
+    # Shorter than header + nonce + tag (a cut-off write) cannot decrypt either.
+    too_short = len(data) < header + NONCE_BYTES + 16
+    if too_short or not is_encrypted(data) or data[len(MAGIC)] != KEY_ID:
         raise PhotoUnreadableError(user_id, photo_id)
     nonce = data[header : header + NONCE_BYTES]
     try:
