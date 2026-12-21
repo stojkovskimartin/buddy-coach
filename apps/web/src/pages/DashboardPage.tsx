@@ -490,7 +490,7 @@ function GoalForm({
               type="number"
               min={GOAL_LIMITS.distanceKm.min}
               max={GOAL_LIMITS.distanceKm.max}
-              step={0.1}
+              step="any" // 42.195 km or 72.25 kg are kept as they are
               value={distance}
               onChange={(e) => setDistance(e.target.value)}
             />
@@ -504,7 +504,7 @@ function GoalForm({
               type="number"
               min={GOAL_LIMITS.targetWeightKg.min}
               max={GOAL_LIMITS.targetWeightKg.max}
-              step={0.1}
+              step="any" // 42.195 km or 72.25 kg are kept as they are
               required={needsWeight}
               value={targetWeight}
               onChange={(e) => setTargetWeight(e.target.value)}

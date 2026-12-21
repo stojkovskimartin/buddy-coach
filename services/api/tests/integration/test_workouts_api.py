@@ -583,3 +583,40 @@ async def test_an_edit_without_a_new_start_keeps_the_stored_day(client: httpx.As
         headers=headers,
     )
     assert moved.json()["day"] == "2026-11-19"  # a start sent is placed in today's time zone
+
+
+async def test_concurrent_edit_and_feedback_leave_a_consistent_load(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    for _ in range(3):
+        run = await _manual_run(client, headers)
+        path = f"/api/v1/workouts/{run['id']}"
+        edited, rated = await asyncio.gather(
+            client.patch(path, json={"duration_min": 60}, headers=headers),
+            client.patch(f"{path}/feedback", json={"rpe": 8}, headers=headers),
+        )
+        assert (edited.status_code, rated.status_code) == (200, 200)
+        [stored] = [
+            w
+            for w in (await client.get("/api/v1/workouts", headers=headers)).json()
+            if w["id"] == run["id"]
+        ]
+        # Each change ran on the row the other left: 60 min x effort 8.
+        assert (stored["duration_min"], stored["rpe"], stored["load"]) == (60, 8, 480)
+
+
+async def test_an_edit_racing_a_deletion_never_brings_the_workout_back(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    run = await _manual_run(client, headers)
+    path = f"/api/v1/workouts/{run['id']}"
+    edited, deleted = await asyncio.gather(
+        client.patch(path, json={"duration_min": 60}, headers=headers),
+        client.delete(path, headers=headers),
+    )
+    assert deleted.status_code == 204
+    assert edited.status_code in (200, 404)  # before the deletion, or not found after it
+    assert (await client.get("/api/v1/workouts", headers=headers)).json() == []
+    assert (await client.patch(path, json={"duration_min": 30}, headers=headers)).status_code == 404

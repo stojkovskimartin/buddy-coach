@@ -382,3 +382,17 @@ async def test_users_cannot_edit_each_others_goals(client: httpx.AsyncClient) ->
     assert (await client.patch(path, json={"title": "Mine"})).status_code == 401
     [unchanged] = (await client.get("/api/v1/goals", headers=owner)).json()
     assert unchanged["title"] == goal["title"]
+
+
+async def test_setting_an_active_main_goal_active_again_keeps_it_the_main_goal(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _with_profile(client)
+    goal = (await _create_goal(client, headers)).json()
+    again = await client.patch(
+        f"/api/v1/goals/{goal['id']}", json={"status": "active"}, headers=headers
+    )
+    assert again.status_code == 200
+    assert (again.json()["status"], again.json()["priority"]) == ("active", "primary")
+    [stored] = (await client.get("/api/v1/goals", headers=headers)).json()
+    assert stored["priority"] == "primary"

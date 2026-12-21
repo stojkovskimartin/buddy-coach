@@ -178,7 +178,11 @@ class ProfileService:
             for name, value in edits.items():
                 setattr(goal, name, value)
         if update.status is not None:
-            if update.status is GoalStatus.ACTIVE and goal.priority is GoalPriority.PRIMARY:
+            reactivated = (
+                update.status is GoalStatus.ACTIVE and goal.status is not GoalStatus.ACTIVE
+            )
+            if reactivated and goal.priority is GoalPriority.PRIMARY:
+                # The reactivated main goal becomes the only one; an active one stays as it is.
                 await self._repo.demote_active_primary(user_id)
             goal.status = update.status
         await self._session.commit()

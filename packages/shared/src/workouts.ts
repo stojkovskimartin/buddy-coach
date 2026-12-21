@@ -6,11 +6,13 @@ export const MAX_WORKOUT_MINUTES = 1440;
 const pad = (n: number) => String(Math.abs(n)).padStart(2, "0");
 
 /**
- * Minutes as typed ("45", "45,5"); null when empty, not a number or outside 1 to 1440.
+ * Minutes as typed ("45", "45,5"); null when empty, not a number or outside 1 to 1440. With
+ * `anyPositive` (correcting a stored workout) anything above 0 is accepted, as the API does.
  */
-export function parseWorkoutMinutes(text: string): number | null {
+export function parseWorkoutMinutes(text: string, { anyPositive = false } = {}): number | null {
   const value = Number(text.trim().replace(",", "."));
-  if (!text.trim() || !Number.isFinite(value) || value < 1 || value > MAX_WORKOUT_MINUTES) return null;
+  const tooShort = anyPositive ? value <= 0 : value < 1;
+  if (!text.trim() || !Number.isFinite(value) || tooShort || value > MAX_WORKOUT_MINUTES) return null;
   return value;
 }
 

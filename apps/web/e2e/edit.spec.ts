@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 
 import { newAthlete } from "./support";
 
+/** Today in Zurich plus `days` calendar days, as YYYY-MM-DD (as in goals.spec.ts). */
+function inDays(days: number): string {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }); // YYYY-MM-DD
+  const day = new Date(`${today}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
 test("corrects a typed-in workout and an active goal", async ({ page }) => {
   await newAthlete(page, "edit");
 
@@ -17,12 +25,13 @@ test("corrects a typed-in workout and an active goal", async ({ page }) => {
   const goalForm = card.getByRole("form", { name: "Edit Get fitter" });
   await expect(goalForm.getByLabel("Type")).toBeDisabled();
   await goalForm.getByLabel("Title").fill("Run 10 km");
+  await goalForm.getByLabel(/^Target date/).fill(inDays(90));
   await goalForm.getByRole("button", { name: "Save changes" }).click();
   await expect(goalForm).toHaveCount(0);
   const goal = card.getByRole("listitem");
   await expect(goal).toHaveCount(1);
   await expect(goal).toContainText("Run 10 km");
-  await expect(goal).toContainText("General fitness · main goal");
+  await expect(goal).toContainText("General fitness · main goal · 90 days to go");
 
   // A workout: log it, then change its activity, minutes and distance.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Training" }).click();

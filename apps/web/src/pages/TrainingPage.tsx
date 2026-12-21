@@ -67,6 +67,7 @@ export function TrainingPage() {
   }, [api, version]);
 
   const changed = useCallback(() => setVersion((v) => v + 1), []);
+  const listHeading = useRef<HTMLHeadingElement>(null);
   const thisMonth = monthOf(new Date());
 
   return (
@@ -105,7 +106,9 @@ export function TrainingPage() {
       />
       <section className="card" aria-labelledby="t-list">
         <div className="card-header">
-          <h2 id="t-list">{t.training.list(monthName(month, t.dateLocale))}</h2>
+          <h2 id="t-list" ref={listHeading} tabIndex={-1}>
+            {t.training.list(monthName(month, t.dateLocale))}
+          </h2>
         </div>
         <div className="actions" role="group" aria-label={t.training.month}>
           <button type="button" className="secondary small-button" onClick={() => setMonth(shiftMonth(month, -1))}>
@@ -130,7 +133,16 @@ export function TrainingPage() {
         {workouts && workouts.length > 0 && (
           <ul className="entries workouts" aria-labelledby="t-list">
             {workouts.map((w) => (
-              <WorkoutItem key={w.id} workout={w} onChanged={changed} />
+              <WorkoutItem
+                key={w.id}
+                workout={w}
+                onChanged={changed}
+                onEdited={() => {
+                  changed();
+                  // The list reloads and the workout may leave the month: focus stays on the list.
+                  listHeading.current?.focus();
+                }}
+              />
             ))}
           </ul>
         )}
@@ -184,9 +196,14 @@ function fieldsOf(workout: Workout): WorkoutFieldsValue {
 }
 
 /** The workout the fields describe, or what is wrong with them (checked before sending). */
-function readFields(v: WorkoutFieldsValue): { data: WorkoutFieldsData } | { error: TextPick } {
-  const duration = parseWorkoutMinutes(v.minutes);
-  if (duration === null) return { error: ({ t }) => t.training.minutesError };
+function readFields(
+  v: WorkoutFieldsValue,
+  { correcting = false } = {},
+): { data: WorkoutFieldsData } | { error: TextPick } {
+  // A stored workout keeps any duration the API accepts (above 0); a new one is at least 1 min.
+  const duration = parseWorkoutMinutes(v.minutes, { anyPositive: correcting });
+  if (duration === null)
+    return { error: ({ t }) => (correcting ? t.training.minutesEditError : t.training.minutesError) };
   const startedAt = localStartedAt(v.day, v.time);
   if (Date.parse(startedAt) > Date.now()) return { error: ({ t }) => t.training.future };
   const km = parseOptionalNumber(v.distance, DISTANCE_KM_RANGE);
@@ -429,7 +446,15 @@ function FeelingScale({
 
 type Mode = "view" | "edit" | "feedback" | "confirmDelete";
 
-function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () => void }) {
+function WorkoutItem({
+  workout,
+  onChanged,
+  onEdited,
+}: {
+  workout: Workout;
+  onChanged: () => void;
+  onEdited: () => void;
+}) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [mode, setMode] = useState<Mode>("view");
@@ -532,7 +557,7 @@ function WorkoutItem({ workout, onChanged }: { workout: Workout; onChanged: () =
           label={t.training.editFor(name, day)}
           onDone={(saved) => {
             setMode("view");
-            if (saved) onChanged(); // the list reloads; this item may move or leave the month
+            if (saved) onEdited(); // the list reloads; this item may move or leave the month
             else refocus.current = true;
           }}
         />
@@ -642,7 +667,7 @@ function EditWorkoutForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const read = readFields(fields);
+    const read = readFields(fields, { correcting: true });
     if ("error" in read) {
       setError(read.error);
       return;

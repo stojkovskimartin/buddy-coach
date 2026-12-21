@@ -28,6 +28,19 @@ describe("workout minutes", () => {
   });
 });
 
+describe("corrected workout minutes", () => {
+  it("accepts any duration above 0 the API accepts", () => {
+    expect(parseWorkoutMinutes("0,5", { anyPositive: true })).toBe(0.5);
+    expect(parseWorkoutMinutes("1440", { anyPositive: true })).toBe(1440);
+  });
+
+  it("still refuses zero, negative, too long and empty", () => {
+    for (const text of ["", "0", "-1", "1441", "abc"]) {
+      expect(parseWorkoutMinutes(text, { anyPositive: true })).toBeNull();
+    }
+  });
+});
+
 describe("workout start time", () => {
   it("builds the start time with this device's offset on that date", () => {
     const iso = localStartedAt("2026-07-01", "06:05");

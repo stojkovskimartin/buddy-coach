@@ -2044,6 +2044,41 @@ describe("web app", () => {
       expect(within(card).queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
     });
 
+    it("edits a goal with a precise distance and target weight", async () => {
+      const marathon: Goal = { ...GOAL, title: "Marathon", sport: "running", event_distance_km: 42.195 };
+      const api = fakeApi({ listGoals: vi.fn(async () => [marathon]) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Marathon" }));
+      const form = within(card).getByRole("form", { name: "Edit Marathon" });
+      const distance = within(form).getByLabelText("Distance (km)");
+      expect(distance).toHaveValue(42.195);
+      expect(distance).toHaveAttribute("step", "any");
+      expect(distance).toBeValid();
+      await userEvent.clear(within(form).getByLabelText("Title"));
+      await userEvent.type(within(form).getByLabelText("Title"), "Berlin Marathon");
+      await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+      expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { title: "Berlin Marathon" });
+    });
+
+    it("keeps a precise target weight valid in the edit", async () => {
+      const lighter: Goal = {
+        ...GOAL,
+        title: "Race weight",
+        goal_type: "lose_weight",
+        sport: null,
+        event_distance_km: null,
+        target_date: null,
+        target_weight_kg: 72.25,
+      };
+      renderAt("/", fakeApi({ listGoals: vi.fn(async () => [lighter]) }), true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Race weight" }));
+      const weight = within(card).getByLabelText("Target weight (kg)");
+      expect(weight).toHaveValue(72.25);
+      expect(weight).toBeValid();
+    });
+
     it("keeps the edit open with the server's refusal", async () => {
       const api = fakeApi({
         updateGoal: vi.fn(async () => {
@@ -2267,6 +2302,19 @@ describe("web app", () => {
         });
         await waitFor(() => expect(api.listWorkouts).toHaveBeenCalledTimes(2));
         expect(screen.queryByRole("form", { name: /^Edit/ })).not.toBeInTheDocument();
+        // The workout may have left the month: focus goes to the list's heading.
+        expect(screen.getByRole("heading", { name: "Workouts in November 2026" })).toHaveFocus();
+      });
+
+      it("accepts a duration under a minute the API accepts", async () => {
+        const api = fakeApi({ listWorkouts: vi.fn(async () => [typed()]) });
+        renderAt("/training", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Edit Running on Wed 18 Nov" }));
+        const form = screen.getByRole("form", { name: "Edit Running on Wed 18 Nov" });
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "0,5");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(api.editWorkout).toHaveBeenCalledWith("m1", { duration_min: 0.5 });
       });
 
       it("sends a moved start with this device's offset", async () => {
@@ -2290,7 +2338,11 @@ describe("web app", () => {
         await userEvent.clear(within(form).getByLabelText("Minutes"));
         await userEvent.type(within(form).getByLabelText("Minutes"), "1441");
         await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
-        expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (1–1440).");
+        expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (more than 0, at most 1440).");
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "0");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (more than 0, at most 1440).");
 
         await userEvent.clear(within(form).getByLabelText("Minutes"));
         await userEvent.type(within(form).getByLabelText("Minutes"), "40");
