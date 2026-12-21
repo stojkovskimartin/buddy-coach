@@ -9,6 +9,7 @@ import pytest
 from cryptography.fernet import Fernet
 from starlette.requests import Request
 
+from buddy_coach.core.deps import get_clock
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import Provider, ProviderError
 from buddy_coach.integrations.fake import FAKE_CODE, FakeClient
@@ -90,7 +91,7 @@ async def test_real_keys_win_over_the_fake() -> None:
     async with httpx.AsyncClient() as http:
         app = SimpleNamespace(state=SimpleNamespace(http=http))
         request = Request({"type": "http", "app": app})
-        clients = get_provider_clients(request, settings)
+        clients = get_provider_clients(request, settings, get_clock())
     assert isinstance(clients[Provider.WITHINGS], WithingsClient)
     assert isinstance(clients[Provider.WHOOP], FakeClient)
     assert isinstance(clients[Provider.POLAR], FakeClient)
@@ -104,6 +105,6 @@ async def test_polar_is_offered_with_its_keys() -> None:
     )
     async with httpx.AsyncClient() as http:
         app = SimpleNamespace(state=SimpleNamespace(http=http))
-        clients = get_provider_clients(Request({"type": "http", "app": app}), settings)
+        clients = get_provider_clients(Request({"type": "http", "app": app}), settings, get_clock())
     assert isinstance(clients[Provider.POLAR], PolarClient)
     assert set(clients) == {Provider.POLAR}

@@ -56,8 +56,18 @@ Provider terms, read on 2026-12-03:
   consent (403 `consent_required`). "Sync now" keeps the 10-minute claim.
 - **Revoking**: `ProviderClient.revoke` is called on disconnect, before an account is erased
   (`revoke_user`, after the account is blocked and outside the erase transaction) and, when a
-  sign-in names another provider account than the stored one, for the old one. Polar deregisters
-  the user, as its terms require; Withings and WHOOP do nothing yet (backlog). It is best effort:
+  sign-in names another provider account than the stored one, for the old one (Withings and Polar,
+  which name the account in the token answer). Polar deregisters
+  the user, as its terms require. Withings revokes the grant (`POST /v2/oauth2`, `action=revoke`
+  with the Withings `userid`, a nonce from `POST /v2/signature` `action=getnonce` and HMAC-SHA256
+  signatures keyed with the client secret); the `userid` from the token answer is stored as
+  `provider_user_id` (a sync's token refresh fills it in for connections made before); it needs no
+  access token, so it runs even when the tokens were refused. WHOOP revokes the access token
+  (`DELETE /developer/v2/user/access` with it; 204, or 401 when it is already invalid); an expired
+  one is refreshed first, and if that fails the revoke is skipped and logged, never sent with an
+  expired token. A client says which kind it is (`revoke_needs_token`).
+  Revoking ends the provider user's grant to our client, so the same provider account connected to
+  two Buddy Coach accounts loses both. It is best effort:
   a failure is logged by its type only and the connection is still deleted. The call runs with no
   row lock held.
 - **Concurrent changes**: a sync remembers the token ciphertext it claimed the connection with;
@@ -75,6 +85,15 @@ Provider terms, read on 2026-12-03:
 - **Oura, Garmin, Strava** are shown as "not available" with the reason; Apple Health and Health
   Connect stay on the phone (ADR-0007): the web shows a QR code that opens the phone app
   (`buddycoach://`), where Today → Watch and scale connects them.
+
+## Amendment (#78): revoking at Withings and WHOOP
+
+Sources: Withings API reference (`developer.withings.com/openapi.yaml`, operations
+`oauth2-revoke` and `signaturev2-getnonce`; "Sign your requests" in the developer guide) and
+WHOOP's OAuth guide (`developer.whoop.com/docs/developing/oauth`, "revokeUserOauthAccess") with
+WHOOP's published OpenAPI document (`DELETE /v2/user/access`, server
+`https://api.prod.whoop.com/developer`). The revoke is described under Revoking above; tests use
+scripted transports only.
 
 ## Consequences
 

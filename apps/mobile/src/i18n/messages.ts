@@ -514,7 +514,8 @@ const en = {
     ],
     deleteHint:
       "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings, " +
-      "WHOOP or Polar stay; you can remove Buddy Coach's access there.",
+      "WHOOP or Polar stay; Buddy Coach tries to end its access there; you can check and remove it in " +
+      "your account there.",
     deletePassword: "Password to delete the account",
     deleteConfirm: "I understand that my account and data are deleted for good.",
     deleteButton: "Delete my account",
@@ -610,8 +611,8 @@ const en = {
       "Connecting an account opens its sign-in page, so it is done once in the Buddy Coach web app in a " +
       "browser (Connections → Accounts). Here you can sync it, choose what it brings in, see its history or " +
       "disconnect it. If that app already sends the same data to Apple Health or Health Connect, use one of " +
-      "the two, or everything shows up twice. For Polar, your Polar user id is kept to end the access " +
-      "there when you disconnect or delete your account.",
+      "the two, or everything shows up twice. For Withings and Polar, your user id there is kept to end " +
+      "the access there when you disconnect or delete your account.",
     lastSync: (when: string) => `last sync ${when}`,
     notSetUp: "Not set up on this server yet",
     reauthText: "The service refused the connection. Sign in again in the web app (Connections); your choices and history are kept.",
@@ -1177,7 +1178,8 @@ const mk: Messages = {
     ],
     deleteHint:
       "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings, " +
-      "WHOOP или Polar остануваат; таму можеш да му го одземеш пристапот на Buddy Coach.",
+      "WHOOP или Polar остануваат; Buddy Coach се обидува да го прекине својот пристап таму; можеш да " +
+      "го провериш и отстраниш во твојата сметка таму.",
     deletePassword: "Лозинка за бришење на сметката",
     deleteConfirm: "Разбирам дека сметката и податоците ќе бидат трајно избришани.",
     deleteButton: "Избриши ја мојата сметка",
@@ -1273,9 +1275,9 @@ const mk: Messages = {
       "Поврзувањето сметка ја отвора нејзината страница за најава, па се прави еднаш во веб-апликацијата " +
       "Buddy Coach во прелистувач (Поврзувања → Сметки). Овде можеш да ја синхронизираш, да избереш што " +
       "внесува, да ја видиш историјата или да ја исклучиш. Ако таа апликација веќе ги праќа истите податоци " +
-      "во Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати. За Polar " +
-      "се чува твојот кориснички ID кај Polar, за да се прекине пристапот таму кога ќе исклучиш или ќе ја " +
-      "избришеш сметката.",
+      "во Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати. За Withings " +
+      "и Polar се чува твојот кориснички ID таму, за да се прекине пристапот таму кога ќе исклучиш или ќе " +
+      "ја избришеш сметката.",
     lastSync: (when) => `последна синхронизација ${when}`,
     notSetUp: "Сè уште не е поставено на овој сервер",
     reauthText:

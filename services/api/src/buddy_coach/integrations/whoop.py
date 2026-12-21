@@ -2,7 +2,8 @@
 
 WHOOP returns workouts newest first and rescores them for a while, so every sync reads again
 from 7 days before the previous one; imports are idempotent by (source, WHOOP's workout id).
-Codes, tokens and response bodies are never logged.
+Disconnecting revokes the access token at WHOOP (``DELETE /v2/user/access``), which also ends
+the user's grant to Buddy Coach. Codes, tokens and response bodies are never logged.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from buddy_coach.workouts.schemas import ImportedWorkout
 AUTHORIZE_URL = "https://api.prod.whoop.com/oauth/oauth2/auth"
 TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token"  # noqa: S105  # a URL, not a secret
 WORKOUTS_URL = "https://api.prod.whoop.com/developer/v2/activity/workout"
+ACCESS_URL = "https://api.prod.whoop.com/developer/v2/user/access"
 SCOPE = "offline read:workout"
 """``offline`` is what makes WHOOP issue a refresh token."""
 PAGE_SIZE = 25
@@ -136,8 +138,19 @@ class WhoopClient:
             params["nextToken"] = next_token
         return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
 
+    revoke_needs_token = True
+
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
-        """Nothing yet: our copy of the tokens is deleted (revoking at WHOOP: backlog)."""
+        """Revoke the access token (204; 401: the token is no longer valid, so already gone)."""
+        response = await request(
+            self._http,
+            "DELETE",
+            ACCESS_URL,
+            provider="WHOOP",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if response.status_code not in (httpx.codes.NO_CONTENT, httpx.codes.UNAUTHORIZED):
+            raise ProviderError("WHOOP could not end the connection. Try again later.")
 
     async def _token(self, params: dict[str, str], now: datetime, *, on_refused: str) -> Tokens:
         data = {"client_id": self._client_id, "client_secret": self._client_secret, **params}

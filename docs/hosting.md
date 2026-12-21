@@ -344,7 +344,7 @@ journalctl -u buddy-backup.service --since today
 The last line should say `Backup uploaded: buddy-....tar.age`, and the file appears in the
 bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
 backup at 03:15, server time UTC). The clean-up removes meal photos past their retention period
-and photo folders of deleted accounts.
+and photo folders and rows of deleted accounts.
 
 ## 11. Restore drill (on your laptop)
 

@@ -23,7 +23,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Connections hub: sleep and HRV from WHOOP, Polar and Oura (no module stores device sleep/HRV yet; the check-in has the athlete's own values) | ADR-0015 | With device recovery data |
 | Connections hub: the phone opens via `buddycoach://` from the web's QR code only in an installed build (not Expo Go); a universal link / app store link once the app is published | #68 | Before store builds |
 | Oura: only through Oura's MCP server for AI use (API terms, 8 Jun 2026), and the API may become paid; revisit if the terms change | ADR-0015 | When Oura's terms change |
-| Direct accounts: webhooks and background sync, revoking at the provider on disconnect (done for Polar, #68), detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
+| Direct accounts: webhooks and background sync, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
 | Photos: S3-compatible storage with pre-signed URLs, one avatar per user enforced in the database (the per-user quota is done: #65) | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
 | Web: the browser bar colour (`theme-color`) follows the device, not a theme chosen in the app | #52 review | With Settings |
@@ -34,8 +34,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Web: an error or status message already on screen stays in the old language after switching; the next one uses the new language | #55 review | When it bites |
 | Phone: Macedonian dates use Intl `mk-MK`, which Hermes on Android may lack; check or fall back to month names from the catalog in the phone PR | #55 review | Languages on the phone |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
-| Account deletion: revoke Buddy Coach's access at Withings and WHOOP before the connection is erased (today only our copy of the tokens goes; Polar is deregistered since #68) | #57 | With revoking on disconnect |
-| Account deletion: a sweep of rows whose account no longer exists (a request in flight during deletion); photo folders are swept nightly since #61 | #57 | Before beta |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
@@ -64,3 +62,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Phone: "Download my data" shares the JSON as text through the share menu, and an export over 400,000 characters points to the web app's Settings; save a real file with `expo-file-system` + `expo-sharing` (new native modules, so with the next native build), then the ZIP with the photos like the web (`GET /privacy/export.zip`, ADR-0019) | #77, #76 | With the next native build |
 | Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |
 | Web: the ZIP export is held in the browser's memory before saving (`fetch().blob()`); a short-lived single-use download link would let the browser stream it to disk, and a cap on concurrent exports would bound the server | #76 review | When accounts get large |
+| Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |

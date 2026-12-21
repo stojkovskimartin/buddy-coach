@@ -5,7 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from buddy_coach.integrations.whoop import workout_from_whoop
+import httpx
+import pytest
+
+from buddy_coach.integrations.domain import ProviderError
+from buddy_coach.integrations.whoop import ACCESS_URL, WhoopClient, workout_from_whoop
 
 NOW = datetime(2026, 11, 19, 7, 0, tzinfo=UTC)
 
@@ -80,3 +84,29 @@ def test_unusable_workouts_are_skipped() -> None:
         _record(end="2026-11-18T18:00:00"),  # time zone on one end only
     ]
     assert [workout_from_whoop(r, NOW) for r in unusable] == [None] * len(unusable)
+
+
+def _revoking(status: int, seen: list[httpx.Request]) -> WhoopClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(status)
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return WhoopClient(http, "client-id", "client-secret", "http://localhost/callback")
+
+
+@pytest.mark.parametrize("status", [204, 401])  # 401: the token is gone already
+async def test_revoking_deletes_the_users_access_with_the_token(status: int) -> None:
+    seen: list[httpx.Request] = []
+
+    await _revoking(status, seen).revoke("whoop-token", None)
+
+    [request] = seen
+    assert (request.method, str(request.url)) == ("DELETE", ACCESS_URL)
+    assert request.headers["Authorization"] == "Bearer whoop-token"
+
+
+@pytest.mark.parametrize("status", [400, 429, 500])
+async def test_a_failed_revoke_is_a_provider_error(status: int) -> None:
+    with pytest.raises(ProviderError):
+        await _revoking(status, []).revoke("whoop-token", None)

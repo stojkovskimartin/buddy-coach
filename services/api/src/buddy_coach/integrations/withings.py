@@ -2,10 +2,18 @@
 
 Withings answers HTTP 200 with a ``status`` field; anything but 0 is an error. Codes, tokens and
 response bodies are never logged.
+
+Disconnecting revokes the access at Withings (``action=revoke`` on the OAuth endpoint), which
+invalidates the user's access and refresh tokens. It names the Withings user id from the token
+answer and is signed: a one-time nonce from the signature endpoint, then an HMAC-SHA256 of the
+sorted ``action,client_id,nonce`` values keyed with the client secret.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
@@ -14,6 +22,7 @@ import httpx
 
 from buddy_coach.body.domain import WeightSource
 from buddy_coach.body.schemas import ImportedWeight
+from buddy_coach.core.db import utcnow
 from buddy_coach.integrations.clients import Pulled, Tokens
 from buddy_coach.integrations.domain import (
     FIRST_SYNC,
@@ -29,6 +38,7 @@ from buddy_coach.integrations.http import request
 AUTHORIZE_URL = "https://account.withings.com/oauth2_user/authorize2"
 TOKEN_URL = "https://wbsapi.withings.net/v2/oauth2"  # noqa: S105  # a URL, not a secret
 MEASURE_URL = "https://wbsapi.withings.net/measure"
+SIGNATURE_URL = "https://wbsapi.withings.net/v2/signature"
 SCOPE = "user.metrics"
 REAL_MEASURES = 1
 """``category`` 1: real measurements (2 would be the user's goals)."""
@@ -42,8 +52,14 @@ class WithingsClient:
     """One Withings app (client id and secret) talking through a shared HTTP client."""
 
     def __init__(
-        self, http: httpx.AsyncClient, client_id: str, client_secret: str, redirect_url: str
+        self,
+        http: httpx.AsyncClient,
+        client_id: str,
+        client_secret: str,
+        redirect_url: str,
+        now: Callable[[], datetime] = utcnow,
     ) -> None:
+        self._now = now
         self._http = http
         self._client_id = client_id
         self._client_secret = client_secret
@@ -134,8 +150,43 @@ class WithingsClient:
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("Withings did not answer as expected. Try again later.") from exc
 
+    revoke_needs_token = False
+
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
-        """Nothing yet: our copy of the tokens is deleted (revoking at Withings: backlog)."""
+        """Revoke the access granted by the Withings user (no user id stored: nothing to do).
+        The access token is not used."""
+        if provider_user_id is None or not _is_number(provider_user_id):
+            return
+        timestamp = str(int(self._now().timestamp()))
+        nonce_answer = await self._post(
+            SIGNATURE_URL,
+            {
+                "action": "getnonce",
+                "client_id": self._client_id,
+                "timestamp": timestamp,
+                "signature": self._sign("getnonce", timestamp),
+            },
+        )
+        nonce = _body(nonce_answer).get("nonce") if nonce_answer.get("status") == 0 else None
+        if not isinstance(nonce, str) or not nonce:
+            raise ProviderError("Withings could not end the connection. Try again later.")
+        payload = await self._post(
+            TOKEN_URL,
+            {
+                "action": "revoke",
+                "client_id": self._client_id,
+                "nonce": nonce,
+                "signature": self._sign("revoke", nonce),
+                "userid": provider_user_id,
+            },
+        )
+        if payload.get("status") != 0:
+            raise ProviderError("Withings could not end the connection. Try again later.")
+
+    def _sign(self, action: str, value: str) -> str:
+        """The signature of ``action,client_id,<nonce or timestamp>`` (alphabetical by key)."""
+        message = f"{action},{self._client_id},{value}".encode()
+        return hmac.new(self._client_secret.encode(), message, hashlib.sha256).hexdigest()
 
     async def _token_call(self, params: dict[str, str], *, on_error: str) -> dict[str, Any]:
         payload = await self._post(
@@ -177,12 +228,23 @@ def _body(payload: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _is_number(text: str) -> bool:
+    return text.isascii() and text.isdigit() and len(text) <= 64
+
+
+def _user_id(value: Any) -> str | None:
+    """Withings' user id (a number), kept for revoking; anything else is left out."""
+    text = str(value) if isinstance(value, int | str) and not isinstance(value, bool) else ""
+    return text if _is_number(text) else None
+
+
 def _tokens(body: dict[str, Any], now: datetime) -> Tokens:
     try:
         return Tokens(
             access_token=str(body["access_token"]),
             refresh_token=str(body["refresh_token"]),
             expires_at=now + timedelta(seconds=int(body["expires_in"])),
+            provider_user_id=_user_id(body.get("userid")),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ProviderError("Withings did not answer as expected. Try again later.") from exc

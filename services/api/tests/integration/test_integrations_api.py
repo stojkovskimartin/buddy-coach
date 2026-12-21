@@ -18,7 +18,12 @@ from sqlalchemy import text
 from buddy_coach.core.deps import get_clock
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import Provider
-from buddy_coach.integrations.withings import MEASURE_URL, TOKEN_URL, WithingsClient
+from buddy_coach.integrations.withings import (
+    MEASURE_URL,
+    SIGNATURE_URL,
+    TOKEN_URL,
+    WithingsClient,
+)
 from tests.support import VALID_PROFILE, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
@@ -58,6 +63,10 @@ class FakeWithings:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         url = str(request.url)
         self.calls.append({"url": url, **form})
+        if url == SIGNATURE_URL:
+            return httpx.Response(200, json={"status": 0, "body": {"nonce": "the-nonce"}})
+        if url == TOKEN_URL and form["action"] == "revoke":
+            return httpx.Response(200, json={"status": 0, "body": {}})
         if url == TOKEN_URL:
             if self.token_status:
                 return httpx.Response(200, json={"status": self.token_status})
@@ -334,6 +343,45 @@ async def test_disconnect_keeps_the_weights(client: httpx.AsyncClient, fake: Fak
     assert (await client.post(f"{URL}/withings/sync", headers=headers)).status_code == 404
     weights = (await client.get("/api/v1/body/weights", headers=headers)).json()["weights"]
     assert len(weights) == 1
+    # The access was revoked at Withings for the user id from the token answer.
+    revoked = [c for c in fake.calls if c.get("action") == "revoke"]
+    assert [(c["url"], c["userid"], c["nonce"]) for c in revoked] == [
+        (TOKEN_URL, "42", "the-nonce")
+    ]
+
+
+async def test_revoking_needs_only_the_user_id_so_an_expired_or_refused_token_still_revokes(
+    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock
+) -> None:
+    headers = await _athlete(client)
+    assert (await _connect(client, headers)).status_code == 200
+    fake.refresh_ok = False
+    clock.now = START + timedelta(hours=4)  # the access token (3 hours) has expired
+    refused = await client.post(f"{URL}/withings/sync", headers=headers)
+    assert refused.json()["code"] == "reconnect_required"  # tokens blanked, needs a sign-in
+    calls = len(fake.calls)
+
+    assert (await client.delete(f"{URL}/withings", headers=headers)).status_code == 204
+
+    # No refresh: straight to the nonce and the revoke for the stored user id.
+    assert [c["action"] for c in fake.calls[calls:]] == ["getnonce", "revoke"]
+    assert fake.calls[-1]["userid"] == "42"
+
+
+async def test_a_refresh_fills_in_a_missing_withings_user_id(
+    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, app: FastAPI
+) -> None:
+    headers = await _athlete(client)
+    assert (await _connect(client, headers)).status_code == 200
+    async with app.state.db.engine.begin() as conn:  # connected before the id was stored
+        await conn.execute(text("UPDATE integrations_connections SET provider_user_id = NULL"))
+    clock.now = START + timedelta(hours=4)
+
+    assert (await client.post(f"{URL}/withings/sync", headers=headers)).status_code == 200
+
+    async with app.state.db.engine.connect() as conn:
+        stored = await conn.execute(text("SELECT provider_user_id FROM integrations_connections"))
+        assert stored.scalar_one() == "42"
 
 
 async def test_without_setup_the_provider_is_listed_but_not_offered(

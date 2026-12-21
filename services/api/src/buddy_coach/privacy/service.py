@@ -172,8 +172,6 @@ class PrivacyService:
         """Delete the account and all its data. A wrong password changes nothing."""
         await self._accounts.deactivate(user_id, password)
         await self._session.commit()
-        # Best effort and outside the erase transaction: no provider call holds it open.
-        await self._connections.revoke_user(user_id)
 
         modules: list[Erasable] = [
             self._profiles,
@@ -187,6 +185,13 @@ class PrivacyService:
             self._accounts,  # last: the account goes only with everything else
         ]
         try:
+            # Best effort and before the erase transaction: no provider call holds it open, and
+            # no failure there keeps the account blocked (a cancellation unblocks it below).
+            try:
+                await self._connections.revoke_user(user_id)
+            except Exception as exc:
+                logger.warning("integration_revoke_failed", extra={"error": type(exc).__name__})
+                await self._session.rollback()
             for module in modules:
                 await module.erase_user(user_id)
             await self._session.commit()

@@ -26,7 +26,9 @@ from buddy_coach.workouts.service import WorkoutService
 
 
 def get_provider_clients(
-    request: Request, settings: Annotated[Settings, Depends(get_app_settings)]
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    clock: Annotated[Clock, Depends(get_clock)],
 ) -> dict[Provider, ProviderClient]:
     """The providers this server has an app (client id and secret) for, plus stand-ins for the
     others when ``fake_providers`` is on."""
@@ -39,6 +41,7 @@ def get_provider_clients(
             settings.withings_client_id,
             settings.withings_client_secret.get_secret_value(),
             redirect,
+            now=clock,
         )
     if settings.whoop_client_id and settings.whoop_client_secret:
         clients[Provider.WHOOP] = WhoopClient(

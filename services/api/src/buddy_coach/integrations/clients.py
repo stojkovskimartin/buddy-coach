@@ -35,6 +35,9 @@ class Pulled:
 class ProviderClient(Protocol):
     """OAuth and data access of one provider. Codes, tokens and responses are never logged."""
 
+    revoke_needs_token: bool
+    """Whether ``revoke`` needs a valid access token (False: the provider user id is enough)."""
+
     def authorize_url(self, state: str) -> str:
         """The provider's consent page."""
         ...
