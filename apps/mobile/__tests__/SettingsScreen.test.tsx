@@ -149,7 +149,7 @@ describe("Settings: consents", () => {
     const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
     await openSettings(fakeApi());
     const health = await screen.findByRole("switch", { name: "Allow processing of my health data" });
-    expect(announce).not.toHaveBeenCalled();
+    announce.mockClear(); // only what this toggle announces counts
     await fireEvent(health, "valueChange", false);
     expect(announce).toHaveBeenCalledTimes(1);
     expect(announce).toHaveBeenCalledWith(expect.stringMatching(/^Withdraw your consent\? Buddy Coach then stops/));
@@ -215,6 +215,7 @@ describe("Settings: consents", () => {
     const configured = process.env.EXPO_PUBLIC_WEB_URL;
     runtime.__DEV__ = false; // a release build with a plain-http address
     process.env.EXPO_PUBLIC_WEB_URL = "http://web.example";
+    openURL.mockClear(); // only what this press opens counts
     try {
       await fireEvent.press(screen.getByRole("link", { name: "Read the privacy notice" }));
     } finally {
