@@ -138,6 +138,8 @@ class WhoopClient:
             params["nextToken"] = next_token
         return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
 
+    revoke_needs_token = True
+
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
         """Revoke the access token (204; 401: the token is no longer valid, so already gone)."""
         response = await request(

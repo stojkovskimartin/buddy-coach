@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
@@ -22,6 +22,7 @@ import httpx
 
 from buddy_coach.body.domain import WeightSource
 from buddy_coach.body.schemas import ImportedWeight
+from buddy_coach.core.db import utcnow
 from buddy_coach.integrations.clients import Pulled, Tokens
 from buddy_coach.integrations.domain import (
     FIRST_SYNC,
@@ -51,8 +52,14 @@ class WithingsClient:
     """One Withings app (client id and secret) talking through a shared HTTP client."""
 
     def __init__(
-        self, http: httpx.AsyncClient, client_id: str, client_secret: str, redirect_url: str
+        self,
+        http: httpx.AsyncClient,
+        client_id: str,
+        client_secret: str,
+        redirect_url: str,
+        now: Callable[[], datetime] = utcnow,
     ) -> None:
+        self._now = now
         self._http = http
         self._client_id = client_id
         self._client_secret = client_secret
@@ -143,11 +150,14 @@ class WithingsClient:
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("Withings did not answer as expected. Try again later.") from exc
 
+    revoke_needs_token = False
+
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
-        """Revoke the access granted by the Withings user (no user id stored: nothing to do)."""
-        if provider_user_id is None or not provider_user_id.isdigit():
+        """Revoke the access granted by the Withings user (no user id stored: nothing to do).
+        The access token is not used."""
+        if provider_user_id is None or not _is_number(provider_user_id):
             return
-        timestamp = str(int(time.time()))
+        timestamp = str(int(self._now().timestamp()))
         nonce_answer = await self._post(
             SIGNATURE_URL,
             {
@@ -218,10 +228,14 @@ def _body(payload: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _is_number(text: str) -> bool:
+    return text.isascii() and text.isdigit() and len(text) <= 64
+
+
 def _user_id(value: Any) -> str | None:
     """Withings' user id (a number), kept for revoking; anything else is left out."""
     text = str(value) if isinstance(value, int | str) and not isinstance(value, bool) else ""
-    return text if text.isdigit() and len(text) <= 64 else None
+    return text if _is_number(text) else None
 
 
 def _tokens(body: dict[str, Any], now: datetime) -> Tokens:

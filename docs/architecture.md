@@ -207,8 +207,9 @@ stays at about one photo and nothing decrypted touches the disk.
 1. Check the password, mark the account inactive, revoke every refresh token; commit. From now on
    access tokens are refused (`authenticate_access_token` checks `is_active`) and no refresh works.
 2. Connected accounts are ended at the providers (`IntegrationsService.revoke_user`: Polar
-   deregisters the user, Withings revokes the grant, WHOOP revokes the access token; an expired
-   token is refreshed first; best effort, no transaction held open).
+   deregisters the user, Withings revokes the grant, WHOOP revokes the access token after
+   refreshing an expired one; best effort, no transaction held open). Any failure there is logged
+   by its type only and the deletion goes on; a cancellation unblocks the account.
 3. `erase_user` of profile, check-in, workouts, body, meals, media, integrations, consent and
    identity, in that order (the account last); commit. Then the user's photo folder is removed
    (`PhotoStorage.delete_user`; a failure is logged with the user id only).

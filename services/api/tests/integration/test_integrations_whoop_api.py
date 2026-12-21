@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -224,6 +225,21 @@ async def test_disconnecting_revokes_at_whoop_with_a_fresh_token_when_it_expired
     assert (refresh["url"], refresh["grant_type"]) == (TOKEN_URL, "refresh_token")
     assert revoke == {"url": ACCESS_URL, "method": "DELETE"}  # with the new token (a-2)
     assert fake.issued == 2
+
+
+async def test_a_refused_refresh_skips_the_revoke_and_still_disconnects(
+    client: httpx.AsyncClient, fake: FakeWhoop, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    headers = await _connect(client)
+    clock.now = START + timedelta(hours=2)
+    fake.token_status = 400  # invalid_grant
+
+    with caplog.at_level(logging.WARNING):
+        assert (await client.delete(f"{URL}/whoop", headers=headers)).status_code == 204
+
+    assert ACCESS_URL not in [c["url"] for c in fake.calls]  # never with an expired token
+    assert [r.getMessage() for r in caplog.records] == ["integration_revoke_failed"]
+    assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 404
 
 
 async def test_a_refused_revoke_still_disconnects(

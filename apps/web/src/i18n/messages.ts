@@ -601,7 +601,8 @@ const en = {
     ],
     deleteHint:
       "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings, " +
-      "WHOOP or Polar stay; Buddy Coach ends its access there, and if that fails you can remove it there.",
+      "WHOOP or Polar stay; Buddy Coach tries to end its access there; you can check and remove it in " +
+      "your account there.",
     deleteConfirm: "I understand that my account and data are deleted for good.",
     deleteButton: "Delete my account",
     deleting: "Deleting…",
@@ -695,9 +696,9 @@ const en = {
       "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
       "your weigh-ins or workouts from them, only the kinds you choose. For each sync it keeps the time and how " +
       "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
-      "deletes this history. When you disconnect or delete your account, Buddy Coach ends its access at " +
-      "Withings, WHOOP and Polar; for Withings and Polar it keeps your user id there for this, and the id is " +
-      "in your data download.",
+      "deletes this history. When you disconnect or delete your account, Buddy Coach tries to end its access " +
+      "at Withings, WHOOP and Polar; you can check and remove it in your account there. For Withings and " +
+      "Polar it keeps your user id there for this; the id is in your data download.",
     retentionTitle: "How long data is kept",
     retention:
       "Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
@@ -1333,8 +1334,8 @@ const mk: Messages = {
     ],
     deleteHint:
       "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings, " +
-      "WHOOP или Polar остануваат; Buddy Coach го прекинува својот пристап таму, а ако тоа не успее, " +
-      "можеш таму да му го одземеш.",
+      "WHOOP или Polar остануваат; Buddy Coach се обидува да го прекине својот пристап таму; можеш да " +
+      "го провериш и отстраниш во твојата сметка таму.",
     deleteConfirm: "Разбирам дека сметката и податоците ќе бидат трајно избришани.",
     deleteButton: "Избриши ја мојата сметка",
     deleting: "Се брише…",
@@ -1441,8 +1442,9 @@ const mk: Messages = {
       "на тежина или тренинзите од нив, само видовите што ќе ги избереш. За секоја синхронизација го чува " +
       "времето и колку записи стигнале, никогаш вредностите, најмногу 90 дена (последните 50 " +
       "синхронизации); исклучувањето ја брише оваа историја. Кога ќе исклучиш или ќе ја избришеш сметката, " +
-      "Buddy Coach го прекинува својот пристап кај Withings, WHOOP и Polar; за Withings и Polar за таа цел го " +
-      "чува твојот кориснички ID таму, а ID-то е во преземањето на твоите податоци.",
+      "Buddy Coach се обидува да го прекине својот пристап кај Withings, WHOOP и Polar; можеш да го провериш " +
+      "и отстраниш во твојата сметка таму. За Withings и Polar за таа цел го чува твојот кориснички ID таму; " +
+      "ID-то е во преземањето на твоите податоци.",
     retentionTitle: "Колку долго се чуваат податоците",
     retention:
       "Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +

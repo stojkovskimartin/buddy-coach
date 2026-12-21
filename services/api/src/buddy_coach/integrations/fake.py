@@ -32,6 +32,8 @@ WORKOUT = time(17, 0, tzinfo=UTC)
 class FakeClient:
     """A ProviderClient that answers like the real one, without network calls."""
 
+    revoke_needs_token = True
+
     def __init__(self, provider: Provider, redirect_url: str) -> None:
         self._provider = provider
         self._redirect_url = redirect_url

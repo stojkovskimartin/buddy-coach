@@ -95,7 +95,8 @@ SWEEP_BATCH = 1000
 
 def user_tables() -> list[Table]:
     """Every table with a ``user_id`` column, read from the models (so a new table is covered
-    without changes here), children before parents."""
+    without changes here), children before parents. A ``user_id`` column must always hold the
+    account's UUID (``identity_users.id``): the sweep deletes rows whose value names no account."""
     return [t for t in reversed(Base.metadata.sorted_tables) if "user_id" in t.c]
 
 

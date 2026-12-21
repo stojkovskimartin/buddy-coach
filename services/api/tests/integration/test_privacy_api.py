@@ -20,6 +20,7 @@ from sqlalchemy import func, select, text
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
 from buddy_coach.demo import seed
+from buddy_coach.integrations.service import IntegrationsService
 from buddy_coach.maintenance import sweep_orphans, user_tables
 from buddy_coach.meals.service import MealService
 from buddy_coach.media.deps import get_photo_storage
@@ -308,6 +309,26 @@ async def test_the_sweep_covers_every_table_with_a_user_id_column(app: FastAPI) 
         tables = {row[0] for row in found}
     assert tables == {t.name for t in user_tables()}
     assert "meals_entries" in tables
+
+
+async def test_an_unexpected_revoke_failure_still_deletes_the_account(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a, b = await _two_athletes(app, client)
+    before_a = await _rows(app, a.id)
+    before_b = await _rows(app, b.id)
+
+    async def broken(self: IntegrationsService, user_id: uuid.UUID) -> None:
+        raise RuntimeError("a bug in a provider client")
+
+    monkeypatch.setattr(IntegrationsService, "revoke_user", broken)
+    response = await client.post(
+        "/api/v1/account/delete", json={"password": PASSWORD}, headers=a.headers
+    )
+
+    assert response.status_code == 204, response.text
+    assert await _rows(app, a.id) == dict.fromkeys(before_a, 0)
+    assert await _rows(app, b.id) == before_b
 
 
 async def test_deleting_needs_a_login(client: httpx.AsyncClient) -> None:

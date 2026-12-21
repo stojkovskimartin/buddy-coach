@@ -160,6 +160,8 @@ class PolarClient:
                 workouts.append(workout)
         return Pulled(cursor=newest, skipped=skipped, workouts=workouts)
 
+    revoke_needs_token = True
+
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
         """Deregister the user, which revokes the token (404: already gone)."""
         if provider_user_id is None:

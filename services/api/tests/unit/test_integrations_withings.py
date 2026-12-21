@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from datetime import UTC, datetime
 from urllib.parse import parse_qs
 
 import httpx
@@ -14,6 +15,7 @@ from buddy_coach.integrations.http import MAX_RESPONSE_BYTES
 from buddy_coach.integrations.withings import SIGNATURE_URL, TOKEN_URL, WithingsClient
 
 SECRET = "client-secret"
+NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
 
 def _sign(*values: str) -> str:
@@ -37,7 +39,7 @@ class FakeWithings:
 
 def _client(fake: FakeWithings) -> WithingsClient:
     http = httpx.AsyncClient(transport=httpx.MockTransport(fake.handler))
-    return WithingsClient(http, "client-id", SECRET, "http://localhost/callback")
+    return WithingsClient(http, "client-id", SECRET, "http://localhost/callback", now=lambda: NOW)
 
 
 async def test_revoking_signs_a_nonce_request_then_the_revoke_for_the_user() -> None:
@@ -48,6 +50,7 @@ async def test_revoking_signs_a_nonce_request_then_the_revoke_for_the_user() -> 
     nonce, revoke = fake.calls
     assert nonce["url"] == SIGNATURE_URL
     assert (nonce["action"], nonce["client_id"]) == ("getnonce", "client-id")
+    assert nonce["timestamp"] == str(int(NOW.timestamp()))  # the injected clock
     assert nonce["signature"] == _sign("getnonce", "client-id", nonce["timestamp"])
     assert revoke == {
         "url": TOKEN_URL,
@@ -60,7 +63,7 @@ async def test_revoking_signs_a_nonce_request_then_the_revoke_for_the_user() -> 
     assert "access" not in str(fake.calls)  # the token is not part of a revoke
 
 
-@pytest.mark.parametrize("user_id", [None, "", "12; drop"])
+@pytest.mark.parametrize("user_id", [None, "", "12; drop", "١٢٣"])  # Arabic-Indic digits
 async def test_without_a_withings_user_id_nothing_is_called(user_id: str | None) -> None:
     fake = FakeWithings()
     await _client(fake).revoke("access", user_id)

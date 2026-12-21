@@ -56,13 +56,16 @@ Provider terms, read on 2026-12-03:
   consent (403 `consent_required`). "Sync now" keeps the 10-minute claim.
 - **Revoking**: `ProviderClient.revoke` is called on disconnect, before an account is erased
   (`revoke_user`, after the account is blocked and outside the erase transaction) and, when a
-  sign-in names another provider account than the stored one, for the old one. Polar deregisters
+  sign-in names another provider account than the stored one, for the old one (Withings and Polar,
+  which name the account in the token answer). Polar deregisters
   the user, as its terms require. Withings revokes the grant (`POST /v2/oauth2`, `action=revoke`
   with the Withings `userid`, a nonce from `POST /v2/signature` `action=getnonce` and HMAC-SHA256
   signatures keyed with the client secret); the `userid` from the token answer is stored as
-  `provider_user_id`, so connections made before it was stored only lose our tokens. WHOOP revokes
-  the access token (`DELETE /developer/v2/user/access` with it; 204, or 401 when it is already
-  invalid). An expired access token is refreshed first; a refused refresh still tries the revoke.
+  `provider_user_id` (a sync's token refresh fills it in for connections made before); it needs no
+  access token, so it runs even when the tokens were refused. WHOOP revokes the access token
+  (`DELETE /developer/v2/user/access` with it; 204, or 401 when it is already invalid); an expired
+  one is refreshed first, and if that fails the revoke is skipped and logged, never sent with an
+  expired token. A client says which kind it is (`revoke_needs_token`).
   Revoking ends the provider user's grant to our client, so the same provider account connected to
   two Buddy Coach accounts loses both. It is best effort:
   a failure is logged by its type only and the connection is still deleted. The call runs with no

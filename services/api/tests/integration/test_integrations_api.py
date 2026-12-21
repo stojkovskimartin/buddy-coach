@@ -350,20 +350,38 @@ async def test_disconnect_keeps_the_weights(client: httpx.AsyncClient, fake: Fak
     ]
 
 
-@pytest.mark.parametrize("refresh_ok", [True, False])
-async def test_an_expired_token_is_refreshed_before_revoking_and_a_refusal_still_revokes(
-    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, refresh_ok: bool
+async def test_revoking_needs_only_the_user_id_so_an_expired_or_refused_token_still_revokes(
+    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock
 ) -> None:
     headers = await _athlete(client)
     assert (await _connect(client, headers)).status_code == 200
+    fake.refresh_ok = False
     clock.now = START + timedelta(hours=4)  # the access token (3 hours) has expired
-    fake.refresh_ok = refresh_ok
+    refused = await client.post(f"{URL}/withings/sync", headers=headers)
+    assert refused.json()["code"] == "reconnect_required"  # tokens blanked, needs a sign-in
+    calls = len(fake.calls)
 
     assert (await client.delete(f"{URL}/withings", headers=headers)).status_code == 204
 
-    actions = [c.get("action", c.get("grant_type")) for c in fake.calls[-3:]]
-    assert actions == ["requesttoken", "getnonce", "revoke"]
-    assert (await client.post(f"{URL}/withings/sync", headers=headers)).status_code == 404
+    # No refresh: straight to the nonce and the revoke for the stored user id.
+    assert [c["action"] for c in fake.calls[calls:]] == ["getnonce", "revoke"]
+    assert fake.calls[-1]["userid"] == "42"
+
+
+async def test_a_refresh_fills_in_a_missing_withings_user_id(
+    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, app: FastAPI
+) -> None:
+    headers = await _athlete(client)
+    assert (await _connect(client, headers)).status_code == 200
+    async with app.state.db.engine.begin() as conn:  # connected before the id was stored
+        await conn.execute(text("UPDATE integrations_connections SET provider_user_id = NULL"))
+    clock.now = START + timedelta(hours=4)
+
+    assert (await client.post(f"{URL}/withings/sync", headers=headers)).status_code == 200
+
+    async with app.state.db.engine.connect() as conn:
+        stored = await conn.execute(text("SELECT provider_user_id FROM integrations_connections"))
+        assert stored.scalar_one() == "42"
 
 
 async def test_without_setup_the_provider_is_listed_but_not_offered(
