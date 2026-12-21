@@ -194,6 +194,12 @@ Every module with user data offers `export_user(user_id)` (its own rows as plain
 commit. The coach stores nothing. Workouts the athlete deleted stay as rows with `deleted_at` (so
 a device sync cannot bring them back) until the account is erased; the export includes them.
 
+`GET /privacy/export.zip` (ADR-0019) reads the same export from the database and ends that
+transaction before the response starts, then streams a ZIP: each photo read through `PhotoService.export_file` (the storage only,
+original size, decrypted), one at a time, then `data.json` with `export_errors` for photos that
+could not be read. `zipfile` writes to a write-only buffer emptied after every photo, so memory
+stays at about one photo and nothing decrypted touches the disk.
+
 `POST /account/delete` runs in two transactions with the provider calls between them:
 
 1. Check the password, mark the account inactive, revoke every refresh token; commit. From now on

@@ -6,12 +6,18 @@ account is blocked and its refresh tokens revoked (so no new request gets in), t
 accounts are ended at their providers where they offer that (best effort), then every
 module's rows are deleted in one transaction, the account last. Photo files go after that commit.
 If the second transaction fails, the account is unblocked again so the user can retry.
+
+The ZIP export (ADR-0019) reads the database before the response starts and then only the photo
+storage, one photo at a time, so its memory stays at about one photo and nothing decrypted is
+written to disk.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
+import zipfile
+from collections.abc import AsyncIterator, Buffer
 from datetime import datetime
 from typing import Protocol, TypeVar
 
@@ -25,13 +31,16 @@ from buddy_coach.identity.schemas import AccountRecord
 from buddy_coach.integrations.schemas import ConnectionRecord
 from buddy_coach.meals.schemas import MealEntryOut
 from buddy_coach.media.schemas import PhotoRecord
-from buddy_coach.privacy.schemas import DataExport
+from buddy_coach.privacy.schemas import ArchiveData, DataExport, ExportError
 from buddy_coach.profile.schemas import ProfileExport
 from buddy_coach.workouts.schemas import WorkoutRecord
 
 logger = logging.getLogger(__name__)
 
 RecordT = TypeVar("RecordT")
+
+ARCHIVE_DATA = "data.json"
+"""The JSON export inside the ZIP; the images are ``photos/<kind>/<photo_id>.jpg``."""
 
 
 class Erasable(Protocol):
@@ -72,6 +81,8 @@ class Photos(Records[PhotoRecord], Protocol):
     """What the privacy module needs from the media module."""
 
     async def delete_user_files(self, user_id: uuid.UUID) -> bool: ...
+
+    async def export_file(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> bytes | None: ...
 
 
 class PrivacyService:
@@ -119,6 +130,35 @@ class PrivacyService:
             consents=await self._consents.export_user(user_id),
         )
 
+    async def archive(self, user_id: uuid.UUID, now: datetime) -> AsyncIterator[bytes]:
+        """The export as a ZIP, in pieces: every photo at its original size, decrypted, then
+        ``data.json`` (the JSON export and the photos that could not be read). The database is
+        read here and its transaction ended, so no connection sits in a transaction while the
+        pieces are sent; they read only the photo storage."""
+        data = await self.export(user_id, now)
+        await self._session.commit()
+        return self._archive(user_id, data)
+
+    async def _archive(self, user_id: uuid.UUID, data: DataExport) -> AsyncIterator[bytes]:
+        out = _Pieces()
+        errors: list[ExportError] = []
+        with zipfile.ZipFile(out, "w") as archive:
+            for photo in data.photos:
+                image = await self._photos.export_file(user_id, photo.id)
+                if image is None:
+                    errors.append(ExportError(photo_id=photo.id))
+                    continue
+                # Names from the kind and the photo's UUID only, so no entry points elsewhere.
+                name = f"photos/{photo.kind.value}/{photo.id}.jpg"
+                archive.writestr(_entry(name, data.exported_at, zipfile.ZIP_STORED), image)
+                yield out.take()
+            document = ArchiveData(**dict(data), export_errors=errors)
+            archive.writestr(
+                _entry(ARCHIVE_DATA, data.exported_at, zipfile.ZIP_DEFLATED),
+                document.model_dump_json(),
+            )
+        yield out.take()
+
     async def delete_account(self, user_id: uuid.UUID, password: str) -> None:
         """Delete the account and all its data. A wrong password changes nothing."""
         await self._accounts.deactivate(user_id, password)
@@ -153,3 +193,36 @@ class PrivacyService:
 
         await self._photos.delete_user_files(user_id)
         logger.info("account_deleted", extra={"user_id": str(user_id)})
+
+
+def _entry(name: str, at: datetime, compression: int) -> zipfile.ZipInfo:
+    """A file in the ZIP, dated at the export, readable by its owner only when unpacked."""
+    entry = zipfile.ZipInfo(name, date_time=at.timetuple()[:6])
+    entry.compress_type = compression
+    entry.external_attr = 0o600 << 16
+    return entry
+
+
+class _Pieces:
+    """A write-only file for ``zipfile``: keeps what is written until ``take``. Without ``tell``
+    and ``seek`` zipfile streams (sizes in data descriptors after each file)."""
+
+    def __init__(self) -> None:
+        self._parts: list[bytes] = []
+
+    def write(self, data: Buffer, /) -> int:
+        piece = bytes(data)
+        self._parts.append(piece)
+        return len(piece)
+
+    def flush(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+    def take(self) -> bytes:
+        """Everything written since the last call."""
+        piece = b"".join(self._parts)
+        self._parts.clear()
+        return piece

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { inflateRawSync } from "node:zlib";
 
 import { expect, test } from "@playwright/test";
 
@@ -36,18 +37,41 @@ test("switches the theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
-test("downloads my data as one JSON file", async ({ page }) => {
+test("downloads my data as one ZIP file", async ({ page }) => {
   const email = await newAthlete(page, "export");
   await page.goto("/settings");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download my data" }).click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^buddy-coach-export-\d{4}-\d{2}-\d{2}\.json$/);
-  const data = JSON.parse(await readFile(await download.path(), "utf8")) as Record<string, unknown>;
+  expect(download.suggestedFilename()).toMatch(/^buddy-coach-export-\d{4}-\d{2}-\d{2}\.zip$/);
+  const zip = await readFile(await download.path());
+  expect(zip.subarray(0, 4)).toEqual(Buffer.from("PK\x03\x04", "latin1"));
+  const data = JSON.parse(zipEntry(zip, "data.json").toString("utf8")) as Record<string, unknown>;
   expect(JSON.stringify(data)).toContain(email);
   expect(data).toHaveProperty("profile");
+  expect(data).toHaveProperty("export_errors", []);
 });
+
+/** One file of a ZIP, found through its central directory (stored or deflated). */
+function zipEntry(zip: Buffer, name: string): Buffer {
+  const end = zip.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));
+  let at = zip.readUInt32LE(end + 16);
+  for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
+    const method = zip.readUInt16LE(at + 10);
+    const size = zip.readUInt32LE(at + 20);
+    const nameLength = zip.readUInt16LE(at + 28);
+    const extra = zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+    const local = zip.readUInt32LE(at + 42);
+    if (zip.toString("utf8", at + 46, at + 46 + nameLength) === name) {
+      const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+      const body = zip.subarray(start, start + size);
+      return method === 8 ? inflateRawSync(body) : body;
+    }
+    at += 46 + nameLength + extra;
+  }
+  throw new Error(`${name} is not in the ZIP`);
+}
 
 test("deletes the account of a fresh user", async ({ page }) => {
   const email = await createAthlete("delete");

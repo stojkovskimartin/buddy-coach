@@ -191,7 +191,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     disconnectIntegration: vi.fn(async () => undefined),
     saveTodayCheckin: vi.fn(async (c: CheckinIn) => checkinFor("2026-11-19", c)),
     saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
-    exportData: vi.fn(async () => new Blob(["{}"], { type: "application/json" })),
+    exportArchive: vi.fn(async () => new Blob(["PK"], { type: "application/zip" })),
     deleteAccount: vi.fn(async () => undefined),
     getConsents: vi.fn(async () => consents()),
     setConsent: vi.fn(async (purpose, granted) => ({
@@ -2701,7 +2701,7 @@ describe("web app", () => {
       expect(api.logout).not.toHaveBeenCalled();
     });
 
-    it("downloads the data as a JSON file", async () => {
+    it("downloads the data as a ZIP file", async () => {
       const api = fakeApi();
       const saved: string[] = [];
       Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:export") });
@@ -2713,8 +2713,8 @@ describe("web app", () => {
       await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
 
       await waitFor(() => expect(saved).toHaveLength(1));
-      expect(api.exportData).toHaveBeenCalledTimes(1);
-      expect(saved[0]).toMatch(/^buddy-coach-export-\d{4}-\d{2}-\d{2}\.json$/);
+      expect(api.exportArchive).toHaveBeenCalledTimes(1);
+      expect(saved[0]).toMatch(/^buddy-coach-export-\d{4}-\d{2}-\d{2}\.zip$/);
     });
 
     it("turns the AI coach off and on in the privacy section", async () => {
@@ -2758,13 +2758,26 @@ describe("web app", () => {
 
     it("shows why the download failed", async () => {
       const api = fakeApi({
-        exportData: vi.fn(async () => {
+        exportArchive: vi.fn(async () => {
           throw new ApiError(500, "internal_error", "Something went wrong on our side.");
         }),
       });
       await openSettings(api);
       await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    });
+
+    it("says to wait after three downloads in an hour", async () => {
+      const api = fakeApi({
+        exportArchive: vi.fn(async () => {
+          throw new ApiError(429, "too_many_attempts", "Too many attempts. Please wait a few minutes and try again.");
+        }),
+      });
+      await openSettings(api);
+      const button = screen.getByRole("button", { name: "Download my data" });
+      await userEvent.click(button);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts");
+      expect(button).toBeEnabled();
     });
 
     it("deletes the account only with the password and the confirmation, then clears the device", async () => {

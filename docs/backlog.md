@@ -35,7 +35,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Phone: Macedonian dates use Intl `mk-MK`, which Hermes on Android may lack; check or fall back to month names from the catalog in the phone PR | #55 review | Languages on the phone |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Account deletion: revoke Buddy Coach's access at Withings and WHOOP before the connection is erased (today only our copy of the tokens goes; Polar is deregistered since #68) | #57 | With revoking on disconnect |
-| Data export: the photos themselves (a ZIP with the JSON and the images, decrypted) | #57, cut from #65 | Before beta |
 | Account deletion: a sweep of rows whose account no longer exists (a request in flight during deletion); photo folders are swept nightly since #61 | #57 | Before beta |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
@@ -48,7 +47,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |
 | Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |
 | E2E: upload the Playwright traces and report as a CI artifact once `actions/upload-artifact` is pinned by SHA (the failure snapshots go to the log meanwhile) | #62 | Next CI change |
-| Web and phone: "Forgot password" and "New password" screens on top of `POST /auth/password/forgot` and `/reset` (the API and client methods exist) | #63 | Accounts v2 PR B |
 | Sign-up spam: a self-hosted proof-of-work challenge on register (no third-party CAPTCHA), if spam appears | #63 (ADR-0011) | When it bites |
 | Photos: remove the read fallback for plain JPEGs (`photo_plaintext_read`, `BUDDY_MEDIA_READ_PLAINTEXT`) once the server runs with it off | #65 | Next media change |
 | Photos: media key rotation (a second key id, `encrypt-photos` re-encrypting to the new key, the old key kept until done) | #65 | Before beta |
@@ -63,5 +61,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | TypeScript 7 (native compiler): `openapi-typescript` 7.13 needs `typescript` ^5 (it uses the compiler's JavaScript API, which TypeScript 7 does not offer) and Expo SDK 58 expects TypeScript 6.0 in the mobile app; web and packages stay on 5.9 | #75 | When openapi-typescript supports TypeScript 7 |
 | Expo SDK 59 (React Native 0.89): only a preview on 14 Dec 2026 (npm tag `next`), so the app stays on SDK 58 with aligned patches; with SDK 59 come React Native 0.89, `@react-native/jest-preset` 0.89, `react-native-health-connect` 6 (needs React Native 0.89), the async-storage and React versions SDK 59 pins, and a check of the config plugins `expo install` adds (`expo-secure-store`, `expo-status-bar`; left out in #75 to keep the native build unchanged). Needs a test on real iOS and Android devices | #75 | When SDK 59 is stable |
 | PostgreSQL 17/18: the production database stays on 16; a major version needs a dump and restore of the `pgdata` volume (and the 18 image keeps its data in another folder), tried with `restore.sh` first | #75 | Own task before beta |
-| Phone: "Download my data" shares the JSON as text through the share menu, and an export over 400,000 characters points to the web app's Settings; save a real file with `expo-file-system` + `expo-sharing` (new native modules, so with the next native build) | #77 | With the next native build |
+| Phone: "Download my data" shares the JSON as text through the share menu, and an export over 400,000 characters points to the web app's Settings; save a real file with `expo-file-system` + `expo-sharing` (new native modules, so with the next native build), then the ZIP with the photos like the web (`GET /privacy/export.zip`, ADR-0019) | #77, #76 | With the next native build |
 | Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |

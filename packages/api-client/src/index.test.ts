@@ -738,6 +738,39 @@ describe("BuddyClient", () => {
     expect(api.calls[0]?.headers.get("Authorization")).toBe("Bearer access-1");
   });
 
+  it("downloads the ZIP export as a blob", async () => {
+    const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+    const api = fakeApi({
+      "GET /api/v1/privacy/export.zip": () =>
+        new Response(zip, { status: 200, headers: { "Content-Type": "application/zip" } }),
+    });
+    const client = new BuddyClient({
+      baseUrl: BASE,
+      tokens: memoryTokenStore(tokens(1)),
+      fetch: api.fetch,
+    });
+
+    const file = await client.exportArchive();
+
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(zip);
+    expect(file.type).toBe("application/zip");
+    expect(api.calls[0]?.headers.get("Authorization")).toBe("Bearer access-1");
+  });
+
+  it("refuses a fourth ZIP export in an hour with too_many_attempts", async () => {
+    const api = fakeApi({
+      "GET /api/v1/privacy/export.zip": () =>
+        json(429, { code: "too_many_attempts", detail: "Too many attempts." }),
+    });
+    const client = new BuddyClient({
+      baseUrl: BASE,
+      tokens: memoryTokenStore(tokens(1)),
+      fetch: api.fetch,
+    });
+
+    await expect(client.exportArchive()).rejects.toMatchObject({ status: 429, code: "too_many_attempts" });
+  });
+
   it("deletes the account with the password and clears the tokens", async () => {
     const api = fakeApi({ "POST /api/v1/account/delete": () => new Response(null, { status: 204 }) });
     const store = memoryTokenStore(tokens(1));

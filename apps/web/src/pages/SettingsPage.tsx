@@ -175,7 +175,7 @@ function ExportCard() {
     setBusy(true);
     setError(null);
     try {
-      saveFile(await api.exportData(), `buddy-coach-export-${localToday()}.json`);
+      saveFile(await api.exportArchive(), `buddy-coach-export-${localToday()}.zip`);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

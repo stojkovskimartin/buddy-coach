@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel
@@ -32,3 +33,16 @@ class DataExport(BaseModel):
     photos: list[PhotoRecord]
     connections: list[ConnectionRecord]
     consents: list[ConsentRecordOut]
+
+
+class ExportError(BaseModel):
+    """A photo whose image could not be put in the ZIP export (its file is missing or does not
+    decrypt). Its id only."""
+
+    photo_id: uuid.UUID
+
+
+class ArchiveData(DataExport):
+    """``data.json`` in the ZIP export: the JSON export and the photos left out of the ZIP."""
+
+    export_errors: list[ExportError]
