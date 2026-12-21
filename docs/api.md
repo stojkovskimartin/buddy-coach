@@ -132,7 +132,7 @@ such refusal so the apps can show their consent screen.
 | PUT | `/profile` | Create or replace the profile (adults only) |
 | GET | `/goals?status=active` | Goals, newest first |
 | POST | `/goals` | Create a goal; a new primary goal demotes the old one |
-| PATCH | `/goals/{id}` | Change a goal's status |
+| PATCH | `/goals/{id}` | Change a goal's status (a reactivated primary goal becomes the only one; `active` on an active goal changes nothing), and/or correct an active goal's `title`, `sport`, `target_weight_kg`, `event_distance_km`, `target_date`: only the fields sent change, null clears an optional target, an empty body is 422. The rules of a new goal apply to the result, except that a target date or target weight not sent is not checked again against today or the current weight (a goal whose date has passed can still be renamed). Type and priority are not editable. Fields of an achieved or abandoned goal: 409 `goal_not_active` (checked against the stored status, so reactivate first); another user's goal: 404 |
 | PUT | `/checkins/today` | Create (201) or replace (200) today's check-in; the server picks the day in the athlete's time zone |
 | PUT | `/checkins/{day}` | Same for a given day (today or up to 7 days late) |
 | GET | `/checkins/today`, `/checkins/{day}` | One check-in with its readiness (404 until entered) |
@@ -143,6 +143,7 @@ such refusal so the apps can show their consent screen.
 | GET | `/workouts/sources` | Where workouts come from: per source the count and the latest start |
 | POST | `/workouts` | Log a workout by hand (201) |
 | GET | `/workouts?from=&to=` | Workouts, newest first (default 28 days, max 366) |
+| PATCH | `/workouts/{id}` | Correct a workout logged by hand: `activity`, `started_at` (with offset), `duration_min`, `distance_km`, `avg_hr`; only the fields sent change, null clears distance or heart rate, an empty body is 422. The rules of `POST /workouts` apply (ranges, at most 1 h in the future, average heart rate not above a stored maximum); a new start sets the day again in the profile's time zone; the load is recomputed and the training load from the earlier of the old and new day. Feedback stays. Edit, feedback and delete lock the workout's row, so they run one after the other (an edit after a deletion is 404). A synced workout (any source but `manual`): 409 `workout_synced`, since its next sync would overwrite the change; another user's or a deleted workout: 404 |
 | PATCH | `/workouts/{id}/feedback` | Effort (RPE 1-10), feeling (1-5), pain; recomputes the load |
 | DELETE | `/workouts/{id}` | Delete a workout (204; 404 if already deleted). Soft delete: the row keeps `deleted_at`, so a later `/workouts/import` of the same (source, external_id) skips it (a FIT upload restores it); it is left out of lists, `/workouts/sources`, the training load and feedback, appears in the data export with `deleted_at`, and is erased with the account |
 | GET | `/training/load?days=42` | Fitness, fatigue, form per day, acute:chronic ratio, weekly ramp check (7-366 days) |
@@ -198,6 +199,8 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `mfa_already_enabled` | 409 | Two-step login is already on (turn it off to set up another app) |
 | `mfa_not_enabled` | 409 | Two-step login is off: nothing to turn off or renew |
 | `backup_email_same` | 422 | The backup address is the account's own address |
+| `workout_synced` | 409 | A workout from a device or app cannot be edited (feedback and delete still work) |
+| `goal_not_active` | 409 | An achieved or abandoned goal's fields cannot be changed: reactivate it first |
 | `recovery_needs_account_address` | 403 | A reset step proven with the backup address's code cannot start a recovery |
 | `email_not_verified` | 403 | Correct password, but the address is not confirmed yet: enter the e-mailed code |
 | `registration_closed` | 403 | This server takes no new accounts (`BUDDY_REGISTRATION_OPEN=false`); logins still work |

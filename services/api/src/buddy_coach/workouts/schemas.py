@@ -72,6 +72,26 @@ class FeedbackIn(BaseModel):
     pain: bool | None = None
 
 
+class WorkoutEdit(BaseModel):
+    """Corrections to a workout logged by hand. Only the fields sent are changed; distance and
+    average heart rate can be cleared with null."""
+
+    activity: ActivityType | None = None
+    started_at: AwareDatetime | None = Field(default=None, description="Start time with its offset")
+    duration_min: float | None = Field(default=None, gt=0, le=1440)
+    distance_km: float | None = Field(default=None, ge=0, le=1000)
+    avg_hr: float | None = Field(default=None, ge=30, le=230)
+
+    @model_validator(mode="after")
+    def _something_and_no_null_required_field(self) -> WorkoutEdit:
+        if not self.model_fields_set:
+            raise ValueError("Send at least one field to change.")
+        for name in ("activity", "started_at", "duration_min"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
 class WorkoutOut(BaseModel):
     """A stored workout with its training load."""
 

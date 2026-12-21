@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
-from buddy_coach.core.errors import NotFoundError, ValidationFailedError
+from buddy_coach.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from buddy_coach.core.events import EventBus
 from buddy_coach.profile.domain import AthleteSnapshot, ExperienceLevel, age_on
 from buddy_coach.workouts.domain import (
@@ -33,6 +33,7 @@ from buddy_coach.workouts.schemas import (
     LoadOut,
     RampOut,
     WorkoutData,
+    WorkoutEdit,
     WorkoutRecord,
     WorkoutSourceOut,
 )
@@ -50,6 +51,14 @@ _DEVICE_FIELDS = (
     "max_hr",
     "kcal",
 )
+
+
+class SyncedWorkoutError(ConflictError):
+    """A workout from a device or app keeps that source's values: its next sync would overwrite
+    any correction. Feedback and deleting still work."""
+
+    code = "workout_synced"
+    title = "Synced workouts cannot be edited"
 
 
 class AthleteLookup(Protocol):
@@ -133,6 +142,33 @@ class WorkoutService:
         self._repo.add(workout)
         await self._session.commit()
         await self._events.publish(WorkoutsChanged(user_id=user_id, first_day=workout.day))
+        return workout
+
+    async def edit_workout(
+        self, user_id: uuid.UUID, workout_id: uuid.UUID, edit: WorkoutEdit
+    ) -> Workout:
+        """Correct a workout logged by hand. The rules of logging apply to the result; a new start
+        sets its day again in the profile's time zone, and its load is recomputed."""
+        workout = await self._get(user_id, workout_id)
+        if workout.source is not WorkoutSource.MANUAL:
+            raise SyncedWorkoutError("Only workouts logged by hand can be edited.")
+        changes = edit.model_dump(exclude_unset=True)
+        if edit.started_at is not None:
+            self._refuse_future_start(edit.started_at)
+        avg_hr = changes.get("avg_hr", workout.avg_hr)
+        if avg_hr is not None and workout.max_hr is not None and workout.max_hr < avg_hr:
+            raise ValidationFailedError("The average heart rate cannot be above the maximum.")
+        old_day = workout.day
+        for name, value in changes.items():
+            setattr(workout, name, value)
+        athlete = await self._athletes.athlete_snapshot(user_id)
+        if "started_at" in changes:  # otherwise the day it was stored on stays (see Workout)
+            workout.day = local_date(workout.started_at, athlete.timezone if athlete else None)
+        self._compute_load(workout, athlete)
+        await self._session.commit()
+        await self._events.publish(
+            WorkoutsChanged(user_id=user_id, first_day=min(old_day, workout.day))
+        )
         return workout
 
     async def give_feedback(
@@ -230,7 +266,10 @@ class WorkoutService:
 
     def _refuse_future(self, data: WorkoutData) -> None:
         """A wrong device clock must not put load into days that have not happened."""
-        if data.started_at > self._now() + FUTURE_TOLERANCE:
+        self._refuse_future_start(data.started_at)
+
+    def _refuse_future_start(self, started_at: datetime) -> None:
+        if started_at > self._now() + FUTURE_TOLERANCE:
             raise ValidationFailedError("A workout cannot start in the future.")
 
     def _apply(

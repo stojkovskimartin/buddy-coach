@@ -21,6 +21,7 @@ from buddy_coach.workouts.schemas import (
     ImportResult,
     LoadOut,
     WorkoutData,
+    WorkoutEdit,
     WorkoutOut,
     WorkoutSourceOut,
 )
@@ -102,6 +103,22 @@ async def list_workouts(
     end = end or await service.today(current.id)
     start = start or end - timedelta(days=27)
     return [WorkoutOut.model_validate(w) for w in await service.history(current.id, start, end)]
+
+
+@router.patch(
+    "/workouts/{workout_id}",
+    response_model=WorkoutOut,
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_409_CONFLICT: {"description": "From a device or app (`workout_synced`)"},
+    },
+)
+async def edit_workout(
+    workout_id: uuid.UUID, body: WorkoutEdit, current: CurrentUserDep, service: WorkoutServiceDep
+) -> WorkoutOut:
+    """Correct a workout logged by hand (activity, start, minutes, distance, average heart
+    rate); only the fields sent change. A synced workout keeps its device's values (409)."""
+    return WorkoutOut.model_validate(await service.edit_workout(current.id, workout_id, body))
 
 
 @router.patch("/workouts/{workout_id}/feedback", response_model=WorkoutOut, responses=_NOT_FOUND)

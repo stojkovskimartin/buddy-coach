@@ -15,6 +15,7 @@ import {
   type CheckinIn,
   type Goal,
   type GoalIn,
+  type GoalUpdate,
   type ImportResult,
   type IntegrationProvider,
   type MailLocale,
@@ -42,6 +43,7 @@ import {
   type WeightHistory,
   type WeightIn,
   type Workout,
+  type WorkoutEdit,
   type WorkoutFeedback,
   type WorkoutIn,
   watchHealthConsent,
@@ -80,6 +82,7 @@ export interface CoachApi {
   listGoals(status?: Goal["status"]): Promise<Goal[]>;
   createGoal(goal: GoalIn): Promise<Goal>;
   updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
+  updateGoal(id: string, changes: GoalUpdate): Promise<Goal>;
   chat(message: string): Promise<ChatReply>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
@@ -94,6 +97,7 @@ export interface CoachApi {
   logWorkout(workout: WorkoutIn): Promise<Workout>;
   listWorkouts(range?: { from?: string; to?: string }): Promise<Workout[]>;
   workoutFeedback(id: string, feedback: WorkoutFeedback): Promise<Workout>;
+  editWorkout(id: string, changes: WorkoutEdit): Promise<Workout>;
   deleteWorkout(id: string): Promise<void>;
   listCheckins(range?: { from?: string; to?: string }): Promise<Checkin[]>;
   uploadPhoto(kind: PhotoKind, image: Blob): Promise<Photo>;

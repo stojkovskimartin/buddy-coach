@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from buddy_coach.core.errors import NotFoundError
+from buddy_coach.core.errors import ConflictError, NotFoundError
 from buddy_coach.core.events import EventBus
 from buddy_coach.profile.domain import (
     AthleteSnapshot,
@@ -21,7 +21,21 @@ from buddy_coach.profile.domain import (
 from buddy_coach.profile.events import GoalChanged, ProfileUpdated
 from buddy_coach.profile.models import Goal, Profile
 from buddy_coach.profile.repository import ProfileRepository
-from buddy_coach.profile.schemas import GoalIn, GoalOut, ProfileExport, ProfileIn, ProfileOut
+from buddy_coach.profile.schemas import (
+    GoalIn,
+    GoalOut,
+    GoalUpdate,
+    ProfileExport,
+    ProfileIn,
+    ProfileOut,
+)
+
+
+class GoalNotActiveError(ConflictError):
+    """Only active goals are corrected; an achieved or abandoned goal is reactivated first."""
+
+    code = "goal_not_active"
+    title = "Goal is not active"
 
 
 def _utc_today() -> date:
@@ -131,17 +145,46 @@ class ProfileService:
         await self._events.publish(GoalChanged(user_id=user_id, goal_id=goal.id))
         return goal
 
-    async def update_goal_status(
-        self, user_id: uuid.UUID, goal_id: uuid.UUID, status: GoalStatus
-    ) -> Goal:
-        """Mark a goal achieved, abandoned or active again."""
+    async def update_goal(self, user_id: uuid.UUID, goal_id: uuid.UUID, update: GoalUpdate) -> Goal:
+        """Correct an active goal's fields and/or change its status (achieved, abandoned or
+        active again). The fields are checked like a new goal's, except that an unchanged target
+        date or target weight is not checked against today or the current weight."""
         await self._repo.lock_goals(user_id)
         goal = await self._repo.get_goal(user_id, goal_id)
         if goal is None:
             raise NotFoundError("Goal not found.")
-        if status is GoalStatus.ACTIVE and goal.priority is GoalPriority.PRIMARY:
-            await self._repo.demote_active_primary(user_id)
-        goal.status = status
+        edits = update.model_dump(exclude_unset=True, exclude={"status"})
+        if edits:
+            if goal.status is not GoalStatus.ACTIVE:
+                raise GoalNotActiveError("Reactivate the goal before changing it.")
+            current = {
+                "sport": goal.sport,
+                "target_weight_kg": goal.target_weight_kg,
+                "target_date": goal.target_date,
+                "event_distance_km": goal.event_distance_km,
+            }
+            spec = GoalSpec(
+                goal_type=goal.goal_type,
+                **(current | {k: v for k, v in edits.items() if k in current}),
+            )
+            profile = await self._repo.get_profile(user_id)
+            validate_goal(
+                spec,
+                self._today(),
+                profile.weight_kg if profile else None,
+                check_date="target_date" in edits,
+                check_weight_direction="target_weight_kg" in edits,
+            )
+            for name, value in edits.items():
+                setattr(goal, name, value)
+        if update.status is not None:
+            reactivated = (
+                update.status is GoalStatus.ACTIVE and goal.status is not GoalStatus.ACTIVE
+            )
+            if reactivated and goal.priority is GoalPriority.PRIMARY:
+                # The reactivated main goal becomes the only one; an active one stays as it is.
+                await self._repo.demote_active_primary(user_id)
+            goal.status = update.status
         await self._session.commit()
         await self._session.refresh(goal)
         await self._events.publish(GoalChanged(user_id=user_id, goal_id=goal.id))

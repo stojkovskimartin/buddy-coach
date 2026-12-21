@@ -53,11 +53,16 @@ class WorkoutRepository:
         self._session.add(workout)
 
     async def get(self, user_id: uuid.UUID, workout_id: uuid.UUID) -> Workout | None:
-        """A workout, only if it belongs to the user and is not deleted."""
+        """A workout, only if it belongs to the user and is not deleted, locked for update until
+        the transaction ends: concurrent edits, feedback and deletion of one workout run one after
+        the other, each on the row as the one before left it (a deleted one is then not found)."""
         result = await self._session.execute(
-            select(Workout).where(
+            select(Workout)
+            .where(
                 Workout.id == workout_id, Workout.user_id == user_id, Workout.deleted_at.is_(None)
             )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 

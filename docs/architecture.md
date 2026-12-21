@@ -67,6 +67,10 @@ Athlete ──► manual log ──► POST /workouts                           
               GET /training/load: fitness, fatigue, form, ramp (computed when read)
 ```
 
+A workout logged by hand can be corrected (`PATCH /workouts/{id}`); a synced one keeps its
+source's values, because the next sync would overwrite a correction (feedback and delete work for
+both).
+
 Photos are files (local disk now, an S3-compatible store later), shrunk and stripped of EXIF/GPS
 on upload; the database holds only their records. Every file is encrypted at rest
 (`EncryptedPhotoStorage` around `LocalPhotoStorage`, ADR-0013): AES-256-GCM with

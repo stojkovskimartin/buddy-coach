@@ -36,8 +36,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
 | A background sync of connected accounts, when added, must skip users without the current health-data consent | #71 (ADR-0016) | With background sync |
-| Web and phone: editing a workout's fields (activity, time, duration, distance) – only feedback and delete for now; a wrong entry is deleted and logged again | #60 (deliberate cut) | When asked |
-| Web: editing a goal (title, date, targets) – only Achieved / Abandon / Reactivate for now | #60 (deliberate cut) | When asked |
+| Phone: editing a typed-in workout's fields (activity, time, minutes, distance, heart rate) with `PATCH /workouts/{id}` as on the web – only feedback and delete on the phone | #60 (deliberate cut), API and web in #80 | Next phone task |
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
 | Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |

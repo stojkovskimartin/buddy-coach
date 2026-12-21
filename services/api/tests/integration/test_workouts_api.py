@@ -397,3 +397,226 @@ async def test_the_connections_overview_lists_sources_latest_first(
     )
     weights = (await client.get("/api/v1/body/weights/sources", headers=headers)).json()
     assert weights == [{"source": "apple_health", "weights": 1, "last_at": "2026-11-18T06:00:00Z"}]
+
+
+async def _manual_run(client: httpx.AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
+    created = await client.post(
+        "/api/v1/workouts",
+        json={
+            "activity": "running",
+            "started_at": "2026-11-18T07:00:00+01:00",
+            "duration_min": 40,
+            "distance_km": 8,
+            "rpe": 5,
+            "feeling": 4,
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    body: dict[str, Any] = created.json()
+    return body
+
+
+async def test_a_manual_workout_is_edited_and_its_day_and_load_follow(
+    client: httpx.AsyncClient, event_bus: RecordingEventBus
+) -> None:
+    headers = await _athlete(client)
+    run = await _manual_run(client, headers)
+    assert (run["day"], run["load"]) == ("2026-11-18", 200)
+    event_bus.published.clear()
+
+    edited = await client.patch(
+        f"/api/v1/workouts/{run['id']}",
+        # 23:30 UTC on 17 Nov is 00:30 on 18 Nov in Zurich, so the day stays the 18th.
+        json={"activity": "cycling", "started_at": "2026-11-17T23:30:00Z", "duration_min": 60},
+        headers=headers,
+    )
+    assert edited.status_code == 200, edited.text
+    body = edited.json()
+    assert (body["activity"], body["day"], body["duration_min"], body["load"]) == (
+        "cycling",
+        "2026-11-18",
+        60,
+        300,  # 60 min x the athlete's own effort 5, which the edit keeps
+    )
+    assert (body["distance_km"], body["rpe"], body["feeling"]) == (8, 5, 4)
+
+    moved = await client.patch(
+        f"/api/v1/workouts/{run['id']}",
+        json={"started_at": "2026-11-16T22:00:00+00:00", "distance_km": None, "avg_hr": 150},
+        headers=headers,
+    )
+    assert moved.status_code == 200, moved.text
+    assert (moved.json()["day"], moved.json()["distance_km"], moved.json()["avg_hr"]) == (
+        "2026-11-16",
+        None,
+        150,
+    )
+    changes = [e for e in event_bus.published if isinstance(e, WorkoutsChanged)]
+    # The second move reaches back to the earlier of the old and the new day.
+    assert [e.first_day.isoformat() for e in changes] == ["2026-11-18", "2026-11-16"]
+    [listed] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert listed["id"] == run["id"]
+
+
+async def test_a_synced_workout_keeps_its_device_values(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    await client.post(
+        "/api/v1/workouts/import", json={"workouts": [_garmin_run()]}, headers=headers
+    )
+    [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    refused = await client.patch(
+        f"/api/v1/workouts/{run['id']}", json={"duration_min": 55}, headers=headers
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "workout_synced"
+    [unchanged] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert unchanged["duration_min"] == 50
+    feedback = await client.patch(
+        f"/api/v1/workouts/{run['id']}/feedback", json={"rpe": 6}, headers=headers
+    )
+    assert feedback.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"activity": None},
+        {"started_at": None},
+        {"duration_min": None},
+        {"duration_min": 0},
+        {"duration_min": 1441},
+        {"distance_km": -1},
+        {"distance_km": 1001},
+        {"avg_hr": 29},
+        {"avg_hr": 231},
+        {"activity": "parkour"},
+        {"started_at": "2026-11-18T07:00:00"},  # no offset
+        {"started_at": "2026-11-19T00:31:00+00:00"},  # more than an hour ahead
+    ],
+)
+async def test_invalid_edits_are_refused(client: httpx.AsyncClient, body: dict[str, Any]) -> None:
+    headers = await _athlete(client)
+    await _manual_run(client, headers)
+    [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    response = await client.patch(f"/api/v1/workouts/{run['id']}", json=body, headers=headers)
+    assert response.status_code == 422
+    assert (await client.get("/api/v1/workouts", headers=headers)).json() == [run]
+
+
+async def test_an_edit_within_the_clock_tolerance_is_accepted(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    run = await _manual_run(client, headers)
+    drift = await client.patch(
+        f"/api/v1/workouts/{run['id']}",
+        json={"started_at": "2026-11-19T00:15:00+00:00"},
+        headers=headers,
+    )
+    assert drift.status_code == 200
+    assert drift.json()["day"] == "2026-11-19"
+
+
+async def test_the_average_heart_rate_stays_below_a_logged_maximum(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    created = await client.post(
+        "/api/v1/workouts",
+        json={
+            "activity": "running",
+            "started_at": "2026-11-18T07:00:00+01:00",
+            "duration_min": 40,
+            "avg_hr": 150,
+            "max_hr": 170,
+        },
+        headers=headers,
+    )
+    workout_id = created.json()["id"]
+    too_high = await client.patch(
+        f"/api/v1/workouts/{workout_id}", json={"avg_hr": 175}, headers=headers
+    )
+    assert too_high.status_code == 422
+    ok = await client.patch(f"/api/v1/workouts/{workout_id}", json={"avg_hr": 165}, headers=headers)
+    assert ok.status_code == 200
+
+
+async def test_only_the_owner_edits_a_workout_and_a_deleted_one_is_gone(
+    client: httpx.AsyncClient,
+) -> None:
+    ana = await _athlete(client, "ana@example.com")
+    ben = await _athlete(client, "ben@example.com")
+    run = await _manual_run(client, ana)
+    path = f"/api/v1/workouts/{run['id']}"
+    assert (await client.patch(path, json={"duration_min": 10}, headers=ben)).status_code == 404
+    unknown = await client.patch(
+        "/api/v1/workouts/00000000-0000-0000-0000-000000000000",
+        json={"duration_min": 10},
+        headers=ana,
+    )
+    assert unknown.status_code == 404
+    [unchanged] = (await client.get("/api/v1/workouts", headers=ana)).json()
+    assert unchanged["duration_min"] == 40
+    assert (await client.delete(path, headers=ana)).status_code == 204
+    assert (await client.patch(path, json={"duration_min": 10}, headers=ana)).status_code == 404
+    assert (await client.patch(path, json={"duration_min": 10})).status_code == 401
+
+
+async def test_an_edit_without_a_new_start_keeps_the_stored_day(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    evening = {
+        "activity": "running",
+        "started_at": "2026-11-18T22:00:00+01:00",  # 06:00 on 19 Nov in Tokyo
+        "duration_min": 40,
+    }
+    run = (await client.post("/api/v1/workouts", json=evening, headers=headers)).json()
+    assert run["day"] == "2026-11-18"
+    tokyo = {**VALID_PROFILE, "timezone": "Asia/Tokyo"}
+    assert (await client.put("/api/v1/profile", json=tokyo, headers=headers)).status_code == 200
+    longer = await client.patch(
+        f"/api/v1/workouts/{run['id']}", json={"duration_min": 50}, headers=headers
+    )
+    assert longer.json()["day"] == "2026-11-18"
+    moved = await client.patch(
+        f"/api/v1/workouts/{run['id']}",
+        json={"started_at": "2026-11-18T21:00:00Z"},  # the same moment, sent again
+        headers=headers,
+    )
+    assert moved.json()["day"] == "2026-11-19"  # a start sent is placed in today's time zone
+
+
+async def test_concurrent_edit_and_feedback_leave_a_consistent_load(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    for _ in range(3):
+        run = await _manual_run(client, headers)
+        path = f"/api/v1/workouts/{run['id']}"
+        edited, rated = await asyncio.gather(
+            client.patch(path, json={"duration_min": 60}, headers=headers),
+            client.patch(f"{path}/feedback", json={"rpe": 8}, headers=headers),
+        )
+        assert (edited.status_code, rated.status_code) == (200, 200)
+        [stored] = [
+            w
+            for w in (await client.get("/api/v1/workouts", headers=headers)).json()
+            if w["id"] == run["id"]
+        ]
+        # Each change ran on the row the other left: 60 min x effort 8.
+        assert (stored["duration_min"], stored["rpe"], stored["load"]) == (60, 8, 480)
+
+
+async def test_an_edit_racing_a_deletion_never_brings_the_workout_back(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    run = await _manual_run(client, headers)
+    path = f"/api/v1/workouts/{run['id']}"
+    edited, deleted = await asyncio.gather(
+        client.patch(path, json={"duration_min": 60}, headers=headers),
+        client.delete(path, headers=headers),
+    )
+    assert deleted.status_code == 204
+    assert edited.status_code in (200, 404)  # before the deletion, or not found after it
+    assert (await client.get("/api/v1/workouts", headers=headers)).json() == []
+    assert (await client.patch(path, json={"duration_min": 30}, headers=headers)).status_code == 404

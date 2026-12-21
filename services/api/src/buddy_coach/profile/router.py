@@ -9,7 +9,7 @@ from fastapi import APIRouter, status
 from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.profile.deps import ProfileServiceDep
 from buddy_coach.profile.domain import GoalStatus
-from buddy_coach.profile.schemas import GoalIn, GoalOut, GoalStatusUpdate, ProfileIn, ProfileOut
+from buddy_coach.profile.schemas import GoalIn, GoalOut, GoalUpdate, ProfileIn, ProfileOut
 
 router = APIRouter(tags=["profile"])
 
@@ -43,11 +43,19 @@ async def create_goal(body: GoalIn, current: CurrentUserDep, service: ProfileSer
     return GoalOut.model_validate(await service.create_goal(current.id, body))
 
 
-@router.patch("/goals/{goal_id}", response_model=GoalOut, tags=["goals"])
-async def update_goal_status(
-    goal_id: uuid.UUID, body: GoalStatusUpdate, current: CurrentUserDep, service: ProfileServiceDep
+@router.patch(
+    "/goals/{goal_id}",
+    response_model=GoalOut,
+    tags=["goals"],
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "Not yours or gone"},
+        status.HTTP_409_CONFLICT: {"description": "Fields of a goal that is not active"},
+    },
+)
+async def update_goal(
+    goal_id: uuid.UUID, body: GoalUpdate, current: CurrentUserDep, service: ProfileServiceDep
 ) -> GoalOut:
-    """Change a goal's status."""
-    return GoalOut.model_validate(
-        await service.update_goal_status(current.id, goal_id, body.status)
-    )
+    """Change a goal's status, or correct an active goal's title, sport, targets and date (only
+    the fields sent). Fields of an achieved or abandoned goal are refused (409
+    `goal_not_active`)."""
+    return GoalOut.model_validate(await service.update_goal(current.id, goal_id, body))

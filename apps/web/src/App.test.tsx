@@ -146,6 +146,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     listGoals: vi.fn(async () => [GOAL]),
     createGoal: vi.fn(async () => GOAL),
     updateGoalStatus: vi.fn(async (id: string, status: Goal["status"]) => ({ ...GOAL, id, status })),
+    updateGoal: vi.fn(async (id: string) => ({ ...GOAL, id })),
     chat: vi.fn(
       async (): Promise<ChatReply> => ({
         reply: "Aim for 2450 kcal today.",
@@ -169,6 +170,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     logWorkout: vi.fn(async (w: WorkoutIn) => workoutOf({ activity: w.activity, started_at: w.started_at })),
     listWorkouts: vi.fn(async (): Promise<Workout[]> => []),
     workoutFeedback: vi.fn(async (id: string) => workoutOf({ id })),
+    editWorkout: vi.fn(async (id: string) => workoutOf({ id })),
     deleteWorkout: vi.fn(async () => undefined),
     listCheckins: vi.fn(async (): Promise<Checkin[]> => []),
     uploadPhoto: vi.fn(async (kind: PhotoKind): Promise<Photo> => photoOf("new", kind)),
@@ -2000,6 +2002,99 @@ describe("web app", () => {
       expect(api.updateGoalStatus).toHaveBeenCalledWith(TEN_K.id, "active");
     });
 
+    it("edits an active goal, sending only what changed", async () => {
+      const api = fakeApi();
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Half Ironman" }));
+      const form = within(card).getByRole("form", { name: "Edit Half Ironman" });
+      expect(within(form).getByLabelText("Type")).toBeDisabled();
+      expect(within(form).getByLabelText("Title")).toHaveFocus();
+      expect(within(form).getByLabelText("Distance (km)")).toHaveValue(113);
+      expect(within(form).getByLabelText("Target date")).toHaveValue("2027-06-20");
+      expect(within(form).queryByRole("checkbox")).not.toBeInTheDocument(); // the priority stays
+
+      await userEvent.clear(within(form).getByLabelText("Title"));
+      await userEvent.type(within(form).getByLabelText("Title"), "Ironman 70.3");
+      await userEvent.clear(within(form).getByLabelText("Distance (km)"));
+      await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+      expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { title: "Ironman 70.3", event_distance_km: null });
+      await waitFor(() => expect(within(card).queryByRole("form")).not.toBeInTheDocument());
+      expect(api.listGoals).toHaveBeenCalledTimes(2);
+      expect(within(card).getByRole("button", { name: "Edit Half Ironman" })).toHaveFocus();
+    });
+
+    it("closes an unchanged or cancelled edit without a request, and offers no edit of done goals", async () => {
+      const api = fakeApi({ listGoals: vi.fn(async () => [GOAL, OLD]) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Half Ironman" }));
+      await userEvent.click(within(card).getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(within(card).queryByRole("form")).not.toBeInTheDocument());
+      await userEvent.click(within(card).getByRole("button", { name: "Edit Half Ironman" }));
+      await userEvent.type(within(card).getByLabelText("Title"), " 2027");
+      await userEvent.click(within(card).getByRole("button", { name: "Cancel" }));
+      expect(within(card).queryByRole("form")).not.toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Edit Half Ironman" })).toHaveFocus();
+      expect(api.updateGoal).not.toHaveBeenCalled();
+
+      await userEvent.click(within(card).getByRole("button", { name: "Done" }));
+      expect(within(card).getByText("Spring marathon")).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
+    });
+
+    it("edits a goal with a precise distance and target weight", async () => {
+      const marathon: Goal = { ...GOAL, title: "Marathon", sport: "running", event_distance_km: 42.195 };
+      const api = fakeApi({ listGoals: vi.fn(async () => [marathon]) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Marathon" }));
+      const form = within(card).getByRole("form", { name: "Edit Marathon" });
+      const distance = within(form).getByLabelText("Distance (km)");
+      expect(distance).toHaveValue(42.195);
+      expect(distance).toHaveAttribute("step", "any");
+      expect(distance).toBeValid();
+      await userEvent.clear(within(form).getByLabelText("Title"));
+      await userEvent.type(within(form).getByLabelText("Title"), "Berlin Marathon");
+      await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+      expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { title: "Berlin Marathon" });
+    });
+
+    it("keeps a precise target weight valid in the edit", async () => {
+      const lighter: Goal = {
+        ...GOAL,
+        title: "Race weight",
+        goal_type: "lose_weight",
+        sport: null,
+        event_distance_km: null,
+        target_date: null,
+        target_weight_kg: 72.25,
+      };
+      renderAt("/", fakeApi({ listGoals: vi.fn(async () => [lighter]) }), true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Race weight" }));
+      const weight = within(card).getByLabelText("Target weight (kg)");
+      expect(weight).toHaveValue(72.25);
+      expect(weight).toBeValid();
+    });
+
+    it("keeps the edit open with the server's refusal", async () => {
+      const api = fakeApi({
+        updateGoal: vi.fn(async () => {
+          throw new ApiError(422, "validation_failed", "The target date must be in the future.");
+        }),
+      });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Half Ironman" }));
+      const form = within(card).getByRole("form", { name: "Edit Half Ironman" });
+      fireEvent.change(within(form).getByLabelText("Target date"), { target: { value: "2027-09-01" } });
+      await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+      expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { target_date: "2027-09-01" });
+      expect(await within(form).findByRole("alert")).toHaveTextContent("must be in the future");
+    });
+
     it("says when nothing is done yet", async () => {
       renderAt("/", fakeApi(), true);
       const card = await screen.findByRole("region", { name: "Your goals" });
@@ -2166,6 +2261,131 @@ describe("web app", () => {
       await userEvent.click(within(again).getByRole("radio", { name: "Effort 8 of 10" }));
       await userEvent.click(within(again).getByRole("button", { name: "Save feedback" }));
       expect(api.workoutFeedback).toHaveBeenLastCalledWith("r1", { rpe: 8 });
+    });
+
+    describe("editing a typed-in workout", () => {
+      const typed = () =>
+        workoutOf({
+          id: "m1",
+          source: "manual",
+          started_at: new Date(2026, 10, 18, 7, 0).toISOString(),
+          duration_min: 40,
+          distance_km: 8,
+          avg_hr: null,
+          max_hr: null,
+        });
+
+      it("prefills the log form and sends only what changed", async () => {
+        const api = fakeApi({ listWorkouts: vi.fn(async () => [typed()]) });
+        renderAt("/training", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Edit Running on Wed 18 Nov" }));
+        const form = screen.getByRole("form", { name: "Edit Running on Wed 18 Nov" });
+        expect(within(form).getByRole("radio", { name: "Running" })).toHaveFocus();
+        expect(within(form).getByLabelText("Minutes")).toHaveValue("40");
+        expect(within(form).getByLabelText("Date")).toHaveValue("2026-11-18");
+        expect(within(form).getByLabelText("Time")).toHaveValue("07:00");
+        expect(within(form).getByLabelText("Distance (km) – optional")).toHaveValue("8");
+        expect(within(form).queryByRole("group", { name: "Effort" })).not.toBeInTheDocument(); // feedback stays
+
+        await userEvent.click(within(form).getByRole("radio", { name: "Cycling" }));
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "45,5");
+        await userEvent.clear(within(form).getByLabelText("Distance (km) – optional"));
+        await userEvent.type(within(form).getByLabelText("Average heart rate – optional"), "142");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+        expect(api.editWorkout).toHaveBeenCalledWith("m1", {
+          activity: "cycling",
+          duration_min: 45.5,
+          distance_km: null,
+          avg_hr: 142,
+        });
+        await waitFor(() => expect(api.listWorkouts).toHaveBeenCalledTimes(2));
+        expect(screen.queryByRole("form", { name: /^Edit/ })).not.toBeInTheDocument();
+        // The workout may have left the month: focus goes to the list's heading.
+        expect(screen.getByRole("heading", { name: "Workouts in November 2026" })).toHaveFocus();
+      });
+
+      it("accepts a duration under a minute the API accepts", async () => {
+        const api = fakeApi({ listWorkouts: vi.fn(async () => [typed()]) });
+        renderAt("/training", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Edit Running on Wed 18 Nov" }));
+        const form = screen.getByRole("form", { name: "Edit Running on Wed 18 Nov" });
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "0,5");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(api.editWorkout).toHaveBeenCalledWith("m1", { duration_min: 0.5 });
+      });
+
+      it("sends a moved start with this device's offset", async () => {
+        const api = fakeApi({ listWorkouts: vi.fn(async () => [typed()]) });
+        renderAt("/training", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Edit Running on Wed 18 Nov" }));
+        const form = screen.getByRole("form", { name: "Edit Running on Wed 18 Nov" });
+        fireEvent.change(within(form).getByLabelText("Date"), { target: { value: "2026-11-17" } });
+        fireEvent.change(within(form).getByLabelText("Time"), { target: { value: "18:15" } });
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        const [, sent] = vi.mocked(api.editWorkout).mock.calls[0]!;
+        expect(Object.keys(sent)).toEqual(["started_at"]);
+        expect(Date.parse(sent.started_at!)).toBe(new Date(2026, 10, 17, 18, 15).getTime());
+      });
+
+      it("refuses bad values before sending, and closes an unchanged edit without a request", async () => {
+        const api = fakeApi({ listWorkouts: vi.fn(async () => [typed()]) });
+        renderAt("/training", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Edit Running on Wed 18 Nov" }));
+        const form = screen.getByRole("form", { name: "Edit Running on Wed 18 Nov" });
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "1441");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (more than 0, at most 1440).");
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "0");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(within(form).getByRole("alert")).toHaveTextContent("Enter the minutes (more than 0, at most 1440).");
+
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "40");
+        fireEvent.change(within(form).getByLabelText("Date"), { target: { value: "2026-11-19" } });
+        fireEvent.change(within(form).getByLabelText("Time"), { target: { value: "10:00" } });
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(within(form).getByRole("alert")).toHaveTextContent("A workout cannot start in the future.");
+
+        await userEvent.type(within(form).getByLabelText("Average heart rate – optional"), "20");
+        fireEvent.change(within(form).getByLabelText("Date"), { target: { value: "2026-11-18" } });
+        fireEvent.change(within(form).getByLabelText("Time"), { target: { value: "07:00" } });
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(within(form).getByRole("alert")).toHaveTextContent("Enter the average heart rate (30–230).");
+        expect(api.editWorkout).not.toHaveBeenCalled();
+
+        await userEvent.clear(within(form).getByLabelText("Average heart rate – optional"));
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(screen.queryByRole("form", { name: /^Edit/ })).not.toBeInTheDocument();
+        expect(api.editWorkout).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Edit Running on Wed 18 Nov" })).toHaveFocus();
+      });
+
+      it("shows the server's refusal and keeps the form", async () => {
+        const api = fakeApi({
+          listWorkouts: vi.fn(async () => [typed()]),
+          editWorkout: vi.fn(async () => {
+            throw new ApiError(409, "workout_synced", "Only workouts logged by hand can be edited.");
+          }),
+        });
+        renderAt("/training", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Edit Running on Wed 18 Nov" }));
+        const form = screen.getByRole("form", { name: "Edit Running on Wed 18 Nov" });
+        await userEvent.clear(within(form).getByLabelText("Minutes"));
+        await userEvent.type(within(form).getByLabelText("Minutes"), "41");
+        await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+        expect(await within(form).findByRole("alert")).toHaveTextContent("logged by hand");
+      });
+
+      it("offers no edit of a synced workout (its next sync would undo it)", async () => {
+        renderAt("/training", fakeApi({ listWorkouts: vi.fn(async () => [workoutOf()]) }), true);
+        expect(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
+      });
     });
 
     it("closes feedback without a request when nothing changed", async () => {
