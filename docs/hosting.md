@@ -427,6 +427,11 @@ and the new API does not start without it). Once a deploy prints `encrypt-photos
 add `BUDDY_MEDIA_READ_PLAINTEXT=false` to `.env` and deploy again: from then on a plain photo file
 on the server is refused instead of shown.
 
+Every change to `main` has passed the CI job "Deploy setup (scripts, Caddy, images)": `shellcheck`
+on the scripts in `infra/production/scripts`, `caddy validate` on the Caddyfile with the Caddy
+image of `web.Dockerfile`, `docker compose config` on `compose.prod.yml` with the example
+settings, and a build of both production images (API and web). The server still builds its own.
+
 ### When a deploy fails
 
 Once a deploy has run `encrypt-photos`, the photo files are encrypted: going back to a commit

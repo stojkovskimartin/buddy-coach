@@ -1,6 +1,7 @@
 # Runs on every push and pull request: backend lint, types and tests against a real Postgres,
 # frontend type checks and tests, API contract drift (generated client must be committed), and
-# end-to-end tests of every feature in a real browser against the real API.
+# end-to-end tests of every feature in a real browser against the real API, and the production
+# deploy setup (server scripts, Caddyfile, compose file, both images).
 name: CI
 
 # Feature branches run through their pull request; main runs on every push.
@@ -126,3 +127,50 @@ jobs:
         if: failure()
         working-directory: apps/web
         run: find test-results -name error-context.md -print -exec cat {} \; 2>/dev/null || true
+
+  deploy-setup:
+    name: Deploy setup (scripts, Caddy, images)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # shellcheck comes with the runner image.
+      - name: Shellcheck the server scripts
+        run: shellcheck --version && shellcheck infra/production/scripts/*.sh
+      # The Caddy image the web image is built on (web.Dockerfile), so the check matches production.
+      - name: Validate the Caddyfile
+        run: |
+          image="$(sed -n 's/^FROM \(caddy:[^ ]*\).*/\1/p' infra/production/web.Dockerfile)"
+          test -n "$image"
+          docker run --rm -e DOMAIN=example.com \
+            -v "$PWD/infra/production/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      # The settings file from the example, with dummy values for the two required settings.
+      - name: Check the compose file
+        working-directory: infra/production
+        run: |
+          sed -e 's/^DOMAIN=$/DOMAIN=example.com/' -e 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci-dummy/' \
+            .env.production.example >.env
+          docker compose -f compose.prod.yml config -q
+          rm .env
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Built as on the server (compose.prod.yml), never pushed; layers cached between runs.
+      - name: Build the API image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/api
+          file: services/api/Dockerfile
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max,ignore-error=true
+      - name: Build the web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/production/web.Dockerfile
+          build-args: DOMAIN=example.com
+          push: false
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max,ignore-error=true

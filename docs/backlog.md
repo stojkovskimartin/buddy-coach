@@ -40,7 +40,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
 | Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |
-| Hosting: CI runs `shellcheck` on `infra/production/scripts`, `caddy validate` on the Caddyfile and builds both production images (none could run where #61 was written) | #61 | Next infra change |
 | E2E: upload the Playwright traces and report as a CI artifact once `actions/upload-artifact` is pinned by SHA (the failure snapshots go to the log meanwhile) | #62 | Next CI change |
 | Sign-up spam: a self-hosted proof-of-work challenge on register (no third-party CAPTCHA), if spam appears | #63 (ADR-0011) | When it bites |
 | Photos: remove the read fallback for plain JPEGs (`photo_plaintext_read`, `BUDDY_MEDIA_READ_PLAINTEXT`) once the server runs with it off | #65 | Next media change |
