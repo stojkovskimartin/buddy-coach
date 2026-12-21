@@ -42,7 +42,7 @@ class Connection(TimestampMixin, Base):
     "changed since" mark of the last complete sync. ``needs_reauth``: the provider refused the
     tokens (they are blanked) until the athlete connects again. ``excluded_kinds``: data kinds the
     athlete switched off. ``provider_user_id``: the account's id at the provider, where revoking
-    needs it (Polar)."""
+    needs it (Polar, Withings)."""
 
     __tablename__ = "integrations_connections"
     __table_args__ = (

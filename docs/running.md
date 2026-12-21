@@ -158,6 +158,8 @@ The server runs `encrypt-photos` on every deploy and the others every night
 - `purge-photos` removes meal photos past `BUDDY_MEAL_PHOTO_RETENTION_DAYS` for every user
   (the API also removes a user's expired meal photos on their next upload).
 - `sweep-photo-folders` removes photo folders whose account no longer exists.
+- `sweep-orphans` deletes rows of every table with a `user_id` column whose account no longer
+  exists (a request still running while the account was deleted); it prints the count per table.
 - `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
 - `purge-attempts` deletes expired e-mail codes and attempt counts whose window has ended.
 - `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest, for

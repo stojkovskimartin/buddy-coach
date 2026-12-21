@@ -15,11 +15,12 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
 from buddy_coach.demo import seed
+from buddy_coach.maintenance import sweep_orphans, user_tables
 from buddy_coach.meals.service import MealService
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import LocalPhotoStorage
@@ -266,6 +267,47 @@ async def test_a_failed_deletion_unblocks_the_account_for_a_retry(
     assert retry.status_code == 204
     assert await _rows(app, a.id) == dict.fromkeys(before, 0)
     assert not (setup / str(a.id)).exists()
+
+
+async def test_the_sweep_deletes_rows_without_an_account_and_keeps_every_other(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    a, b = await _two_athletes(app, client)
+    before_a = await _rows(app, a.id)
+    before_b = await _rows(app, b.id)
+    database: Database = app.state.db
+    async with database.engine.begin() as conn:
+        # A's account goes while its rows stay (what a request in flight during the deletion
+        # leaves behind, in every table at once); B is blocked, as during its own deletion.
+        await conn.execute(text("DELETE FROM identity_users WHERE id = :id"), {"id": a.id})
+        await conn.execute(
+            text("UPDATE identity_users SET is_active = false WHERE id = :id"), {"id": b.id}
+        )
+
+    removed = await sweep_orphans(database, batch=2)  # several batches per table
+
+    assert await _rows(app, a.id) == dict.fromkeys(before_a, 0)
+    assert await _rows(app, b.id) == before_b
+    # Every table of a module (not identity's, whose rows go with the account) had rows of A.
+    modules = {t.name for t in user_tables() if not t.name.startswith("identity_")}
+    assert set(removed) == modules
+    assert removed["meals_entries"] == before_a["meals_entries"]
+    assert await sweep_orphans(database) == {}  # nothing left: safe to repeat
+
+
+async def test_the_sweep_covers_every_table_with_a_user_id_column(app: FastAPI) -> None:
+    """Read from the migrated database, so a table the models do not know fails here."""
+    database: Database = app.state.db
+    async with database.engine.connect() as conn:
+        found = await conn.execute(
+            text(
+                "SELECT table_name FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND column_name = 'user_id'"
+            )
+        )
+        tables = {row[0] for row in found}
+    assert tables == {t.name for t in user_tables()}
+    assert "meals_entries" in tables
 
 
 async def test_deleting_needs_a_login(client: httpx.AsyncClient) -> None:

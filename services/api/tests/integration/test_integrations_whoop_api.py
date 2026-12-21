@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from buddy_coach.core.deps import get_clock
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import Provider
-from buddy_coach.integrations.whoop import TOKEN_URL, WORKOUTS_URL, WhoopClient
+from buddy_coach.integrations.whoop import ACCESS_URL, TOKEN_URL, WORKOUTS_URL, WhoopClient
 from tests.support import VALID_PROFILE, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
@@ -68,6 +68,10 @@ class FakeWhoop:
                 "token_type": "bearer",
             }
             return httpx.Response(200, json=body)
+        if url == ACCESS_URL:
+            self.calls.append({"url": url, "method": request.method})
+            assert request.headers["Authorization"] == f"Bearer a-{self.issued}"
+            return httpx.Response(204)
         assert url == WORKOUTS_URL
         query = dict(request.url.params)
         self.calls.append({"url": url, **query})
@@ -206,3 +210,32 @@ async def test_a_server_error_while_refreshing_keeps_the_account(
     assert response.status_code == 502
     providers = (await client.get(URL, headers=headers)).json()
     assert [p["connected"] for p in providers if p["provider"] == "whoop"] == [True]
+
+
+async def test_disconnecting_revokes_at_whoop_with_a_fresh_token_when_it_expired(
+    client: httpx.AsyncClient, fake: FakeWhoop, clock: Clock
+) -> None:
+    headers = await _connect(client)
+    clock.now = START + timedelta(hours=2)  # the access token (1 hour) has expired
+
+    assert (await client.delete(f"{URL}/whoop", headers=headers)).status_code == 204
+
+    refresh, revoke = fake.calls[-2:]
+    assert (refresh["url"], refresh["grant_type"]) == (TOKEN_URL, "refresh_token")
+    assert revoke == {"url": ACCESS_URL, "method": "DELETE"}  # with the new token (a-2)
+    assert fake.issued == 2
+
+
+async def test_a_refused_revoke_still_disconnects(
+    client: httpx.AsyncClient, fake: FakeWhoop, app: FastAPI
+) -> None:
+    headers = await _connect(client)
+
+    def failing(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(failing)) as http:
+        whoop = WhoopClient(http, "whoop-id", "whoop-secret", REDIRECT)
+        app.dependency_overrides[get_provider_clients] = lambda: {Provider.WHOOP: whoop}
+        assert (await client.delete(f"{URL}/whoop", headers=headers)).status_code == 204
+    assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 404

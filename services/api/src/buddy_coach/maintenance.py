@@ -7,6 +7,8 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   (nightly).
 - ``sweep-photo-folders`` removes photo folders whose account no longer exists (a failed folder
   removal or an upload in flight while the account was deleted) (nightly).
+- ``sweep-orphans`` deletes rows of every table with a ``user_id`` column whose account no longer
+  exists (a request in flight while the account was deleted wrote after the erase) (nightly).
 - ``purge-unverified`` deletes accounts whose e-mail address was not confirmed within 7 days
   (nightly).
 - ``purge-attempts`` deletes expired e-mail codes and attempt counts whose window has ended
@@ -27,6 +29,8 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from functools import partial
 
+from sqlalchemy import Table, delete, exists, select, tuple_
+
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
@@ -37,11 +41,13 @@ from buddy_coach.identity.service import IdentityService
 from buddy_coach.media.repository import PhotoRepository
 from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
+from buddy_coach.models_registry import Base
 from buddy_coach.profile.service import ProfileService
 
 COMMANDS = (
     "purge-photos",
     "sweep-photo-folders",
+    "sweep-orphans",
     "purge-unverified",
     "purge-attempts",
     "encrypt-photos",
@@ -81,6 +87,44 @@ async def sweep_photo_folders(settings: Settings, database: Database, storage: P
             if owner not in accounts and await photos.delete_user_files(owner):
                 removed += 1
         return removed
+
+
+ACCOUNTS = "identity_users"
+SWEEP_BATCH = 1000
+
+
+def user_tables() -> list[Table]:
+    """Every table with a ``user_id`` column, read from the models (so a new table is covered
+    without changes here), children before parents."""
+    return [t for t in reversed(Base.metadata.sorted_tables) if "user_id" in t.c]
+
+
+async def sweep_orphans(database: Database, batch: int = SWEEP_BATCH) -> Counter[str]:
+    """Delete rows whose account no longer exists, ``batch`` rows per transaction; returns the
+    count per table (only tables with deletions). A blocked account (deletion in progress)
+    still exists, so its rows are left to the deletion. Safe to repeat.
+
+    The one job that reads every module's tables directly: like Alembic it works on the schema,
+    not on a module's data, and it only deletes rows that no module can reach any more.
+    """
+    accounts = Base.metadata.tables[ACCOUNTS]
+    counts: Counter[str] = Counter()
+    for table in user_tables():
+        key = tuple_(*table.primary_key.columns)
+        orphans = (
+            select(*table.primary_key.columns)
+            .where(~exists().where(accounts.c.id == table.c.user_id))
+            .limit(batch)
+        )
+        while True:
+            async with database.session_factory() as session:
+                result = await session.execute(delete(table).where(key.in_(orphans)))
+                await session.commit()
+            deleted = int(result.rowcount)  # type: ignore[attr-defined]
+            counts[table.name] += deleted
+            if deleted < batch:
+                break
+    return +counts
 
 
 async def purge_unverified_accounts(settings: Settings, database: Database, now: Clock) -> int:
@@ -151,6 +195,11 @@ async def _run(command: str, settings: Settings) -> str:
     async def sweep() -> str:
         return f"{await sweep_photo_folders(settings, database, storage)} removed"
 
+    async def orphans() -> str:
+        counts = await sweep_orphans(database)
+        per_table = ", ".join(f"{name} {n}" for name, n in sorted(counts.items()))
+        return f"{counts.total()} removed" + (f" ({per_table})" if per_table else "")
+
     async def unverified() -> str:
         return f"{await purge_unverified_accounts(settings, database, get_clock())} removed"
 
@@ -167,6 +216,7 @@ async def _run(command: str, settings: Settings) -> str:
     jobs: dict[str, Callable[[], Awaitable[str]]] = {
         "purge-photos": purge,
         "sweep-photo-folders": sweep,
+        "sweep-orphans": orphans,
         "purge-unverified": unverified,
         "purge-attempts": attempts,
         "encrypt-photos": encrypt,

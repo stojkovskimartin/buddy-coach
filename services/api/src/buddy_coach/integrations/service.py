@@ -13,6 +13,7 @@ import logging
 import secrets
 import uuid
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -84,6 +85,8 @@ class _Access:
 
     provider: Provider
     access_token: str
+    refresh_token: str
+    expires_at: datetime
     provider_user_id: str | None
     needs_reauth: bool
 
@@ -92,6 +95,8 @@ class _Access:
         return cls(
             connection.provider,
             connection.access_token,
+            connection.refresh_token,
+            connection.access_expires_at,
             connection.provider_user_id,
             connection.needs_reauth,
         )
@@ -174,7 +179,7 @@ class IntegrationsService:
             and old.provider_user_id is not None
             and old.provider_user_id != tokens.provider_user_id
         ):
-            stale = _Access(provider, old.access_token, old.provider_user_id, old.needs_reauth)
+            stale = _Access.of(old)
             await self._session.rollback()
             await self._revoke(stale)
         for attempt in range(2):  # a second tab may insert the same connection at the same time
@@ -370,6 +375,13 @@ class IntegrationsService:
             return
         try:
             token = self._decrypt(access.access_token)
+            now = self._now()
+            if access.expires_at <= now:  # revoking at WHOOP needs a valid access token
+                # Refused: revoke with what is stored (Withings and Polar need no fresh token).
+                with suppress(ProviderError, ReconnectRequiredError):
+                    token = (
+                        await client.refresh(self._decrypt(access.refresh_token), now)
+                    ).access_token
             await client.revoke(token, access.provider_user_id)
         except (ProviderError, ReconnectRequiredError) as exc:
             # Our copy goes anyway; the provider's side is left to the athlete.

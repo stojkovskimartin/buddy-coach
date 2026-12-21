@@ -18,7 +18,12 @@ from sqlalchemy import text
 from buddy_coach.core.deps import get_clock
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import Provider
-from buddy_coach.integrations.withings import MEASURE_URL, TOKEN_URL, WithingsClient
+from buddy_coach.integrations.withings import (
+    MEASURE_URL,
+    SIGNATURE_URL,
+    TOKEN_URL,
+    WithingsClient,
+)
 from tests.support import VALID_PROFILE, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
@@ -58,6 +63,10 @@ class FakeWithings:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         url = str(request.url)
         self.calls.append({"url": url, **form})
+        if url == SIGNATURE_URL:
+            return httpx.Response(200, json={"status": 0, "body": {"nonce": "the-nonce"}})
+        if url == TOKEN_URL and form["action"] == "revoke":
+            return httpx.Response(200, json={"status": 0, "body": {}})
         if url == TOKEN_URL:
             if self.token_status:
                 return httpx.Response(200, json={"status": self.token_status})
@@ -334,6 +343,27 @@ async def test_disconnect_keeps_the_weights(client: httpx.AsyncClient, fake: Fak
     assert (await client.post(f"{URL}/withings/sync", headers=headers)).status_code == 404
     weights = (await client.get("/api/v1/body/weights", headers=headers)).json()["weights"]
     assert len(weights) == 1
+    # The access was revoked at Withings for the user id from the token answer.
+    revoked = [c for c in fake.calls if c.get("action") == "revoke"]
+    assert [(c["url"], c["userid"], c["nonce"]) for c in revoked] == [
+        (TOKEN_URL, "42", "the-nonce")
+    ]
+
+
+@pytest.mark.parametrize("refresh_ok", [True, False])
+async def test_an_expired_token_is_refreshed_before_revoking_and_a_refusal_still_revokes(
+    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, refresh_ok: bool
+) -> None:
+    headers = await _athlete(client)
+    assert (await _connect(client, headers)).status_code == 200
+    clock.now = START + timedelta(hours=4)  # the access token (3 hours) has expired
+    fake.refresh_ok = refresh_ok
+
+    assert (await client.delete(f"{URL}/withings", headers=headers)).status_code == 204
+
+    actions = [c.get("action", c.get("grant_type")) for c in fake.calls[-3:]]
+    assert actions == ["requesttoken", "getnonce", "revoke"]
+    assert (await client.post(f"{URL}/withings/sync", headers=headers)).status_code == 404
 
 
 async def test_without_setup_the_provider_is_listed_but_not_offered(
