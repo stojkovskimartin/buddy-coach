@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionRestore } from "@buddy/api-client";
 
-import { createDefaultApi, SessionProvider, useSession, type CoachApi } from "./session";
+import { createDefaultApi, RESTORE_TIMEOUT_MS, SessionProvider, useSession, type CoachApi } from "./session";
 
 function fakeApi(restored: SessionRestore | Promise<SessionRestore>): CoachApi {
   return {
@@ -73,6 +73,24 @@ describe("web session", () => {
     await userEvent.click(retry);
     expect(await screen.findByText("signed in")).toBeInTheDocument();
     expect(api.restoreSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts a restore without an answer in time as unreachable", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <SessionProvider api={fakeApi(new Promise<SessionRestore>(() => undefined))}>
+          <Status />
+        </SessionProvider>,
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(RESTORE_TIMEOUT_MS - 1));
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(screen.queryByText(/signed/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("counts a failed restore call as unreachable, not as signed out", async () => {

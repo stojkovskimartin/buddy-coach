@@ -183,6 +183,19 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
+/** A silent refresh on load that has not answered by then counts as an unreachable server. */
+export const RESTORE_TIMEOUT_MS = 15_000;
+
+/** `restoreSession`, with a failure or no answer in time counting as "unavailable". */
+function restoreWithin(client: CoachApi, ms: number): Promise<SessionRestore> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<SessionRestore>((resolve) => {
+    timer = setTimeout(() => resolve("unavailable"), ms);
+  });
+  const answer = client.restoreSession().catch((): SessionRestore => "unavailable");
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * The web session: the refresh token is in an httpOnly cookie that scripts cannot read, and the
  * access token only in this client's memory. Nothing of the session is in localStorage or
@@ -232,18 +245,15 @@ export function SessionProvider({
   useEffect(() => {
     if (initiallyLoggedIn !== undefined) return;
     let current = true;
-    client
-      .restoreSession()
-      .catch((): SessionRestore => "unavailable")
-      .then((outcome) => {
-        if (!current) return;
-        if (outcome === "unavailable") {
-          setRestoreFailed("failed"); // never the login page: the session may still exist
-          return;
-        }
-        setRestoreFailed(null);
-        setLoggedIn((known) => known ?? outcome === "active");
-      });
+    void restoreWithin(client, RESTORE_TIMEOUT_MS).then((outcome) => {
+      if (!current) return;
+      if (outcome === "unavailable") {
+        setRestoreFailed("failed"); // never the login page: the session may still exist
+        return;
+      }
+      setRestoreFailed(null);
+      setLoggedIn((known) => known ?? outcome === "active");
+    });
     return () => {
       current = false;
     };

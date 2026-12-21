@@ -22,7 +22,9 @@ export function DashboardPage() {
   const [openCheckin, setOpenCheckin] = useState(0);
   const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
-  const [serverToday, setServerToday] = useState<string | null>(null);
+  /** The server's today (the profile's time zone): undefined while loading, null when it could
+   * not be loaded. */
+  const [serverToday, setServerToday] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     // The greeting follows the clock when the tab is shown again (e.g. the next morning).
@@ -47,8 +49,8 @@ export function DashboardPage() {
       <QuickActions
         // Unknown (still loading, failed, or the server's day not known) counts as done: the
         // cards below are there anyway.
-        checkedIn={checkin !== null || serverToday === null}
-        weighedToday={weighedToday(weighedOn, serverToday) !== false}
+        checkedIn={checkin !== null || serverToday == null}
+        weighedToday={weighedToday(weighedOn, serverToday ?? null) !== false}
         onCheckIn={() => setOpenCheckin((n) => n + 1)}
       />
       <div className="dashboard">
@@ -246,16 +248,17 @@ function GoalsCard() {
   );
 }
 
-/** The last week's check-ins up to the server's today (null while unknown: nothing is loaded,
- * never the device's day): only days with one, newest first. */
-function HistoryCard({ version, today }: { version: number; today: string | null }) {
+/** The last week's check-ins up to the server's today (undefined while loading, null when it
+ * could not be loaded: nothing is loaded, never the device's day): only days with one, newest
+ * first. */
+function HistoryCard({ version, today }: { version: number; today: string | null | undefined }) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [days, setDays] = useState<Checkin[] | null>(null);
   const [error, setError] = useMessage();
 
   useEffect(() => {
-    if (today === null) return;
+    if (today == null) return;
     let active = true;
     api.listCheckins({ from: daysBefore(today, HISTORY_DAYS - 1), to: today }).then(
       (checkins) => {
@@ -278,11 +281,12 @@ function HistoryCard({ version, today }: { version: number; today: string | null
           {error}
         </p>
       )}
-      {days === null && !error && <p className="muted">{t.loading}</p>}
-      {days?.length === 0 && (
+      {today === null && <p className="muted">{t.dashboard.recentUnavailable}</p>}
+      {today !== null && days === null && !error && <p className="muted">{t.loading}</p>}
+      {today !== null && days?.length === 0 && (
         <p className="muted">{t.dashboard.noHistory(HISTORY_DAYS)}</p>
       )}
-      {days && days.length > 0 && (
+      {today !== null && days && days.length > 0 && (
         <ul className="history" aria-label={t.dashboard.recentList}>
           {days.map((c) => (
             <li key={c.day}>

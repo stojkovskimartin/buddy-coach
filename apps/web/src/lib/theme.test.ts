@@ -57,13 +57,13 @@ it("colours the browser bar for the chosen theme, and per device scheme for 'sys
   expect([light?.content, dark?.content]).toEqual([THEME_COLORS.light, THEME_COLORS.dark]);
 });
 
-it("colours the browser bar before the first paint with a saved theme", () => {
+it.each(["light", "dark"] as const)("colours the browser bar before the first paint with a saved %s theme", (theme) => {
   const [light, dark] = addThemeColorTags();
-  window.localStorage.setItem(THEME_KEY, "dark");
+  window.localStorage.setItem(THEME_KEY, theme);
   const script = readFileSync(join(__dirname, "../../public/theme-init.js"), "utf8");
   new Function(script)();
-  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-  expect([light?.content, dark?.content]).toEqual([THEME_COLORS.dark, THEME_COLORS.dark]);
+  expect(document.documentElement).toHaveAttribute("data-theme", theme);
+  expect([light?.content, dark?.content]).toEqual([THEME_COLORS[theme], THEME_COLORS[theme]]);
 });
 
 it("uses the page background colours in index.html", () => {

@@ -978,12 +978,21 @@ describe("web app", () => {
       expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-11-13", to: "2026-11-19" });
     });
 
+    it("says the recent days are not available when the server's day could not be loaded", async () => {
+      const api = fakeApi({ getTrainingLoad: vi.fn(async () => Promise.reject(new Error("offline"))) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Recent days" });
+      expect(await within(card).findByText("Recent days are not available right now.")).toBeInTheDocument();
+      expect(within(card).queryByText("Loading…")).not.toBeInTheDocument();
+      expect(api.listCheckins).not.toHaveBeenCalled();
+    });
+
     it("loads the recent days only once the server's day is known", async () => {
       const api = fakeApi({ getTrainingLoad: vi.fn(() => new Promise<TrainingLoad>(() => undefined)) });
       renderAt("/", api, true);
       const card = await screen.findByRole("region", { name: "Recent days" });
       expect(within(card).getByText("Loading…")).toBeInTheDocument();
-      await screen.findByRole("form", { name: "Daily check-in" });
+      await waitFor(() => expect(api.getTodayCheckin).toHaveBeenCalled());
       expect(api.listCheckins).not.toHaveBeenCalled();
     });
 
@@ -1004,6 +1013,8 @@ describe("web app", () => {
   });
 
   describe("today", () => {
+    afterEach(() => window.localStorage.clear());
+
     const actions = async () => screen.findByRole("group", { name: "Quick actions" });
 
     it("offers quick actions that lead to each flow", async () => {
@@ -1043,7 +1054,6 @@ describe("web app", () => {
 
     it("hides check-in and weight while the server's day is loading or could not be loaded", async () => {
       const { unmount } = renderAt("/", fakeApi({ getTrainingLoad: vi.fn(() => new Promise<TrainingLoad>(() => undefined)) }), true);
-      expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument();
       expect(await screen.findByText(/connect a smart scale/)).toBeInTheDocument();
       expect(within(await actions()).queryAllByRole("button")).toHaveLength(0);
       unmount();
@@ -1051,6 +1061,38 @@ describe("web app", () => {
       renderAt("/", fakeApi({ getTrainingLoad: vi.fn(async () => Promise.reject(new Error("offline"))) }), true);
       expect(await within(await screen.findByRole("region", { name: "Today's training" })).findByRole("alert")).toBeInTheDocument();
       expect(within(await actions()).queryAllByRole("button")).toHaveLength(0);
+      expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument(); // still possible
+    });
+
+    it("waits for the server's day before showing the check-in form, so 'Not now' never flickers", async () => {
+      skipCheckinOn("2026-11-19");
+      let answer: (load: TrainingLoad) => void = () => undefined;
+      const getTrainingLoad = vi.fn(() => new Promise<TrainingLoad>((resolve) => (answer = resolve)));
+      const api = fakeApi({ getTrainingLoad });
+      renderAt("/", api, true);
+      await waitFor(() => expect(api.getTodayCheckin).toHaveBeenCalled());
+      const card = screen.getByRole("region", { name: /How do you feel this morning|How is your day going|How was your day/ });
+      await waitFor(() => expect(within(card).getByText("Loading…")).toBeInTheDocument());
+      expect(within(card).queryByRole("form")).not.toBeInTheDocument();
+
+      await act(async () => answer(LOAD));
+      expect(await within(card).findByText(/Skipped for today/)).toBeInTheDocument();
+      expect(within(card).queryByRole("form")).not.toBeInTheDocument();
+    });
+
+    it("remembers a 'Not now' chosen while the server's day was unknown once it is known", async () => {
+      const getTrainingLoad = vi
+        .fn<CoachApi["getTrainingLoad"]>()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(LOAD);
+      renderAt("/", fakeApi({ getTrainingLoad }), true);
+      await userEvent.click(await screen.findByRole("button", { name: "Not now" }));
+      expect(screen.getByText(/Skipped for today/)).toBeInTheDocument();
+      expect(window.localStorage.getItem("buddy-checkin-skipped")).toBeNull();
+
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await waitFor(() => expect(window.localStorage.getItem("buddy-checkin-skipped")).toBe("2026-11-19"));
+      expect(screen.getByText(/Skipped for today/)).toBeInTheDocument();
     });
 
     it("clears today's workouts when a refresh fails, instead of showing an old day", async () => {

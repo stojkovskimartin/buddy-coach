@@ -124,7 +124,7 @@ Accounts v2 (ADR-0011) lives in `identity`:
   phone app's bearer endpoints are unchanged; both use the same service (rotation, grace, theft
   detection). The web client keeps the access token in memory and restores the session on load
   with a silent refresh, one tab at a time (Web Locks). Only a rejected refresh (401) means signed
-  out; when the server cannot be reached or fails, the app says so with "Try again" instead of
+  out; when the server cannot be reached, fails or does not answer in 15 s, the app says so with "Try again" instead of
   showing the login page.
 - Two-step login (ADR-0017): `identity/totp.py` is RFC 6238 (and RFC 4226) as pure functions,
   plus recovery codes. `identity_totp` holds the user's secret sealed with AES-256-GCM

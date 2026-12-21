@@ -205,7 +205,7 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
 
 function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: Prefill | null }) {
   const { api } = useSession();
-  const { t, s, locale } = useI18n();
+  const { t, s } = useI18n();
   // Open Food Facts errors are English; other languages show their own text.
   const lookup = async <T,>(action: () => Promise<T>) => {
     try {

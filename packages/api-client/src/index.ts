@@ -197,7 +197,6 @@ type RefreshOutcome = "refreshed" | "expired" | "unavailable";
 export type SessionRestore = "active" | "none" | "unavailable";
 
 /** The raw typed client plus convenience methods for the main flows. */
-
 export class BuddyClient {
   readonly raw: Client<paths>;
   private refreshing: Promise<RefreshOutcome> | null = null;
