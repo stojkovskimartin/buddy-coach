@@ -133,7 +133,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     confirmTotp: vi.fn(async () => RECOVERY_CODES),
     disableTotp: vi.fn(async () => undefined),
     renewRecoveryCodes: vi.fn(async () => RECOVERY_CODES.map((c) => c.replace("a", "b"))),
-    startMfaRecovery: vi.fn(async () => "2026-12-21T09:30:00Z"),
+    startMfaRecovery: vi.fn(async () => "2099-12-21T09:30:00Z"),
     cancelMfaRecovery: vi.fn(async () => undefined),
     setBackupEmail: vi.fn(async () => undefined),
     verifyBackupEmail: vi.fn(async () => undefined),
@@ -336,7 +336,7 @@ describe("web app", () => {
 
       expect(api.startMfaRecovery).toHaveBeenCalledWith("mfa-token");
       const status = await screen.findByRole("status");
-      expect(status).toHaveTextContent(/From 21 December 2026 at \d\d:30, choose "Forgot password"/);
+      expect(status).toHaveTextContent(/From 21 December 2099 at \d\d:30, choose "Forgot password"/);
       // The step is used up: back to the password.
       await userEvent.click(screen.getByRole("button", { name: "Back to log in" }));
       expect(screen.getByRole("form", { name: "Log in" })).toBeInTheDocument();
@@ -2657,7 +2657,7 @@ describe("web app", () => {
     });
 
     it("shows an open recovery with its date and cancels it", async () => {
-      const recovery = { requested_at: "2026-12-14T09:30:00Z", eligible_at: "2026-12-21T09:30:00Z" };
+      const recovery = { requested_at: "2099-12-14T09:30:00Z", eligible_at: "2099-12-21T09:30:00Z" };
       const api = fakeApi({
         mfaStatus: vi
           .fn()
@@ -2667,7 +2667,7 @@ describe("web app", () => {
       await openSettings(api);
       const card = within(await screen.findByRole("region", { name: "Two-step login" }));
       const request = await card.findByRole("group", { name: "Request to remove two-step login" });
-      expect(request).toHaveTextContent(/From 21 December 2026 at \d\d:30 a password reset by e-mail removes/);
+      expect(request).toHaveTextContent(/From 21 December 2099 at \d\d:30 a password reset by e-mail removes/);
       await userEvent.click(within(request).getByRole("button", { name: "Cancel the request" }));
 
       expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);

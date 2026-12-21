@@ -196,10 +196,12 @@ describe("Language switch and the profile", () => {
   });
 
   describe("security", () => {
+    // Security lives in Settings (#77); its "Password" field is apart from the account deletion's
+    // "Password to delete the account".
     async function openProfile(api: ReturnType<typeof fakeApi>) {
       api.getProfile.mockResolvedValue(profile());
       await render(<App {...appProps(api, true)} />);
-      await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Settings" }));
       return screen.findByRole("header", { name: "Security" });
     }
 
@@ -210,8 +212,7 @@ describe("Language switch and the profile", () => {
       await openProfile(api);
       expect(await screen.findByText("Protect your account")).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Turn on two-step login" }));
-      const passwords = screen.getAllByLabelText("Password");
-      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
       await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
       expect(api.startTotp).toHaveBeenCalledWith("a long password");
 
@@ -246,8 +247,7 @@ describe("Language switch and the profile", () => {
       const openURL = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no handler"));
       await openProfile(api);
       await fireEvent.press(await screen.findByRole("button", { name: "Turn on two-step login" }));
-      const passwords = screen.getAllByLabelText("Password");
-      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
       await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
       await fireEvent.press(await screen.findByRole("button", { name: "Open in authenticator app" }));
       expect(await screen.findByText(/Enter the key in your app by hand/)).toBeTruthy();
@@ -259,11 +259,10 @@ describe("Language switch and the profile", () => {
       const api = fakeApi({ mfaStatus: jest.fn().mockResolvedValue({ totp: true, recovery_codes_left: 1 }) });
       api.getProfile.mockResolvedValue(profile({ locale: "mk" }));
       await render(<App {...appProps(api, true)} />);
-      await fireEvent.press(await screen.findByRole("button", { name: "Уреди го профилот" }));
+      await fireEvent.press(await screen.findByRole("button", { name: "Поставки" }));
       expect(await screen.findByText(/Преостануваат 1 код за обнова\./)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Исклучи најава во два чекора" }));
-      const passwords = screen.getAllByLabelText("Лозинка");
-      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.changeText(screen.getByLabelText("Лозинка"), "a long password");
       await fireEvent.changeText(screen.getByLabelText("Код од апликацијата или код за обнова"), "abcde-fghij");
       await fireEvent.press(screen.getByRole("button", { name: "Исклучи" }));
 
@@ -284,8 +283,7 @@ describe("Language switch and the profile", () => {
       expect(screen.getByText(/never used to log in and never replaces two-step login/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Add a backup e-mail" }));
       await fireEvent.changeText(screen.getByLabelText("Backup e-mail address"), " backup@example.org ");
-      const passwords = screen.getAllByLabelText("Password");
-      await fireEvent.changeText(passwords[passwords.length - 1]!, "a long password");
+      await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
       expect(screen.getByRole("button", { name: "Send the code" })).toBeDisabled(); // the code is missing
       await fireEvent.changeText(screen.getByLabelText("Code from the app or a recovery code"), "123456");
       await fireEvent.press(screen.getByRole("button", { name: "Send the code" }));
@@ -301,7 +299,7 @@ describe("Language switch and the profile", () => {
     });
 
     it("shows an open recovery with its date and cancels it", async () => {
-      const recovery = { requested_at: "2026-12-14T09:30:00Z", eligible_at: "2026-12-21T09:30:00Z" };
+      const recovery = { requested_at: "2099-12-14T09:30:00Z", eligible_at: "2099-12-21T09:30:00Z" };
       const api = fakeApi({
         mfaStatus: jest
           .fn()
@@ -310,7 +308,7 @@ describe("Language switch and the profile", () => {
       });
       await openProfile(api);
       expect(await screen.findByText("Request to remove two-step login")).toBeTruthy();
-      expect(screen.getByText(/From December 21, 2026.* a password reset by e-mail removes two-step login/)).toBeTruthy();
+      expect(screen.getByText(/From December 21, 2099.* a password reset by e-mail removes two-step login/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Cancel the request" }));
 
       expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);
@@ -324,6 +322,7 @@ describe("Language switch and the profile", () => {
       await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
       expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
       expect(screen.queryByRole("header", { name: "Security" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Settings" })).toBeNull(); // not from the first setup's form
       expect(api.mfaStatus).not.toHaveBeenCalled();
     });
   });

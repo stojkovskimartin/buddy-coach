@@ -26,7 +26,8 @@ export function Button({
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
-  variant?: "primary" | "secondary";
+  /** `danger` for actions that cannot be undone (withdrawing a consent, deleting the account). */
+  variant?: "primary" | "secondary" | "danger";
 }) {
   const inactive = disabled || busy;
   return (
@@ -39,12 +40,13 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         variant === "secondary" && styles.secondary,
+        variant === "danger" && styles.danger,
         inactive && styles.inactive,
         pressed && styles.pressed,
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={variant === "primary" ? colors.primaryText : colors.primary} />
+        <ActivityIndicator color={variant === "secondary" ? colors.primary : colors.primaryText} />
       ) : (
         <Text style={[styles.buttonText, variant === "secondary" && styles.secondaryText]}>
           {label}
@@ -147,6 +149,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary },
+  danger: { backgroundColor: colors.danger },
   inactive: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
   buttonText: { color: colors.primaryText, fontSize: font.body, fontWeight: "600" },

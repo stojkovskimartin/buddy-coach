@@ -332,10 +332,11 @@ describe("Food recognition on meal photos", () => {
   });
 });
 
-describe("Food-photo switch in the profile", () => {
-  async function editProfile(api: ReturnType<typeof fakeApi>) {
+// The switch moved from the profile form to Settings (#77).
+describe("Food-photo switch in Settings", () => {
+  async function openSettings(api: ReturnType<typeof fakeApi>) {
     await render(<App {...appProps(api, true)} />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Settings" }));
   }
 
   it("turns food recognition on and names the recipient where the server offers it", async () => {
@@ -343,7 +344,7 @@ describe("Food-photo switch in the profile", () => {
       getProfile: jest.fn().mockResolvedValue(profile()),
       recognitionStatus: jest.fn().mockResolvedValue({ enabled: true, provider_label: "vision.example.com" }),
     });
-    await editProfile(api);
+    await openSettings(api);
 
     const toggle = await screen.findByRole("switch", { name: "Allow food recognition on meal photos" });
     expect(
@@ -352,15 +353,15 @@ describe("Food-photo switch in the profile", () => {
     await fireEvent(toggle, "valueChange", true);
 
     expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", true);
-    expect(await screen.findByText(/^Allowed on /)).toBeTruthy();
+    expect(await screen.findByText(/^Allowed on .*Meal photos you choose go to: vision\.example\.com\.$/)).toBeTruthy();
   });
 
   it("has no switch where the server does not recognise food and the consent is not given", async () => {
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(profile()) });
-    await editProfile(api);
-    await screen.findByText("Your profile");
+    await openSettings(api);
+    await screen.findByRole("switch", { name: "Allow the AI coach" }); // the consents are loaded
     await waitFor(() => expect(api.recognitionStatus).toHaveBeenCalled());
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Allow food recognition on meal photos" })).toBeNull();
   });
 
   it("can withdraw a given consent even where the server has recognition off", async () => {
@@ -368,7 +369,7 @@ describe("Food-photo switch in the profile", () => {
       getProfile: jest.fn().mockResolvedValue(profile()),
       getConsents: jest.fn().mockResolvedValue(consents(true, "Anthropic (USA)", true)),
     });
-    await editProfile(api);
+    await openSettings(api);
     await fireEvent(await screen.findByRole("switch", { name: "Allow food recognition on meal photos" }), "valueChange", false);
     expect(api.setConsent).toHaveBeenCalledWith("food_photos_ai", false);
   });

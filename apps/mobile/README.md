@@ -16,16 +16,32 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   distance, feeling and pain folded away; nothing in the future. The last 4 weeks below,
   typed-in and synced alike, with "Feedback" (effort, feeling, pain) and "Delete" after a
   confirmation. Saving, rating or deleting refreshes today's training card; "Back to Today" or
-  Android's back button returns to where you were (the back button also closes the profile).
+  Android's back button returns to where you were (the back button also closes the profile and
+  Settings).
 - **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
   time with the web's fields and limits, adults only; the time zone comes from the phone and the
-  language from the app; editing keeps both.
+  language from the app; editing keeps both. "Settings" under the form leads to Settings.
+- **Settings** (from Today, from the profile form and from the consent screen) – the language;
+  the health-data, AI coach and food-photo consents as switches, with the date each was given and
+  who receives the data (withdrawing the health-data consent asks first; the consent screen then
+  takes over, and giving it again there loads the tabs again; the food-photo switch shows where
+  the server recognises food or while it is on); Security (two-step login, backup e-mail,
+  recovery; Android's back button is ignored while new recovery codes are shown); "Download my
+  data", which hands the JSON export to the phone's share menu as text (the app chosen there
+  receives the health data, so the screen says to pick a trusted one; the app has no file-system
+  or sharing module yet, and an export over 150,000 characters, or one the share menu refuses,
+  points to the web app's Settings); "Delete account" with its own password field and a
+  confirmation tick, which removes the stored tokens and returns to the login screen (a server
+  error logs out and says to log in to check); the privacy notice in the browser. Everything in
+  English and Macedonian.
+- **Consent screen** – shown while the health-data consent is missing: agree, open Settings
+  (download the data, delete the account, read the privacy notice) or log out.
 - **Food** – the food diary of a day against today's targets, entries per meal, earlier days;
   add food by Open Food Facts search, by scanning the barcode with the camera, or typed in.
   Where the server recognises food (ADR-0012), "Recognise" under each of today's meal photos
   asks for the food-photo consent first (naming who receives the photo), then lists the dish's
   foods with estimated grams to check; each leads to the search or the typed-in form, and
-  nothing is logged until you add it. The consent can be turned off in the profile.
+  nothing is logged until you add it. The consent can be turned off in Settings.
 - **Progress** – weight, food against the target, fitness and fatigue, readiness over 4 weeks,
   3 months or a year, as charts described in words for screen readers.
 - **Photos** – meal photos on Food, progress photos on Progress, the profile picture on Today:
@@ -42,7 +58,7 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   when it returns to the foreground and on "Sync now". Garmin, Fitbit, Samsung, Xiaomi, WHOOP
   and other apps that write there are
   included. Read only; nothing is written back and no workout is stored on the phone.
-- **Languages** – English and Macedonian: EN / МК on Today and on the login screen (remembered on
+- **Languages** – English and Macedonian: EN / МК on Today, in Settings and on the login screen (remembered on
   the phone, and saved in the profile when logged in so the coach follows), otherwise the phone's language, else English; chart and sync dates, decimal commas
   and plurals per language.
 
@@ -59,6 +75,10 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
    ```
 
    Android emulator: `http://10.0.2.2:8000`. iOS simulator: `http://localhost:8000`.
+   Settings opens the privacy notice and the web app's Settings in the browser at
+   `EXPO_PUBLIC_WEB_URL`, else at the API's address (in production both share one domain); for
+   the web app's dev server add `EXPO_PUBLIC_WEB_URL=http://192.168.1.20:5173`. Without it,
+   development builds print a warning on start.
 5. In the repo root: `pnpm install`, then `pnpm --filter @buddy/mobile start` and scan the QR
    code with the camera (iOS) or Expo Go (Android). Phone and computer must be on the same Wi-Fi;
    allow port 8000 in the Windows firewall if the phone cannot connect.
@@ -88,8 +108,8 @@ Health Connect after its session was already synced are not picked up.
   development and release builds, not to Expo Go, which is only for trying the app.
 - iOS keeps Keychain items after an uninstall. On the first start after an install the app
   deletes any old tokens, so a reinstall always starts logged out.
-- Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL`, so tokens never travel in
-  clear text. Plain http is only accepted in development.
+- Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL` or `EXPO_PUBLIC_WEB_URL` on start,
+  so tokens never travel in clear text. Plain http is only accepted in development.
 - No health data is stored on the device: only the sync position (an opaque cursor), whether
   sync is connected and the last sync time.
 - `EXPO_PUBLIC_*` values are bundled into the app: never put secrets there.

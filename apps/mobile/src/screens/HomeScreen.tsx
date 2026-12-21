@@ -28,6 +28,7 @@ import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
+import { SettingsScreen } from "./SettingsScreen";
 import { TrainingScreen } from "./TrainingScreen";
 
 /** `active` is true while the Today tab is shown; data reloads each time it becomes active. */
@@ -56,12 +57,14 @@ export function HomeScreen({
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
   const [serverToday, setServerToday] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [workoutChanges, setWorkoutChanges] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef({ checkin: 0, weight: 0 });
   const checkinHeading = useRef<ComponentRef<typeof Text>>(null);
   const weightHeading = useRef<ComponentRef<typeof Text>>(null);
   const sessionHeading = useRef<ComponentRef<typeof Text>>(null);
+  const titleRef = useRef<ComponentRef<typeof Text>>(null);
 
   /** Scroll to a card on this screen and move the screen reader to its heading. */
   function goTo(y: number, heading: ComponentRef<typeof Text> | null) {
@@ -107,9 +110,22 @@ export function HomeScreen({
     }, 0);
   }, []);
 
+  /** Open Settings (from Today or from the profile form, which it replaces). */
+  const openSettings = useCallback(() => {
+    setEditingProfile(false);
+    setSettings(true);
+  }, []);
+  /** Close Settings and give the screen reader back Today's heading. */
+  const closeSettings = useCallback(() => {
+    setSettings(false);
+    setTimeout(() => {
+      if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current, "focus");
+    }, 0);
+  }, []);
+
   // Android's back button closes an open screen on top of Today instead of leaving the app.
   const closeProfile = useCallback(() => setEditingProfile(false), []);
-  const overlay = training ? closeTraining : editingProfile ? closeProfile : null;
+  const overlay = training ? closeTraining : settings ? closeSettings : editingProfile ? closeProfile : null;
   useEffect(() => {
     if (!overlay || !active) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -147,6 +163,7 @@ export function HomeScreen({
       <ProfileScreen
         initial={profile}
         onCancel={() => setEditingProfile(false)}
+        onOpenSettings={openSettings}
         onSaved={(saved) => {
           setProfile(saved);
           setEditingProfile(false);
@@ -191,15 +208,17 @@ export function HomeScreen({
           onChanged={() => setWorkoutChanges((n) => n + 1)}
         />
       )}
-      {/* Today stays mounted under the training screen, so it keeps its place and its cards. */}
+      {settings && <SettingsScreen onClose={closeSettings} onProfileSaved={setProfile} />}
+      {/* Today stays mounted under the training and settings screens, so it keeps its place and
+          its cards. */}
       <ScrollView
         ref={scroll}
-        style={training && styles.hidden}
+        style={(training || settings) && styles.hidden}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
       >
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text ref={titleRef} accessibilityRole="header" style={styles.title}>
           {t.home.title}
         </Text>
         <ErrorBanner message={error} />
@@ -284,6 +303,7 @@ export function HomeScreen({
         {profile && (
           <Button variant="secondary" label={t.home.editProfile} onPress={() => setEditingProfile(true)} />
         )}
+        <Button variant="secondary" label={t.settings.open} onPress={openSettings} />
         <Button variant="secondary" label={t.home.logout} onPress={() => void logout()} />
         <LanguageSwitch onProfileSaved={setProfile} />
       </ScrollView>

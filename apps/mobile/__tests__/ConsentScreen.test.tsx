@@ -35,7 +35,8 @@ describe("ConsentScreen", () => {
     await render(<App {...appProps(api, true)} />);
 
     expect(await screen.findByRole("header", { name: "Your consent is needed" })).toBeTruthy();
-    expect(screen.getByText(/download your data or delete your account/)).toBeTruthy();
+    expect(screen.getByText(/In Settings you can download your data, delete your account/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Settings" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Food" })).toBeNull();
     const calls = goals.call.mock.calls.length;
 

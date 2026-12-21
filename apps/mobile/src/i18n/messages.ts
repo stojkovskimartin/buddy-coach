@@ -56,12 +56,12 @@ const en = {
       "is paused.",
     kept:
       "Data already stored stays until you delete it. Single entries and connected accounts can be removed, but " +
-      "the screens that list them need your consent again; the whole account can be deleted in the web app's " +
-      "Settings.",
+      "the screens that list them need your consent again; the whole account can be deleted in Settings.",
     agree: "I agree",
     instead:
-      "Don't want to agree? In the web app's Settings you can download your data or delete your account. " +
-      "The privacy notice is in the web app too.",
+      "Don't want to agree? In Settings you can download your data, delete your account or read the privacy " +
+      "notice.",
+    settings: "Open Settings",
     logOut: "Log out",
   },
   verify: {
@@ -462,20 +462,67 @@ const en = {
     consentText: (recipient: string) =>
       `To recognise the food, the app sends this meal photo, made smaller and without location or camera ` +
       `data, to: ${recipient}. Nothing else goes with it: no name, e-mail or other data. You can turn this ` +
-      `off in your profile (Today → Edit profile).`,
+      `off in Settings (Today → Settings).`,
     recipientUnknown: "the vision model this server uses",
     allow: "Allow",
     allowing: "Saving…",
     notNow: "Not now",
     stillOff: "Food recognition stays off until you allow it.",
   },
-  /** Consents in the profile (the phone's Settings). */
-  privacy: {
-    title: "Privacy",
+  /** Settings: language, consents, security, data download, account deletion. */
+  settings: {
+    title: "Settings",
+    open: "Settings",
+    back: "Back",
+    privacyTitle: "Privacy",
+    healthLabel: "Allow processing of my health data",
+    healthOff:
+      "Off: nothing is shown, saved or synced and the coach is paused. Stored data stays until you delete it.",
+    healthConfirm:
+      "Withdraw your consent? Buddy Coach then stops processing your health data: nothing is shown, saved or " +
+      "synced and the coach is paused until you agree again. Stored data stays until you delete it.",
+    healthWithdraw: "Withdraw consent",
+    given: (date: string) => `Allowed on ${date}.`,
+    aiLabel: "Allow the AI coach",
+    aiOff: "Off: the coach does not answer.",
+    aiRecipient: (recipient: string) => `The coach's data goes to: ${recipient}.`,
     photosLabel: "Allow food recognition on meal photos",
-    photosGiven: (date: string) => `Allowed on ${date}.`,
     photosOff: "Off: no meal photo is sent for recognition.",
     photosRecipient: (recipient: string) => `Meal photos you choose go to: ${recipient}.`,
+    noticeLink: "Read the privacy notice",
+    opensBrowser: "Opens in the browser",
+    linkFailed: (url: string) => `The browser could not be opened. The page is at ${url}`,
+    exportTitle: "Download my data",
+    exportText:
+      "Your account, profile, goals, check-ins, workouts, weights, food diary, photo details, connected " +
+      "accounts and consents, shared as text. The photos themselves are not included. The app you choose in " +
+      "the share menu receives your health data: pick one you trust, such as Files or your mail, not the " +
+      "clipboard or a chat.",
+    exportButton: "Download my data",
+    exporting: "Preparing…",
+    exportTooLarge:
+      "Your data is too large to share from the phone. Download it as a file in the web app's Settings.",
+    openWebSettings: "Open Settings in the web app",
+    deleteTitle: "Delete account",
+    deleteText: "This deletes your account and everything stored with it, for good:",
+    deleteItems: [
+      "your profile and goals",
+      "check-ins, workouts and weights",
+      "your food diary",
+      "all photos",
+      "connected accounts (Withings, WHOOP, Polar) and their sync history",
+    ],
+    deleteHint:
+      "This cannot be undone. Download your data first if you want a copy. Your accounts at Withings, " +
+      "WHOOP or Polar stay; you can remove Buddy Coach's access there.",
+    deletePassword: "Password to delete the account",
+    deleteConfirm: "I understand that my account and data are deleted for good.",
+    deleteButton: "Delete my account",
+    deleting: "Deleting…",
+    accountDeleted: "Your account and all its data have been deleted.",
+    deleteFailed:
+      "Deleting the account did not finish because of a server error, so you were logged out. Log in to " +
+      "check: if the account is still there, delete it again in Settings.",
   },
   progress: {
     title: "Progress",
@@ -652,11 +699,12 @@ const mk: Messages = {
     kept:
       "Податоците што се веќе зачувани остануваат додека не ги избришеш. Поединечни записи и поврзани сметки " +
       "можеш да ги отстраниш, но екраните што ги прикажуваат повторно бараат твоја согласност; целата сметка " +
-      "можеш да ја избришеш во Поставки на веб-апликацијата.",
+      "можеш да ја избришеш во Поставки.",
     agree: "Се согласувам",
     instead:
-      "Не сакаш да се согласиш? Во Поставки на веб-апликацијата можеш да ги преземеш податоците или да ја " +
-      "избришеш сметката. Таму е и политиката за приватност.",
+      "Не сакаш да се согласиш? Во Поставки можеш да ги преземеш податоците, да ја избришеш сметката или да " +
+      "ја прочиташ политиката за приватност.",
+    settings: "Отвори ги Поставките",
     logOut: "Одјави се",
   },
   verify: {
@@ -1074,19 +1122,70 @@ const mk: Messages = {
     consentText: (recipient) =>
       `За да ја препознае храната, апликацијата ја испраќа оваа фотографија од оброкот, намалена и без ` +
       `податоци за локација или камера, до: ${recipient}. Ништо друго не се испраќа со неа: ниту име, ниту ` +
-      `е-пошта, ниту други податоци. Ова можеш да го исклучиш во профилот (Денес → Уреди го профилот).`,
+      `е-пошта, ниту други податоци. Ова можеш да го исклучиш во Поставки (Денес → Поставки).`,
     recipientUnknown: "моделот за слики што го користи овој сервер",
     allow: "Дозволи",
     allowing: "Се зачувува…",
     notNow: "Не сега",
     stillOff: "Препознавањето храна останува исклучено додека не го дозволиш.",
   },
-  privacy: {
-    title: "Приватност",
+  settings: {
+    title: "Поставки",
+    open: "Поставки",
+    back: "Назад",
+    privacyTitle: "Приватност",
+    healthLabel: "Дозволи обработка на моите здравствени податоци",
+    healthOff:
+      "Исклучено: ништо не се прикажува, не се зачувува и не се синхронизира, а тренерот е паузиран. " +
+      "Зачуваните податоци остануваат додека не ги избришеш.",
+    healthConfirm:
+      "Да ја повлечеш согласноста? Тогаш Buddy Coach престанува да ги обработува твоите здравствени податоци: " +
+      "ништо не се прикажува, не се зачувува и не се синхронизира, а тренерот е паузиран додека повторно не се " +
+      "согласиш. Зачуваните податоци остануваат додека не ги избришеш.",
+    healthWithdraw: "Повлечи ја согласноста",
+    given: (date) => `Дозволено на ${date}.`,
+    aiLabel: "Дозволи го AI-тренерот",
+    aiOff: "Исклучено: тренерот не одговара.",
+    aiRecipient: (recipient) => `Податоците за тренерот одат до: ${recipient}.`,
     photosLabel: "Дозволи препознавање храна од фотографии од оброци",
-    photosGiven: (date) => `Дозволено на ${date}.`,
     photosOff: "Исклучено: ниедна фотографија од оброк не се испраќа на препознавање.",
     photosRecipient: (recipient) => `Фотографиите од оброци што ќе ги избереш одат до: ${recipient}.`,
+    noticeLink: "Прочитај ја политиката за приватност",
+    opensBrowser: "Се отвора во прелистувачот",
+    linkFailed: (url) => `Прелистувачот не можеше да се отвори. Страницата е на ${url}`,
+    exportTitle: "Преземи ги моите податоци",
+    exportText:
+      "Твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, дневникот за исхрана, " +
+      "податоците за фотографиите, поврзаните сметки и согласностите, споделени како текст. Самите " +
+      "фотографии не се вклучени. Апликацијата што ќе ја избереш во менито за споделување ги добива твоите " +
+      "здравствени податоци: избери една на која ѝ веруваш, на пример Датотеки или е-пошта, а не клипбордот " +
+      "или некој разговор.",
+    exportButton: "Преземи ги моите податоци",
+    exporting: "Се подготвува…",
+    exportTooLarge:
+      "Твоите податоци се преголеми за споделување од телефонот. Преземи ги како датотека во Поставки на " +
+      "веб-апликацијата.",
+    openWebSettings: "Отвори ги Поставките во веб-апликацијата",
+    deleteTitle: "Избриши ја сметката",
+    deleteText: "Ова трајно ја брише твојата сметка и сè што е зачувано со неа:",
+    deleteItems: [
+      "профилот и целите",
+      "дневните проверки, тренинзите и мерењата на тежина",
+      "дневникот за исхрана",
+      "сите фотографии",
+      "поврзаните сметки (Withings, WHOOP, Polar) и нивната историја на синхронизации",
+    ],
+    deleteHint:
+      "Ова не може да се поништи. Ако сакаш копија, прво преземи ги податоците. Твоите сметки кај Withings, " +
+      "WHOOP или Polar остануваат; таму можеш да му го одземеш пристапот на Buddy Coach.",
+    deletePassword: "Лозинка за бришење на сметката",
+    deleteConfirm: "Разбирам дека сметката и податоците ќе бидат трајно избришани.",
+    deleteButton: "Избриши ја мојата сметка",
+    deleting: "Се брише…",
+    accountDeleted: "Твојата сметка и сите нејзини податоци се избришани.",
+    deleteFailed:
+      "Бришењето на сметката не заврши поради грешка на серверот, па те одјавивме. Најави се за да " +
+      "провериш: ако сметката сè уште постои, избриши ја повторно во Поставки.",
   },
   progress: {
     title: "Напредок",
