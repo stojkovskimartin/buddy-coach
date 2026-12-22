@@ -227,10 +227,46 @@ class IdentityRepository:
         for model in (MfaChallenge, RecoveryCode, TotpFactor):
             await self._session.execute(delete(model).where(model.user_id == user_id))
 
-    async def replace_recovery_codes(self, user_id: uuid.UUID, code_hmacs: list[str]) -> None:
-        """Replace every recovery code of the user with new ones."""
+    async def totp_user_ids(self) -> list[uuid.UUID]:
+        """Every account with an authenticator secret, confirmed or waiting."""
+        return list((await self._session.execute(select(TotpFactor.user_id))).scalars().all())
+
+    async def recovery_code_accounts(self) -> dict[int, set[uuid.UUID]]:
+        """The accounts with unused recovery codes, by the id of the media key behind them."""
+        result = await self._session.execute(
+            select(RecoveryCode.key_id, RecoveryCode.user_id).distinct()
+        )
+        accounts: dict[int, set[uuid.UUID]] = {}
+        for key_id, user_id in result:
+            accounts.setdefault(key_id, set()).add(user_id)
+        return accounts
+
+    async def relabel_recovery_codes(self, user_id: uuid.UUID, wrong_id: int, key_id: int) -> None:
+        """Correct the media key id on the user's recovery codes that name ``wrong_id``."""
+        await self._session.execute(
+            update(RecoveryCode)
+            .where(RecoveryCode.user_id == user_id, RecoveryCode.key_id == wrong_id)
+            .values(key_id=key_id)
+        )
+
+    async def delete_recovery_codes_under(self, user_id: uuid.UUID, key_id: int) -> int:
+        """Delete the user's recovery codes made with this media key; returns how many."""
+        result = await self._session.execute(
+            delete(RecoveryCode)
+            .where(RecoveryCode.user_id == user_id, RecoveryCode.key_id == key_id)
+            .returning(RecoveryCode.id)
+        )
+        return len(result.scalars().all())
+
+    async def replace_recovery_codes(
+        self, user_id: uuid.UUID, code_hmacs: list[str], key_id: int
+    ) -> None:
+        """Replace every recovery code of the user with new ones, made with media key
+        ``key_id``."""
         await self._session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user_id))
-        self._session.add_all(RecoveryCode(user_id=user_id, code_hmac=h) for h in code_hmacs)
+        self._session.add_all(
+            RecoveryCode(user_id=user_id, code_hmac=h, key_id=key_id) for h in code_hmacs
+        )
         await self._session.flush()
 
     async def recovery_codes(self, user_id: uuid.UUID) -> list[RecoveryCode]:

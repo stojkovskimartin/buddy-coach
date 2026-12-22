@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from PIL import Image
 
 from buddy_coach.core.deps import get_clock
+from buddy_coach.core.security import media_keyring
 from buddy_coach.maintenance import encrypt_photos, purge_meal_photos, sweep_photo_folders
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import MAGIC, EncryptedPhotoStorage, LocalPhotoStorage
@@ -28,7 +29,7 @@ UPLOADED_AT = datetime(2026, 11, 18, 23, 30, tzinfo=UTC)  # 19 Nov in Zurich
 @pytest.fixture(autouse=True)
 def storage(app: FastAPI, tmp_path: Path) -> Iterator[EncryptedPhotoStorage]:
     store = EncryptedPhotoStorage(
-        LocalPhotoStorage(str(tmp_path)), app.state.settings.media_key_bytes()
+        LocalPhotoStorage(str(tmp_path)), media_keyring(app.state.settings)
     )
     app.dependency_overrides[get_clock] = lambda: lambda: UPLOADED_AT
     app.dependency_overrides[get_photo_storage] = lambda: store

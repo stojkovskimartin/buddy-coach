@@ -86,7 +86,9 @@ limited per user and day.
 - **The key** is kept outside the server and the backups, in the owner's password manager and on
   paper with the age private key. Losing it loses every photo and every second factor (users with
   two-step login cannot log in until their rows are removed by hand or their 7-day recovery
-  completes, ADR-0017, ADR-0018); there is no
-  rotation yet (`docs/backlog.md`).
+  completes, ADR-0017, ADR-0018). It can be
+  changed (ADR-0020; docs/hosting.md, "Changing the media key"); copies made before the change
+  still open with the old key. A key that is missing is a logged server fault, never reported to
+  the user as a wrong code.
 
 The product is a wellness and coaching tool, not a medical device: no diagnoses, and red-flag symptoms always lead to "see a professional".
