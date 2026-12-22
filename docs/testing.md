@@ -37,7 +37,7 @@ asks for the app's code once it is 8 days old (`e2e/age_second_factor.py`); `tot
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
 reactivated), typed-in food, switching the food day, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in), weight, training (log a workout,
-feedback, delete), progress charts and periods, the coach (AI consent, the development coach's
+feedback, delete), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, deleting it, the development coach's
 answer, consent withdrawn in Settings), connections (fake Withings, WHOOP and Polar: connect,
 callback, what to import, sync, sync history, disconnect; Garmin, Strava and Oura listed as not available), settings (language, theme, download my data, delete account), the health-data consent (withdrawn
 in Settings, the consent screen, given again) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.

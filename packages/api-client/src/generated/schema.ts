@@ -531,10 +531,35 @@ export interface paths {
          * Chat
          * @description Send a message to the coach and get its answer. Needs the ai_coach consent.
          *
-         *     Single-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).
+         *     The message and the answer are stored and give the next message its context (ADR-0021).
          */
         post: operations["chat_api_v1_coach_chat_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/coach/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversation
+         * @description The stored conversation, newest last. Also without the ai_coach consent: what is stored
+         *     stays readable until it is cleared or expires.
+         */
+        get: operations["conversation_api_v1_coach_conversation_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear Conversation
+         * @description Delete the whole conversation. Needs no consent.
+         */
+        delete: operations["clear_conversation_api_v1_coach_conversation_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1567,17 +1592,32 @@ export interface components {
             degraded: boolean;
             /** Escalated */
             escalated: boolean;
+            /**
+             * Language
+             * @description Of the reply: en, de or mk
+             */
+            language: string;
             /** Reply */
             reply: string;
             safety_category: components["schemas"]["SafetyCategory"];
             /** Tools Used */
             tools_used: string[];
+            /**
+             * Turn Id
+             * @description The stored exchange; null when nothing was stored (a red flag answered without the consents, or a conversation cleared meanwhile)
+             */
+            turn_id: string | null;
         };
         /**
          * ChatRequest
          * @description A message to the coach.
          */
         ChatRequest: {
+            /**
+             * Id
+             * @description Chosen by the client. Sending the same id again never adds the message twice: an answered one gives its answer, a failed one is answered now
+             */
+            id?: string | null;
             /** Message */
             message: string;
         };
@@ -1725,11 +1765,52 @@ export interface components {
             soreness: number;
         };
         /**
+         * CoachReplyOut
+         * @description The answer in a stored exchange.
+         */
+        CoachReplyOut: {
+            agent: components["schemas"]["AgentName"];
+            /** Escalated */
+            escalated: boolean;
+            /** Language */
+            language: string;
+            /**
+             * Replied At
+             * Format: date-time
+             */
+            replied_at: string;
+            safety_category: components["schemas"]["SafetyCategory"];
+            /** Text */
+            text: string;
+        };
+        /**
          * CoachStyle
          * @description How the coach talks to the user.
          * @enum {string}
          */
         CoachStyle: "friendly" | "strict" | "data_driven";
+        /**
+         * CoachTurnOut
+         * @description One stored exchange: the user's message and the coach's answer.
+         */
+        CoachTurnOut: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Language */
+            language: string;
+            /** Message */
+            message: string;
+            /** @description Null when the coach could not answer; send the message again with its id */
+            reply: components["schemas"]["CoachReplyOut"] | null;
+        };
         /**
          * ConnectionRecord
          * @description A connected account for the data export: never its tokens or sync cursor.
@@ -1824,6 +1905,19 @@ export interface components {
             consents: components["schemas"]["ConsentOut"][];
         };
         /**
+         * ConversationOut
+         * @description A page of the conversation, newest last.
+         */
+        ConversationOut: {
+            /**
+             * Has More
+             * @description True when there are older ones: ask with before=<first id>
+             */
+            has_more: boolean;
+            /** Turns */
+            turns: components["schemas"]["CoachTurnOut"][];
+        };
+        /**
          * DailyTotalsOut
          * @description Totals of one day that has entries.
          */
@@ -1851,6 +1945,8 @@ export interface components {
             account: components["schemas"]["AccountRecord"];
             /** Checkins */
             checkins: components["schemas"]["CheckinRecord"][];
+            /** Coach */
+            coach: components["schemas"]["CoachTurnOut"][];
             /** Connections */
             connections: components["schemas"]["ConnectionRecord"][];
             /** Consents */
@@ -4499,6 +4595,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Another message has this id (conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -4507,6 +4610,71 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    conversation_api_v1_coach_conversation_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Only exchanges older than this one */
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_conversation_api_v1_coach_conversation_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

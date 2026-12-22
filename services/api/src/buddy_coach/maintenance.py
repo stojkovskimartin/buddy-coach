@@ -5,6 +5,8 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
 
 - ``purge-photos`` removes meal photos past ``BUDDY_MEAL_PHOTO_RETENTION_DAYS`` for every user
   (nightly).
+- ``purge-coach`` removes messages to the coach and their answers past
+  ``BUDDY_COACH_RETENTION_DAYS`` for every user (nightly).
 - ``sweep-photo-folders`` removes photo folders whose account no longer exists (a failed folder
   removal or an upload in flight while the account was deleted) (nightly).
 - ``sweep-orphans`` deletes rows of every table with a ``user_id`` column whose account no longer
@@ -31,6 +33,7 @@ from functools import partial
 
 from sqlalchemy import Table, delete, exists, select, tuple_
 
+from buddy_coach.coach.service import ConversationService
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
@@ -46,6 +49,7 @@ from buddy_coach.profile.service import ProfileService
 
 COMMANDS = (
     "purge-photos",
+    "purge-coach",
     "sweep-photo-folders",
     "sweep-orphans",
     "purge-unverified",
@@ -67,6 +71,12 @@ async def purge_meal_photos(
             meal_retention_days=settings.meal_photo_retention_days,
         )
         return await service.purge_expired_meals()
+
+
+async def purge_coach_messages(settings: Settings, database: Database, now: Clock) -> int:
+    """Remove every user's exchanges with the coach past the retention period; returns how many."""
+    async with database.session_factory() as session:
+        return await ConversationService(session, settings, now=now).purge_expired()
 
 
 async def sweep_photo_folders(settings: Settings, database: Database, storage: PhotoStorage) -> int:
@@ -193,6 +203,9 @@ async def _run(command: str, settings: Settings) -> str:
     async def purge() -> str:
         return f"{await purge_meal_photos(settings, database, storage, get_clock())} removed"
 
+    async def coach() -> str:
+        return f"{await purge_coach_messages(settings, database, get_clock())} removed"
+
     async def sweep() -> str:
         return f"{await sweep_photo_folders(settings, database, storage)} removed"
 
@@ -216,6 +229,7 @@ async def _run(command: str, settings: Settings) -> str:
 
     jobs: dict[str, Callable[[], Awaitable[str]]] = {
         "purge-photos": purge,
+        "purge-coach": coach,
         "sweep-photo-folders": sweep,
         "sweep-orphans": orphans,
         "purge-unverified": unverified,

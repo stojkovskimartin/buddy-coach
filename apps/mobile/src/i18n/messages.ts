@@ -509,6 +509,7 @@ const en = {
       "your profile and goals",
       "check-ins, workouts and weights",
       "your food diary",
+      "your conversation with the coach",
       "all photos",
       "connected accounts (Withings, WHOOP, Polar) and their sync history",
     ],
@@ -573,14 +574,17 @@ const en = {
     disclaimer: "Buddy Coach is not a doctor. For medical questions, see a professional.",
     important: "Important",
     unreachable: "Could not reach your coach",
+    notLoaded: "Your earlier conversation could not be loaded.",
     degraded: "Short answer: the AI coach was unavailable.",
     consentTitle: "Allow the AI coach?",
     consentText: (recipient: string) =>
-      `To answer, your coach sends your message and the data the task needs, such as age, sex, height, ` +
+      `To answer, your coach sends your message, the last few messages of your conversation and the data ` +
+      `the task needs, such as age, sex, height, ` +
       `weight, experience, training time, goals, today's check-in and readiness, food targets, ` +
       `training load, food totals, weight trend and health notes for supplement advice (e.g. ` +
       `pregnancy, medication), to: ${recipient}. The app adds no name, e-mail or food names; what you ` +
-      `type is sent as written.`,
+      `type is sent as written. The conversation is stored encrypted for at most 90 days; you can delete it ` +
+      `in the web app at any time.`,
     recipientUnknown: "the AI provider this server uses",
     allow: "Allow",
     notNow: "Not now",
@@ -1173,6 +1177,7 @@ const mk: Messages = {
       "профилот и целите",
       "дневните проверки, тренинзите и мерењата на тежина",
       "дневникот за исхрана",
+      "разговорот со тренерот",
       "сите фотографии",
       "поврзаните сметки (Withings, WHOOP, Polar) и нивната историја на синхронизации",
     ],
@@ -1237,15 +1242,18 @@ const mk: Messages = {
     disclaimer: "Buddy Coach не е лекар. За медицински прашања обрати се кај стручно лице.",
     important: "Важно",
     unreachable: "Тренерот не е достапен",
+    notLoaded: "Претходниот разговор не може да се вчита.",
     degraded: "Краток одговор: AI-тренерот не беше достапен.",
     consentTitle: "Да го вклучиш AI-тренерот?",
     consentText: (recipient) =>
-      `За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата, ` +
+      `За да одговори, тренерот ја испраќа твојата порака, последните неколку пораки од разговорот и ` +
+      `податоците што се потребни за задачата, ` +
       `како што се возраст, пол, висина, тежина, искуство, време за тренинг, цели, денешната проверка и ` +
       `подготвеност, целите за исхрана, оптоварувањето од тренинзите, збирот на исхраната, трендот на ` +
       `тежината и здравствени напомени за совети за додатоци (на пр. бременост, лекови), до: ` +
       `${recipient}. Апликацијата не додава име, е-пошта или имиња на храна; она што ќе го напишеш се ` +
-      `испраќа онака како што е напишано.`,
+      `испраќа онака како што е напишано. Разговорот се чува шифриран најмногу 90 дена; можеш да го ` +
+      `избришеш во веб-апликацијата во секое време.`,
     recipientUnknown: "давателот на AI што го користи овој сервер",
     allow: "Дозволи",
     notNow: "Не сега",

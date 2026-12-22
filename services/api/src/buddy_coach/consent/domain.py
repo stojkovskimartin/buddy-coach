@@ -10,13 +10,15 @@ class ConsentPurpose(StrEnum):
     """What the user consents to. Each purpose is asked for and withdrawn on its own."""
 
     HEALTH_DATA = "health_data"  # processing health data at all; given at sign-up
-    AI_COACH = "ai_coach"  # sending the coach's task context to the AI provider
+    AI_COACH = (
+        "ai_coach"  # storing the conversation; sending it and the task context to the AI provider
+    )
     FOOD_PHOTOS_AI = "food_photos_ai"  # sending a meal photo to the vision model
 
 
 CURRENT_VERSIONS: dict[ConsentPurpose, int] = {
     ConsentPurpose.HEALTH_DATA: 1,
-    ConsentPurpose.AI_COACH: 1,
+    ConsentPurpose.AI_COACH: 2,  # 2: the conversation is stored and sent as context (ADR-0021)
     ConsentPurpose.FOOD_PHOTOS_AI: 1,
 }
 """Raise a purpose's version when what it covers changes: everyone is asked again."""

@@ -1,0 +1,300 @@
+import { ApiError, type ChatReply, type CoachTurn, type Consents } from "@buddy/api-client";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+
+import { I18nProvider, type Locale } from "../i18n";
+import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
+import { SessionProvider, type CoachApi } from "../lib/session";
+import { ClearConversation } from "./ClearConversation";
+import { CoachPage } from "./CoachPage";
+
+function turn(n: number, changes: Partial<CoachTurn> = {}): CoachTurn {
+  return {
+    id: `turn-${n}`,
+    message: `question ${n}`,
+    language: "en",
+    asked_at: new Date().toISOString(),
+    reply: {
+      text: `answer ${n}`,
+      agent: "nutrition",
+      language: "en",
+      replied_at: new Date().toISOString(),
+      safety_category: "none",
+      escalated: false,
+    },
+    ...changes,
+  };
+}
+
+function replyTo(message: string, changes: Partial<ChatReply> = {}): ChatReply {
+  return {
+    reply: `Reply to ${message}`,
+    agent: "training",
+    tools_used: [],
+    escalated: false,
+    safety_category: "none",
+    degraded: false,
+    language: "en",
+    turn_id: null,
+    ...changes,
+  };
+}
+
+function consents(ai = true): Consents {
+  const state = (current: boolean) => ({ granted: current, current, changed_at: null });
+  return {
+    consents: [
+      { purpose: "health_data", ...state(true) },
+      { purpose: "ai_coach", ...state(ai) },
+    ],
+    ai_recipient: "Anthropic (USA)",
+  };
+}
+
+function fakeApi(turns: CoachTurn[] = [], overrides: Partial<CoachApi> = {}) {
+  return {
+    getConsents: vi.fn(async () => consents()),
+    setConsent: vi.fn(),
+    getProfile: vi.fn(async () => null),
+    coachConversation: vi.fn(async () => ({ turns, has_more: false })),
+    clearCoachConversation: vi.fn(async () => undefined),
+    chat: vi.fn(async (message: string) => replyTo(message)),
+    ...overrides,
+  } as unknown as CoachApi;
+}
+
+function show(api: CoachApi, locale: Locale = "en", page = <CoachPage />) {
+  return render(
+    <I18nProvider locale={locale}>
+      <SessionProvider api={api} initiallyLoggedIn>
+        <MemoryRouter>
+          <LanguageSwitcher />
+          {page}
+        </MemoryRouter>
+      </SessionProvider>
+    </I18nProvider>,
+  );
+}
+
+async function ask(text: string) {
+  await userEvent.type(screen.getByLabelText("Your message"), text);
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
+const messages = () => screen.getAllByTestId("turn-you").map((bubble) => bubble.textContent);
+
+describe("the coach page", () => {
+  it("shows the stored conversation without announcing it", async () => {
+    const flagged = turn(2);
+    flagged.reply = { ...flagged.reply!, text: "Please stop now.", escalated: true, safety_category: "emergency" };
+    show(fakeApi([turn(1), flagged]));
+    expect(await screen.findByText("answer 1")).toBeInTheDocument();
+    expect(messages()).toEqual(["question 1", "question 2"]);
+    expect(screen.getByText("Please stop now.").closest(".bubble")).toHaveClass("escalated");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("log")).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: "Should I take creatine?" })).not.toBeInTheDocument();
+  });
+
+  it("announces only what is sent now", async () => {
+    show(fakeApi([turn(1)]));
+    await screen.findByText("answer 1");
+    await ask("hello");
+    await screen.findByText("Reply to hello");
+    expect(screen.getByRole("log")).toHaveTextContent(/^helloTrainingReply to hello$/);
+    expect(messages()).toEqual(["question 1", "hello"]);
+  });
+
+  it("puts a separator before each day", async () => {
+    const at = (daysAgo: number) => {
+      const date = new Date();
+      date.setHours(12, 0, 0, 0);
+      date.setDate(date.getDate() - daysAgo);
+      return date;
+    };
+    const old = at(40);
+    show(
+      fakeApi([
+        turn(1, { asked_at: old.toISOString() }),
+        turn(2, { asked_at: at(1).toISOString() }),
+        turn(3, { asked_at: at(1).toISOString() }),
+        turn(4),
+      ]),
+    );
+    await screen.findByText("answer 4");
+    const days = within(screen.getByRole("region", { name: "Conversation with your coach" })).getAllByRole("heading");
+    expect(days.map((day) => day.textContent)).toEqual([
+      `${old.getDate()}/${old.getMonth() + 1}/${old.getFullYear()}`,
+      "Yesterday",
+      "Today",
+    ]);
+  });
+
+  it("loads earlier messages above the ones shown", async () => {
+    const coachConversation = vi
+      .fn()
+      .mockResolvedValueOnce({ turns: [turn(3), turn(4)], has_more: true })
+      .mockResolvedValueOnce({ turns: [turn(1), turn(2)], has_more: false });
+    show(fakeApi([], { coachConversation }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load earlier messages" }));
+    await screen.findByText("answer 1");
+    expect(messages()).toEqual(["question 1", "question 2", "question 3", "question 4"]);
+    expect(coachConversation).toHaveBeenLastCalledWith({ limit: 20, before: "turn-3" });
+    expect(screen.queryByRole("button", { name: "Load earlier messages" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Conversation with your coach" })).toHaveFocus();
+  });
+
+  it("follows the newest message, but not while the user reads further up", async () => {
+    show(fakeApi([turn(1)]));
+    await screen.findByText("answer 1");
+    const list = screen.getByRole("region", { name: "Conversation with your coach" });
+    let top = 0;
+    Object.defineProperties(list, {
+      scrollHeight: { configurable: true, get: () => 1000 },
+      clientHeight: { configurable: true, get: () => 300 },
+      scrollTop: { configurable: true, get: () => top, set: (value: number) => (top = value) },
+    });
+    await ask("hello");
+    await screen.findByText("Reply to hello");
+    expect(top).toBe(1000);
+
+    top = 100;
+    list.dispatchEvent(new Event("scroll", { bubbles: true }));
+    // Something else changes the list: the place stays.
+    await userEvent.type(screen.getByLabelText("Your message"), "x");
+    expect(top).toBe(100);
+  });
+
+  it("offers to load again when the conversation could not be loaded", async () => {
+    const coachConversation = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(500, "internal_error", "Something went wrong on our side."))
+      .mockResolvedValue({ turns: [turn(1)], has_more: false });
+    show(fakeApi([], { coachConversation }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Your conversation could not be loaded. Something went wrong on our side.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("answer 1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sends a failed message again under the same id, without a second copy", async () => {
+    const chat = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockImplementation(async (message: string) => replyTo(message));
+    show(fakeApi([], { chat }));
+    await screen.findByRole("button", { name: "Should I take creatine?" });
+    await ask("hello");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not reach your coach");
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Reply to hello")).toBeInTheDocument();
+    expect(messages()).toEqual(["hello"]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const [first, second] = chat.mock.calls;
+    expect(first![1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toEqual(first);
+  });
+
+  it("keeps a message the AI could not answer, also after a reload, with a retry", async () => {
+    const api = fakeApi([turn(1, { reply: null }), turn(2)]);
+    show(api);
+    const open = await screen.findByTestId("turn-unanswered");
+    expect(open).toHaveTextContent("The coach has not answered this message.");
+    expect(open).not.toHaveAttribute("role", "alert");
+    await userEvent.click(within(open).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Reply to question 1")).toBeInTheDocument();
+    expect(api.chat).toHaveBeenCalledWith("question 1", "turn-1");
+    expect(messages()).toEqual(["question 2", "question 1"]); // answered now, at the end
+  });
+
+  it("does not show the fallback text of a failed model call as an answer", async () => {
+    const chat = vi.fn(async () => replyTo("", { degraded: true, reply: "I cannot reach my coaching brain" }));
+    show(fakeApi([], { chat }));
+    await screen.findByRole("button", { name: "Should I take creatine?" });
+    await ask("hello");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The coach has not answered this message.");
+    expect(screen.queryByTestId("turn-coach")).not.toBeInTheDocument();
+  });
+
+  it("switches the texts and errors on screen with the language", async () => {
+    const chat = vi.fn(async () => {
+      throw new ApiError(429, "too_many_attempts", "Too many attempts. Please wait a few minutes and try again.");
+    });
+    show(fakeApi([turn(1)], { chat }));
+    await screen.findByText("answer 1");
+    await ask("hello");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts.");
+    await userEvent.click(screen.getByRole("radio", { name: /Македонски/ }));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Тренерот не е достапен");
+    expect(alert).not.toHaveTextContent("Too many");
+    expect(screen.getByRole("heading", { name: "Денес" })).toBeInTheDocument();
+    expect(screen.getByText("Исхрана")).toBeInTheDocument();
+    expect(screen.getByText("answer 1")).toHaveAttribute("lang", "en"); // the message itself stays
+  });
+
+  it("deletes the conversation after a confirmation", async () => {
+    const api = fakeApi([turn(1)]);
+    show(api);
+    const open = await screen.findByRole("button", { name: "Delete the conversation" });
+    await userEvent.click(open);
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.clearCoachConversation).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Delete the conversation" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete the conversation" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByText("question 1")).not.toBeInTheDocument());
+    expect(screen.getByRole("status")).toHaveTextContent("The conversation is deleted.");
+    expect(screen.getByLabelText("Your message")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Should I take creatine?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete the conversation" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the conversation when deleting it fails", async () => {
+    const clearCoachConversation = vi.fn(async () => {
+      throw new ApiError(500, "internal_error", "Something went wrong on our side.");
+    });
+    show(fakeApi([turn(1)], { clearCoachConversation }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete the conversation" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Something went wrong on our side.")).toBeInTheDocument();
+    expect(messages()).toEqual(["question 1"]);
+  });
+
+  it("stays readable and deletable without the AI consent, and asks for it", async () => {
+    show(fakeApi([turn(1), turn(2, { reply: null })], { getConsents: vi.fn(async () => consents(false)) }));
+    expect(await screen.findByRole("heading", { name: "Allow the AI coach?" })).toBeInTheDocument();
+    expect(await screen.findByText("answer 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete the conversation" })).toBeEnabled();
+    expect(screen.getByRole("main")).not.toHaveClass("fill");
+  });
+
+  it("asks for the consent when a retry is refused, and keeps the message where it is", async () => {
+    const chat = vi.fn(async () => {
+      throw new ApiError(403, "consent_required", "This needs your consent.");
+    });
+    show(fakeApi([turn(1, { reply: null })], { chat }));
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Allow the AI coach?" })).toBeInTheDocument();
+    expect(messages()).toEqual(["question 1"]);
+    expect(screen.getByLabelText("Your message")).toHaveValue("");
+  });
+});
+
+describe("deleting the conversation in Settings", () => {
+  it("confirms and says so in the language shown", async () => {
+    const api = fakeApi();
+    show(api, "mk", <ClearConversation label="Избриши" />);
+    await userEvent.click(screen.getByRole("button", { name: "Избриши" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Избриши" })).getByRole("button", { name: "Избриши" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Разговорот е избришан.");
+    expect(api.clearCoachConversation).toHaveBeenCalledOnce();
+  });
+});

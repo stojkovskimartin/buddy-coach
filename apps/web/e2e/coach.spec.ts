@@ -26,6 +26,46 @@ test("asks for the AI consent, then the dev coach answers", async ({ page }) => 
   await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
 });
 
+test("the coach remembers the conversation until it is deleted", async ({ page }) => {
+  await newAthlete(page, "coach-history");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  const mine = page.getByTestId("turn-you");
+  const answers = page.getByTestId("turn-coach");
+  await message.fill("How much protein do I need?");
+  await message.press("Enter");
+  await expect(answers).toHaveCount(1);
+  await message.fill("And on Sundays?");
+  await message.press("Enter");
+  await expect(answers).toHaveCount(2);
+  await expect(answers.last()).toContainText("Nutrition"); // the follow-up stays with the specialist
+  await message.fill("my chest hurts");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("call emergency services");
+
+  await page.reload();
+  await expect(mine).toHaveText(["How much protein do I need?", "And on Sundays?", "my chest hurts"]);
+  await expect(answers).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  // The newest message is in view and the page itself does not scroll.
+  await expect(answers.last()).toBeInViewport();
+  await expect(message).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+
+  // The red flag still counts after the reload.
+  await message.fill("can I still run?");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
+
+  await page.getByRole("button", { name: "Delete the conversation" }).click();
+  await page.getByRole("group", { name: "Delete the conversation" }).getByRole("button", { name: "Delete" }).click();
+  await expect(mine).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Should I take creatine?" })).toBeVisible();
+  await expect(mine).toHaveCount(0);
+});
+
 test("withdrawing the AI consent in Settings brings the consent card back", async ({ page }) => {
   await newAthlete(page, "coach-withdraw");
   await page.goto("/settings");

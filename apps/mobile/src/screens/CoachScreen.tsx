@@ -1,5 +1,5 @@
-import { ApiError, type ChatReply } from "@buddy/api-client";
-import { useRef, useState } from "react";
+import { ApiError, type ChatReply, type CoachTurn } from "@buddy/api-client";
+import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   FlatList,
@@ -23,13 +23,28 @@ import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
 interface Turn {
-  id: number;
+  id: number | string;
   from: "you" | "coach";
   text: string;
   agent?: ChatReply["agent"];
   escalated?: boolean;
   failed?: boolean;
   degraded?: boolean;
+  /** From an earlier visit: shown, not announced. */
+  stored?: boolean;
+}
+
+/** Stored exchanges shown when the screen opens; the web app has the older ones too. */
+const STORED_TURNS = 30;
+
+/** The bubbles of a stored exchange: the message and, unless the coach could not answer, the reply. */
+function storedTurns({ id, message, reply }: CoachTurn): Turn[] {
+  const you: Turn = { id, from: "you", text: message };
+  if (!reply) return [you];
+  return [
+    you,
+    { id: `${id}-reply`, from: "coach", text: reply.text, agent: reply.agent, escalated: reply.escalated, stored: true },
+  ];
 }
 
 function aiRecipient(value: string | undefined, t: Messages): string {
@@ -54,6 +69,20 @@ export function CoachScreen() {
   /** Set when the server refused for want of consent. */
   const [refused, setRefused] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
+  /** The stored conversation could not be loaded; sending still works. */
+  const [loadError, setLoadError] = useState<unknown>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.coachConversation({ limit: STORED_TURNS }).then(
+      (page) => active && setTurns((sent) => [...page.turns.flatMap(storedTurns), ...sent]),
+      (e: unknown) => active && setLoadError(e),
+    );
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed =
     !refused &&
@@ -143,6 +172,13 @@ export function CoachScreen() {
             </View>
           ) : undefined
         }
+        ListHeaderComponent={
+          loadError ? (
+            <Text style={styles.muted}>
+              {t.coach.notLoaded} {errorMessage(loadError)}
+            </Text>
+          ) : undefined
+        }
         renderItem={({ item }) => <Bubble turn={item} />}
         ListFooterComponent={
           busy ? (
@@ -200,8 +236,10 @@ function Bubble({ turn }: { turn: Turn }) {
     <View
       testID={`turn-${turn.from}`}
       accessible={alert}
-      accessibilityRole={alert ? "alert" : undefined}
-      accessibilityLiveRegion={alert ? "assertive" : turn.from === "coach" ? "polite" : "none"}
+      accessibilityRole={alert && !turn.stored ? "alert" : undefined}
+      accessibilityLiveRegion={
+        turn.stored || turn.from === "you" ? "none" : alert ? "assertive" : "polite"
+      }
       style={[
         styles.bubble,
         turn.from === "you" ? styles.you : styles.coach,

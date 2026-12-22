@@ -1,8 +1,10 @@
 """Intent routing: which specialist handles a message.
 
-Deterministic keyword scoring (English and German) keeps routing cheap, fast and testable.
+Deterministic keyword scoring (English, German and Macedonian in Cyrillic) keeps routing cheap,
+fast and testable.
 Keywords match whole words with common endings ("run", "runs", "running"); a trailing ``*``
-marks a stem that may continue ("motivat*" -> "motivation"). An LLM classifier can replace
+marks a stem that may continue ("motivat*" -> "motivation"); Macedonian words are stems, because
+their endings carry the article and the person. An LLM classifier can replace
 this behind ``route`` when needed.
 """
 
@@ -11,6 +13,22 @@ from __future__ import annotations
 import re
 
 from buddy_coach.coach.contracts import AgentName
+
+_MK_EATING = ("јада*", "јаде*", "изеде*", "изедов*", "каснув*")
+_MK_SUPPLEMENTS = (
+    "суплемент*",
+    "додаток*",
+    "додатоц*",
+    "креатин*",
+    "витамин*",
+    "минерал*",
+    "магнезиум*",
+    "железо*",
+    "кофеин*",
+    "електролит*",
+    "сурутк*",
+)
+_MK_SLEEPING = ("спие*", "спија*", "наспа*")
 
 _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
     AgentName.NUTRITION: (
@@ -56,6 +74,32 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "zink",
         "calcium",
         "whey",
+        *_MK_EATING,
+        "храна*",
+        "хранењ*",
+        "исхрана*",
+        "оброк*",
+        "оброц*",
+        "калори*",
+        r"re:\bккал\b",
+        "протеин*",
+        "јаглехидрат*",
+        r"re:\bмаст(?:и|ите)?\b",
+        "диета*",
+        "диети*",
+        r"re:\bглад(?:ен|на|ни)?\b",
+        "појадок*",
+        "појадув*",
+        "ручек*",
+        "ручам*",
+        "вечера*",
+        "ужин*",
+        "цинк*",
+        "калциум*",
+        r"re:\bомега\b",
+        r"re:\bгел(?:от|ови|овите)?\b",
+        "макроси*",
+        *_MK_SUPPLEMENTS,
     ),
     AgentName.TRAINING: (
         "run",
@@ -89,6 +133,24 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "krafttraining",
         "training",
         "intervall*",
+        "тренинг*",
+        "тренир*",
+        "трча*",
+        "истрча*",
+        r"re:\bтрк(?:а|ата|и|ите)\b",
+        "велосипед*",
+        "плива*",
+        "маратон*",
+        "полумаратон*",
+        "триатлон*",
+        "интервал*",
+        r"re:\bтемпо(?:то)?\b",
+        "теретана*",
+        "вежб*",
+        "планинар*",
+        "пешач*",
+        "скија*",
+        r"re:\bплан(?:от)?\b",
     ),
     AgentName.RECOVERY: (
         "sleep",
@@ -105,6 +167,17 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "muskelkater",
         "erholung",
         "pause",
+        *_MK_SLEEPING,
+        r"re:\bсон(?:от)?\b",
+        "умор*",
+        "измор*",
+        "замор*",
+        "исцрпен*",
+        "одмор*",
+        "одмара*",
+        "закрепн*",
+        "опорав*",
+        "пауза*",
     ),
     AgentName.PROGRESS: (
         "progress",
@@ -121,6 +194,16 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "fortschritt*",
         "entwicklung",
         "verbesser*",
+        "напредок*",
+        "напредув*",
+        "тежина*",
+        "резултат*",
+        "подобрув*",
+        "подобрив*",
+        "тренд*",
+        "оваа недела",
+        "овој месец",
+        "како ми оди",
     ),
     AgentName.MOTIVATION: (
         "motivat*",
@@ -131,6 +214,13 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "quit",
         "keine lust",
         "aufgeben",
+        "мотив*",
+        r"re:\bме мрзи\b",
+        "мрзелив*",
+        "откаж*",
+        "досадн*",
+        "немам волја",
+        "не ми се",
     ),
 }
 
@@ -173,18 +263,27 @@ _STRONG: dict[AgentName, re.Pattern[str]] = {
                 "whey",
                 "electrolyte*",
                 "nahrungsergänzung*",
+                *_MK_EATING,
+                *_MK_SUPPLEMENTS,
             )
         ),
         re.IGNORECASE,
     ),
+    # "Спиев лошо, дали да тренирам?" asks about recovery, like "I slept badly".
+    AgentName.RECOVERY: re.compile("|".join(_pattern(k) for k in _MK_SLEEPING), re.IGNORECASE),
 }
 
 
 class IntentRouter:
-    """Picks the specialist with the most keyword hits; ties and no hits go to the Head Coach."""
+    """Picks the specialist with the most keyword hits; ties go to the Head Coach."""
 
-    def route(self, message: str) -> AgentName:
-        """Return the agent that should handle the message."""
+    def topics(self, message: str) -> frozenset[AgentName]:
+        """Every specialist with a keyword in the message."""
+        return frozenset(agent for agent, pattern in _PATTERNS.items() if pattern.search(message))
+
+    def route(self, message: str, previous: AgentName = AgentName.HEAD_COACH) -> AgentName:
+        """Return the agent that should handle the message. Without any keyword ("and on rest
+        days?") the ``previous`` specialist answers the follow-up."""
         scores = {
             agent: len(pattern.findall(message))
             + 2 * (len(_STRONG[agent].findall(message)) if agent in _STRONG else 0)
@@ -192,6 +291,6 @@ class IntentRouter:
         }
         best = max(scores.values())
         if best == 0:
-            return AgentName.HEAD_COACH
+            return previous
         winners = [agent for agent, score in scores.items() if score == best]
         return winners[0] if len(winners) == 1 else AgentName.HEAD_COACH

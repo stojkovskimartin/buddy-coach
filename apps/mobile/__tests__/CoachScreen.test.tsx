@@ -106,6 +106,48 @@ describe("CoachScreen", () => {
     expect(alert).toHaveTextContent(/Please call 144 now/);
   });
 
+  it("shows the stored conversation above what is sent now, without announcing it", async () => {
+    const stored = {
+      id: "7b0c2f9e-0000-4000-8000-000000000001",
+      message: "My ankle is swollen",
+      language: "en",
+      asked_at: "2026-12-21T18:00:00Z",
+      reply: {
+        text: "Please rest it.",
+        agent: "head_coach" as const,
+        language: "en",
+        replied_at: "2026-12-21T18:00:01Z",
+        safety_category: "injury" as const,
+        escalated: true,
+      },
+    };
+    const unanswered = { ...stored, id: "7b0c2f9e-0000-4000-8000-000000000002", message: "Any tips?", reply: null };
+    const api = await openCoach(
+      fakeApi({
+        coachConversation: jest.fn().mockResolvedValue({ turns: [stored, unanswered], has_more: true }),
+      }),
+    );
+    expect(await screen.findByText("Please rest it.")).toBeTruthy();
+    expect(screen.getByText("Any tips?")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", SUGGESTION)).toBeNull();
+    expect(api.coachConversation).toHaveBeenCalledWith({ limit: 30 });
+
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "Thanks");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
+    expect(screen.getAllByTestId("turn-you")).toHaveLength(3);
+  });
+
+  it("still sends when the stored conversation cannot be loaded", async () => {
+    await openCoach(
+      fakeApi({ coachConversation: jest.fn().mockRejectedValue(new Error("Server error")) }),
+    );
+    expect(await screen.findByText(/earlier conversation could not be loaded\. Server error/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", SUGGESTION));
+    expect(await screen.findByTestId("turn-coach")).toBeTruthy();
+  });
+
   it("says when the AI was unavailable and a short answer was used", async () => {
     await openCoach(fakeApi({ chat: jest.fn().mockResolvedValue(reply({ degraded: true })) }));
     await fireEvent.press(screen.getByRole("button", SUGGESTION));

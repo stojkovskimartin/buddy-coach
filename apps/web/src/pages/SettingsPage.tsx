@@ -8,6 +8,7 @@ import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { saveFile } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
+import { ClearConversation } from "./ClearConversation";
 import { findConsent, recipientLabel, useConsents } from "./Consent";
 import { useRecognitionStatus } from "./Recognition";
 import { SecurityCard } from "./SecurityCard";
@@ -158,6 +159,7 @@ function PrivacyCard() {
           )}
         </>
       )}
+      <ClearConversation label={t.settings.clearCoach} />
       <p>
         <Link to="/privacy">{t.settings.noticeLink}</Link>
       </p>

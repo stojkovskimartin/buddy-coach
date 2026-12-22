@@ -421,14 +421,26 @@ const en = {
     message: "Your message",
     placeholder: "Ask about food, training or recovery…",
     send: "Send",
+    conversation: "Conversation with your coach",
+    newMessages: "New messages",
+    notLoaded: "Your conversation could not be loaded.",
+    loadEarlier: "Load earlier messages",
+    today: "Today",
+    yesterday: "Yesterday",
+    unanswered: "The coach has not answered this message.",
+    clear: "Delete the conversation",
+    clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
+    cleared: "The conversation is deleted.",
     disclaimer: "Buddy Coach is not a doctor. For medical questions, see a professional.",
     consentTitle: "Allow the AI coach?",
     consentText: (recipient: string) =>
-      `To answer, your coach sends your message and the data the task needs, such as age, sex, height, ` +
+      `To answer, your coach sends your message, the last few messages of your conversation and the data ` +
+      `the task needs, such as age, sex, height, ` +
       `weight, experience, training time, goals, today's check-in and readiness, food targets, ` +
       `training load, food totals, weight trend and health notes for supplement advice (e.g. ` +
       `pregnancy, medication), to: ${recipient}. The app adds no name, e-mail or food names; what you ` +
-      `type is sent as written. You can turn this off in Settings.`,
+      `type is sent as written. The conversation is stored encrypted for at most 90 days; you can delete it ` +
+      `at any time. You can turn this off in Settings.`,
     allow: "Allow",
     allowing: "Saving…",
     notNow: "Not now",
@@ -600,8 +612,9 @@ const en = {
     lookTitle: "Language and theme",
     exportTitle: "Download my data",
     exportText:
-      "One ZIP file with your account, profile, goals, check-ins, workouts, weights, food diary, connected " +
-      "accounts and consents (data.json) and all your photos at full size. You can download it 3 times an hour.",
+      "One ZIP file with your account, profile, goals, check-ins, workouts, weights, food diary, coach " +
+      "conversation, connected accounts and consents (data.json) and all your photos at full size. You can " +
+      "download it 3 times an hour.",
     exportButton: "Download my data",
     exporting: "Preparing…",
     deleteTitle: "Delete account",
@@ -610,6 +623,7 @@ const en = {
       "your profile and goals",
       "check-ins, workouts and weights",
       "your food diary",
+      "your conversation with the coach",
       "all photos",
       "connected accounts (Withings, WHOOP, Polar) and their sync history",
     ],
@@ -634,6 +648,7 @@ const en = {
       "Withdraw your consent? Buddy Coach then stops processing your health data: nothing is shown, saved or " +
       "synced and the coach is paused until you agree again. Stored data stays until you delete it.",
     healthWithdraw: "Withdraw consent",
+    clearCoach: "Delete the conversation with the coach",
     noticeLink: "Read the privacy notice",
   },
   profile: {
@@ -671,12 +686,14 @@ const en = {
       "Your profile and goals: birth year, sex, height, weight, experience, training time, coach style.",
       "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, heart rate values), " +
         "workouts, your food diary, and meal, progress and profile photos.",
+      "Your conversation with the AI coach: what you write, the answers, when and in which language. What you " +
+        "write can contain health data.",
       "Your consents and when you gave or withdrew them.",
     ],
     purposesTitle: "Purposes",
     purposes: [
       "Calculating your food targets, readiness and training load, and showing your progress.",
-      "Answering your questions in the AI coach, only if you allow it.",
+      "Answering your questions in the AI coach and remembering your conversation with it, only if you allow it.",
       "Recognising the food on a meal photo, only if you allow it and ask for it; you check every result " +
         "before anything is added to your diary.",
     ],
@@ -692,7 +709,8 @@ const en = {
       "your whole account. Seeing your data in the app again needs your consent.",
     recipientsTitle: "Recipients",
     aiRecipient: (recipient: string) =>
-      `AI coach: your message and the data the task needs, such as age, sex, height, weight, ` +
+      `AI coach: your message, the last few messages of your conversation (at most 6 questions with their ` +
+      `answers, from the last 7 days) and the data the task needs, such as age, sex, height, weight, ` +
       `experience, training time, goals, today's check-in and readiness, food targets, training load, ` +
       `food totals, weight trend and health notes for supplement advice (e.g. pregnancy, medication), ` +
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
@@ -716,6 +734,9 @@ const en = {
     retentionTitle: "How long data is kept",
     retention:
       "Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
+      "Your conversation with the AI coach is stored encrypted; messages are deleted after 90 days, and only " +
+      "the newest 500 questions are kept. If you turn the AI coach off, the conversation stays, is not sent " +
+      "any more and nothing is added; you can delete it at any time on the coach page or in Settings. " +
       "Everything else is kept while you have an account and is deleted with it.",
     logs:
       "Server logs are kept for 14 days. They hold technical details (time, the part of the app used, errors, " +
@@ -1163,15 +1184,27 @@ const mk: Messages = {
     message: "Твојата порака",
     placeholder: "Прашај за исхрана, тренинг или закрепнување…",
     send: "Испрати",
+    conversation: "Разговор со тренерот",
+    newMessages: "Нови пораки",
+    notLoaded: "Разговорот не може да се вчита.",
+    loadEarlier: "Вчитај постари пораки",
+    today: "Денес",
+    yesterday: "Вчера",
+    unanswered: "Тренерот не одговори на оваа порака.",
+    clear: "Избриши го разговорот",
+    clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",
+    cleared: "Разговорот е избришан.",
     disclaimer: "Buddy Coach не е лекар. За медицински прашања обрати се кај стручно лице.",
     consentTitle: "Да го вклучиш AI-тренерот?",
     consentText: (recipient) =>
-      `За да одговори, тренерот ја испраќа твојата порака и податоците што се потребни за задачата, ` +
+      `За да одговори, тренерот ја испраќа твојата порака, последните неколку пораки од разговорот и ` +
+      `податоците што се потребни за задачата, ` +
       `како што се возраст, пол, висина, тежина, искуство, време за тренинг, цели, денешната проверка и ` +
       `подготвеност, целите за исхрана, оптоварувањето од тренинзите, збирот на исхраната, трендот на ` +
       `тежината и здравствени напомени за совети за додатоци (на пр. бременост, лекови), до: ` +
       `${recipient}. Апликацијата не додава име, е-пошта или имиња на храна; она што ќе го напишеш се ` +
-      `испраќа онака како што е напишано. Ова можеш да го исклучиш во Поставки.`,
+      `испраќа онака како што е напишано. Разговорот се чува шифриран најмногу 90 дена; можеш да го ` +
+      `избришеш во секое време. Ова можеш да го исклучиш во Поставки.`,
     allow: "Дозволи",
     allowing: "Се зачувува…",
     notNow: "Не сега",
@@ -1349,7 +1382,7 @@ const mk: Messages = {
     exportTitle: "Преземи ги моите податоци",
     exportText:
       "Една ZIP-датотека со твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, " +
-      "дневникот за исхрана, поврзаните сметки и согласностите (data.json) и сите твои фотографии во полна " +
+      "дневникот за исхрана, разговорот со тренерот, поврзаните сметки и согласностите (data.json) и сите твои фотографии во полна " +
       "големина. Може да ја преземеш 3 пати на час.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
@@ -1359,6 +1392,7 @@ const mk: Messages = {
       "профилот и целите",
       "дневните проверки, тренинзите и мерењата на тежина",
       "дневникот за исхрана",
+      "разговорот со тренерот",
       "сите фотографии",
       "поврзаните сметки (Withings, WHOOP, Polar) и нивната историја на синхронизации",
     ],
@@ -1386,6 +1420,7 @@ const mk: Messages = {
       "ништо не се прикажува, не се зачувува и не се синхронизира, а тренерот е паузиран додека повторно не се " +
       "согласиш. Зачуваните податоци остануваат додека не ги избришеш.",
     healthWithdraw: "Повлечи ја согласноста",
+    clearCoach: "Избриши го разговорот со тренерот",
     noticeLink: "Прочитај ја политиката за приватност",
   },
   profile: {
@@ -1428,12 +1463,14 @@ const mk: Messages = {
       "Твојот профил и цели: година на раѓање, пол, висина, тежина, искуство, време за тренинг, стил на тренерот.",
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
         "вредности на пулсот), тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
+      "Твојот разговор со AI-тренерот: што пишуваш, одговорите, кога и на кој јазик. Тоа што го пишуваш може да " +
+        "содржи здравствени податоци.",
       "Твоите согласности и кога се дадени или повлечени.",
     ],
     purposesTitle: "Цели на обработката",
     purposes: [
       "Пресметување на целите за исхрана, подготвеноста и оптоварувањето од тренинзите и прикажување на напредокот.",
-      "Одговори на твоите прашања од AI-тренерот, само ако го дозволиш.",
+      "Одговори на твоите прашања од AI-тренерот и паметење на разговорот со него, само ако го дозволиш.",
       "Препознавање на храната на фотографија од оброк, само ако го дозволиш и побараш; секој резултат го " +
         "проверуваш пред нешто да се додаде во дневникот.",
     ],
@@ -1450,7 +1487,8 @@ const mk: Messages = {
       "повторно да ги гледаш податоците во апликацијата, потребна е твоја согласност.",
     recipientsTitle: "Примачи",
     aiRecipient: (recipient) =>
-      `AI-тренер: твојата порака и податоците што се потребни за задачата, како што се возраст, пол, висина, ` +
+      `AI-тренер: твојата порака, последните неколку пораки од разговорот (најмногу 6 прашања со одговорите, од ` +
+      `последните 7 дена) и податоците што се потребни за задачата, како што се возраст, пол, висина, ` +
       `тежина, искуство, време за тренинг, цели, денешната проверка и подготвеност, целите за исхрана, ` +
       `оптоварувањето од тренинзите, збирот на исхраната, трендот на тежината и здравствени напомени ` +
       `за совети за додатоци (на пр. бременост, лекови), одат до: ${recipient}. Апликацијата не додава ` +
@@ -1478,6 +1516,9 @@ const mk: Messages = {
     retentionTitle: "Колку долго се чуваат податоците",
     retention:
       "Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +
+      "Разговорот со AI-тренерот се чува шифриран; пораките се бришат по 90 дена и се чуваат само најновите 500 " +
+      "прашања. Ако го исклучиш AI-тренерот, разговорот останува, веќе не се испраќа и ништо не се додава; " +
+      "можеш да го избришеш во секое време на страницата на тренерот или во Поставки. " +
       "Сè друго се чува додека имаш сметка и се брише заедно со неа.",
     logs:
       "Записите (логовите) на серверот се чуваат 14 дена. Содржат технички податоци (време, делот од апликацијата " +

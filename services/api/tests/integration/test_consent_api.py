@@ -153,7 +153,8 @@ async def test_a_new_version_asks_again(
 ) -> None:
     headers = await register_and_login(client)
     await client.put(f"{CONSENTS}/ai_coach", json={"granted": True}, headers=headers)
-    monkeypatch.setitem(domain.CURRENT_VERSIONS, ConsentPurpose.AI_COACH, 2)
+    newer = domain.CURRENT_VERSIONS[ConsentPurpose.AI_COACH] + 1
+    monkeypatch.setitem(domain.CURRENT_VERSIONS, ConsentPurpose.AI_COACH, newer)
 
     old = _by_purpose((await client.get(CONSENTS, headers=headers)).json())["ai_coach"]
     assert old["granted"] is True

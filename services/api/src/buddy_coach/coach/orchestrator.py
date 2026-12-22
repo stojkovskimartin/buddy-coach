@@ -4,15 +4,27 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from buddy_coach.coach.agent import Agent
 from buddy_coach.coach.contracts import CONTRACTS, AgentName, system_prompt
+from buddy_coach.coach.domain import (
+    MAX_REPLY_CHARS,
+    NO_CONVERSATION,
+    Conversation,
+    Turn,
+    context_turns,
+)
+from buddy_coach.coach.follow_up import follow_up_flag
 from buddy_coach.coach.llm import LLMError, LLMProvider, Message
 from buddy_coach.coach.routing import IntentRouter
-from buddy_coach.coach.safety import SafetyCategory, SafetyGuard, safety_language
+from buddy_coach.coach.safety import (
+    SafetyCategory,
+    SafetyGuard,
+    safety_language,
+    text_language,
+)
 from buddy_coach.coach.tools import ToolContext, ToolRegistry
 from buddy_coach.consent.domain import ConsentPurpose
 from buddy_coach.core.errors import ConsentRequiredError
@@ -44,6 +56,9 @@ class CoachReply:
     limits_hit: tuple[str, ...] = ()
     safety_category: SafetyCategory = SafetyCategory.NONE
     degraded: bool = False
+    follow_up: bool = False
+    """The Safety Guard answered because of an earlier message."""
+    language: str = "en"
 
     @property
     def escalated(self) -> bool:
@@ -66,14 +81,44 @@ class HeadCoach:
         self._guard = guard or SafetyGuard()
         self._router = router or IntentRouter()
 
+    async def language_of(self, message: str, ctx: ToolContext) -> str:
+        """The language of the Safety Guard's replies to a message (en, de or mk)."""
+        profile = await ctx.profiles.find_profile(ctx.user_id)
+        return safety_language(profile.locale if profile else None, message)
+
+    def screen(
+        self, message: str, language: str, earlier: Conversation = NO_CONVERSATION
+    ) -> CoachReply | None:
+        """The Safety Guard's fixed reply to a red flag, in the message or together with the
+        conversation before it; None when coaching may go on."""
+        verdict = self._guard.check_input(message, language)
+        follow_up = verdict.allowed
+        if follow_up:
+            topics = self._router.topics(message)
+            flag = follow_up_flag(message, topics, earlier, self._guard)
+            if flag is SafetyCategory.NONE:
+                return None
+            verdict = self._guard.escalate(flag, language)
+        logger.info(
+            "coach_escalated_input",
+            extra={"category": verdict.category, "follow_up": follow_up},
+        )
+        return CoachReply(
+            text=verdict.message or "",
+            agent=AgentName.HEAD_COACH,
+            safety_category=verdict.category,
+            follow_up=follow_up,
+            language=verdict.language,
+        )
+
     async def reply(
         self,
         message: str,
         ctx: ToolContext,
         consents: ConsentCheck,
-        history: Sequence[Message] = (),
+        earlier: Conversation = NO_CONVERSATION,
     ) -> CoachReply:
-        """Answer one user message.
+        """Answer one user message, with what was said before it (only ever the same user's).
 
         Raises ConsentRequiredError before any routing or model call when the user has not
         given the health-data or the AI coach consent; crisis messages still get the Safety
@@ -81,31 +126,29 @@ class HeadCoach:
         """
         profile = await ctx.profiles.find_profile(ctx.user_id)
         language = safety_language(profile.locale if profile else None, message)
-        verdict = self._guard.check_input(message, language)
-        if not verdict.allowed:
-            logger.info("coach_escalated_input", extra={"category": verdict.category})
-            return CoachReply(
-                text=verdict.message or "",
-                agent=AgentName.HEAD_COACH,
-                safety_category=verdict.category,
-            )
+        escalation = self.screen(message, language, earlier)
+        if escalation is not None:
+            return escalation
 
         for purpose in COACH_PURPOSES:
             if not await consents.has_consent(ctx.user_id, purpose):
                 raise ConsentRequiredError(purpose.value)
 
-        agent_name = self._router.route(message)
+        context = self._replayable(earlier, language)
+        last = context[-1].reply if context else None
+        agent_name = self._router.route(message, last.agent if last else AgentName.HEAD_COACH)
         contract = CONTRACTS[agent_name]
         style = profile.coach_style.value if profile else None
         try:
             result = await Agent(contract, self._llm, self._registry).run(
-                message, ctx, system_prompt(contract, style), history
+                message, ctx, system_prompt(contract, style), _as_messages(context)
             )
         except LLMError:
             logger.exception("coach_llm_unavailable", extra={"agent": agent_name})
             return CoachReply(text=UNAVAILABLE_MESSAGE, agent=agent_name, degraded=True)
 
-        output_verdict = self._guard.check_output(result.text, language)
+        text = result.text[:MAX_REPLY_CHARS]
+        output_verdict = self._guard.check_output(text, language)
         logger.info(
             "coach_reply",
             extra={
@@ -123,10 +166,34 @@ class HeadCoach:
                 tools_used=result.tools_used,
                 limits_hit=result.limits_hit,
                 safety_category=output_verdict.category,
+                language=output_verdict.language,
             )
         return CoachReply(
-            text=result.text,
+            text=text,
             agent=agent_name,
             tools_used=result.tools_used,
             limits_hit=result.limits_hit,
+            language=text_language(text, language),
         )
+
+    def _replayable(self, earlier: Conversation, language: str) -> list[Turn]:
+        """The earlier exchanges the model may see. Stored answers are untrusted input: each one
+        passes the output guard again, so an answer stored before a rule existed stays out."""
+        return [
+            turn
+            for turn in context_turns(earlier)
+            if turn.reply and self._guard.check_output(turn.reply.text, language).allowed
+        ]
+
+
+def _as_messages(turns: list[Turn]) -> list[Message]:
+    """Whole exchanges as plain text turns: no ids, no tool calls, no times."""
+    return [
+        message
+        for turn in turns
+        if turn.reply
+        for message in (
+            Message(role="user", content=turn.message),
+            Message(role="assistant", content=turn.reply.text),
+        )
+    ]

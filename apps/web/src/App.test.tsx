@@ -155,8 +155,12 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
         escalated: false,
         safety_category: "none",
         degraded: false,
+        language: "en",
+        turn_id: null,
       }),
     ),
+    coachConversation: vi.fn(async () => ({ turns: [], has_more: false })),
+    clearCoachConversation: vi.fn(async () => undefined),
     getTodayCheckin: vi.fn(async () => null),
     getTodayTargets: vi.fn(async () => null),
     logWeight: vi.fn(async (w: WeightIn) => weightOf(w.weight_kg)),
@@ -789,7 +793,7 @@ describe("web app", () => {
 
     expect(await screen.findByText("Aim for 2450 kcal today.")).toBeInTheDocument();
     expect(screen.getByText("Nutrition")).toBeInTheDocument();
-    expect(api.chat).toHaveBeenCalledWith("How much should I eat?");
+    expect(api.chat).toHaveBeenCalledWith("How much should I eat?", expect.any(String));
   });
 
   it("asks for the AI coach consent before anything can be sent", async () => {
@@ -813,7 +817,7 @@ describe("web app", () => {
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Allow the AI coach?" })).not.toBeInTheDocument(),
     );
-    expect(api.chat).toHaveBeenCalledWith("hi"); // what was typed meanwhile goes out after Allow
+    expect(api.chat).toHaveBeenCalledWith("hi", expect.any(String)); // what was typed meanwhile goes out after Allow
   });
 
   it("names a provider whose address has no host by a fixed label", async () => {
@@ -845,6 +849,8 @@ describe("web app", () => {
           escalated: false,
           safety_category: "none" as const,
           degraded: false,
+          language: "en",
+          turn_id: null,
         };
       }),
       setConsent: vi.fn(async (purpose, granted) => {
@@ -877,6 +883,8 @@ describe("web app", () => {
         escalated: true,
         safety_category: "emergency" as const,
         degraded: false,
+        language: "en",
+        turn_id: null,
       })),
     });
     renderAt("/coach", api, true);

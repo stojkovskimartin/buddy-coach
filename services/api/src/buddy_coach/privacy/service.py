@@ -26,6 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.schemas import WeightOut
 from buddy_coach.checkin.schemas import CheckinRecord
+from buddy_coach.coach.domain import Turn
+from buddy_coach.coach.schemas import CoachTurnOut
 from buddy_coach.consent.schemas import ConsentRecordOut
 from buddy_coach.identity.schemas import AccountRecord
 from buddy_coach.integrations.schemas import ConnectionRecord
@@ -98,6 +100,7 @@ class PrivacyService:
         workouts: Records[WorkoutRecord],
         weights: Records[WeightOut],
         meals: Records[MealEntryOut],
+        coach: Records[Turn],
         photos: Photos,
         connections: Connections,
         consents: Records[ConsentRecordOut],
@@ -109,6 +112,7 @@ class PrivacyService:
         self._workouts = workouts
         self._weights = weights
         self._meals = meals
+        self._coach = coach
         self._photos = photos
         self._connections = connections
         self._consents = consents
@@ -125,6 +129,7 @@ class PrivacyService:
             workouts=await self._workouts.export_user(user_id),
             weights=await self._weights.export_user(user_id),
             meals=await self._meals.export_user(user_id),
+            coach=[CoachTurnOut.of(t) for t in await self._coach.export_user(user_id)],
             photos=await self._photos.export_user(user_id),
             connections=await self._connections.export_user(user_id),
             consents=await self._consents.export_user(user_id),
@@ -179,6 +184,7 @@ class PrivacyService:
             self._workouts,
             self._weights,
             self._meals,
+            self._coach,
             self._photos,
             self._connections,
             self._consents,
