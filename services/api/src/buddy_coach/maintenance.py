@@ -13,8 +13,14 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   (nightly).
 - ``purge-attempts`` deletes expired e-mail codes and attempt counts whose window has ended
   (nightly).
-- ``encrypt-photos`` encrypts photo files stored before encryption at rest (ADR-0013); run by
-  every deploy, safe to repeat.
+- ``encrypt-photos`` brings every photo file to the current media key: encrypts files stored
+  before encryption at rest (ADR-0013) and re-encrypts those of the previous key;
+  run by every deploy, safe to repeat.
+- ``rotate-media-key`` does the same, re-seals the authenticator secrets too, and says whether
+  anything still needs the previous key (ADR-0020). Safe to repeat; exits with 1 when something
+  opens with no configured key.
+- ``drop-old-recovery-codes`` deletes recovery codes not made with the current media key, to
+  finish a rotation without waiting for their owners (docs/hosting.md).
 
 They print only counts: no ids, no content.
 """
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable
@@ -36,6 +43,7 @@ from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import Clock, get_clock
 from buddy_coach.core.events import InProcessEventBus
+from buddy_coach.core.security import media_keyring
 from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
 from buddy_coach.identity.service import IdentityService
 from buddy_coach.media.repository import PhotoRepository
@@ -51,7 +59,11 @@ COMMANDS = (
     "purge-unverified",
     "purge-attempts",
     "encrypt-photos",
+    "rotate-media-key",
+    "drop-old-recovery-codes",
 )
+
+PHOTO_OUTCOMES = ("encrypted", "reencrypted", "already", "skipped", "unreadable")
 
 
 async def purge_meal_photos(
@@ -159,10 +171,11 @@ async def purge_attempts(settings: Settings, database: Database, now: Clock) -> 
 async def encrypt_photos(
     settings: Settings, database: Database, storage: EncryptedPhotoStorage
 ) -> Counter[str]:
-    """Encrypt every plain photo file whose photo record exists; files without a record are left
-    alone (the purge and the sweep remove them). Returns counts per outcome: ``encrypted``,
-    ``already`` (encrypted before), ``skipped`` (no record, or deleted meanwhile) and
-    ``unreadable`` (neither format; left as it is)."""
+    """Bring every photo file whose photo record exists to the current media key; files without a
+    record are left alone (the purge and the sweep remove them). Returns counts per outcome:
+    ``encrypted`` (was plain), ``reencrypted`` (was under the previous key), ``already``,
+    ``skipped`` (no record, or deleted meanwhile) and ``unreadable`` (not a photo file, or it
+    opens with no configured key; left as it is)."""
     counts: Counter[str] = Counter()
 
     async def has_record(user_id: uuid.UUID, photo_id: uuid.UUID) -> bool:
@@ -182,11 +195,59 @@ async def encrypt_photos(
     return counts
 
 
-async def _run(command: str, settings: Settings) -> str:
+def _per_outcome(counts: Counter[str], outcomes: tuple[str, ...]) -> str:
+    return ", ".join(f"{counts[outcome]} {outcome}" for outcome in outcomes)
+
+
+async def rotate_media_key(
+    settings: Settings, database: Database, storage: EncryptedPhotoStorage
+) -> tuple[str, bool]:
+    """Bring photo files and authenticator secrets to the current media key; recovery codes are
+    HMACs and stay under the key they were made with. Returns the report, whose last line says
+    whether the previous key is still needed, and False when something opens with no configured
+    key (a key removed too early, or changed without a new id)."""
+    photos = await encrypt_photos(settings, database, storage)
+    async with database.session_factory() as session:
+        accounts = IdentityService(session, settings, InProcessEventBus())
+        secrets = await accounts.reseal_totp_secrets()
+        codes = await accounts.recovery_code_accounts()
+    current, previous = settings.media_key_id, settings.media_key_previous_id
+    under_previous = codes.get(previous, 0) if previous is not None else 0
+    keyless = sum(n for key_id, n in codes.items() if key_id not in {current, previous})
+    lines = [
+        f"photo files: {_per_outcome(photos, PHOTO_OUTCOMES)}",
+        "authenticator secrets: " + _per_outcome(secrets, ("resealed", "already", "unreadable")),
+        f"accounts with recovery codes: {codes.get(current, 0)} current key, "
+        f"{under_previous} previous key, {keyless} missing key",
+    ]
+    ok = not (photos["unreadable"] or secrets["unreadable"] or keyless)
+    if not ok:
+        lines.append(
+            "PROBLEM: some of these open with no configured key. If a media key was removed or "
+            "changed, put it back with its id, and remove no key "
+            '(docs/hosting.md, "Changing the media key").'
+        )
+    elif previous is None:
+        lines.append("Everything is under the current key; no previous key is configured.")
+    elif under_previous:
+        lines.append(
+            f"The previous key is STILL NEEDED: recovery codes of {under_previous} account(s). "
+            "Keep BUDDY_MEDIA_KEY_PREVIOUS."
+        )
+    else:
+        lines.append(
+            "Nothing needs the previous key any more: remove BUDDY_MEDIA_KEY_PREVIOUS and "
+            "BUDDY_MEDIA_KEY_PREVIOUS_ID."
+        )
+    return "\n  ".join(lines), ok
+
+
+async def _run(command: str, settings: Settings) -> tuple[str, bool]:
+    """The command's report and whether it succeeded."""
     database = Database(settings.database_url, pool_size=1)
     storage = EncryptedPhotoStorage(
         LocalPhotoStorage(settings.media_dir),
-        settings.media_key_bytes(),
+        media_keyring(settings),
         read_plaintext=settings.media_read_plaintext,
     )
 
@@ -208,11 +269,12 @@ async def _run(command: str, settings: Settings) -> str:
         return f"{await purge_attempts(settings, database, get_clock())} removed"
 
     async def encrypt() -> str:
-        counts = await encrypt_photos(settings, database, storage)
-        return ", ".join(
-            f"{counts[outcome]} {outcome}"
-            for outcome in ("encrypted", "already", "skipped", "unreadable")
-        )
+        return _per_outcome(await encrypt_photos(settings, database, storage), PHOTO_OUTCOMES)
+
+    async def drop_codes() -> str:
+        async with database.session_factory() as session:
+            accounts = IdentityService(session, settings, InProcessEventBus())
+            return f"{await accounts.drop_old_recovery_codes()} removed"
 
     jobs: dict[str, Callable[[], Awaitable[str]]] = {
         "purge-photos": purge,
@@ -221,9 +283,12 @@ async def _run(command: str, settings: Settings) -> str:
         "purge-unverified": unverified,
         "purge-attempts": attempts,
         "encrypt-photos": encrypt,
+        "drop-old-recovery-codes": drop_codes,
     }
     try:
-        return await jobs[command]()
+        if command == "rotate-media-key":
+            return await rotate_media_key(settings, database, storage)
+        return await jobs[command](), True
     finally:
         await database.dispose()
 
@@ -233,8 +298,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=COMMANDS)
     args = parser.parse_args()
-    report = asyncio.run(_run(args.command, get_settings()))
+    report, ok = asyncio.run(_run(args.command, get_settings()))
     print(f"{args.command}: {report}")
+    if not ok:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

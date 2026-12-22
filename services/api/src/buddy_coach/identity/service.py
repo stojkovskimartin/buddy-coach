@@ -7,6 +7,7 @@ import hmac
 import logging
 import secrets
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -36,7 +37,7 @@ from buddy_coach.core.security import (
     derived_key,
     hash_password,
     keyed_hash,
-    media_derived_key,
+    media_derived_keyring,
     password_needs_rehash,
     seal,
     sha256_hex,
@@ -209,6 +210,10 @@ INVALID_MFA_CODE = "The code is wrong. Enter the current code from your app or a
 MFA_EXPIRED = "This step has expired. Log in again."
 
 
+def _recovery_hmac(key: bytes, user_id: uuid.UUID, normalised: str) -> str:
+    return keyed_hash(key, f"{user_id}|{normalised}")
+
+
 class IdentityService:
     """Account and token use cases. Commits its own transactions. Mails go through ``outbox``,
     only after a commit."""
@@ -226,8 +231,8 @@ class IdentityService:
         self._events = events
         self._outbox = outbox
         self._code_key = derived_key(settings, CODE_KEY_LABEL)
-        self._totp_key = media_derived_key(settings, TOTP_KEY_LABEL)
-        self._recovery_key = media_derived_key(settings, RECOVERY_KEY_LABEL)
+        self._totp_keys = media_derived_keyring(settings, TOTP_KEY_LABEL)
+        self._recovery_keys = media_derived_keyring(settings, RECOVERY_KEY_LABEL)
 
     async def register(
         self,
@@ -570,7 +575,7 @@ class IdentityService:
         if existing is not None and existing.confirmed_at is not None:
             raise MfaAlreadyEnabledError("Two-step login is already on.")
         secret = new_secret()
-        sealed = seal(self._totp_key, secret.encode(), user_id.bytes)
+        sealed = seal(self._totp_keys, secret.encode(), user_id.bytes)
         if not await self._repo.put_totp(user_id, sealed):  # confirmed in the meantime
             raise MfaAlreadyEnabledError("Two-step login is already on.")
         await self._session.commit()
@@ -731,6 +736,45 @@ class IdentityService:
     async def existing_user_ids(self, user_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
         """Those of the given ids that belong to an account (blocked ones included)."""
         return await self._repo.existing_ids(user_ids) if user_ids else set()
+
+    async def reseal_totp_secrets(self) -> Counter[str]:
+        """Bring every authenticator secret to the current media key (ADR-0020), one account per
+        transaction with its row locked. Returns counts: ``resealed``, ``already`` and
+        ``unreadable`` (opens with no configured key; left as it is). Safe to repeat."""
+        counts: Counter[str] = Counter()
+        for user_id in await self._repo.totp_user_ids():
+            factor = await self._repo.get_totp(user_id)
+            if factor is not None:  # else turned off in the meantime
+                sealed = factor.secret_sealed
+                try:
+                    secret = unseal(self._totp_keys, sealed, user_id.bytes)
+                except UnsealError:
+                    counts["unreadable"] += 1
+                else:
+                    if sealed[0] == self._totp_keys.current_id:
+                        counts["already"] += 1
+                    else:
+                        factor.secret_sealed = seal(self._totp_keys, secret, user_id.bytes)
+                        counts["resealed"] += 1
+            await self._session.commit()
+        return counts
+
+    async def recovery_code_accounts(self) -> dict[int, int]:
+        """How many accounts have unused recovery codes, per id of the media key behind them."""
+        accounts = await self._repo.recovery_code_accounts()
+        return {key_id: len(users) for key_id, users in accounts.items()}
+
+    async def drop_old_recovery_codes(self) -> int:
+        """Delete the recovery codes not made with the current media key, one account per
+        transaction; returns how many."""
+        current = self._recovery_keys.current_id
+        removed = 0
+        by_key = await self._repo.recovery_code_accounts()
+        for user_id in {u for key_id, users in by_key.items() if key_id != current for u in users}:
+            await self._repo.get_totp(user_id)  # lock order: the TOTP row first
+            removed += await self._repo.delete_recovery_codes_not_under(user_id, current)
+            await self._session.commit()
+        return removed
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord:
         """The account (email, creation time, whether two-step login is on, the backup address
@@ -973,17 +1017,28 @@ class IdentityService:
         return True
 
     async def _use_recovery_code(self, user_id: uuid.UUID, code: str) -> int | None:
-        """Use up a matching recovery code; how many are left, or None if none matched."""
+        """Use up a matching recovery code; how many are left, or None if none matched. Raises
+        UnsealError (a server fault, never "wrong code") when none matched and the account's
+        codes or authenticator secret need a media key that is not configured."""
         stored = await self._repo.recovery_codes(user_id)
         normalised = normalise_recovery_code(code)
         if normalised is None:
             return None
-        expected = self._recovery_hmac(user_id, normalised)
+        expected = {
+            key_id: _recovery_hmac(key, user_id, normalised)
+            for key_id, key in self._recovery_keys.keys.items()
+        }
         match = None
         for row in stored:  # every row compared in constant time
-            if hmac.compare_digest(row.code_hmac, expected):
+            if hmac.compare_digest(row.code_hmac, expected.get(row.key_id, "")):
                 match = row
         if match is None:
+            if any(row.key_id not in expected for row in stored):
+                logger.error("recovery_codes_unreadable", extra={"user_id": str(user_id)})
+                raise UnsealError
+            factor = await self._repo.get_totp(user_id)
+            if factor is not None:  # a media key changed without a new id fails here too
+                self._open_secret(user_id, factor.secret_sealed)
             return None
         await self._repo.delete_recovery_code(match.id)
         return len(stored) - 1
@@ -992,18 +1047,21 @@ class IdentityService:
         codes = new_recovery_codes()
         await self._repo.replace_recovery_codes(
             user_id,
-            [self._recovery_hmac(user_id, normalise_recovery_code(c) or "") for c in codes],
+            [
+                _recovery_hmac(
+                    self._recovery_keys.current, user_id, normalise_recovery_code(c) or ""
+                )
+                for c in codes
+            ],
+            self._recovery_keys.current_id,
         )
         return codes
-
-    def _recovery_hmac(self, user_id: uuid.UUID, normalised: str) -> str:
-        return keyed_hash(self._recovery_key, f"{user_id}|{normalised}")
 
     def _open_secret(self, user_id: uuid.UUID, sealed: bytes) -> bytes:
         """The raw TOTP key. A secret that does not open (another media key) is a server fault,
         logged with the user id only."""
         try:
-            return secret_bytes(unseal(self._totp_key, sealed, user_id.bytes).decode())
+            return secret_bytes(unseal(self._totp_keys, sealed, user_id.bytes).decode())
         except UnsealError:
             logger.error("totp_secret_unreadable", extra={"user_id": str(user_id)})
             raise

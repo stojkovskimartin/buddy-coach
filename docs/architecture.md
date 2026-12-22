@@ -75,7 +75,7 @@ Photos are files (local disk now, an S3-compatible store later), shrunk and stri
 on upload; the database holds only their records. Every file is encrypted at rest
 (`EncryptedPhotoStorage` around `LocalPhotoStorage`, ADR-0013): AES-256-GCM with
 `BUDDY_MEDIA_KEY`, a random nonce per file, and the owner, photo and size as associated data, so
-a file does not decrypt under another name; the layout is `BCE1`, a key id byte (1), the 12-byte
+a file does not decrypt under another name; the layout is `BCE1`, the media key's id (one byte), the 12-byte
 nonce, then ciphertext and tag. Plain JPEGs from before encryption are still read (logged as
 `photo_plaintext_read` with the user id) until `BUDDY_MEDIA_READ_PLAINTEXT=false`; a file that
 does not decrypt is a 500 `photo_unreadable`, logged with the user and photo ids. Uploads are
@@ -135,7 +135,8 @@ Accounts v2 (ADR-0011) lives in `identity`:
   (`core/security.py` `seal`/`unseal`, the user id as associated data) under an HKDF sub-key of
   `BUDDY_MEDIA_KEY` (`buddy-coach/totp/v1`), `confirmed_at` (2FA is on) and `last_used_step`
   (replay protection, read `FOR UPDATE`); `identity_recovery_codes` one HMAC per unused code
-  (sub-key `buddy-coach/recovery-codes/v1`); `identity_mfa_challenges` a login or reset waiting
+  (sub-key `buddy-coach/recovery-codes/v1`) with its `key_id`; `core/security.py` `Keyring` holds
+  the current and, during a rotation, the previous media key by id (ADR-0020); `identity_mfa_challenges` a login or reset waiting
   for its second factor, keyed by `sha256(jti)` of a 5-minute JWT of type `mfa`, with purpose,
   attempts (burned at 5) and, for a reset, the new password's hash. `IdentityService.login` and
   `reset_password` return tokens or a challenge; the routers map that to `status: "ok"` or

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import os
+from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
@@ -303,3 +304,50 @@ def test_production_and_staging_refuse_the_development_media_key(
 def test_production_accepts_its_own_media_key() -> None:
     key = base64.urlsafe_b64encode(os.urandom(32)).decode()
     assert production_settings(media_key=key).media_key.get_secret_value() == key
+
+
+# --- media key rotation (ADR-0020) -------------------------------------------------------------
+
+_OLD_KEY = base64.urlsafe_b64encode(b"o" * 32).decode()
+
+
+def test_without_a_rotation_the_media_key_has_id_1() -> None:
+    settings = make_settings()
+    assert settings.media_keys() == (1, {1: settings.media_key_bytes()})
+
+
+def test_production_accepts_a_previous_media_key_with_its_id() -> None:
+    settings = production_settings(
+        media_key_id=2, media_key_previous=_OLD_KEY, media_key_previous_id=1
+    )
+    assert settings.media_keys() == (2, {2: settings.media_key_bytes(), 1: b"o" * 32})
+
+
+def test_previous_media_key_settings_left_empty_mean_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUDDY_MEDIA_KEY_PREVIOUS", "")
+    monkeypatch.setenv("BUDDY_MEDIA_KEY_PREVIOUS_ID", " ")
+    assert len(make_settings().media_keys()[1]) == 1
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"media_key_previous": _OLD_KEY}, "set together"),
+        ({"media_key_previous_id": 2}, "set together"),
+        ({"media_key_previous": _OLD_KEY, "media_key_previous_id": 1}, "must differ from"),
+        (
+            {"media_key": _OLD_KEY, "media_key_previous": _OLD_KEY, "media_key_previous_id": 2},
+            "media_key_previous must differ from media_key",
+        ),
+        ({"media_key_previous": "short", "media_key_previous_id": 2}, "32 random bytes"),
+        (
+            {"media_key_previous": DEV_MEDIA_KEY, "media_key_previous_id": 2},
+            "must not be the development key",
+        ),
+        ({"media_key_id": 0}, "greater than or equal to 1"),
+        ({"media_key_id": 256}, "less than or equal to 255"),
+    ],
+)
+def test_production_refuses_a_bad_rotation_set_up(overrides: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        production_settings(**overrides)

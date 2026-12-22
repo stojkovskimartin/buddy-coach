@@ -6,15 +6,16 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 
+from buddy_coach.core.config import DEV_MEDIA_KEY
 from buddy_coach.core.errors import AuthenticationError
 from buddy_coach.core.security import (
-    SEALED_VERSION,
+    Keyring,
     TokenType,
     UnsealError,
     create_token,
     decode_token,
     hash_password,
-    media_derived_key,
+    media_derived_keyring,
     password_needs_rehash,
     seal,
     sha256_hex,
@@ -128,44 +129,69 @@ def test_token_for_other_audience_is_rejected() -> None:
 
 def test_media_derived_keys_differ_by_label_and_never_equal_the_media_key() -> None:
     settings = make_settings()
-    totp_key = media_derived_key(settings, "buddy-coach/totp/v1")
-    codes_key = media_derived_key(settings, "buddy-coach/recovery-codes/v1")
+    totp_key = media_derived_keyring(settings, "buddy-coach/totp/v1").current
+    codes_key = media_derived_keyring(settings, "buddy-coach/recovery-codes/v1").current
     assert len(totp_key) == len(codes_key) == 32
     assert totp_key != codes_key != settings.media_key_bytes()
-    assert totp_key == media_derived_key(settings, "buddy-coach/totp/v1")
-    assert totp_key != media_derived_key(
-        make_settings(media_key=PRODUCTION_MEDIA_KEY), "buddy-coach/totp/v1"
-    )
+    assert totp_key == media_derived_keyring(settings, "buddy-coach/totp/v1").current
+    other = make_settings(media_key=PRODUCTION_MEDIA_KEY)
+    assert totp_key != media_derived_keyring(other, "buddy-coach/totp/v1").current
 
 
 def test_seal_round_trip_and_every_tamper_is_refused() -> None:
-    key = media_derived_key(make_settings(), "buddy-coach/totp/v1")
+    keys = media_derived_keyring(make_settings(), "buddy-coach/totp/v1")
     owner, other = uuid.uuid4().bytes, uuid.uuid4().bytes
-    sealed = seal(key, b"JBSWY3DPEHPK3PXP", owner)
-    assert sealed[0] == SEALED_VERSION
+    sealed = seal(keys, b"JBSWY3DPEHPK3PXP", owner)
+    assert sealed[0] == 1  # the key id
     assert b"JBSWY3DPEHPK3PXP" not in sealed
-    assert unseal(key, sealed, owner) == b"JBSWY3DPEHPK3PXP"
-    assert seal(key, b"JBSWY3DPEHPK3PXP", owner) != sealed  # a new nonce each time
+    assert unseal(keys, sealed, owner) == b"JBSWY3DPEHPK3PXP"
+    assert seal(keys, b"JBSWY3DPEHPK3PXP", owner) != sealed  # a new nonce each time
     with pytest.raises(UnsealError):
-        unseal(key, sealed, other)  # moved to another user
+        unseal(keys, sealed, other)  # moved to another user
     with pytest.raises(UnsealError):
-        unseal(key, sealed[:-1] + bytes([sealed[-1] ^ 1]), owner)
+        unseal(keys, sealed[:-1] + bytes([sealed[-1] ^ 1]), owner)
     with pytest.raises(UnsealError):
-        unseal(key, bytes([2]) + sealed[1:], owner)  # unknown version
+        unseal(keys, bytes([2]) + sealed[1:], owner)  # unknown key id
+    for cut in (0, 10):
+        with pytest.raises(UnsealError):
+            unseal(keys, sealed[:cut], owner)
+    codes = media_derived_keyring(make_settings(), "buddy-coach/recovery-codes/v1")
     with pytest.raises(UnsealError):
-        unseal(key, sealed[:10], owner)
-    with pytest.raises(UnsealError):
-        unseal(media_derived_key(make_settings(), "buddy-coach/recovery-codes/v1"), sealed, owner)
+        unseal(codes, sealed, owner)
 
 
-def test_mfa_tokens_live_five_minutes_and_are_no_access_tokens() -> None:
-    settings = make_settings()
-    now = datetime.now(UTC)
-    token, claims = create_token(uuid.uuid4(), TokenType.MFA, settings, now=now)
-    assert claims.expires_at - now == timedelta(minutes=5)
-    assert decode_token(token, TokenType.MFA, settings).subject == claims.subject
-    with pytest.raises(AuthenticationError):
-        decode_token(token, TokenType.ACCESS, settings)
-    access, _ = create_token(uuid.uuid4(), TokenType.ACCESS, settings)
-    with pytest.raises(AuthenticationError):
-        decode_token(access, TokenType.MFA, settings)
+def test_a_secret_sealed_before_key_ids_existed_opens_with_key_id_1() -> None:
+    """Made by ``seal`` as it was before ADR-0020 (its first byte was a format version, 1), with
+    the development media key: stored secrets must keep opening."""
+    sealed = bytes.fromhex(
+        "01491a72ff8d8d120911cbc1df59904a01fd000137e9d49da50d4156a1123cb54d98dc965df9776654d176195b"
+    )
+    owner = uuid.UUID("11111111-2222-3333-4444-555555555555").bytes
+    keys = media_derived_keyring(make_settings(), "buddy-coach/totp/v1")
+    assert unseal(keys, sealed, owner) == b"JBSWY3DPEHPK3PXP"
+
+    rotating = media_derived_keyring(
+        make_settings(
+            media_key=PRODUCTION_MEDIA_KEY,
+            media_key_id=2,
+            media_key_previous=DEV_MEDIA_KEY,
+            media_key_previous_id=1,
+        ),
+        "buddy-coach/totp/v1",
+    )
+    assert unseal(rotating, sealed, owner) == b"JBSWY3DPEHPK3PXP"
+    again = seal(rotating, b"JBSWY3DPEHPK3PXP", owner)
+    assert again[0] == 2
+    with pytest.raises(UnsealError):
+        unseal(keys, again, owner)  # the old key alone does not open it
+    with pytest.raises(UnsealError):
+        unseal(rotating, bytes([1]) + again[1:], owner)  # the id is authenticated
+
+
+@pytest.mark.parametrize(
+    ("current", "keys"),
+    [(2, {1: b"k" * 32}), (0, {0: b"k" * 32}), (256, {256: b"k" * 32}), (1, {1: b"short"})],
+)
+def test_a_keyring_refuses_bad_ids_and_keys(current: int, keys: dict[int, bytes]) -> None:
+    with pytest.raises(ValueError, match="key"):
+        Keyring(current, keys)

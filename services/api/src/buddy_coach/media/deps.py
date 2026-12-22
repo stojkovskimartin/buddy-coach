@@ -11,6 +11,7 @@ from buddy_coach.core.config import Settings
 from buddy_coach.core.db import get_session
 from buddy_coach.core.deps import Clock, get_app_settings, get_clock, get_event_bus
 from buddy_coach.core.events import EventBus
+from buddy_coach.core.security import media_keyring
 from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
 from buddy_coach.profile.service import ProfileService
@@ -20,7 +21,7 @@ def get_photo_storage(settings: Annotated[Settings, Depends(get_app_settings)]) 
     """The photo storage of this deployment: local disk, every file encrypted (ADR-0013)."""
     return EncryptedPhotoStorage(
         LocalPhotoStorage(settings.media_dir),
-        settings.media_key_bytes(),
+        media_keyring(settings),
         read_plaintext=settings.media_read_plaintext,
     )
 

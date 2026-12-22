@@ -162,15 +162,20 @@ The server runs `encrypt-photos` on every deploy and the others every night
   exists (a request still running while the account was deleted); it prints the count per table.
 - `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
 - `purge-attempts` deletes expired e-mail codes and attempt counts whose window has ended.
-- `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest, for
-  photos that still have a record (files without one are left to the jobs above). Each file is
+- `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest and
+  re-encrypts those of the previous media key, for photos that still have a record (files without one are left to the jobs above). Each file is
   written encrypted to a temporary file, synced and swapped in. Safe to repeat; it prints counts
-  (`encrypted`, `already`, `skipped`, `unreadable`).
+  (`encrypted`, `reencrypted`, `already`, `skipped`, `unreadable`).
+- `rotate-media-key` does the same, re-seals the authenticator secrets with the current media key
+  and says whether anything still needs the previous one; exits with 1 when something opens with
+  no configured key. Safe to repeat.
+- `drop-old-recovery-codes` deletes the recovery codes made with another media key than the
+  current one, to finish a rotation.
 
 Photos are encrypted with `BUDDY_MEDIA_KEY`. Development and tests use the fixed key in
 `.env.example`; production and staging refuse it and refuse to start without their own key.
-Never change the key of a server that has photos: they no longer decrypt (no rotation yet,
-docs/backlog.md).
+Change the key of a server only as in docs/hosting.md, "Changing the media key" (ADR-0020):
+with a new id and the old key as the previous one, or photos and two-step login stop working.
 
 ## Connect a Withings account
 
@@ -339,6 +344,8 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_VISION_API_KEY` | – | for vision servers that need a key |
 | `BUDDY_MEDIA_DIR` | `./media` | where photos are stored, relative to the API's folder (Docker: the `media` volume at `/app/media`) |
 | `BUDDY_MEDIA_KEY` | the development key | 32 random bytes in base64url that encrypt every photo file (AES-256-GCM); required in production and staging, which refuse the development key. Generate: `uv run python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`. Losing it loses every photo |
+| `BUDDY_MEDIA_KEY_ID` | 1 | the id (1 to 255) stored with everything encrypted with `BUDDY_MEDIA_KEY`; a new key gets a new id |
+| `BUDDY_MEDIA_KEY_PREVIOUS`, `BUDDY_MEDIA_KEY_PREVIOUS_ID` | – | the key before a rotation and its id, only read; set together, until `rotate-media-key` says nothing needs it |
 | `BUDDY_MEDIA_READ_PLAINTEXT` | `true` | read photo files stored as plain JPEGs before encryption; set `false` once `encrypt-photos` reports `0 encrypted` (a plain file is then refused, 500 `photo_unreadable`) |
 | `BUDDY_MEAL_PHOTO_RETENTION_DAYS` | 90 | meal photos older than this are removed; food entries stay |
 | `BUDDY_INTEGRATIONS_KEY` | – | Fernet key that encrypts connected accounts' tokens; needed for any direct account (see "Connect a Withings account") |

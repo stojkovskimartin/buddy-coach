@@ -209,7 +209,7 @@ server would have to be set up again.
 **The media key** (`BUDDY_MEDIA_KEY`) encrypts every photo file, on the server and in the
 backups. Store it like the age private key (step 10): in your password manager as "Buddy Coach
 media key" and on paper with your important documents. **Losing it loses every photo**, and
-nobody can recover them. Never change it on a server that has photos, and never put it in
+nobody can recover them. Change it only as in "Changing the media key" (step 12), and never put it in
 `.env.backup` or anywhere near the backups: then a stolen backup or disk shows no photos.
 
 ### AI coach
@@ -372,7 +372,8 @@ infra/production/scripts/restore.sh
 
 It asks for the media key first: paste it from the password manager (it is not shown, not
 stored, and only the decryption step gets it; never type it on the command line, where it would
-stay in the shell history). If you put it in `BUDDY_MEDIA_KEY` yourself, run
+stay in the shell history). After "Changing the media key" (step 12), a backup from before the
+change needs the previous key. If you put it in `BUDDY_MEDIA_KEY` yourself, run
 `unset BUDDY_MEDIA_KEY` afterwards.
 
 It downloads the newest backup, decrypts it, restores it into a throwaway database container and
@@ -386,7 +387,8 @@ again). Afterwards delete the key file from the laptop (`rm ~/buddy-backup-key.t
 Last successful restore drill: ____________ (write the date here when it passes)
 
 **Real disaster** (server gone): set up a new server with steps 3 to 10, with the same
-`BUDDY_MEDIA_KEY` as before (from the password manager; a new key cannot read the photos), then on the laptop, in
+media key settings as before (the key and its `BUDDY_MEDIA_KEY_ID`, from the password manager; a new
+key cannot read the photos), then on the laptop, in
 the repository, download the newest backup, decrypt it and copy it over:
 
 ```bash
@@ -418,8 +420,8 @@ rm -f backup.tar db.dump photos.tar
 
 It pulls the latest `main`, saves a database dump in `infra/production/backups/` (the five
 newest are kept), rebuilds, restarts (database changes run as the API starts), checks the API
-and the HTTPS page, and encrypts photo files stored before encryption at rest
-(`encrypt-photos: 0 encrypted, ...` once all are). The site is unavailable for a minute or so.
+and the HTTPS page, and encrypts photo files stored before encryption at rest or under the previous media key
+(`encrypt-photos: 0 encrypted, 0 reencrypted, ...` once all are). The site is unavailable for a minute or so.
 
 **Updating to the version with encrypted photos:** before that `deploy.sh`, add
 `BUDDY_MEDIA_KEY` to `.env` (step 8; the deploy running from the older script does not check it,
@@ -431,6 +433,51 @@ Every change to `main` has passed the CI job "Deploy setup (scripts, Caddy, imag
 on the scripts in `infra/production/scripts`, `caddy validate` on the Caddyfile with the Caddy
 image of `web.Dockerfile`, `docker compose config` on `compose.prod.yml` with the example
 settings, and a build of both production images (API and web). The server still builds its own.
+
+### Changing the media key
+
+Do this if the key may have leaked. It takes minutes and the site stays up apart from the
+restarts (ADR-0020). Run `deploy.sh` once before you start, so that the server's version knows
+key ids, and check that last night's backup exists.
+
+1. Generate a new key: `python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`.
+   Save it in the password manager and on paper next to the old one, each with its id (the first
+   key has id 1). **Keep the old key.**
+2. In `infra/production/.env`, move the old key to the previous settings and put in the new one
+   with the next id. A key never keeps the id of another key:
+   ```
+   BUDDY_MEDIA_KEY=<new key>
+   BUDDY_MEDIA_KEY_ID=2
+   BUDDY_MEDIA_KEY_PREVIOUS=<old key>
+   BUDDY_MEDIA_KEY_PREVIOUS_ID=1
+   ```
+3. Run `deploy.sh`, then the rotation. It re-encrypts the photos and the authenticator secrets
+   and can be repeated at any time:
+   ```bash
+   c="docker compose -f ~/buddy-coach/infra/production/compose.prod.yml"
+   $c exec -T api python -m buddy_coach.maintenance rotate-media-key
+   ```
+4. Its last line says what to do:
+   - "Nothing needs the previous key any more": go on with step 5.
+   - "STILL NEEDED: recovery codes of N account(s)": those codes cannot be converted. Keep the
+     previous key and run the job again later; the number falls as users use up their codes or
+     make new ones in the settings. To finish now (for example after a leak), delete the
+     remaining old codes: `$c exec -T api python -m buddy_coach.maintenance drop-old-recovery-codes`.
+     Tell those users to make new ones: they still log in with their app, but without codes a
+     lost phone means the 7-day recovery. Then run `rotate-media-key` again.
+   - "PROBLEM": something opens with neither key. Remove nothing. Compare the keys and ids in
+     `.env` with the password manager, fix them, `deploy.sh`, and run the job again. If the keys
+     are right and only photo files are `unreadable`, those files are damaged: the API's log names
+     each one when it is opened (`photo_unreadable`).
+5. Delete `BUDDY_MEDIA_KEY_PREVIOUS` and `BUDDY_MEDIA_KEY_PREVIOUS_ID` from `.env`, but **keep
+   `BUDDY_MEDIA_KEY_ID=2`**. Run `deploy.sh` and `rotate-media-key` once more: it must say
+   "Everything is under the current key". If it reports a problem, put the previous key back;
+   nothing is lost.
+6. After the next nightly backup run the restore drill (step 11) with the new key. Keep the old
+   key in the password manager for two months: older backups need it.
+
+From then on never go back to a version before media key ids
+(`git log --oneline --grep "rotate the media key"`): it would write files that no key opens.
 
 ### When a deploy fails
 

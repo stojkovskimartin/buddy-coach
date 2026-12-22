@@ -17,6 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from buddy_coach.core.errors import NotFoundError, PhotoUnreadableError
+from buddy_coach.core.security import Keyring
 
 logger = logging.getLogger(__name__)
 
@@ -125,11 +126,10 @@ class LocalPhotoStorage:
             shutil.rmtree(folder)
 
 
-# Encryption at rest (ADR-0013): b"BCE1", a key id, a random 96-bit nonce, then AES-256-GCM
-# ciphertext and tag. The associated data binds a file to its owner, photo and size, so a file
-# copied to another path does not decrypt.
+# Encryption at rest (ADR-0013): b"BCE1", the media key's id (ADR-0020), a random 96-bit nonce,
+# then AES-256-GCM ciphertext and tag. The associated data binds a file to its owner, photo and
+# size, so a file copied to another path does not decrypt.
 MAGIC = b"BCE1"
-KEY_ID = 1
 NONCE_BYTES = 12
 JPEG_MAGIC = b"\xff\xd8\xff"
 """Files written before encryption are plain JPEGs; they are read while
@@ -141,12 +141,12 @@ def _associated_data(user_id: uuid.UUID, photo_id: uuid.UUID, size: Size) -> byt
 
 
 def encrypt_photo(
-    key: bytes, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size, plain: bytes
+    keys: Keyring, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size, plain: bytes
 ) -> bytes:
-    """One photo file, encrypted for this user, photo and size."""
+    """One photo file, encrypted under the current key for this user, photo and size."""
     nonce = os.urandom(NONCE_BYTES)
-    sealed = AESGCM(key).encrypt(nonce, plain, _associated_data(user_id, photo_id, size))
-    return MAGIC + bytes([KEY_ID]) + nonce + sealed
+    sealed = AESGCM(keys.current).encrypt(nonce, plain, _associated_data(user_id, photo_id, size))
+    return MAGIC + bytes([keys.current_id]) + nonce + sealed
 
 
 def is_encrypted(data: bytes) -> bool:
@@ -154,14 +154,23 @@ def is_encrypted(data: bytes) -> bool:
     return data.startswith(MAGIC)
 
 
+def file_key_id(data: bytes) -> int | None:
+    """The key id of an encrypted photo file (None for any other file)."""
+    return data[len(MAGIC)] if is_encrypted(data) and len(data) > len(MAGIC) else None
+
+
 def decrypt_photo(
-    key: bytes, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size, data: bytes
+    keys: Keyring | bytes, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size, data: bytes
 ) -> bytes:
-    """The JPEG of an encrypted photo file; ``PhotoUnreadableError`` if it does not decrypt."""
+    """The JPEG of an encrypted photo file, opened with the key its id names;
+    ``PhotoUnreadableError`` if it does not decrypt or that key is not configured. A bare key is
+    tried whatever id the file names (the restore drill knows the key, not its id)."""
     header = len(MAGIC) + 1
     # Shorter than header + nonce + tag (a cut-off write) cannot decrypt either.
     too_short = len(data) < header + NONCE_BYTES + 16
-    if too_short or not is_encrypted(data) or data[len(MAGIC)] != KEY_ID:
+    key_id = file_key_id(data)
+    key = keys if isinstance(keys, bytes) else keys.get(key_id or 0)
+    if too_short or key_id is None or key is None:
         raise PhotoUnreadableError(user_id, photo_id)
     nonce = data[header : header + NONCE_BYTES]
     try:
@@ -173,26 +182,24 @@ def decrypt_photo(
 
 
 class EncryptedPhotoStorage:
-    """Encrypts every file written by the wrapped storage and decrypts on read (AES-256-GCM,
-    ADR-0013). Deleting and listing work on the wrapped storage unchanged. Plain JPEGs from
-    before encryption are read only while ``read_plaintext`` is true."""
+    """Encrypts every file written by the wrapped storage under the current key and decrypts on
+    read with the key the file names (AES-256-GCM, ADR-0013, ADR-0020). Deleting and listing work
+    on the wrapped storage unchanged. Plain JPEGs from before encryption are read only while
+    ``read_plaintext`` is true."""
 
     def __init__(
-        self, inner: LocalPhotoStorage, key: bytes, *, read_plaintext: bool = True
+        self, inner: LocalPhotoStorage, keys: Keyring, *, read_plaintext: bool = True
     ) -> None:
-        if len(key) != 32:  # AES-256
-            msg = "the media key must be 32 bytes"
-            raise ValueError(msg)
         self._inner = inner
-        self._key = key
+        self._keys = keys
         self._read_plaintext = read_plaintext
 
     async def put(self, user_id: uuid.UUID, photo_id: uuid.UUID, full: bytes, thumb: bytes) -> None:
         await self._inner.put(
             user_id,
             photo_id,
-            encrypt_photo(self._key, user_id, photo_id, "full", full),
-            encrypt_photo(self._key, user_id, photo_id, "thumb", thumb),
+            encrypt_photo(self._keys, user_id, photo_id, "full", full),
+            encrypt_photo(self._keys, user_id, photo_id, "thumb", thumb),
         )
 
     async def get(self, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size) -> bytes:
@@ -203,7 +210,7 @@ class EncryptedPhotoStorage:
                 raise PhotoUnreadableError(user_id, photo_id)
             logger.warning("photo_plaintext_read", extra={"user_id": str(user_id)})
             return data
-        return decrypt_photo(self._key, user_id, photo_id, size, data)
+        return decrypt_photo(self._keys, user_id, photo_id, size, data)
 
     async def delete(self, user_id: uuid.UUID, photo_id: uuid.UUID) -> None:
         await self._inner.delete(user_id, photo_id)
@@ -224,38 +231,51 @@ class EncryptedPhotoStorage:
         photo_id: uuid.UUID,
         size: Size,
         still_wanted: Callable[[], Awaitable[bool]],
-    ) -> Literal["encrypted", "already", "gone", "unreadable"]:
-        """Encrypt one plain JPEG file left from before encryption. The encrypted copy goes to a
-        temporary file, is synced to disk, and replaces the original in one step (``os.replace``)
-        only if ``still_wanted()`` is true just before; a reader sees either file, never half of
-        one. Repeating it changes nothing."""
+    ) -> Literal["encrypted", "reencrypted", "already", "gone", "unreadable"]:
+        """Bring one file to the current key: encrypt a plain JPEG left from before encryption
+        (``encrypted``) or re-encrypt a file of the previous key (``reencrypted``, ADR-0020). The
+        new copy goes to a temporary file, is synced to disk, and replaces the original in one
+        step (``os.replace``) only if ``still_wanted()`` is true just before; a reader sees
+        either file, never half of one. Repeating it changes nothing."""
         target = self._inner.path(user_id, photo_id, size)
-        temporary = await to_thread.run_sync(
-            self._write_encrypted_copy, target, user_id, photo_id, size
-        )
-        if not isinstance(temporary, Path):
-            return temporary  # nothing to do: already encrypted, gone or unreadable
+        copy = await to_thread.run_sync(self._write_encrypted_copy, target, user_id, photo_id, size)
+        if isinstance(copy, str):
+            return copy  # nothing to do: already under the current key, gone or unreadable
+        temporary, outcome = copy
         try:
             if not await still_wanted():
                 return "gone"
             await to_thread.run_sync(_replace, temporary, target)
         finally:
             temporary.unlink(missing_ok=True)
-        return "encrypted"
+        return outcome
 
     def _write_encrypted_copy(
         self, target: Path, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size
-    ) -> Path | Literal["already", "gone", "unreadable"]:
-        """The encrypted copy's temporary file, or why there is none."""
+    ) -> (
+        tuple[Path, Literal["encrypted", "reencrypted"]] | Literal["already", "gone", "unreadable"]
+    ):
+        """The temporary file with the copy under the current key and what it is, or why there
+        is none."""
         try:
             data = target.read_bytes()
         except FileNotFoundError:
             return "gone"
+        outcome: Literal["encrypted", "reencrypted"]
         if is_encrypted(data):
-            return "already"
-        if not data.startswith(JPEG_MAGIC):
+            key_id = file_key_id(data)
+            try:
+                data = decrypt_photo(self._keys, user_id, photo_id, size, data)
+            except PhotoUnreadableError:
+                return "unreadable"  # an unknown key id, or it does not decrypt: left as it is
+            if key_id == self._keys.current_id:
+                return "already"
+            outcome = "reencrypted"
+        elif data.startswith(JPEG_MAGIC):
+            outcome = "encrypted"
+        else:
             return "unreadable"
-        sealed = encrypt_photo(self._key, user_id, photo_id, size, data)
+        sealed = encrypt_photo(self._keys, user_id, photo_id, size, data)
         # A unique name in the same folder (so os.replace stays one step on one file system);
         # it does not end in .jpg, so listings and backups checks pass it by.
         handle, name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
@@ -267,7 +287,7 @@ class EncryptedPhotoStorage:
         except BaseException:
             Path(name).unlink(missing_ok=True)
             raise
-        return Path(name)
+        return Path(name), outcome
 
 
 def _replace(temporary: Path, target: Path) -> None:

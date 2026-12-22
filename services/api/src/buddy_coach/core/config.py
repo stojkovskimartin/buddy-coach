@@ -142,7 +142,15 @@ class Settings(BaseSettings):
     media_dir: str = "./media"  # photos on local disk; an S3-compatible store later
     media_key: SecretStr = SecretStr(DEV_MEDIA_KEY)
     """Encrypts photo files at rest (AES-256-GCM, ADR-0013): 32 bytes, base64url. Losing it
-    loses every photo."""
+    loses every photo. Every new write uses it (ADR-0020)."""
+    media_key_id: int = Field(default=1, ge=1, le=255)
+    """The id written next to everything encrypted with ``media_key`` (photo files, TOTP
+    secrets); a new key gets a new id (ADR-0020)."""
+    media_key_previous: SecretStr | None = None
+    """The key before a rotation, only read, until ``rotate-media-key`` says it is no longer
+    needed (ADR-0020)."""
+    media_key_previous_id: int | None = Field(default=None, ge=1, le=255)
+    """The id of ``media_key_previous``; set with it."""
     media_read_plaintext: bool = True
     """Read photo files stored as plain JPEGs before encryption; turn off once encrypt-photos
     reports 0 encrypted (then a plain file is refused, 500 ``photo_unreadable``)."""
@@ -215,10 +223,17 @@ class Settings(BaseSettings):
                 raise ValueError(msg) from exc
         return value
 
-    @field_validator("media_key")
+    @field_validator("media_key_previous", "media_key_previous_id", mode="before")
     @classmethod
-    def _media_key_is_32_bytes(cls, value: SecretStr) -> SecretStr:
-        _decode_media_key(value.get_secret_value())
+    def _empty_means_unset(cls, value: object) -> object:
+        # `BUDDY_MEDIA_KEY_PREVIOUS=` left empty in .env after a rotation means no previous key.
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("media_key", "media_key_previous")
+    @classmethod
+    def _media_key_is_32_bytes(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            _decode_media_key(value.get_secret_value())
         return value
 
     @model_validator(mode="after")
@@ -346,9 +361,45 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
+    def _previous_media_key_is_another_key(self) -> Settings:
+        previous = self.media_key_previous_bytes()
+        if (previous is None) != (self.media_key_previous_id is None):
+            msg = "media_key_previous and media_key_previous_id are set together (ADR-0020)"
+            raise ValueError(msg)
+        if previous is None:
+            return self
+        if self.media_key_previous_id == self.media_key_id:
+            msg = "media_key_previous_id must differ from media_key_id (ADR-0020)"
+            raise ValueError(msg)
+        if previous == self.media_key_bytes():
+            msg = "media_key_previous must differ from media_key (ADR-0020)"
+            raise ValueError(msg)
+        if self.environment in {
+            Environment.PRODUCTION,
+            Environment.STAGING,
+        } and previous == _decode_media_key(DEV_MEDIA_KEY):
+            msg = "media_key_previous must not be the development key in production and staging"
+            raise ValueError(msg)
+        return self
+
     def media_key_bytes(self) -> bytes:
         """The photo encryption key as 32 raw bytes."""
         return _decode_media_key(self.media_key.get_secret_value())
+
+    def media_key_previous_bytes(self) -> bytes | None:
+        """The key before a rotation as 32 raw bytes, if one is set."""
+        if self.media_key_previous is None:
+            return None
+        return _decode_media_key(self.media_key_previous.get_secret_value())
+
+    def media_keys(self) -> tuple[int, dict[int, bytes]]:
+        """The current key's id and every configured key by id (ADR-0020)."""
+        keys = {self.media_key_id: self.media_key_bytes()}
+        previous = self.media_key_previous_bytes()
+        if previous is not None and self.media_key_previous_id is not None:
+            keys[self.media_key_previous_id] = previous
+        return self.media_key_id, keys
 
     @property
     def secure_cookies(self) -> bool:

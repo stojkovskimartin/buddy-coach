@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -64,16 +65,63 @@ def keyed_hash(key: bytes, value: str) -> str:
     return hmac.new(key, value.encode(), "sha256").hexdigest()
 
 
-def media_derived_key(settings: Settings, label: str) -> bytes:
-    """A 256-bit key for one purpose, derived with HKDF-SHA256 from ``media_key`` (the key kept
-    outside the server and its backups, ADR-0013), never from ``jwt_secret``: a leaked JWT
-    secret then reveals none of the data sealed with it."""
-    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=label.encode()).derive(
-        settings.media_key_bytes()
-    )
+@dataclass(frozen=True, slots=True)
+class Keyring:
+    """256-bit keys by id (1..255): the current one encrypts, every one decrypts. The id is
+    stored next to what it encrypted, so a key can be rotated (ADR-0020)."""
+
+    current_id: int
+    keys: Mapping[int, bytes]
+
+    def __post_init__(self) -> None:
+        if self.current_id not in self.keys:
+            msg = "the current key id must be one of the keys"
+            raise ValueError(msg)
+        for key_id, key in self.keys.items():
+            if not 1 <= key_id <= 255 or len(key) != 32:  # one byte; AES-256
+                msg = "key ids are 1..255 and keys 32 bytes"
+                raise ValueError(msg)
+
+    @classmethod
+    def single(cls, key: bytes, key_id: int = 1) -> Keyring:
+        """A keyring with one key."""
+        return cls(key_id, {key_id: key})
+
+    @property
+    def current(self) -> bytes:
+        """The key every new write uses."""
+        return self.keys[self.current_id]
+
+    def get(self, key_id: int) -> bytes | None:
+        """The key with this id, or None when it is not configured."""
+        return self.keys.get(key_id)
+
+    def derive(self, label: str) -> Keyring:
+        """The same ids with a key for one purpose each, derived with HKDF-SHA256."""
+        return Keyring(
+            self.current_id,
+            {
+                key_id: HKDF(
+                    algorithm=hashes.SHA256(), length=32, salt=None, info=label.encode()
+                ).derive(key)
+                for key_id, key in self.keys.items()
+            },
+        )
 
 
-SEALED_VERSION = 1
+def media_keyring(settings: Settings) -> Keyring:
+    """``media_key`` (current) and ``media_key_previous`` (read only, during a rotation)."""
+    current_id, keys = settings.media_keys()
+    return Keyring(current_id, keys)
+
+
+def media_derived_keyring(settings: Settings, label: str) -> Keyring:
+    """Keys for one purpose, derived with HKDF-SHA256 from the media keys (kept outside the
+    server and its backups, ADR-0013), never from ``jwt_secret``: a leaked JWT secret then
+    reveals none of the data sealed with them."""
+    return media_keyring(settings).derive(label)
+
+
 _NONCE_BYTES = 12
 
 
@@ -81,21 +129,23 @@ class UnsealError(Exception):
     """A sealed value does not decrypt: changed, moved to another owner, or another key."""
 
 
-def seal(key: bytes, plaintext: bytes, associated_data: bytes) -> bytes:
-    """AES-256-GCM: a version byte, a random 96-bit nonce, then ciphertext and tag. The
-    associated data (e.g. the owner's id) must be the same to open it."""
+def seal(keys: Keyring, plaintext: bytes, associated_data: bytes) -> bytes:
+    """AES-256-GCM under the current key: its key id byte, a random 96-bit nonce, then
+    ciphertext and tag. The associated data (e.g. the owner's id) must be the same to open it."""
     nonce = secrets.token_bytes(_NONCE_BYTES)
-    version = bytes([SEALED_VERSION])
-    return version + nonce + AESGCM(key).encrypt(nonce, plaintext, version + associated_data)
+    key_id = bytes([keys.current_id])
+    return key_id + nonce + AESGCM(keys.current).encrypt(nonce, plaintext, key_id + associated_data)
 
 
-def unseal(key: bytes, sealed: bytes, associated_data: bytes) -> bytes:
-    """Open a value made by ``seal``; raises UnsealError on any mismatch."""
-    if len(sealed) < 1 + _NONCE_BYTES + 16 or sealed[0] != SEALED_VERSION:
+def unseal(keys: Keyring, sealed: bytes, associated_data: bytes) -> bytes:
+    """Open a value made by ``seal`` with the key its id names; raises UnsealError on any
+    mismatch, or when that key is not configured."""
+    key = keys.get(sealed[0]) if sealed else None
+    if len(sealed) < 1 + _NONCE_BYTES + 16 or key is None:
         raise UnsealError
-    version, nonce, body = sealed[:1], sealed[1 : 1 + _NONCE_BYTES], sealed[1 + _NONCE_BYTES :]
+    key_id, nonce, body = sealed[:1], sealed[1 : 1 + _NONCE_BYTES], sealed[1 + _NONCE_BYTES :]
     try:
-        return AESGCM(key).decrypt(nonce, body, version + associated_data)
+        return AESGCM(key).decrypt(nonce, body, key_id + associated_data)
     except InvalidTag as exc:
         raise UnsealError from exc
 
