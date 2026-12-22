@@ -75,7 +75,7 @@ describe("shared wording", () => {
       "Внесено за 1 ден · просечно 2.000 ккал и 120 г протеини (денешна цел: 2.400 ккал, 140 г протеини)",
     );
     expect(mk.trainingSummary({ fitness: 42, fatigue: 55, form: -13 }, 1.2)).toBe(
-      "Кондиција 42 · замор 55 · форма -13 · сооднос на оптоварување 1,2",
+      "Кондиција 42 · замор 55 · форма −13 · сооднос на оптоварување 1,2",
     );
     expect(mk.readinessSummary([70, 80], 365)).toBe("2 проверки · просечно 75 од 100 (последните 92 дена)");
     expect(mk.syncText({ synced: true, created: 21, updated: 0 }, "weight")).toBe("21 ново мерење");
@@ -88,7 +88,7 @@ describe("shared wording", () => {
       "1 нов тренинг, 21 прескокнат (претходно избришан)",
     );
     expect(mk.trainingSummary({ fitness: 42.5, fatigue: 55, form: -12.5 }, null)).toBe(
-      "Кондиција 42,5 · замор 55 · форма -12,5",
+      "Кондиција 42,5 · замор 55 · форма −12,5",
     );
     expect(mk.limitingText(["sleep", "pain"])).toBe("Ја намалуваат: сонот, болката.");
     const run = { trigger: "manual", outcome: "ok", created: 21, updated: 1, skipped: 2, error_code: null } as const;

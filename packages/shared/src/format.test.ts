@@ -4,7 +4,10 @@ import { formatDate, formatDateTime, formatMoment, formatNumber, formatTime } fr
 
 const evening = new Date(2026, 11, 22, 18, 5); // this device's time
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("dates", () => {
   it.each([
@@ -31,6 +34,13 @@ describe("dates", () => {
     expect(formatDate("2026-10-31", "mk", "long")).toBe("сабота, 31 октомври");
   });
 
+  it.each(["America/Los_Angeles", "UTC", "Pacific/Auckland"])("keeps an ISO day the same day in %s", (zone) => {
+    vi.stubEnv("TZ", zone);
+    expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe({ "America/Los_Angeles": 480, UTC: 0, "Pacific/Auckland": -780 }[zone]);
+    expect(formatDate("2026-01-01", "en", "medium")).toBe("1 Jan 2026");
+    expect(formatDate("2026-12-31", "mk", "long")).toBe("четврток, 31 декември");
+  });
+
   it("writes times in 24 hours", () => {
     expect(formatTime(new Date(2026, 0, 1, 0, 7))).toBe("00:07");
     expect(formatDateTime(evening, "en")).toBe("22 Dec 2026, 18:05");
@@ -52,6 +62,7 @@ describe("numbers", () => {
     expect([formatNumber(78, "en", 1), formatNumber(78, "mk", 1)]).toEqual(["78.0", "78,0"]);
     expect([formatNumber(194.8, "en"), formatNumber(194.8, "mk")]).toEqual(["194.8", "194,8"]);
     expect(formatNumber(1234567.25, "mk")).toBe("1.234.567,25");
-    expect([formatNumber(999, "en"), formatNumber(-1200, "en"), formatNumber(-12.5, "mk")]).toEqual(["999", "-1,200", "-12,5"]);
+    expect([formatNumber(999, "en"), formatNumber(-1200, "en"), formatNumber(-12.5, "mk")]).toEqual(["999", "−1,200", "−12,5"]);
+    expect([formatNumber(-0.4, "en", 0), formatNumber(-0, "en"), formatNumber(-0.04, "mk", 1)]).toEqual(["0", "0", "0,0"]);
   });
 });

@@ -1,4 +1,4 @@
-import { ApiError } from "@buddy/api-client";
+import { ApiError, NetworkError } from "@buddy/api-client";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -92,7 +92,7 @@ describe("Macedonian", () => {
   it("is chosen from the menu, remembered and marks the page as Macedonian", async () => {
     const first = renderIn("/", api(), true);
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Overview" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("radio", { name: "Македонски" }));
 
@@ -373,10 +373,12 @@ describe("error texts", () => {
   it("translate by code in Macedonian and never show English", () => {
     expect(errorText(new ApiError(409, "conflict", "An account exists."), "mk")).toBe(MESSAGES.mk.errors.conflict);
     expect(errorText(new ApiError(500, "something_new", "Boom."), "mk")).toBe(MESSAGES.mk.errors.unknown);
-    expect(errorText(new TypeError("Failed to fetch"), "mk")).toBe(MESSAGES.mk.errors.network);
-    expect(errorText(new TypeError("Failed to fetch"), "en")).toBe(
+    expect(errorText(new NetworkError(new TypeError("Failed to fetch")), "mk")).toBe(MESSAGES.mk.errors.network);
+    expect(errorText(new NetworkError(new TypeError("Failed to fetch")), "en")).toBe(
       "The server cannot be reached. Check your connection and try again.",
     );
+    // A mistake in the code is no network failure, and its text is not for the user.
+    expect(errorText(new TypeError("x is undefined"), "en")).toBe(MESSAGES.en.errors.unknown);
     const target = new ApiError(422, "target_not_below_weight", "To lose weight, the target must be below…");
     expect(errorText(target, "mk")).toBe("За слабеење, целната тежина мора да е под сегашната.");
     expect(errorText(target, "en")).toBe("To lose weight, the target must be below…");
@@ -409,7 +411,7 @@ describe("switching the language", () => {
 
   it("shows a failed card and a form message already on screen in the new language", async () => {
     const client = api({
-      getTodayCheckin: vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+      getTodayCheckin: vi.fn(async () => Promise.reject(new NetworkError(new TypeError("Failed to fetch")))),
     });
     renderIn("/", client, true);
     const checkin = await screen.findByRole("region", { name: /How do you feel this morning|How is your day going|How was your day/ });

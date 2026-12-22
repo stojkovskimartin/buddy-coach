@@ -228,7 +228,8 @@ function AddFood({
 }: {
   onAdded: () => Promise<void>;
   prefill: Prefill | null;
-  /** The food logged first after a hand-over is that recognised food (its `row`). */
+  /** The food logged after a hand-over is that recognised food (its `row`), unless the user
+   * cancelled, scanned a barcode or searched for something else in between. */
   onPrefillAdded: (row: number) => void;
 }) {
   const { api } = useSession();
@@ -274,6 +275,7 @@ function AddFood({
   const search = (event: FormEvent) => {
     event.preventDefault();
     if (!query.trim()) return;
+    if (query.trim() !== prefill?.name) waiting.current = null; // another food than the one handed over
     void find(query);
   };
 
@@ -305,6 +307,7 @@ function AddFood({
     event.preventDefault();
     const code = barcode.trim();
     if (!isBarcode(code)) return setError(({ t }) => t.food.barcodeError);
+    waiting.current = null;
     void run(async () => {
       const found = await lookup(() => foodByBarcode(code, fetch));
       if (!found) throw new LocalizedError(({ t }) => t.food.noBarcode);
@@ -364,7 +367,10 @@ function AddFood({
             setManual(false);
             await logged();
           }}
-          onCancel={() => setManual(false)}
+          onCancel={() => {
+            waiting.current = null;
+            setManual(false);
+          }}
         />
       ) : (
         <>

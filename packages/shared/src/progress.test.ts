@@ -41,7 +41,7 @@ describe("progress helpers", () => {
     );
     expect(foodSummary(days.slice(0, 1), null)).toBe("1 day logged · on average 2,400 kcal and 140 g protein");
     expect(trainingSummary({ fitness: 42, fatigue: 55, form: -13 }, 1.2)).toBe(
-      "Fitness 42 · fatigue 55 · form -13 · load ratio 1.2",
+      "Fitness 42 · fatigue 55 · form −13 · load ratio 1.2",
     );
     expect(readinessSummary([70, 81], 365)).toBe("2 check-ins · on average 76 of 100 (last 92 days)");
     expect(readinessSummary([70], 28)).toBe("1 check-in · on average 70 of 100");

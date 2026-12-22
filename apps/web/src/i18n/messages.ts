@@ -48,11 +48,9 @@ const en = {
     theme: "Theme",
     themes: { light: "Light", dark: "Dark", system: "System" },
     language: "Language",
-    /** Short tab labels on phones. */
-    overview: "Overview",
     more: "More",
     nav: {
-      dashboard: "Dashboard",
+      dashboard: "Overview",
       food: "Food",
       training: "Training",
       progress: "Progress",
@@ -795,7 +793,6 @@ const mk: Messages = {
     theme: "Изглед",
     themes: { light: "Светол", dark: "Темен", system: "Според уредот" },
     language: "Јазик",
-    overview: "Преглед",
     more: "Повеќе",
     nav: {
       dashboard: "Преглед",

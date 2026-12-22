@@ -1,4 +1,4 @@
-import { ApiError } from "@buddy/api-client";
+import { ApiError, NetworkError } from "@buddy/api-client";
 import { SHARED_TEXT, pickLocale, type Locale, type SharedText } from "@buddy/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -115,7 +115,8 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
 export function errorText(error: unknown, locale: Locale = current): string {
   const errors = MESSAGES[locale].errors;
   if (error instanceof LocalizedError) return error.pick(textsIn(locale));
-  if (error instanceof TypeError) return errors.network; // fetch failed: no server reached
+  if (error instanceof NetworkError) return errors.network;
+  if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
     const code = SAME_AS[error.code] ?? error.code;

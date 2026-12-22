@@ -112,6 +112,8 @@ export function ConnectionsPage() {
     event.target.value = "";
     if (!file) return;
     setFitMessage(null);
+    setConnected(null);
+    setMessage(null);
     if (!file.name.toLowerCase().endsWith(".fit"))
       return setError(({ t }) => t.connections.notFit);
     if (file.size > MAX_FIT_BYTES) return setError(({ t }) => t.connections.fitTooBig);
@@ -186,12 +188,10 @@ export function ConnectionsPage() {
       <section className="card">
         <h1>{t.connections.title}</h1>
         <p className="muted">{t.connections.intro}</p>
-        {connecting && <p>{t.connections.callbackBusy(SOURCE_NAME[connecting])}</p>}
-        {connected && (
-          <p role="status" className="notice">
-            {connected}
-          </p>
-        )}
+        <div role="status">
+          {connecting && <p>{t.connections.callbackBusy(SOURCE_NAME[connecting])}</p>}
+          {connected && <p className="notice">{connected}</p>}
+        </div>
         {error && (
           <p role="alert" className="error">
             {error}

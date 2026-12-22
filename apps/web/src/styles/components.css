@@ -387,8 +387,11 @@ progress::-moz-progress-bar {
   background: var(--surface);
   box-shadow: var(--shadow);
   font-size: var(--text-xs);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   pointer-events: none;
+}
+.chart-tip strong {
+  white-space: nowrap;
 }
 .chart .grid-line {
   stroke: var(--border);

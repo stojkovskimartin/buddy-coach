@@ -103,6 +103,12 @@ function PhoneNavigation() {
 
   useEffect(() => setOpen(false), [pathname]);
 
+  /** The focus stays on More; choosing another page then moves it to that page. */
+  function close() {
+    setOpen(false);
+    more.current?.focus();
+  }
+
   return (
     <>
       <header className="topbar">
@@ -113,9 +119,7 @@ function PhoneNavigation() {
         aria-label={t.shell.mainNav}
         className="tabbar"
         onKeyDown={(e) => {
-          if (e.key !== "Escape" || !open) return;
-          setOpen(false);
-          more.current?.focus();
+          if (e.key === "Escape" && open) close();
         }}
         onBlur={(e) => {
           // Tabbing out of the menu closes it (a click on nothing focusable is the backdrop's).
@@ -127,14 +131,15 @@ function PhoneNavigation() {
           return (
             <NavLink key={to} to={to} end={to === "/"} className="tab">
               {section.icon}
-              <span>{to === "/" ? t.shell.overview : t.shell.nav[section.key]}</span>
+              <span>{t.shell.nav[section.key]}</span>
             </NavLink>
           );
         })}
         <button
           ref={more}
           type="button"
-          className={inMore ? "tab current" : "tab"}
+          className="tab"
+          aria-current={inMore ? "true" : undefined} // the page itself is marked in the menu
           aria-expanded={open}
           aria-controls="more-menu"
           onClick={() => setOpen(!open)}
@@ -142,7 +147,7 @@ function PhoneNavigation() {
           <MoreIcon />
           <span>{t.shell.more}</span>
         </button>
-        <div id="more-menu" className="more-menu" hidden={!open} onClick={() => setOpen(false)}>
+        <div id="more-menu" className="more-menu" hidden={!open} onClick={close}>
           {others.map((section) => (
             <SectionLink key={section.to} section={section} />
           ))}
@@ -164,13 +169,23 @@ function pageName(pathname: string, t: ReturnType<typeof useI18n>["t"]): string 
 /**
  * What a full page load does and a route change does not: the title names the page (in the
  * language shown), the page starts at its top and the focus moves to its content, so a screen
- * reader and the Tab key continue there. A page that focused a field of its own keeps it.
+ * reader and the Tab key continue there. A page that focused a field of its own keeps it. A
+ * redirect before the user did anything (e.g. to the login) belongs to the page load: the focus
+ * stays before the skip link.
  */
 export function PageChange({ contentId }: { contentId: string }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const shown = useRef(pathname);
+  const used = useRef(false);
   const name = pageName(pathname, t);
+
+  useEffect(() => {
+    const events = ["pointerdown", "keydown", "click"] as const; // a screen reader sends only the click
+    const use = () => void (used.current = true);
+    events.forEach((e) => window.addEventListener(e, use, { capture: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, use, { capture: true }));
+  }, []);
 
   useEffect(() => {
     document.title = name ? `${name} · Buddy Coach` : "Buddy Coach";
@@ -179,6 +194,7 @@ export function PageChange({ contentId }: { contentId: string }) {
   useEffect(() => {
     if (shown.current === pathname) return; // the first page: the browser did it
     shown.current = pathname;
+    if (!used.current) return;
     window.scrollTo(0, 0);
     const content = document.getElementById(contentId);
     if (!content?.contains(document.activeElement)) content?.focus({ preventScroll: true });

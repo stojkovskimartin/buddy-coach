@@ -33,7 +33,7 @@ describe("ProgressScreen", () => {
     expect(await screen.findByText("−1.2 kg since 1 Nov")).toBeTruthy();
     expect(screen.getByLabelText("Weight over 28 days, 7-day trend and measurements")).toBeTruthy();
     expect(screen.getByText("1 day logged · on average 2,400 kcal and 140 g protein")).toBeTruthy();
-    expect(screen.getByText("Fitness 42 · fatigue 55 · form -13")).toBeTruthy();
+    expect(screen.getByText("Fitness 42 · fatigue 55 · form −13")).toBeTruthy();
     expect(screen.getByText("1 check-in · on average 81 of 100")).toBeTruthy();
   });
 

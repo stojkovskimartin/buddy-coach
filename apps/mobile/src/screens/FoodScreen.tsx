@@ -4,6 +4,7 @@ import {
   MEAL_LABEL,
   daysBefore,
   foodByBarcode,
+  formatDate,
   formatNumber,
   mealForHour,
   parseAmount,
@@ -58,7 +59,7 @@ export function FoodScreen({
   start?: { action: MealAction } | null;
 }) {
   const { api } = useSession();
-  const { t, s, num } = useI18n();
+  const { t, s, num, locale } = useI18n();
   const [picked, setPicked] = useState<string | null>(null); // null = today on the server
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
@@ -152,7 +153,7 @@ export function FoodScreen({
       {day && (
         <View style={styles.dayRow}>
           <Button variant="secondary" label={t.food.previous} onPress={() => page(-1)} />
-          <Text style={styles.dayText}>{isToday ? t.food.today : day.day}</Text>
+          <Text style={styles.dayText}>{isToday ? t.food.today : formatDate(day.day, locale, "medium")}</Text>
           <Button variant="secondary" label={t.food.next} disabled={isToday} onPress={() => page(1)} />
         </View>
       )}

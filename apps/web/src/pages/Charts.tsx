@@ -137,9 +137,11 @@ function Chart({
         <text x={EDGE.left} y={HEIGHT - 6} className="axis">
           {formatDate(days[0], locale, dates)}
         </text>
-        <text x={(EDGE.left + width - EDGE.right) / 2} y={HEIGHT - 6} className="axis" textAnchor="middle">
-          {formatDate(middle, locale, dates)}
-        </text>
+        {total >= 2 && (
+          <text x={(EDGE.left + width - EDGE.right) / 2} y={HEIGHT - 6} className="axis" textAnchor="middle">
+            {formatDate(middle, locale, dates)}
+          </text>
+        )}
         <text x={width - EDGE.right} y={HEIGHT - 6} className="axis" textAnchor="end">
           {formatDate(days[1], locale, dates)}
         </text>
@@ -168,7 +170,7 @@ function Chart({
         <div
           className="chart-tip"
           aria-hidden="true"
-          // Beside the day, on the side with more room, so it never leaves the chart.
+          // Beside the day, on the side with more room; its texts wrap at the chart's edge.
           style={
             scale.x(active) > width / 2
               ? { right: width - scale.x(active) + 12 }

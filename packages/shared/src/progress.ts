@@ -56,13 +56,13 @@ export function foodSummary(
   )} g protein${goal}`;
 }
 
-/** "Fitness 42 · fatigue 55 · form -13 · load ratio 1.2". */
+/** "Fitness 42 · fatigue 55 · form −13 · load ratio 1.2". */
 export function trainingSummary(
   today: { fitness: number; fatigue: number; form: number },
   ratio: number | null,
 ): string {
   const load = ratio !== null ? ` · load ratio ${ratio}` : "";
-  return `Fitness ${today.fitness} · fatigue ${today.fatigue} · form ${today.form}${load}`;
+  return `Fitness ${amount(today.fitness)} · fatigue ${amount(today.fatigue)} · form ${amount(today.form)}${load}`;
 }
 
 /** "8 check-ins · on average 74 of 100", noting when a long period shows only recent ones. */

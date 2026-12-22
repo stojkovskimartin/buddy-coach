@@ -28,7 +28,7 @@ import type {
   WorkoutIn,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { ApiError, ConsentRequiredError } from "@buddy/api-client";
+import { ApiError, ConsentRequiredError, NetworkError, type SyncResult } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -619,7 +619,7 @@ describe("web app", () => {
     await waitFor(() => expect(toggle).not.toBeChecked());
 
     const nav = screen.getByRole("navigation", { name: "Main" });
-    await userEvent.click(within(nav).getByRole("link", { name: "Dashboard" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Overview" }));
     expect(await screen.findByRole("heading", { name: "Your consent is needed" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "I agree" }));
     expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
@@ -892,7 +892,7 @@ describe("web app", () => {
   it("marks failed coach calls clearly", async () => {
     const api = fakeApi({
       chat: vi.fn(async () => {
-        throw new TypeError("Failed to fetch");
+        throw new NetworkError(new TypeError("Failed to fetch"));
       }),
     });
     renderAt("/coach", api, true);
@@ -905,7 +905,7 @@ describe("web app", () => {
   it("logs out even if the server cannot be reached", async () => {
     const api = fakeApi({
       logout: vi.fn(async () => {
-        throw new TypeError("Failed to fetch");
+        throw new NetworkError(new TypeError("Failed to fetch"));
       }),
     });
     renderAt("/", api, true);
@@ -924,7 +924,7 @@ describe("web app", () => {
       renderAt("/food", fakeApi(), true);
       const nav = await screen.findByRole("navigation", { name: "Main" });
       expect(within(nav).getByRole("link", { name: "Food" })).toHaveAttribute("aria-current", "page");
-      expect(within(nav).getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
+      expect(within(nav).getByRole("link", { name: "Overview" })).not.toHaveAttribute("aria-current");
       expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
       expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#content");
     });
@@ -964,6 +964,17 @@ describe("web app", () => {
       scrollTo.mockRestore();
     });
 
+    it("leaves the focus before the skip link when the first page redirects", async () => {
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+      renderAt("/food", fakeApi(), false);
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/login");
+      expect(document.body).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
+      scrollTo.mockRestore();
+    });
+
     describe("on a phone", () => {
       beforeEach(() =>
         vi.stubGlobal("matchMedia", (query: string) => ({
@@ -980,7 +991,7 @@ describe("web app", () => {
         const tabs = within(nav).getAllByRole("link").map((l) => l.textContent);
         expect(tabs).toEqual(["Overview", "Food", "Progress", "Coach"]);
         expect(within(nav).getByRole("link", { name: "Progress" })).toHaveAttribute("aria-current", "page");
-        expect(within(nav).getByRole("button", { name: "More" })).not.toHaveClass("current");
+        expect(within(nav).getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
         expect(screen.queryByRole("group", { name: "Theme" })).not.toBeInTheDocument();
         expect(screen.queryByRole("group", { name: "Language" })).not.toBeInTheDocument();
       });
@@ -1003,7 +1014,13 @@ describe("web app", () => {
         await userEvent.click(within(nav).getByRole("link", { name: "Settings" }));
         expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
         expect(more).toHaveAttribute("aria-expanded", "false");
-        expect(more).toHaveClass("current");
+        expect(more).toHaveAttribute("aria-current", "true");
+
+        // Settings again: the page stays, and the focus is not lost with the closed menu.
+        await userEvent.click(more);
+        await userEvent.click(within(nav).getByRole("link", { name: "Settings" }));
+        expect(more).toHaveAttribute("aria-expanded", "false");
+        expect(more).toHaveFocus();
       });
     });
 
@@ -1920,6 +1937,52 @@ describe("web app", () => {
         expect(within(screen.getByRole("form", { name: "Type in a food" })).getByLabelText("Food")).toHaveValue("pasta");
       });
 
+      it("marks no recognised food when another one was logged instead", async () => {
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ status: 1, product: OATS, products: [OATS] }) })),
+        );
+        const api = withPhoto();
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        const type = await screen.findByRole("button", { name: "Type in values for tomato sauce" });
+        const add = async () => {
+          const before = vi.mocked(api.logMeal).mock.calls.length;
+          await userEvent.click(screen.getByRole("button", { name: /^Add to/ }));
+          await waitFor(() => expect(api.logMeal).toHaveBeenCalledTimes(before + 1));
+          await waitFor(() => expect(screen.queryByRole("button", { name: /^Add to/ })).not.toBeInTheDocument());
+          expect(screen.queryByText(/^✓ Added$/)).not.toBeInTheDocument();
+        };
+
+        // Cancelled, then another food typed in.
+        await userEvent.click(type);
+        await userEvent.click(screen.getByRole("button", { name: "Back to search" }));
+        await userEvent.click(screen.getByRole("button", { name: "Type in a food instead" }));
+        const form = within(screen.getByRole("form", { name: "Type in a food" }));
+        for (const [label, value] of [["Food", "Apple"], ["Grams eaten", "150"], ["Calories (kcal)", "78"]] as const) {
+          await userEvent.clear(form.getByLabelText(label));
+          await userEvent.type(form.getByLabelText(label), value);
+        }
+        await add();
+
+        // Handed over to the search, then a barcode scanned.
+        const find = screen.getByRole("button", { name: "Find tomato sauce in Open Food Facts" });
+        await userEvent.click(find);
+        await userEvent.type(screen.getByLabelText("Barcode"), "7610000000017");
+        await userEvent.click(screen.getByRole("button", { name: "Find" }));
+        await screen.findByLabelText("Grams eaten");
+        await add();
+
+        // Handed over to the search, then something else searched.
+        await userEvent.click(find);
+        const search = screen.getByRole("textbox", { name: "Search food" });
+        await userEvent.clear(search);
+        await userEvent.type(search, "oat");
+        await userEvent.click(screen.getByRole("button", { name: "Search" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Choose Oat flakes" }));
+        await add();
+      });
+
       it("waits with a note on slow models and can be cancelled", async () => {
         let signal: AbortSignal | undefined;
         const api = withPhoto({
@@ -2041,7 +2104,7 @@ describe("web app", () => {
       expect(screen.getByRole("img", { name: /Weight over 28 days/ })).toBeInTheDocument();
       expect(screen.getByText(/2 days logged · on average 2,501 kcal and 145 g protein/)).toBeInTheDocument();
       expect(screen.getByText("Target 2,500 kcal")).toBeInTheDocument();
-      expect(screen.getByText(/Fitness 31.2 · fatigue 40.5 · form -9.3 · load ratio 1.3/)).toBeInTheDocument();
+      expect(screen.getByText(/Fitness 31.2 · fatigue 40.5 · form −9.3 · load ratio 1.3/)).toBeInTheDocument();
       expect(screen.getByText(/2 check-ins · on average 70 of 100/)).toBeInTheDocument();
       expect(api.getTrainingLoad).toHaveBeenLastCalledWith(28);
 
@@ -2051,6 +2114,22 @@ describe("web app", () => {
       const checkinRange = vi.mocked(api.listCheckins).mock.lastCall?.[0];
       const weightRange = vi.mocked(api.listWeights).mock.lastCall?.[0];
       expect(checkinRange?.from && weightRange?.from && checkinRange.from > weightRange.from).toBe(true);
+    });
+
+    it("names each day once when only two are shown", async () => {
+      const api = fakeApi({
+        listWeights: vi.fn(async () => ({
+          weights: [weightOf(78.4, { id: "w2", day: "2026-11-19" }), weightOf(79, { id: "w1", day: "2026-11-18" })],
+          trend: [
+            { day: "2026-11-18", weight_kg: 79 },
+            { day: "2026-11-19", weight_kg: 78.6 },
+          ],
+        })),
+      });
+      renderAt("/", api, true);
+      const chart = await screen.findByRole("img", { name: /^Weight trend/ });
+      const days = [...chart.querySelectorAll("text")].map((text) => text.textContent).filter((text) => /Nov/.test(text ?? ""));
+      expect(days).toEqual(["18 Nov", "19 Nov"]);
     });
 
     it("shows a day's values with the arrow keys and under the pointer", async () => {
@@ -2812,7 +2891,8 @@ describe("web app", () => {
       sessionStorage.setItem("buddy.connecting", "withings");
       const api = fakeApi();
       renderAt("/connections/callback?code=abc&state=xyz", api, true);
-      expect(await screen.findByRole("status")).toHaveTextContent("Withings is connected: 2 new weights.");
+      const status = await screen.findByRole("status");
+      await waitFor(() => expect(status).toHaveTextContent("Withings is connected: 2 new weights."));
       expect(api.finishIntegration).toHaveBeenCalledTimes(1);
       expect(api.finishIntegration).toHaveBeenCalledWith("withings", "abc", "xyz");
       expect(window.location.search).toBe("");
@@ -2829,13 +2909,28 @@ describe("web app", () => {
       expect(api.finishIntegration).not.toHaveBeenCalled();
     });
 
+    it("announces the connecting, and an upload clears its result", async () => {
+      sessionStorage.setItem("buddy.connecting", "withings");
+      let finish: (r: SyncResult) => void = () => undefined;
+      const api = fakeApi({ finishIntegration: vi.fn(() => new Promise<SyncResult>((resolve) => (finish = resolve))) });
+      renderAt("/connections/callback?code=abc&state=xyz", api, true);
+      const status = await screen.findByRole("status");
+      await waitFor(() => expect(status).toHaveTextContent("Connecting Withings and bringing in your data…"));
+      await act(async () => finish({ synced: true, last_sync_at: null, created: 2, updated: 0, skipped: 0 }));
+      expect(status).toHaveTextContent(/^Withings is connected: 2 new weights\.$/);
+
+      await userEvent.upload(screen.getByLabelText("Upload a .fit file"), new File(["x"], "run.fit"));
+      expect(status).toBeEmptyDOMElement();
+    });
+
     it("says when the account is connected but the first sync failed", async () => {
       sessionStorage.setItem("buddy.connecting", "withings");
       const api = fakeApi({
         finishIntegration: vi.fn(async () => ({ synced: false, last_sync_at: null, created: 0, updated: 0, skipped: 0 })),
       });
       renderAt("/connections/callback?code=abc&state=xyz", api, true);
-      expect(await screen.findByRole("status")).toHaveTextContent("Withings is connected. Bringing in the data failed");
+      const status = await screen.findByRole("status");
+      await waitFor(() => expect(status).toHaveTextContent("Withings is connected. Bringing in the data failed"));
     });
 
     it("explains a cancelled sign-in", async () => {

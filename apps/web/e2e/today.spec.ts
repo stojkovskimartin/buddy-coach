@@ -18,7 +18,7 @@ test("quick actions lead to each flow and the dashboard shows what was done", as
   await form.getByRole("radio", { name: "Effort 6 of 10" }).check();
   await form.getByRole("button", { name: "Save workout" }).click();
   await expect(form.getByRole("status")).toHaveText("Workout saved.");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" }).click();
   const today = session.getByRole("list", { name: "Workouts logged today" });
   await expect(today.getByRole("listitem")).toHaveCount(1);
   await expect(today).toContainText(/Running 40 min · load \d+/);

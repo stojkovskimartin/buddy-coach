@@ -109,6 +109,28 @@ export class ApiError extends Error {
   }
 }
 
+/** The request reached no server, or no answer came back (offline, wrong address, CORS). Its own
+ * type, because `fetch` throws the same `TypeError` as a programming mistake. */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super("The server cannot be reached.", { cause });
+    this.name = "NetworkError";
+  }
+}
+
+/** `fetch` whose failures are `NetworkError`s; a request the app cancelled stays an abort. */
+function reportingNetworkErrors(send: typeof globalThis.fetch): typeof globalThis.fetch {
+  return async (input, init) => {
+    try {
+      return await send(input, init);
+    } catch (error) {
+      const aborted = init?.signal?.aborted || (input instanceof Request && input.signal.aborted);
+      if (aborted || (error as Error | null)?.name === "AbortError") throw error;
+      throw new NetworkError(error);
+    }
+  };
+}
+
 /** A refusal for want of consent (403 `consent_required`); `purpose` names the consent. */
 export class ConsentRequiredError extends ApiError {
   constructor(
@@ -207,11 +229,11 @@ export class BuddyClient {
   /** Unread copies of outgoing requests, so a request with a body can be retried after 401. */
   private readonly retryCopies = new WeakMap<Request, Request>();
 
+  private readonly send: typeof globalThis.fetch;
+
   constructor(private readonly options: BuddyClientOptions) {
-    this.raw = createClient<paths>({
-      baseUrl: options.baseUrl,
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-    });
+    this.send = reportingNetworkErrors(options.fetch ?? ((input, init) => globalThis.fetch(input, init)));
+    this.raw = createClient<paths>({ baseUrl: options.baseUrl, fetch: this.send });
     this.raw.use(this.authMiddleware());
   }
 
@@ -766,7 +788,7 @@ export class BuddyClient {
         if (outcome !== "refreshed" || !copy) return response;
         copy.headers.set("Authorization", `Bearer ${(await this.currentAccessToken()) ?? ""}`);
         // Sent directly, not through this middleware: a second 401 is returned, never looped.
-        return (this.options.fetch ?? globalThis.fetch)(copy);
+        return this.send(copy);
       },
     };
   }

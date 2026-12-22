@@ -51,7 +51,7 @@ describe("PhotoStrip", () => {
     jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
     await show(api);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Open meal photo from 2026-11-19" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Open meal photo from 19 Nov 2026" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Delete photo" }));
 
     expect(api.photoImage).toHaveBeenCalledWith("p1", "full");
@@ -64,7 +64,7 @@ describe("PhotoStrip", () => {
       photoImage: jest.fn().mockRejectedValue(new Error("gone")),
     });
     await show(api, { canAdd: false });
-    expect(await screen.findByLabelText("Meal photos from 2026-11-19 (could not be loaded)")).toBeTruthy();
+    expect(await screen.findByLabelText("Meal photos from 19 Nov 2026 (could not be loaded)")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take a photo" })).toBeNull();
   });
 });

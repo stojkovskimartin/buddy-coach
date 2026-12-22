@@ -1,3 +1,4 @@
+import { formatDate } from "@buddy/shared";
 import type { Photo, PhotoKind } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -66,7 +67,7 @@ export function PhotoStrip({
   onTakePhoto?: () => void;
 }) {
   const { api } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [open, setOpen] = useState<Photo | null>(null);
   const [busy, setBusy] = useState<PhotoSource | "delete" | null>(null);
@@ -145,10 +146,10 @@ export function PhotoStrip({
             <View key={p.id} style={styles.item}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t.photos.open(one, p.day)}
+                accessibilityLabel={t.photos.open(one, formatDate(p.day, locale, "medium"))}
                 onPress={() => setOpen(p)}
               >
-                <PhotoImage photo={p} size="thumb" label={t.photos.label(title, p.day)} />
+                <PhotoImage photo={p} size="thumb" label={t.photos.label(title, formatDate(p.day, locale, "medium"))} />
               </Pressable>
               {action?.(p, index + 1)}
             </View>
@@ -175,8 +176,8 @@ export function PhotoStrip({
       )}
       <Modal visible={open !== null} animationType="fade" onRequestClose={() => setOpen(null)}>
         <SafeAreaView style={styles.viewer}>
-          {open && <PhotoImage photo={open} size="full" label={t.photos.label(title, open.day)} />}
-          {open && <Text style={styles.day}>{open.day}</Text>}
+          {open && <PhotoImage photo={open} size="full" label={t.photos.label(title, formatDate(open.day, locale, "medium"))} />}
+          {open && <Text style={styles.day}>{formatDate(open.day, locale, "medium")}</Text>}
           <ErrorBanner message={error} />
           <Button label={t.close} onPress={() => setOpen(null)} />
           {open && <Button variant="secondary" label={t.photos.delete} busy={busy === "delete"} onPress={() => remove(open)} />}

@@ -72,10 +72,14 @@ export function formatMoment(at: Date, locale: Locale): string {
   return `${formatDate(at, locale, "full")} ${locale === "mk" ? "во" : "at"} ${formatTime(at)}`;
 }
 
-/** "2,573" / "2.573" and "78.4" / "78,4"; `digits` fixes the decimals ("78.0" / "78,0"). */
+/** "2,573" / "2.573" and "78.4" / "78,4"; `digits` fixes the decimals ("78.0" / "78,0"). Negative
+ * numbers get a real minus sign ("−9.3"), and what rounds to zero gets none. */
 export function formatNumber(value: number, locale: Locale, digits?: number): string {
-  const [whole, decimals] = (digits === undefined ? String(value) : value.toFixed(digits)).split(".");
+  const size = Math.abs(value);
+  const text = digits === undefined ? String(size) : size.toFixed(digits);
+  const [whole, decimals] = text.split(".");
   const [group, point] = locale === "mk" ? [".", ","] : [",", "."];
   const grouped = whole!.replace(/\B(?=(\d{3})+$)/g, group);
-  return decimals ? `${grouped}${point}${decimals}` : grouped;
+  const sign = value < 0 && Number(text) !== 0 ? "−" : "";
+  return `${sign}${grouped}${decimals ? `${point}${decimals}` : ""}`;
 }
