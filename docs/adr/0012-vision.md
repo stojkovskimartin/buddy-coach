@@ -1,6 +1,6 @@
 # ADR-0012: Food recognition on meal photos
 
-- Status: accepted
+- Status: accepted, amended by [ADR-0022](0022-food-table-and-estimates.md) (values for common foods, "Add all")
 - Date: 2026-12-02
 - Amends: [architecture.md](../architecture.md) ("photos never reach the model"), [ADR-0009](0009-consent.md) (a new purpose)
 
