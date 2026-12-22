@@ -4,6 +4,7 @@ import {
   ApiError,
   BuddyClient,
   ConsentRequiredError,
+  NetworkError,
   SERVER_OUTDATED,
   isHealthConsentRequired,
   memoryTokenStore,
@@ -732,6 +733,39 @@ describe("BuddyClient", () => {
     await expect(client.me()).rejects.toBeInstanceOf(ApiError);
     expect(onSessionExpired).not.toHaveBeenCalled();
     expect(await store.get()).toEqual(tokens(1));
+  });
+
+  it("reports a request that reached no server with its own error, also on the retry after a refresh", async () => {
+    const down = fakeApi({
+      "GET /api/v1/users/me": () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: down.fetch });
+    await expect(client.me()).rejects.toBeInstanceOf(NetworkError);
+
+    let calls = 0;
+    const lost = fakeApi({
+      "GET /api/v1/users/me": () => {
+        if (calls++) throw new TypeError("Failed to fetch");
+        return json(401, { code: "unauthenticated", detail: "expired" });
+      },
+      "POST /api/v1/auth/refresh": () => json(200, tokens(2)),
+    });
+    const retrying = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: lost.fetch });
+    await expect(retrying.me()).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("leaves a request the app cancelled an abort, not a network failure", async () => {
+    const controller = new AbortController();
+    const api = fakeApi({
+      "POST /api/v1/photos/p1/recognition": () => {
+        controller.abort();
+        throw new DOMException("Aborted", "AbortError");
+      },
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    await expect(client.recognisePhoto("p1", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("keeps the session when the network fails during refresh", async () => {

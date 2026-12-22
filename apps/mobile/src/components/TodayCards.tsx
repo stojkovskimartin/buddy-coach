@@ -127,7 +127,8 @@ export function SessionCard({
           ))}
         </View>
       )}
-      {ramp && (
+      {ramp && ramp.this_week_load < 0.5 && <Text style={styles.muted}>{s.noLoad}</Text>}
+      {ramp && ramp.this_week_load >= 0.5 && (
         <View style={[styles.ramp, { backgroundColor: rampColors.background }]}>
           <Text style={[styles.body, { color: rampColors.text }]}>
             {s.rampText[ramp.verdict](Math.round(ramp.this_week_load), Math.round(ramp.max_allowed_load))}

@@ -1,9 +1,9 @@
 import type { MfaMethod, MfaRequired } from "@buddy/api-client";
 import { ApiError } from "@buddy/api-client";
+import { formatMoment } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
-import { momentText } from "../lib/greeting";
 import { useSession } from "../lib/session";
 import { CodeField, retryAfter, useCountdown } from "./AuthParts";
 
@@ -126,7 +126,7 @@ function LostPhone({
   onDone: () => void;
 }) {
   const { api } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [eligibleAt, setEligibleAt] = useState<string | null>(null);
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
@@ -153,7 +153,7 @@ function LostPhone({
       <h1>{t.mfa.lostTitle}</h1>
       {when ? (
         <p role="status" className="notice">
-          {when.getTime() <= Date.now() ? t.mfa.lostReady : t.mfa.lostPending(momentText(when, t.dateLocale))}
+          {when.getTime() <= Date.now() ? t.mfa.lostReady : t.mfa.lostPending(formatMoment(when, locale))}
         </p>
       ) : (
         <>

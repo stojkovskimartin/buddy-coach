@@ -1,4 +1,4 @@
-import { ApiError, type Consent, type NutritionTargets, type Photo, type Recognition } from "@buddy/api-client";
+import { ApiError, NetworkError, type Consent, type NutritionTargets, type Photo, type Recognition } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo, Platform } from "react-native";
 
@@ -62,7 +62,7 @@ describe("Food recognition on meal photos", () => {
   it("offers no Recognise button when the server has it off", async () => {
     const api = withPhoto({ recognitionStatus: jest.fn().mockResolvedValue({ enabled: false, provider_label: null }) });
     await openFood(api);
-    await screen.findByRole("button", { name: "Open meal photo from 2026-11-19" });
+    await screen.findByRole("button", { name: "Open meal photo from 19 Nov 2026" });
     expect(api.recognitionStatus).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: RECOGNISE })).toBeNull();
   });
@@ -226,7 +226,7 @@ describe("Food recognition on meal photos", () => {
   });
 
   it("asks the server when the consents cannot be loaded (the server decides)", async () => {
-    const api = withPhoto({ getConsents: jest.fn().mockRejectedValue(new TypeError("Network request failed")) });
+    const api = withPhoto({ getConsents: jest.fn().mockRejectedValue(new NetworkError(new TypeError("Network request failed"))) });
     await recognise(api);
 
     expect(await screen.findByText("Pasta with tomato sauce")).toBeTruthy();
@@ -299,7 +299,7 @@ describe("Food recognition on meal photos", () => {
     [new ApiError(429, "recognition_busy", "Busy."), "A photo is already being recognised"],
     [new ApiError(503, "recognition_unavailable", "Unavailable."), "Food recognition is busy right now"],
     [new ApiError(502, "provider_error", "Bad answer."), "Could not recognise the photo. Try again"],
-    [new TypeError("Network request failed"), "The server cannot be reached"],
+    [new NetworkError(new TypeError("Network request failed")), "The server cannot be reached"],
   ])("says what went wrong (%s) and can try again", async (error, text) => {
     const recognisePhoto = jest.fn().mockRejectedValueOnce(error).mockResolvedValue({
       dish: "Rice",

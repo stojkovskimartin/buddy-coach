@@ -1,4 +1,5 @@
 /** Wording for body weight. */
+import { formatDate, formatNumber } from "./format";
 
 export const WEIGHT_EMPTY_TEXT =
   "Log your weight, or connect a smart scale through Apple Health or Health Connect.";
@@ -14,22 +15,14 @@ export function parseWeightKg(text: string): number | null {
   return Math.round(value * 10) / 10;
 }
 
-function shortDate(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-/** How the trend moved over the period shown, e.g. "−1.2 kg since Aug 21". */
+/** How the trend moved over the period shown, e.g. "−1.2 kg since 21 Aug". */
 export function trendChangeText(trend: readonly { day: string; weight_kg: number }[]): string | null {
   if (trend.length < 2) return null;
   const first = trend[0]!;
   const change = Math.round((trend[trend.length - 1]!.weight_kg - first.weight_kg) * 10) / 10;
-  if (change === 0) return `Steady since ${shortDate(first.day)}`;
+  if (change === 0) return `Steady since ${formatDate(first.day, "en", "short")}`;
   const sign = change > 0 ? "+" : "−";
-  return `${sign}${Math.abs(change).toFixed(1)} kg since ${shortDate(first.day)}`;
+  return `${sign}${formatNumber(Math.abs(change), "en", 1)} kg since ${formatDate(first.day, "en", "short")}`;
 }
 
 export const WEIGHT_SOURCE_LABEL: Record<"manual" | "apple_health" | "health_connect" | "withings", string> = {

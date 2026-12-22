@@ -10,11 +10,10 @@ test("connects the fake Withings, chooses imports, syncs, shows the history and 
   await expect(withings).toContainText("Not connected");
 
   await withings.getByRole("button", { name: "Connect Withings" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Connecting your account" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText(/^Withings is connected: \d+ new weights\.$/);
-  await expect(page).toHaveURL(/\/connections\/callback$/); // the code is not kept in the address
-
-  await page.getByRole("link", { name: "Back to Connections" }).click();
+  await expect(page).toHaveURL(/\/connections$/); // the code is not kept in the address
+  await page.reload(); // still connected, nothing sent again
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(withings.locator(".badge")).toHaveText("Connected");
   await expect(withings).toContainText("last sync");
   await expect(page.getByRole("region", { name: "Typed in" })).toBeVisible();
@@ -51,8 +50,6 @@ test("connects the fake WHOOP and syncs its workouts", async ({ page }) => {
   const whoop = page.getByRole("region", { name: "Accounts" }).locator("li.account").filter({ hasText: "WHOOP" });
   await whoop.getByRole("button", { name: "Connect WHOOP" }).click();
   await expect(page.getByRole("status")).toHaveText(/^WHOOP is connected: \d+ new workouts\.$/);
-
-  await page.getByRole("link", { name: "Back to Connections" }).click();
   await expect(whoop).toContainText("last sync");
   await whoop.getByRole("button", { name: "Sync WHOOP now" }).click();
   await expect(page.getByText("Synced less than 10 minutes ago, try again later.")).toBeVisible();
@@ -70,7 +67,6 @@ test("connects the fake Polar and lists Garmin, Strava and Oura as not available
   const polar = page.getByRole("region", { name: "Accounts" }).locator("li.account").filter({ hasText: "Polar" });
   await polar.getByRole("button", { name: "Connect Polar" }).click();
   await expect(page.getByRole("status")).toHaveText(/^Polar is connected: \d+ new workouts\.$/);
-  await page.getByRole("link", { name: "Back to Connections" }).click();
   await expect(polar.locator(".badge")).toHaveText("Connected");
 
   const unavailable = page.getByRole("region", { name: "Not available" });

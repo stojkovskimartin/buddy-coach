@@ -119,7 +119,7 @@ describe("Today: today's training", () => {
     expect(within(list).getByText("Cycling · 45 min · load 180")).toBeTruthy();
     expect(within(list).getByText("Yoga · 30 min")).toBeTruthy();
     expect(within(list).queryByText(/Running/)).toBeNull();
-    expect(screen.getByText(/rising faster than is safe \(up to 1300\)/)).toBeTruthy();
+    expect(screen.getByText(/rising faster than is safe \(up to 1,300\)/)).toBeTruthy();
     expect(api.getTrainingLoad).toHaveBeenCalledWith(7);
   });
 

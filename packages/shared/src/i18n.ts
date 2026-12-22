@@ -28,8 +28,10 @@ import {
   type UnavailableSource,
 } from "./connections";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
+import { formatDate, formatNumber } from "./format";
 import {
   ACTIVITY_LABEL,
+  NO_LOAD_TEXT,
   RAMP_TEXT,
   foodSummary,
   readinessSummary,
@@ -48,9 +50,6 @@ export const LOCALES: readonly Locale[] = ["en", "mk"];
 
 /** Each language's own name, for the language switch. */
 export const LOCALE_NAMES: Record<Locale, string> = { en: "English", mk: "Македонски" };
-
-/** BCP 47 tag for Intl formatting. English keeps the formats the apps have always used. */
-export const INTL_LOCALE: Record<Locale, string> = { en: "en-US", mk: "mk-MK" };
 
 /** A saved choice wins; otherwise the first supported device language; otherwise English. */
 export function pickLocale(saved: string | null | undefined, languages: readonly string[]): Locale {
@@ -73,11 +72,6 @@ export function mkPlural(n: number): "one" | "other" {
 /** "1 ден", "5 дена". */
 export function mkCount(n: number, one: string, other: string): string {
   return `${n} ${mkPlural(n) === "one" ? one : other}`;
-}
-
-/** A number with Macedonian decimal comma: 77.4 → "77,4". */
-export function mkNumber(value: number | string): string {
-  return String(value).replace(".", ",");
 }
 
 export type Meal = keyof typeof MEAL_LABEL;
@@ -120,6 +114,7 @@ export interface SharedText {
   readinessSummary: (scores: readonly number[], days: number) => string;
   activityLabel: Record<Activity, string>;
   rampText: Record<RampVerdict, (load: number, max: number) => string>;
+  noLoad: string;
 }
 
 const en: SharedText = {
@@ -152,6 +147,7 @@ const en: SharedText = {
   readinessSummary,
   activityLabel: ACTIVITY_LABEL,
   rampText: RAMP_TEXT,
+  noLoad: NO_LOAD_TEXT,
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -164,13 +160,8 @@ const MK_FACTORS: Record<string, string> = {
   pain: "болката",
 };
 
-function mkShortDate(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(INTL_LOCALE.mk, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
+const mkNumber = (value: number, digits?: number) => formatNumber(value, "mk", digits);
+const mkShortDate = (day: string) => formatDate(day, "mk", "short");
 
 const mk: SharedText = {
   checkinQuestions: [
@@ -269,7 +260,7 @@ const mk: SharedText = {
     const change = Math.round((trend[trend.length - 1]!.weight_kg - first.weight_kg) * 10) / 10;
     if (change === 0) return `Стабилно од ${mkShortDate(first.day)}`;
     const sign = change > 0 ? "+" : "−";
-    return `${sign}${mkNumber(Math.abs(change).toFixed(1))} кг од ${mkShortDate(first.day)}`;
+    return `${sign}${mkNumber(Math.abs(change), 1)} кг од ${mkShortDate(first.day)}`;
   },
   weightSourceLabel: {
     manual: "Внесено",
@@ -281,9 +272,9 @@ const mk: SharedText = {
   mealLabel: { breakfast: "Појадок", lunch: "Ручек", dinner: "Вечера", snack: "Ужина" },
   rangeLabel: { 28: "4 недели", 90: "3 месеци", 365: "1 година" },
   foodSummary: (days, target) => {
-    const goal = target ? ` (денешна цел: ${target.kcal} ккал, ${target.protein_g} г протеини)` : "";
-    return `Внесено за ${mkCount(days.length, "ден", "дена")} · просечно ${average(
-      days.map((d) => d.kcal),
+    const goal = target ? ` (денешна цел: ${mkNumber(target.kcal)} ккал, ${target.protein_g} г протеини)` : "";
+    return `Внесено за ${mkCount(days.length, "ден", "дена")} · просечно ${mkNumber(
+      average(days.map((d) => d.kcal)) ?? 0,
     )} ккал и ${average(days.map((d) => d.protein_g))} г протеини${goal}`;
   },
   trainingSummary: (today, ratio) => {
@@ -317,10 +308,11 @@ const mk: SharedText = {
   },
   rampText: {
     ok: (load, max) =>
-      `Оптоварувањето оваа недела е ${load}, безбеден чекор нагоре од минатата недела (до ${max}).`,
+      `Оптоварувањето оваа недела е ${mkNumber(load)}, безбеден чекор нагоре од минатата недела (до ${mkNumber(max)}).`,
     too_steep: (load, max) =>
-      `Оптоварувањето оваа недела е ${load} и расте побрзо од безбедното (до ${max}). Планирај полесен ден.`,
+      `Оптоварувањето оваа недела е ${mkNumber(load)} и расте побрзо од безбедното (до ${mkNumber(max)}). Планирај полесен ден.`,
   },
+  noLoad: "Оваа недела сè уште нема тренажно оптоварување.",
 };
 
 /** The shared wording in one language. */

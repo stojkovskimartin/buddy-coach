@@ -3,9 +3,10 @@ import {
   AVG_HR_RANGE,
   DISTANCE_KM_RANGE,
   EFFORT_VALUES,
-  INTL_LOCALE,
   SCALE_VALUES,
   feedbackChanges,
+  formatDate,
+  formatTime,
   localStartedAt,
   localTime,
   localToday,
@@ -361,16 +362,8 @@ function WorkoutItem({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = s.activityLabel[workout.activity];
-  const day = new Date(`${workout.day}T00:00:00Z`).toLocaleDateString(INTL_LOCALE[locale], {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-  const time = new Date(workout.started_at).toLocaleTimeString(INTL_LOCALE[locale], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const day = formatDate(workout.day, locale, "weekday");
+  const time = formatTime(new Date(workout.started_at));
   const details = [
     t.training.sources[workout.source],
     t.training.duration(Math.round(workout.duration_min)),

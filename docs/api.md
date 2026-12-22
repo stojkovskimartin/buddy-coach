@@ -190,7 +190,10 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `code` | Status | Meaning |
 | --- | --- | --- |
 | `invalid_request` | 422 | Body or parameters fail validation; `errors` lists the fields |
-| `validation_failed` | 422 | A business rule failed (e.g. under 18, target weight in the wrong direction) |
+| `validation_failed` | 422 | A business rule failed (e.g. under 18, target date in the past) |
+| `target_not_below_weight`, `target_not_above_weight` | 422 | The target of a weight-loss (weight-gain) goal is not below (above) the current weight |
+| `fit_unreadable` | 422 | The upload is not a FIT file, or a damaged one |
+| `fit_no_activity` | 422 | A readable FIT file without an activity (e.g. a course) |
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
 | `origin_not_allowed` | 403 | A `/auth/web/*` request without the `Origin` of a configured web app |

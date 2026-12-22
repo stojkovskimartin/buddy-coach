@@ -19,10 +19,16 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
 1. **Clients** – web (React) and mobile (Expo). Both use the generated `@buddy/api-client` and `@buddy/shared`.
    The web app's look comes from plain CSS in `apps/web/src/styles/` (tokens, base, layout, components,
    pages): every colour is a `light-dark()` token pair, so one value serves both themes, and a test
-   checks their contrast. No inline styles, so the strict Content Security Policy holds.
+   checks their contrast. No `style` attributes in the HTML, so the strict Content Security Policy holds.
+   Navigation (`lib/Navigation.tsx`): a sidebar on wide screens; up to 860 px a small header and a bar
+   at the bottom with Overview, Food, Progress, Coach (the phone app's tabs) and More, which opens the
+   other sections. A route change sets the title, scrolls to the top and focuses the content.
    Languages: English and Macedonian. Shared wording lives in `@buddy/shared` (`SHARED_TEXT`), each app's
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
+   Dates, times and numbers on both clients come from `packages/shared/src/format.ts`, written by hand:
+   Chrome has no Macedonian locale data and Hermes may lack it, so no display text uses `Intl`.
+   English uses the British order (22 Dec 2026) and a 24-hour clock.
    The web app keeps an error or status message on screen as what picks its text (`useMessage`,
    `failure(e)`), not as the text, so it follows a language switch.
 2. **API** – FastAPI app in `services/api`, versioned under `/api/v1`, JWT auth, RFC 9457 errors.

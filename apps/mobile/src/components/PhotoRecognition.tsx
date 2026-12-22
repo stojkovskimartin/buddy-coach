@@ -1,4 +1,4 @@
-import { ApiError, type Recognition } from "@buddy/api-client";
+import { ApiError, NetworkError, type Recognition } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, StyleSheet, Text, View } from "react-native";
 
@@ -77,7 +77,7 @@ export function PhotoRecognition({
             ? r.busy
             : code === "recognition_unavailable"
               ? r.unavailable
-              : e instanceof TypeError // fetch failed: no server reached
+              : e instanceof NetworkError
                 ? r.offline
                 : errorMessage(e);
       setPhase({ step: "failed", message });

@@ -5,6 +5,7 @@
  */
 import {
   ApiError,
+  NetworkError,
   BuddyClient,
   type AuthStep,
   type ChatReply,
@@ -379,11 +380,12 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
 export function errorMessage(error: unknown, locale: Locale = currentLocale()): string {
   const errors = MESSAGES[locale].errors;
   if (error instanceof LocalizedError) return error.message;
+  if (error instanceof NetworkError) return errors.network;
+  if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
     const code = SAME_AS[error.code] ?? error.code;
     return Object.hasOwn(errors, code) && errors[code as ErrorCode] ? errors[code as ErrorCode] : errors.unknown;
   }
-  if (error instanceof TypeError) return errors.network; // fetch failed: no server reached
   return errors.unknown;
 }

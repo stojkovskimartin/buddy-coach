@@ -1,5 +1,5 @@
 import type { NutritionTargets } from "@buddy/api-client";
-import { INTL_LOCALE, MACROS } from "@buddy/shared";
+import { MACROS, formatNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, type TextPick } from "../i18n";
@@ -61,7 +61,7 @@ export function TargetsCard() {
     body = (
       <>
         <p className="kcal">
-          <strong>{targets.kcal.toLocaleString(INTL_LOCALE[locale])}</strong> {t.units.kcal}
+          <strong>{formatNumber(targets.kcal, locale)}</strong> {t.units.kcal}
           <span className="muted"> · {s.energyGoalText[targets.goal]}</span>
         </p>
         <dl className="macros">

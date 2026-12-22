@@ -1,4 +1,4 @@
-import { ApiError } from "@buddy/api-client";
+import { ApiError, NetworkError } from "@buddy/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
@@ -131,8 +131,14 @@ describe("Macedonian", () => {
   });
 
   it("translates network and unknown failures, and keeps English server texts in English", () => {
-    expect(errorMessage(new TypeError("Network request failed"), "mk")).toBe(
+    expect(errorMessage(new NetworkError(new TypeError("Network request failed")), "mk")).toBe(
       "Серверот не е достапен. Провери ја врската и обиди се повторно.",
+    );
+    expect(errorMessage(new NetworkError(new TypeError("Network request failed")), "en")).toBe(
+      "The server cannot be reached. Check your connection and try again.",
+    );
+    expect(errorMessage(new ApiError(422, "target_not_above_weight", "To gain weight…"), "mk")).toBe(
+      "За зголемување на тежината, целната тежина мора да е над сегашната.",
     );
     expect(errorMessage(new ApiError(500, "something_new", "Boom"), "mk")).toBe("Нешто тргна наопаку. Обиди се повторно.");
     expect(errorMessage(new ApiError(422, "invalid_request", "Bad"), "mk")).toMatch(/Некои податоци не се точни/);
@@ -156,7 +162,7 @@ describe("Macedonian", () => {
     expect(await screen.findByText("Уште 21 ден")).toBeTruthy();
     expect(screen.getByText("Издржливост (трка)")).toBeTruthy();
     expect(screen.getAllByText(/^77,4 кг/)).toHaveLength(2); // the latest weight and its list entry
-    expect(screen.getByRole("button", { name: "Избриши 77,4 кг од 2026-11-19" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Избриши 77,4 кг од 19 ное 2026" })).toBeTruthy();
     expect(MESSAGES.mk.home.daysToGo(11)).toBe("Уште 11 дена");
     expect(MESSAGES.mk.connections.workouts(1, "")).toMatch(/^1 тренинг,/);
     expect(MESSAGES.mk.connections.workouts(5, "")).toMatch(/^5 тренинзи,/);

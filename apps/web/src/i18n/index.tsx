@@ -1,4 +1,4 @@
-import { ApiError } from "@buddy/api-client";
+import { ApiError, NetworkError } from "@buddy/api-client";
 import { SHARED_TEXT, pickLocale, type Locale, type SharedText } from "@buddy/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -109,16 +109,18 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
 
 /**
  * The text to show for a failure. English shows the server's own message. Other languages
- * translate by the problem's code and never show the English text.
+ * translate by the problem's code and never show the English text. A request that reached no server
+ * has its own text in every language, never the browser's ("Failed to fetch").
  */
 export function errorText(error: unknown, locale: Locale = current): string {
   const errors = MESSAGES[locale].errors;
   if (error instanceof LocalizedError) return error.pick(textsIn(locale));
+  if (error instanceof NetworkError) return errors.network;
+  if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
     const code = SAME_AS[error.code] ?? error.code;
     return Object.hasOwn(errors, code) && errors[code as ErrorCode] ? errors[code as ErrorCode] : errors.unknown;
   }
-  if (error instanceof TypeError) return errors.network; // fetch failed: no server reached
   return errors.unknown;
 }

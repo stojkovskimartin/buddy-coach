@@ -4,7 +4,7 @@
  * shape, so a missing Macedonian text fails the typecheck.
  */
 import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { mkCount, mkNumber } from "@buddy/shared";
+import { formatNumber, mkCount } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
@@ -29,7 +29,6 @@ function mkWait(seconds: number): string {
 }
 
 const en = {
-  dateLocale: "en-GB",
   loading: "Loading…",
   tryAgain: "Try again",
   unavailable: {
@@ -49,8 +48,9 @@ const en = {
     theme: "Theme",
     themes: { light: "Light", dark: "Dark", system: "System" },
     language: "Language",
+    more: "More",
     nav: {
-      dashboard: "Dashboard",
+      dashboard: "Overview",
       food: "Food",
       training: "Training",
       progress: "Progress",
@@ -251,9 +251,10 @@ const en = {
     portion: "Portion",
     gramsEaten: "Grams eaten",
     preview: (kcal: number, protein: number, carbs: number, fat: number) =>
-      `${kcal} kcal · protein ${protein} g · carbs ${carbs} g · fat ${fat} g`,
+      `${formatNumber(kcal, "en")} kcal · protein ${protein} g · carbs ${carbs} g · fat ${fat} g`,
     addTo: (meal: string) => `Add to ${meal.toLowerCase()}`,
     typeInstead: "Type in a food instead",
+    barcodeError: "A barcode has 6 to 32 digits.",
     noBarcode: "No food with this barcode in Open Food Facts. Search by name or type it in.",
     gramsError: "Enter the grams eaten (1-5000).",
     manualForm: "Type in a food",
@@ -279,7 +280,7 @@ const en = {
     food: "Food",
     noFood: "No food logged in this period yet.",
     kcalChart: (days: number, target: number | null) =>
-      `Calories per logged day over ${days} days${target ? `, line at today's target of ${target} kcal` : ""}`,
+      `Calories per logged day over ${days} days${target ? `, line at today's target of ${formatNumber(target, "en")} kcal` : ""}`,
     training: "Training",
     noWorkouts: "No workouts in this period yet.",
     loadChart: (days: number) => `Fitness and fatigue over ${days} days`,
@@ -287,12 +288,16 @@ const en = {
     fatigue: "Fatigue",
     photos: "Progress photos",
     photosNote: "Only you can see them. They are stored encrypted and without location data.",
+    kcal: "Calories",
+    target: "Target",
+    pickDay: "Day",
     readiness: "Readiness",
     noCheckins: "No check-ins in this period yet.",
     readinessChart: "Readiness score per check-in, 0 to 100",
     history: "Check-in history",
     historyList: (from: string, to: string) => `Check-ins from ${from} to ${to}, newest first`,
     historyEmpty: "No check-ins in these days.",
+    showMore: "Show more",
     older: "Older check-ins",
     newer: "Newer check-ins",
     sleep: (quality: number, hours: string | null) => `Sleep ${quality}/5${hours ? `, ${hours} h` : ""}`,
@@ -340,6 +345,7 @@ const en = {
       `To recognise the food, the app sends this meal photo, made smaller and without location or camera ` +
       `data, to: ${recipient}. Nothing else goes with it: no name, e-mail or other data. You can turn this ` +
       `off in Settings.`,
+    added: "Added",
     stillOff: "Food recognition stays off until you allow it.",
   },
   connections: {
@@ -390,13 +396,11 @@ const en = {
     workouts: (n: number, when: string) => `${n} ${n === 1 ? "workout" : "workouts"}, latest ${when}`,
     weights: (n: number, when: string) => `${n} ${n === 1 ? "weight" : "weights"}, latest ${when}`,
     nothingYet: "Nothing yet",
-    callbackTitle: "Connecting your account",
-    callbackBusy: "Bringing in your data…",
-    callbackFailed: "The account was not connected. Try again from Connections.",
+    callbackBusy: (name: string) => `Connecting ${name} and bringing in your data…`,
+    callbackFailed: "The account was not connected. Try again under Accounts.",
     callbackDone: (name: string, result: string) => `${name} is connected: ${result}.`,
     callbackSyncFailed: (name: string) =>
-      `${name} is connected. Bringing in the data failed; use Sync now in Connections.`,
-    back: "Back to Connections",
+      `${name} is connected. Bringing in the data failed; use Sync now under Accounts.`,
   },
   coach: {
     title: "Your coach",
@@ -736,6 +740,10 @@ const en = {
     unauthenticated: "",
     conflict: "",
     validation_failed: "",
+    target_not_below_weight: "",
+    target_not_above_weight: "",
+    fit_unreadable: "",
+    fit_no_activity: "",
     not_found: "",
     payload_too_large: "",
     forbidden: "",
@@ -758,7 +766,7 @@ const en = {
     recognition_unavailable: "",
     photo_quota_exceeded: "",
     server_outdated: "",
-    network: "",
+    network: "The server cannot be reached. Check your connection and try again.",
     unknown: "Something went wrong. Please try again.",
   },
 };
@@ -766,7 +774,6 @@ const en = {
 export type Messages = typeof en;
 
 const mk: Messages = {
-  dateLocale: "mk-MK",
   loading: "Се вчитува…",
   tryAgain: "Обиди се повторно",
   unavailable: {
@@ -786,6 +793,7 @@ const mk: Messages = {
     theme: "Изглед",
     themes: { light: "Светол", dark: "Темен", system: "Според уредот" },
     language: "Јазик",
+    more: "Повеќе",
     nav: {
       dashboard: "Преглед",
       food: "Исхрана",
@@ -986,11 +994,13 @@ const mk: Messages = {
     portion: "Порција",
     gramsEaten: "Изедени грамови",
     preview: (kcal, protein, carbs, fat) =>
-      `${kcal} ккал · протеини ${mkNumber(protein)} г · јаглехидрати ${mkNumber(carbs)} г · масти ${mkNumber(
-        fat,
-      )} г`,
+      `${formatNumber(kcal, "mk")} ккал · протеини ${formatNumber(protein, "mk")} г · јаглехидрати ${formatNumber(
+        carbs,
+        "mk",
+      )} г · масти ${formatNumber(fat, "mk")} г`,
     addTo: (meal) => `Додади во ${meal.toLowerCase()}`,
     typeInstead: "Внеси храна рачно",
+    barcodeError: "Баркодот има од 6 до 32 цифри.",
     noBarcode: "Нема храна со овој баркод во Open Food Facts. Пребарај по име или внеси ја рачно.",
     gramsError: "Внеси ги изедените грамови (1–5000).",
     manualForm: "Рачно внесување храна",
@@ -1016,7 +1026,7 @@ const mk: Messages = {
     food: "Исхрана",
     noFood: "Сè уште нема внесена храна во овој период.",
     kcalChart: (days, target) =>
-      `Калории по внесен ден за ${days} дена${target ? `, линија на денешната цел од ${target} ккал` : ""}`,
+      `Калории по внесен ден за ${days} дена${target ? `, линија на денешната цел од ${formatNumber(target, "mk")} ккал` : ""}`,
     training: "Тренинг",
     noWorkouts: "Сè уште нема тренинзи во овој период.",
     loadChart: (days) => `Кондиција и замор за ${days} дена`,
@@ -1024,12 +1034,16 @@ const mk: Messages = {
     fatigue: "Замор",
     photos: "Фотографии за напредокот",
     photosNote: "Само ти можеш да ги видиш. Се чуваат шифрирани и без податоци за локацијата.",
+    kcal: "Калории",
+    target: "Цел",
+    pickDay: "Ден",
     readiness: "Подготвеност",
     noCheckins: "Сè уште нема проверки во овој период.",
     readinessChart: "Подготвеност по проверка, од 0 до 100",
     history: "Историја на проверки",
     historyList: (from, to) => `Проверки од ${from} до ${to}, од најновата`,
     historyEmpty: "Нема проверки во овие денови.",
+    showMore: "Прикажи повеќе",
     older: "Постари проверки",
     newer: "Понови проверки",
     sleep: (quality, hours) => `Сон ${quality}/5${hours ? `, ${hours} ч` : ""}`,
@@ -1077,6 +1091,7 @@ const mk: Messages = {
       `За да ја препознае храната, апликацијата ја испраќа оваа фотографија од оброкот, намалена и без ` +
       `податоци за локација или камера, до: ${recipient}. Ништо друго не се испраќа со неа: ниту име, ниту ` +
       `е-пошта, ниту други податоци. Ова можеш да го исклучиш во Поставки.`,
+    added: "Додадено",
     stillOff: "Препознавањето храна останува исклучено додека не го дозволиш.",
   },
   connections: {
@@ -1132,13 +1147,11 @@ const mk: Messages = {
     workouts: (n, when) => `${mkCount(n, "тренинг", "тренинзи")}, последен ${when}`,
     weights: (n, when) => `${mkCount(n, "мерење", "мерења")}, последно ${when}`,
     nothingYet: "Сè уште ништо",
-    callbackTitle: "Поврзување на сметката",
-    callbackBusy: "Се внесуваат твоите податоци…",
-    callbackFailed: "Сметката не е поврзана. Обиди се повторно од Поврзувања.",
+    callbackBusy: (name) => `Се поврзува ${name} и се внесуваат твоите податоци…`,
+    callbackFailed: "Сметката не е поврзана. Обиди се повторно во делот „Сметки“.",
     callbackDone: (name, result) => `${name} е поврзано: ${result}.`,
     callbackSyncFailed: (name) =>
-      `${name} е поврзано. Внесувањето на податоците не успеа; користи „Синхронизирај сега“ во Поврзувања.`,
-    back: "Назад кон Поврзувања",
+      `${name} е поврзано. Внесувањето на податоците не успеа; користи „Синхронизирај сега“ во делот „Сметки“.`,
   },
   coach: {
     title: "Твојот тренер",
@@ -1497,6 +1510,10 @@ const mk: Messages = {
     unauthenticated: "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
     conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
     validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",
+    target_not_below_weight: "За слабеење, целната тежина мора да е под сегашната.",
+    target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",
+    fit_unreadable: "Датотеката не може да се прочита: не е FIT датотека или е оштетена. Извези ја повторно од часовникот.",
+    fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
     not_found: "Не е пронајдено.",
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",

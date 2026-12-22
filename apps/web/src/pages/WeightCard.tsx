@@ -1,11 +1,11 @@
 import type { WeightHistory } from "@buddy/api-client";
-import { mkNumber, parseWeightKg, scaleSeries } from "@buddy/shared";
+import { formatDate, formatNumber, parseWeightKg } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { useSession } from "../lib/session";
+import { LineChart } from "./Charts";
 
-const CHART = { width: 560, height: 140 };
 const RECENT = 5;
 
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready"; history: WeightHistory };
@@ -15,7 +15,7 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
   const { api } = useSession();
   const i18n = useI18n();
   const { t, s, locale } = i18n;
-  const kg = (value: number) => (locale === "mk" ? mkNumber(value.toFixed(1)) : value.toFixed(1));
+  const kg = (value: number) => formatNumber(value, locale, 1);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,33 +87,21 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
   } else {
     const { weights, trend } = load.history;
     const latest = weights[0];
-    const scaled = scaleSeries(
-      trend.map((t) => ({ day: t.day, value: t.weight_kg })),
-      CHART.width,
-      CHART.height,
-    );
+    const points = trend.map((t) => ({ day: t.day, value: t.weight_kg }));
     const changeText = s.trendChangeText(trend);
     body = latest ? (
       <>
         <p className="kcal">
           <strong>{kg(latest.weight_kg)}</strong> {t.units.kg}
-          <span className="muted"> · {changeText ?? t.weight.measured(latest.day)}</span>
+          <span className="muted"> · {changeText ?? t.weight.measured(formatDate(latest.day, locale, "medium"))}</span>
         </p>
-        {scaled.points.length > 1 && (
-          <svg
-            className="chart"
-            viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-            role="img"
-            aria-label={t.weight.trend(
-              kg(scaled.points[0]!.value),
-              kg(scaled.points[scaled.points.length - 1]!.value),
-            )}
-          >
-            <path d={scaled.path} />
-            {scaled.points.map((p) => (
-              <circle key={p.day} cx={p.x} cy={p.y} r={3} />
-            ))}
-          </svg>
+        {points.length > 1 && (
+          <LineChart
+            label={t.weight.trend(kg(points[0]!.value), kg(points[points.length - 1]!.value))}
+            days={[points[0]!.day, points[points.length - 1]!.day]}
+            unit={t.units.kg}
+            series={[{ name: t.progress.trend, points, tone: "accent" }]}
+          />
         )}
         <ul className="entries">
           {weights.slice(0, RECENT).map((w) => (
@@ -121,14 +109,14 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
               <span>
                 {kg(w.weight_kg)} {t.units.kg}{" "}
                 <span className="muted">
-                  · {w.day} · {s.weightSourceLabel[w.source]}
+                  · {formatDate(w.day, locale, "medium")} · {s.weightSourceLabel[w.source]}
                 </span>
               </span>
               <button
                 type="button"
                 className="link"
                 disabled={busy}
-                aria-label={t.weight.deleteEntry(kg(w.weight_kg), w.day)}
+                aria-label={t.weight.deleteEntry(kg(w.weight_kg), formatDate(w.day, locale, "medium"))}
                 onClick={() => void change(() => api.deleteWeight(w.id))}
               >
                 {t.delete}

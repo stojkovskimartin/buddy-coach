@@ -109,7 +109,7 @@ function Sections({ data }: { data: Data }) {
         ) : (
           <>
             <Text style={styles.body}>
-              {s.trendChangeText(weights.trend) ?? t.progress.latest(num(weights.weights[0]?.weight_kg.toFixed(1) ?? ""))}
+              {s.trendChangeText(weights.trend) ?? t.progress.latest(num(weights.weights[0]?.weight_kg ?? 0, 1))}
             </Text>
             <LineChart
               label={t.progress.weightChart(days)}

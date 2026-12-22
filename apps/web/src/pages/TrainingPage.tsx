@@ -5,10 +5,12 @@ import {
   EFFORT_VALUES,
   SCALE_VALUES,
   feedbackChanges,
+  formatDate,
+  formatNumber,
+  formatTime,
   localStartedAt,
   localTime,
   localToday,
-  mkNumber,
   parseOptionalNumber,
   parseWorkoutMinutes,
   workoutChanges,
@@ -18,7 +20,6 @@ import { Link } from "react-router-dom";
 
 import { failure, type Locale, type TextPick, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
-import { shortDay } from "../lib/greeting";
 import { useSession } from "../lib/session";
 import { monthOf, monthRange, shiftMonth } from "../lib/training";
 
@@ -29,7 +30,7 @@ import { monthOf, monthRange, shiftMonth } from "../lib/training";
  */
 export function TrainingPage() {
   const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, locale } = useI18n();
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [load, setLoad] = useState<TrainingLoad | null>(null);
@@ -89,12 +90,9 @@ export function TrainingPage() {
             </p>
           )}
           {load && (
-            <p className={`traffic ${load.ramp.verdict === "ok" ? "green" : "amber"}`} role="status">
-              {s.rampText[load.ramp.verdict](
-                Math.round(load.ramp.this_week_load),
-                Math.round(load.ramp.max_allowed_load),
-              )}
-            </p>
+            <div role="status">
+              <RampText ramp={load.ramp} />
+            </div>
           )}
         </section>
       )}
@@ -107,7 +105,7 @@ export function TrainingPage() {
       <section className="card" aria-labelledby="t-list">
         <div className="card-header">
           <h2 id="t-list" ref={listHeading} tabIndex={-1}>
-            {t.training.list(monthName(month, t.dateLocale))}
+            {t.training.list(formatDate(`${month}-01`, locale, "month"))}
           </h2>
         </div>
         <div className="actions" role="group" aria-label={t.training.month}>
@@ -151,19 +149,21 @@ export function TrainingPage() {
   );
 }
 
-/** "12.35 km" ("12,35 км"), rounded to 10 m. */
-export function distanceText(km: number, locale: Locale, t: Messages): string {
-  const value = Math.round(km * 100) / 100;
-  return t.training.km(locale === "mk" ? mkNumber(value) : String(value));
+/** This week's load against the safe step up; a plain line while there is no load yet. */
+export function RampText({ ramp }: { ramp: TrainingLoad["ramp"] }) {
+  const { s } = useI18n();
+  const load = Math.round(ramp.this_week_load);
+  if (load === 0) return <p className="muted">{s.noLoad}</p>;
+  return (
+    <p className={`traffic ${ramp.verdict === "ok" ? "green" : "amber"}`}>
+      {s.rampText[ramp.verdict](load, Math.round(ramp.max_allowed_load))}
+    </p>
+  );
 }
 
-/** "November 2026" ("ноември 2026") for "2026-11". */
-function monthName(month: string, locale: string): string {
-  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(locale, {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+/** "12.35 km" ("12,35 км"), rounded to 10 m. */
+export function distanceText(km: number, locale: Locale, t: Messages): string {
+  return t.training.km(formatNumber(Math.round(km * 100) / 100, locale));
 }
 
 /** What the workout form holds, as typed. */
@@ -471,8 +471,8 @@ function WorkoutItem({
       editButton.current?.focus();
     }
   }, [mode]);
-  const day = shortDay(workout.day, t.dateLocale);
-  const time = new Date(workout.started_at).toLocaleTimeString(t.dateLocale, { hour: "2-digit", minute: "2-digit" });
+  const day = formatDate(workout.day, locale, "weekday");
+  const time = formatTime(new Date(workout.started_at));
   const details = [
     t.training.sources[workout.source],
     t.training.duration(Math.round(workout.duration_min)),

@@ -1,4 +1,5 @@
 import type { Photo, PhotoKind } from "@buddy/api-client";
+import { formatDate } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -53,7 +54,7 @@ export function PhotoStrip({
   action?: ((photo: Photo, n: number) => ReactNode) | undefined;
 }) {
   const { api } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [open, setOpen] = useState<Photo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,10 +114,10 @@ export function PhotoStrip({
               <button
                 type="button"
                 className="photo"
-                aria-label={t.photos.open(title, p.day)}
+                aria-label={t.photos.open(title, formatDate(p.day, locale, "medium"))}
                 onClick={() => setOpen(p)}
               >
-                <PhotoImage photo={p} size="thumb" alt={t.photos.alt(title, p.day)} />
+                <PhotoImage photo={p} size="thumb" alt={t.photos.alt(title, formatDate(p.day, locale, "medium"))} />
               </button>
               {action?.(p, index + 1)}
             </li>
@@ -125,9 +126,9 @@ export function PhotoStrip({
       )}
       {open && (
         <figure className="photo-open">
-          <PhotoImage photo={open} size="full" alt={t.photos.alt(title, open.day)} />
+          <PhotoImage photo={open} size="full" alt={t.photos.alt(title, formatDate(open.day, locale, "medium"))} />
           <figcaption>
-            {open.day}
+            {formatDate(open.day, locale, "medium")}
             <button type="button" className="link" onClick={() => setOpen(null)}>
               {t.close}
             </button>
@@ -143,7 +144,7 @@ export function PhotoStrip({
         </figure>
       )}
       {canAdd && (
-        <label className="upload">
+        <label className="upload button secondary">
           {busy ? t.photos.uploading : kind === "avatar" ? t.photos.chooseAvatar : t.photos.add}
           <input type="file" accept={ACCEPT} disabled={busy} onChange={pick} />
         </label>

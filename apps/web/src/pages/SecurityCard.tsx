@@ -1,8 +1,8 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
+import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
-import { momentText } from "../lib/greeting";
 import { saveFile } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { CodeField } from "./AuthParts";
@@ -28,7 +28,7 @@ type Step =
  */
 export function SecurityCard() {
   const { api, logout } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [error, setError] = useMessage();
@@ -65,7 +65,12 @@ export function SecurityCard() {
 
   /** Whether the codes on screen come from turning two-step login on (not from new codes). */
   const enabling = status?.totp === false;
-  const heading = status && !status.totp && step.kind === "idle" ? t.security.nudgeTitle : t.security.title;
+  const heading =
+    step.kind === "backup" || step.kind === "backupCode" || step.kind === "backupRemove"
+      ? t.security.backupTitle
+      : status && !status.totp && step.kind === "idle"
+        ? t.security.nudgeTitle
+        : t.security.title;
 
   return (
     <section className="card" aria-labelledby="s-security">
@@ -83,7 +88,7 @@ export function SecurityCard() {
       {status?.recovery && step.kind === "idle" && (
         <div role="group" aria-labelledby="s-recovery">
           <h3 id="s-recovery">{t.security.recoveryTitle}</h3>
-          <p>{t.security.recoveryText(momentText(new Date(status.recovery.eligible_at), t.dateLocale))}</p>
+          <p>{t.security.recoveryText(formatMoment(new Date(status.recovery.eligible_at), locale))}</p>
           <div className="actions">
             <button type="button" className="danger" onClick={() => void cancelRecovery()}>
               {t.security.recoveryCancel}

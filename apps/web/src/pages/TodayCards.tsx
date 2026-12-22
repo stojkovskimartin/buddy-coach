@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { failure, useI18n, useMessage } from "../i18n";
 import { CheckIcon, CoachIcon, FoodIcon, ProgressIcon, TrainingIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
-import { distanceText } from "./TrainingPage";
+import { RampText, distanceText } from "./TrainingPage";
 
 /**
  * Shortcuts to the day's logging flows. Check-in and weight are on the dashboard itself, so
@@ -122,12 +122,7 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
               ))}
             </ul>
           )}
-          <p className={`traffic ${session.load.ramp.verdict === "ok" ? "green" : "amber"}`}>
-            {s.rampText[session.load.ramp.verdict](
-              Math.round(session.load.ramp.this_week_load),
-              Math.round(session.load.ramp.max_allowed_load),
-            )}
-          </p>
+          <RampText ramp={session.load.ramp} />
           <div className="actions">
             <Link to="/training" className="button secondary">
               {t.today.training}

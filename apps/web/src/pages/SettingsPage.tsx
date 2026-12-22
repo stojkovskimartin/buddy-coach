@@ -1,5 +1,5 @@
 import type { ConsentPurpose } from "@buddy/api-client";
-import { localToday } from "@buddy/shared";
+import { formatDate, localToday } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 
@@ -28,11 +28,11 @@ export function SettingsPage() {
 
       <section className="card" aria-labelledby="s-look">
         <h2 id="s-look">{t.settings.lookTitle}</h2>
-        <div className="actions">
+        <div className="setting">
           <span>{t.shell.language}</span>
           <LanguageSwitcher />
         </div>
-        <div className="actions">
+        <div className="setting">
           <span>{t.shell.theme}</span>
           <ThemeSwitcher />
         </div>
@@ -49,7 +49,7 @@ export function SettingsPage() {
 /** The health-data, AI coach and food-photo consents (switches) and the privacy notice. The
  * food-photo switch shows where recognition is on, or while the consent is given. */
 function PrivacyCard() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { consents, error, set } = useConsents();
   const status = useRecognitionStatus();
   const [busy, setBusy] = useState(false);
@@ -117,7 +117,7 @@ function PrivacyCard() {
           )}
           <p className="muted">
             {healthAllowed && health?.changed_at
-              ? t.settings.aiGiven(new Date(health.changed_at).toLocaleDateString(t.dateLocale))
+              ? t.settings.aiGiven(formatDate(new Date(health.changed_at), locale, "medium"))
               : t.settings.healthOff}
           </p>
           <label className="checkbox">
@@ -132,7 +132,7 @@ function PrivacyCard() {
           </label>
           <p className="muted">
             {allowed && ai?.changed_at
-              ? t.settings.aiGiven(new Date(ai.changed_at).toLocaleDateString(t.dateLocale))
+              ? t.settings.aiGiven(formatDate(new Date(ai.changed_at), locale, "medium"))
               : t.settings.aiOff}{" "}
             {t.settings.aiRecipient(recipientLabel(consents.ai_recipient, t))}
           </p>
@@ -150,7 +150,7 @@ function PrivacyCard() {
               </label>
               <p className="muted">
                 {photosAllowed && photos?.changed_at
-                  ? t.settings.aiGiven(new Date(photos.changed_at).toLocaleDateString(t.dateLocale))
+                  ? t.settings.aiGiven(formatDate(new Date(photos.changed_at), locale, "medium"))
                   : t.settings.photosOff}
                 {status?.provider_label ? ` ${t.settings.photosRecipient(recipientLabel(status.provider_label, t))}` : ""}
               </p>

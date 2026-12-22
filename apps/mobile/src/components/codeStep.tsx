@@ -1,7 +1,7 @@
 /** Pieces shared by the steps that take a code: confirming the address after sign-up, setting a
  * new password, and the second step of two-step login. */
 import { ApiError, type MfaMethod, type MfaRequired } from "@buddy/api-client";
-import { INTL_LOCALE } from "@buddy/shared";
+import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -221,7 +221,7 @@ function LostPhone({
         <Text accessibilityLiveRegion="polite" style={styles.body}>
           {when.getTime() <= Date.now()
             ? t.mfa.lostReady
-            : t.mfa.lostPending(momentText(when, INTL_LOCALE[locale]))}
+            : t.mfa.lostPending(formatMoment(when, locale))}
         </Text>
       ) : (
         <>
@@ -237,11 +237,6 @@ function LostPhone({
       />
     </View>
   );
-}
-
-/** "21 December 2026 at 09:30" in the phone's time zone (when a recovery becomes possible). */
-export function momentText(at: Date, locale: string): string {
-  return at.toLocaleString(locale, { dateStyle: "long", timeStyle: "short" });
 }
 
 const styles = StyleSheet.create({

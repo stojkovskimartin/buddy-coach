@@ -159,7 +159,7 @@ describe("LoginScreen", () => {
       await fireEvent.press(screen.getByRole("button", { name: "Start the 7-day wait" }));
 
       expect(api.startMfaRecovery).toHaveBeenCalledWith("mfa-token");
-      expect(await screen.findByText(/^From December 21, 2099.*choose "Forgot password"/)).toBeTruthy();
+      expect(await screen.findByText(/^From 21 December 2099 at \d\d:\d\d, choose "Forgot password"/)).toBeTruthy();
       // The step is used up: back to the password.
       await fireEvent.press(screen.getByRole("button", { name: "Back to log in" }));
       expect(screen.getByRole("button", { name: "Log in" })).toBeTruthy();

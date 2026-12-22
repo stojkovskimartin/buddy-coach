@@ -17,10 +17,10 @@ const HISTORY = {
 describe("WeightCard", () => {
   it("shows the latest weight, the trend and where readings came from", async () => {
     await render(<App {...appProps(fakeApi({ listWeights: jest.fn().mockResolvedValue(HISTORY) }), true)} />);
-    expect(await screen.findByText("−1.2 kg since Aug 21")).toBeTruthy();
+    expect(await screen.findByText("−1.2 kg since 21 Aug")).toBeTruthy();
     expect(screen.getAllByText(/77\.6/)).toHaveLength(2); // the latest weight and its list entry
     expect(screen.getByLabelText(/from 79\.2 to 78\.0 kg/)).toBeTruthy();
-    expect(screen.getByText(/2026-11-19 · Apple Health/)).toBeTruthy();
+    expect(screen.getByText(/19 Nov 2026 · Apple Health/)).toBeTruthy();
   });
 
   it("logs a weight typed with a comma, and deletes a wrong reading", async () => {
@@ -33,7 +33,7 @@ describe("WeightCard", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Save weight" }));
     expect(api.logWeight).toHaveBeenCalledWith({ weight_kg: 77.6 });
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Delete 77.6 kg from 2026-11-19" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Delete 77.6 kg from 19 Nov 2026" }));
     expect(api.deleteWeight).toHaveBeenCalledWith("w2");
   });
 

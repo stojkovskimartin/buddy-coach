@@ -54,7 +54,7 @@ test("uploads a meal photo, opens it and deletes it", async ({ page }) => {
     buffer: await generatedJpeg(page),
   });
 
-  const open = photos.getByRole("button", { name: /^Open meal photos from \d{4}-\d{2}-\d{2}$/ });
+  const open = photos.getByRole("button", { name: /^Open meal photos from \d{1,2} [A-Z][a-z]{2} \d{4}$/ });
   await expect(open).toHaveCount(1);
   await expect(open.getByRole("img")).toHaveJSProperty("complete", true);
   await open.click();

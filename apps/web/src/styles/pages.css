@@ -6,6 +6,18 @@
   max-width: 420px;
 }
 
+/* Settings: a name and its control, one row each */
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 24rem;
+}
+.setting + .setting {
+  margin-top: var(--space-3);
+}
+
 /* Goals */
 .goals {
   list-style: none;
@@ -110,6 +122,26 @@
   gap: var(--space-2);
 }
 
+@media (max-width: 560px) {
+  .quick-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quick-actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .quick-actions > * {
+    min-height: 52px;
+    padding: var(--space-2) var(--space-3);
+    justify-content: flex-start;
+    text-align: left;
+    line-height: 1.25;
+    font-size: var(--text-sm);
+  }
+  .quick-actions .icon {
+    flex: none;
+  }
+}
+
 /* Dashboard: two columns on wide screens */
 .dashboard {
   display: grid;
@@ -158,9 +190,6 @@
 }
 .history-text {
   font-size: var(--text-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .history-score {
   font-variant-numeric: tabular-nums;
@@ -378,6 +407,9 @@ details > summary {
   grid-template-columns: 6.5rem auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
+}
+.show-more {
+  margin: var(--space-3) 0;
 }
 .history-entry button.link {
   align-self: flex-start;

@@ -1,4 +1,4 @@
-import { INTL_LOCALE, type SharedText } from "@buddy/shared";
+import { formatDateTime, type SharedText } from "@buddy/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 
@@ -157,7 +157,7 @@ export function HealthSyncCard({
             {outcome && <Text style={styles.body}>{summary(outcome, t, s)}</Text>}
             <Text style={styles.small}>
               {view.lastSync
-                ? t.health.lastSynced(new Date(view.lastSync).toLocaleString(INTL_LOCALE[locale]))
+                ? t.health.lastSynced(formatDateTime(new Date(view.lastSync), locale))
                 : t.health.notSynced}
               {source?.platform === "apple_health" ? t.health.appleHint : ""}
             </Text>

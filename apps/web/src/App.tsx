@@ -1,26 +1,13 @@
 import type { Profile } from "@buddy/api-client";
 import { useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
-import {
-  BrandMark,
-  CoachIcon,
-  ConnectIcon,
-  FoodIcon,
-  HomeIcon,
-  LogoutIcon,
-  ProfileIcon,
-  ProgressIcon,
-  SettingsIcon,
-  TrainingIcon,
-} from "./lib/icons";
 import { failure, I18nProvider, useI18n, useMessage, type Locale } from "./i18n";
-import { LanguageSwitcher } from "./i18n/LanguageSwitcher";
+import { Navigation, PageChange } from "./lib/Navigation";
 import { SessionProvider, useSession, type CoachApi } from "./lib/session";
-import { ThemeSwitcher } from "./lib/ThemeSwitcher";
 import { CoachPage } from "./pages/CoachPage";
 import { ConsentGate } from "./pages/Consent";
-import { ConnectionCallback, ConnectionsPage } from "./pages/ConnectionsPage";
+import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FoodPage } from "./pages/FoodPage";
 import { LoginPage, ServerUnavailable } from "./pages/LoginPage";
@@ -72,49 +59,6 @@ function Loading() {
   );
 }
 
-const SECTIONS = [
-  { to: "/", key: "dashboard", icon: <HomeIcon /> },
-  { to: "/food", key: "food", icon: <FoodIcon /> },
-  { to: "/training", key: "training", icon: <TrainingIcon /> },
-  { to: "/progress", key: "progress", icon: <ProgressIcon /> },
-  { to: "/coach", key: "coach", icon: <CoachIcon /> },
-  { to: "/connections", key: "connections", icon: <ConnectIcon /> },
-  { to: "/onboarding", key: "profile", icon: <ProfileIcon /> },
-  { to: "/settings", key: "settings", icon: <SettingsIcon /> },
-] as const;
-
-/** One navigation: a sidebar on wide screens, a top bar with a scrolling strip on phones. */
-function Sidebar() {
-  const { logout } = useSession();
-  const { t } = useI18n();
-  return (
-    <header className="sidebar">
-      <Link to="/" className="brand" aria-label={t.shell.brandHome}>
-        <BrandMark />
-        <span>Buddy Coach</span>
-      </Link>
-      <nav aria-label={t.shell.mainNav} className="nav">
-        {SECTIONS.map((section) => (
-          <NavLink key={section.to} to={section.to} end={section.to === "/"} className="nav-link">
-            {section.icon}
-            <span>{t.shell.nav[section.key]}</span>
-          </NavLink>
-        ))}
-      </nav>
-      <div className="sidebar-footer">
-        <div className="switchers">
-          <LanguageSwitcher />
-          <ThemeSwitcher />
-        </div>
-        <button type="button" className="ghost nav-link" onClick={() => void logout()}>
-          <LogoutIcon />
-          <span>{t.shell.logout}</span>
-        </button>
-      </div>
-    </header>
-  );
-}
-
 function ProfileEditor() {
   const { api, loggedIn } = useSession();
   const { t } = useI18n();
@@ -161,7 +105,8 @@ export function AppRoutes() {
       <a href="#content" className="skip-link">
         {t.shell.skip}
       </a>
-      {loggedIn && <Sidebar />}
+      {loggedIn && <Navigation />}
+      <PageChange contentId="content" />
       <div id="content" className="content" tabIndex={-1}>
         <ConsentGate>
           <Routes>
@@ -208,18 +153,10 @@ export function AppRoutes() {
               }
             />
             <Route
-              path="/connections"
+              path="/connections/callback?" // one route, so the page stays while its address changes
               element={
                 <RequireProfile>
                   <ConnectionsPage />
-                </RequireProfile>
-              }
-            />
-            <Route
-              path="/connections/callback"
-              element={
-                <RequireProfile>
-                  <ConnectionCallback />
                 </RequireProfile>
               }
             />

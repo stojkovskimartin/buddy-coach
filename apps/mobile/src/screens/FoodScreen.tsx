@@ -1,10 +1,11 @@
 import type { MealDay, MealEntry, NutritionTargets } from "@buddy/api-client";
 import {
-  INTL_LOCALE,
   MACROS,
   MEAL_LABEL,
   daysBefore,
   foodByBarcode,
+  formatDate,
+  formatNumber,
   mealForHour,
   parseAmount,
   parseGrams,
@@ -58,7 +59,7 @@ export function FoodScreen({
   start?: { action: MealAction } | null;
 }) {
   const { api } = useSession();
-  const { t, s, num } = useI18n();
+  const { t, s, num, locale } = useI18n();
   const [picked, setPicked] = useState<string | null>(null); // null = today on the server
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
@@ -152,7 +153,7 @@ export function FoodScreen({
       {day && (
         <View style={styles.dayRow}>
           <Button variant="secondary" label={t.food.previous} onPress={() => page(-1)} />
-          <Text style={styles.dayText}>{isToday ? t.food.today : day.day}</Text>
+          <Text style={styles.dayText}>{isToday ? t.food.today : formatDate(day.day, locale, "medium")}</Text>
           <Button variant="secondary" label={t.food.next} disabled={isToday} onPress={() => page(1)} />
         </View>
       )}
@@ -172,7 +173,7 @@ export function FoodScreen({
                     <Text style={styles.body}>
                       {e.name}{" "}
                       <Text style={styles.muted}>
-                        · {num(e.grams)} {t.units.g} · {Math.round(e.kcal)} {t.units.kcal}
+                        · {num(e.grams)} {t.units.g} · {num(Math.round(e.kcal))} {t.units.kcal}
                       </Text>
                     </Text>
                     <Pressable
@@ -246,7 +247,7 @@ export function FoodScreen({
 
 function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | null }) {
   const { locale, t, s } = useI18n();
-  const amount = (n: number) => n.toLocaleString(INTL_LOCALE[locale]);
+  const amount = (n: number) => formatNumber(n, locale);
   const rows = [
     { key: "kcal" as const, label: t.food.calories, unit: t.units.kcal },
     ...MACROS.map(({ key }) => ({ key, label: s.macroLabels[key], unit: t.units.g })),
