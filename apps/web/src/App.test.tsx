@@ -11,6 +11,7 @@ import type {
   Goal,
   MealDay,
   MealEntry,
+  MealEntryEdit,
   MealEntryIn,
   NutritionTargets,
   Photo,
@@ -164,6 +165,8 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     deleteWeight: vi.fn(async () => undefined),
     logMeal: vi.fn(async (e: MealEntryIn): Promise<MealEntry> => mealOf(e.name, { grams: e.grams, kcal: e.kcal })),
     getMealDay: vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries: [], totals: ZERO })),
+    editMeal: vi.fn(async (id: string, changes: MealEntryEdit): Promise<MealEntry> => mealOf("Edited", { id, ...(changes as Partial<MealEntry>) })),
+    recentFoods: vi.fn(async (): Promise<MealEntry[]> => []),
     deleteMeal: vi.fn(async () => undefined),
     listDailyTotals: vi.fn(async (): Promise<DailyTotals[]> => []),
     getTrainingLoad: vi.fn(async (): Promise<TrainingLoad> => LOAD),
@@ -1643,15 +1646,45 @@ describe("web app", () => {
       reasons: ["Training energy is estimated from your available training time."],
     };
 
-    it("shows calories, macros and why", async () => {
-      renderAt("/", fakeApi({ getTodayTargets: vi.fn(async () => TARGETS) }), true);
+    const eatenToday = (kcal: number) =>
+      vi.fn(async (): Promise<MealDay> => ({
+        day: "2026-11-19",
+        entries: [],
+        totals: { kcal, protein_g: 80.4, carbs_g: 100, fat_g: 20 },
+      }));
+
+    it("shows what was eaten of the calories and macros, and why these targets", async () => {
+      const api = fakeApi({ getTodayTargets: vi.fn(async () => TARGETS), getMealDay: eatenToday(1200) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Today's food targets" });
+      expect(await within(card).findByText("1,200 of 2,450 kcal")).toBeInTheDocument();
+      expect(within(card).getByText(/Losing weight/)).toBeInTheDocument();
+      for (const text of ["80 of 158 g", "100 of 290 g", "20 of 70 g"]) {
+        expect(within(card).getByText(text)).toBeInTheDocument();
+      }
+      expect(card.querySelector("progress")).toHaveProperty("value", 1200);
+      expect(within(card).queryByText(/Above the target/)).not.toBeInTheDocument();
+      expect(within(card).getByText(TARGETS.reasons[0] as string)).toBeInTheDocument();
+    });
+
+    it("says neutrally that the day is above the target", async () => {
+      const api = fakeApi({ getTodayTargets: vi.fn(async () => TARGETS), getMealDay: eatenToday(2600) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Today's food targets" });
+      expect(await within(card).findByText("2,600 of 2,450 kcal")).toBeInTheDocument();
+      expect(within(card).getByText("Above the target for the day. Days differ, and that is normal.")).toBeInTheDocument();
+      expect(within(card).queryByRole("alert")).not.toBeInTheDocument();
+      expect(card.querySelector("progress")).toHaveProperty("value", 2450); // a full bar, no other colour
+      expect(card.querySelector("progress")).not.toHaveAttribute("class");
+    });
+
+    it("shows the targets alone when the diary cannot be loaded", async () => {
+      const getMealDay = vi.fn(async () => Promise.reject(new Error("down")));
+      renderAt("/", fakeApi({ getTodayTargets: vi.fn(async () => TARGETS), getMealDay }), true);
       const card = await screen.findByRole("region", { name: "Today's food targets" });
       expect(await within(card).findByText("2,450")).toBeInTheDocument();
-      expect(within(card).getByText(/Losing weight/)).toBeInTheDocument();
-      expect(within(card).getByText("158 g")).toBeInTheDocument();
-      expect(within(card).getByText("290 g")).toBeInTheDocument();
-      expect(within(card).getByText("70 g")).toBeInTheDocument();
-      expect(within(card).getByText(TARGETS.reasons[0] as string)).toBeInTheDocument();
+      expect(card.querySelector("progress")).toBeNull();
+      expect(within(card).queryByRole("alert")).not.toBeInTheDocument();
     });
 
     it("asks for the profile when there are no targets yet", async () => {
@@ -1669,7 +1702,7 @@ describe("web app", () => {
       const card = await screen.findByRole("region", { name: "Today's food targets" });
       expect(await within(card).findByRole("alert")).toHaveTextContent("Network error");
       await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
-      expect(await within(card).findByText("2,450")).toBeInTheDocument();
+      expect(await within(card).findByText("0 of 2,450 kcal")).toBeInTheDocument();
     });
   });
 
@@ -1761,11 +1794,115 @@ describe("web app", () => {
       };
       const api = fakeApi({ getMealDay: vi.fn(async () => day), getTodayTargets: vi.fn(async () => TARGETS) });
       renderAt("/food", api, true);
-      expect(await screen.findByText("495 / 2,500 kcal")).toBeInTheDocument();
+      expect(await screen.findByText("495 of 2,500 kcal")).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Breakfast" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Lunch" })).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Delete Rice" }));
       expect(api.deleteMeal).toHaveBeenCalledWith("m2");
+      expect(await screen.findByText("Rice deleted.")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Food" })).toHaveFocus(); // its button is gone
+    });
+
+    describe("editing an entry", () => {
+      const dayWith = (...entries: MealEntry[]) =>
+        vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries, totals: ZERO }));
+      const open = async (api: CoachApi, name: string) => {
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: `Edit ${name}` }));
+        return within(screen.getByRole("form", { name: `Edit ${name}` }));
+      };
+      const type = async (field: HTMLElement, text: string) => {
+        await userEvent.clear(field);
+        await userEvent.type(field, text);
+      };
+
+      it("changes the grams and the meal of a product, showing the values that follow", async () => {
+        const skyr = mealOf("Skyr", { source: "open_food_facts", barcode: "7613404147010" });
+        const api = fakeApi({ getMealDay: dayWith(skyr) });
+        const form = await open(api, "Skyr");
+        expect(form.getByLabelText("Grams eaten")).toHaveFocus();
+        expect(form.queryByLabelText("Food")).not.toBeInTheDocument();
+        expect(form.queryByLabelText("Calories (kcal)")).not.toBeInTheDocument();
+        await type(form.getByLabelText("Grams eaten"), "120");
+        expect(form.getByText(/^450 kcal · protein 15.6 g/)).toBeInTheDocument();
+        await userEvent.selectOptions(form.getByLabelText("Meal"), "snack");
+        await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+        expect(api.editMeal).toHaveBeenCalledWith("m-Skyr", { meal: "snack", grams: 120 });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Edit Skyr" })).toHaveFocus());
+        expect(screen.getByText("Entry saved.")).toBeInTheDocument();
+      });
+
+      it("corrects a typed-in food's name and values; those not typed over follow the grams", async () => {
+        const api = fakeApi({ getMealDay: dayWith(mealOf("Oats")) });
+        const form = await open(api, "Oats");
+        await type(form.getByLabelText("Food"), "Porridge");
+        await type(form.getByLabelText("Grams eaten"), "160");
+        expect(form.getByLabelText("Calories (kcal)")).toHaveValue("600");
+        expect(form.getByLabelText("Protein (g)")).toHaveValue("20.8");
+        await type(form.getByLabelText("Calories (kcal)"), "250,5");
+        await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+        expect(api.editMeal).toHaveBeenCalledWith("m-Oats", { name: "Porridge", grams: 160, kcal: 250.5 });
+      });
+
+      it("sends nothing when nothing changed, cancelled or not valid", async () => {
+        const api = fakeApi({ getMealDay: dayWith(mealOf("Oats", { grams: 33.333 })) });
+        let form = await open(api, "Oats");
+        await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+        expect(screen.getByRole("button", { name: "Edit Oats" })).toHaveFocus();
+        for (const [label, value] of [["Grams eaten", "0"], ["Food", " "], ["Fat (g)", "x"]] as const) {
+          await userEvent.click(screen.getByRole("button", { name: "Edit Oats" }));
+          form = within(screen.getByRole("form", { name: "Edit Oats" }));
+          await type(form.getByLabelText(label), value);
+          await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+          expect(form.getByRole("alert")).toHaveTextContent(/^Enter/);
+          await userEvent.click(form.getByRole("button", { name: "Cancel" }));
+        }
+        expect(api.editMeal).not.toHaveBeenCalled();
+      });
+
+      it("keeps the form and says why when the server refuses", async () => {
+        const editMeal = vi.fn(async () => Promise.reject(new ApiError(404, "not_found", "Diary entry not found.")));
+        const form = await open(fakeApi({ getMealDay: dayWith(mealOf("Oats")), editMeal }), "Oats");
+        await type(form.getByLabelText("Grams eaten"), "100");
+        await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+        expect(await form.findByRole("alert")).toHaveTextContent("Diary entry not found.");
+        expect(form.getByRole("button", { name: "Save changes" })).toBeEnabled();
+      });
+    });
+
+    it("adds a food used lately again with one tap, to the meal chosen", async () => {
+      const skyr = mealOf("Skyr", { source: "open_food_facts", barcode: "7613404147010", grams: 150 });
+      const api = fakeApi({ recentFoods: vi.fn(async () => [skyr]) });
+      renderAt("/food", api, true);
+      await userEvent.selectOptions(await screen.findByLabelText("Meal"), "snack");
+      await userEvent.click(screen.getByRole("button", { name: "Add Skyr, 150 g, to snacks" }));
+      expect(api.logMeal).toHaveBeenCalledExactlyOnceWith({
+        meal: "snack",
+        name: "Skyr",
+        grams: 150,
+        kcal: 300,
+        protein_g: 10.4,
+        carbs_g: 47.2,
+        fat_g: 5.6,
+        source: "open_food_facts",
+        barcode: "7613404147010",
+      });
+      expect(await screen.findByText("1 food added.")).toBeInTheDocument();
+    });
+
+    it("finds a common food in the built-in table, also when Open Food Facts is down", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+      const api = fakeApi();
+      renderAt("/food", api, true);
+      await userEvent.selectOptions(await screen.findByLabelText("Meal"), "lunch");
+      await userEvent.type(screen.getByRole("textbox", { name: "Search food" }), "rice");
+      await userEvent.click(screen.getByRole("button", { name: "Search" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Food search is not available right now.");
+      await userEvent.click(screen.getByRole("button", { name: "Choose Rice" }));
+      await userEvent.click(screen.getByRole("button", { name: "Add to lunch" }));
+      expect(api.logMeal).toHaveBeenCalledWith({
+        meal: "lunch", name: "Rice", grams: 100, kcal: 130, protein_g: 2.5, carbs_g: 28.5, fat_g: 0, source: "food_table",
+      });
     });
 
     it("searches Open Food Facts and adds the portion eaten", async () => {
@@ -1795,7 +1932,7 @@ describe("web app", () => {
       expect(screen.getByText(/Open Food Facts \(ODbL\)/)).toBeInTheDocument();
     });
 
-    it("shows an earlier day read-only, without today's targets", async () => {
+    it("adds food on an earlier day, against today's targets, and goes back to today", async () => {
       const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => ({
         day: day ?? "2026-11-19",
         entries: [],
@@ -1803,15 +1940,41 @@ describe("web app", () => {
       }));
       const api = fakeApi({ getMealDay, getTodayTargets: vi.fn(async () => TARGETS) });
       renderAt("/food", api, true);
-      expect(await screen.findByText("0 / 2,500 kcal")).toBeInTheDocument();
+      expect(await screen.findByText("0 of 2,500 kcal")).toBeInTheDocument();
       const picker = screen.getByLabelText("Day");
       expect(picker).toHaveAttribute("max", "2026-11-19");
+      expect(picker).toHaveAttribute("min", "2025-11-19");
+      expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
       expect(screen.getByRole("heading", { name: "Add food" })).toBeInTheDocument();
 
-      fireEvent.change(picker, { target: { value: "2026-11-18" } });
-      expect(await screen.findByText("1,800 kcal")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+      expect(await screen.findByText("1,800 of 2,500 kcal")).toBeInTheDocument();
       expect(getMealDay).toHaveBeenLastCalledWith("2026-11-18");
-      expect(screen.queryByRole("heading", { name: "Add food" })).not.toBeInTheDocument();
+      expect(screen.getByText(/Compared with today's targets/)).toBeInTheDocument();
+      const add = within(screen.getByRole("region", { name: "Add food on 18 Nov 2026" }));
+      await userEvent.click(add.getByRole("button", { name: "Type in a food instead" }));
+      await userEvent.type(add.getByLabelText("Food"), "Soup");
+      await userEvent.type(add.getByLabelText("Grams eaten"), "300");
+      await userEvent.type(add.getByLabelText("Calories (kcal)"), "150");
+      await userEvent.click(add.getByRole("button", { name: /^Add to/ }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Soup", day: "2026-11-18" }));
+
+      await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+      expect(await screen.findByText("0 of 2,500 kcal")).toBeInTheDocument();
+      expect(getMealDay).toHaveBeenLastCalledWith(undefined); // today is the server's, never a fixed day
+    });
+
+    it("adds nothing in the future or more than a year back", async () => {
+      renderAt("/food", fakeApi(), true);
+      const picker = await screen.findByLabelText("Day");
+      await screen.findByRole("heading", { name: "Add food" });
+      for (const [day, allowed] of [["2026-11-20", false], ["2025-11-18", false], ["2025-11-19", true]] as const) {
+        fireEvent.change(picker, { target: { value: day } });
+        await waitFor(() =>
+          expect(screen.queryAllByRole("heading", { name: /^Add food/ })).toHaveLength(allowed ? 1 : 0),
+        );
+        expect(screen.queryAllByText("Food can be added on days up to a year back.")).toHaveLength(allowed ? 0 : 1);
+      }
     });
 
     it("says what a barcode looks like, and never shows the browser's network error", async () => {
@@ -1862,14 +2025,86 @@ describe("web app", () => {
         expect(screen.queryByRole("button", { name: /Recognise/ })).not.toBeInTheDocument();
       });
 
-      it("offers no Recognise button on an earlier day", async () => {
-        const api = withPhoto();
+      const recognised = async (api: CoachApi) => {
         renderAt("/food", api, true);
-        await screen.findByRole("button", { name: "Recognise the food on meal photo 1" });
-        fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2026-11-18" } });
-        await waitFor(() =>
-          expect(screen.queryByRole("button", { name: /Recognise/ })).not.toBeInTheDocument(),
-        );
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        return within(await screen.findByRole("region", { name: "Pasta with tomato sauce" }));
+      };
+
+      it("closes the panel on another day, and adds an earlier day's photo to that day", async () => {
+        const api = withPhoto({
+          getMealDay: vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? "2026-11-19", entries: [], totals: ZERO })),
+        });
+        await recognised(api);
+        await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+        expect(screen.queryByRole("region", { name: "Pasta with tomato sauce" })).not.toBeInTheDocument();
+        expect(screen.queryByText("Recognise food from a photo")).not.toBeInTheDocument(); // new photos are today's
+        await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+        await userEvent.click(await screen.findByRole("button", { name: /^Add Pasta to/ }));
+        expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Pasta", day: "2026-11-18" }));
+      });
+
+      it("recognises a photo right after it is chosen at the top of the page", async () => {
+        const api = withPhoto({ listPhotos: vi.fn(async () => []) });
+        renderAt("/food", api, true);
+        const file = new File(["jpeg"], "meal.jpg", { type: "image/jpeg" });
+        await userEvent.upload(await screen.findByLabelText("Recognise food from a photo"), file);
+        expect(await screen.findByRole("region", { name: "Pasta with tomato sauce" })).toHaveFocus();
+        expect(api.uploadPhoto).toHaveBeenCalledWith("meal", file);
+        expect(api.recognisePhoto).toHaveBeenCalledWith("new", expect.any(AbortSignal));
+        expect(api.listPhotos).toHaveBeenCalledTimes(2); // the new photo is in the list below
+        expect(api.logMeal).not.toHaveBeenCalled();
+      });
+
+      it("estimates each food's values from the table, following its grams and name", async () => {
+        const panel = await recognised(withPhoto());
+        expect(panel.getByText("About 254 kcal · protein 9 g · carbs 51.5 g · fat 1.3 g")).toBeInTheDocument();
+        const [grams] = panel.getAllByLabelText("Grams (estimate — check it)");
+        await userEvent.clear(grams!);
+        expect(panel.getByText("Enter the grams eaten (1-5000).")).toBeInTheDocument();
+        expect(panel.getByRole("button", { name: /^Add Pasta to/ })).toBeDisabled();
+        await userEvent.type(grams!, "100");
+        expect(panel.getByText(/^About 141 kcal · protein 5 g/)).toBeInTheDocument();
+        expect(panel.getByText(/^All of it: about 171 kcal/)).toBeInTheDocument();
+
+        const [name] = panel.getAllByRole("textbox", { name: "Food" });
+        await userEvent.clear(name!);
+        await userEvent.type(name!, "gnocchi"); // not in the table: no invented number
+        expect(panel.getByText(/^No average values for this food/)).toBeInTheDocument();
+        expect(panel.queryByRole("button", { name: /^Add gnocchi to/ })).not.toBeInTheDocument();
+        expect(panel.getByRole("button", { name: /^Add 1 food to/ })).toBeInTheDocument();
+        expect(panel.getByText(/1 food without values is left out/)).toBeInTheDocument();
+      });
+
+      it("adds one food, then all the others, to the meal chosen", async () => {
+        const api = withPhoto();
+        const panel = await recognised(api);
+        await userEvent.selectOptions(panel.getByLabelText("Meal"), "dinner");
+        await userEvent.click(panel.getByRole("button", { name: "Add Tomato sauce to dinner" }));
+        expect(api.logMeal).toHaveBeenCalledExactlyOnceWith({
+          meal: "dinner", name: "Tomato sauce", grams: 100, kcal: 30, protein_g: 1.2, carbs_g: 7.3, fat_g: 0, source: "food_table",
+        });
+        expect(await panel.findByText("✓ Added")).toBeInTheDocument();
+        await userEvent.click(panel.getByRole("button", { name: "Add 1 food to dinner" }));
+        await waitFor(() => expect(panel.getAllByText("✓ Added")).toHaveLength(2));
+        expect(api.logMeal).toHaveBeenCalledTimes(2); // the one added before is not added again
+        expect(api.logMeal).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Pasta", grams: 180, meal: "dinner" }));
+        expect(panel.queryByRole("button", { name: /^Add/ })).not.toBeInTheDocument();
+      });
+
+      it("keeps what could not be added, so trying again adds nothing twice", async () => {
+        const logMeal = vi
+          .fn<CoachApi["logMeal"]>()
+          .mockResolvedValueOnce(mealOf("Pasta"))
+          .mockRejectedValueOnce(new NetworkError(null))
+          .mockResolvedValueOnce(mealOf("Tomato sauce"));
+        const panel = await recognised(withPhoto({ logMeal }));
+        await userEvent.click(panel.getByRole("button", { name: /^Add all 2 to/ }));
+        expect(await panel.findByRole("alert")).toBeInTheDocument();
+        expect(panel.getAllByText("✓ Added")).toHaveLength(1);
+        await userEvent.click(panel.getByRole("button", { name: /^Add 1 food to/ }));
+        await waitFor(() => expect(panel.getAllByText("✓ Added")).toHaveLength(2));
+        expect(logMeal.mock.calls.map(([e]) => e.name)).toEqual(["Pasta", "Tomato sauce", "Tomato sauce"]);
       });
 
       it("asks for the consent naming the recipient, then shows editable estimates", async () => {
@@ -1915,26 +2150,27 @@ describe("web app", () => {
         const api = withPhoto();
         renderAt("/food", api, true);
         await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
-        await userEvent.click(await screen.findByRole("button", { name: "Type in values for tomato sauce" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Type in values for Tomato sauce" }));
         const form = screen.getByRole("form", { name: "Type in a food" });
-        expect(within(form).getByLabelText("Food")).toHaveValue("tomato sauce");
+        expect(within(form).getByLabelText("Food")).toHaveValue("Tomato sauce");
         expect(within(form).getByLabelText("Grams eaten")).toHaveValue("100");
         await userEvent.type(within(form).getByLabelText("Calories (kcal)"), "60");
         await userEvent.click(within(form).getByRole("button", { name: /Add to/ }));
         expect(api.logMeal).toHaveBeenCalledWith(
-          expect.objectContaining({ name: "tomato sauce", grams: 100, kcal: 60 }),
+          expect.objectContaining({ name: "Tomato sauce", grams: 100, kcal: 60 }),
         );
         // The row it came from is marked, the other is not.
-        const row = (name: string) => screen.getByRole("button", { name: `Type in values for ${name}` }).closest("li")!;
-        await waitFor(() => expect(row("tomato sauce")).toHaveTextContent("Added"));
-        expect(row("pasta")).not.toHaveTextContent("Added");
+        const list = () => within(document.querySelector<HTMLElement>(".recognised")!).getAllByRole("listitem");
+        const row = (name: string) => list()[name === "Pasta" ? 0 : 1]!;
+        await waitFor(() => expect(row("Tomato sauce")).toHaveTextContent("Added"));
+        expect(row("Pasta")).not.toHaveTextContent("Added");
 
         // Recognised again: nothing is marked, and a row can be handed over like the first time.
-        await userEvent.click(within(row("pasta").closest("section")!).getByRole("button", { name: "Close" }));
+        await userEvent.click(within(row("Pasta").closest("section")!).getByRole("button", { name: "Close" }));
         await userEvent.click(screen.getByRole("button", { name: "Recognise the food on meal photo 1" }));
-        await userEvent.click(await screen.findByRole("button", { name: "Type in values for pasta" }));
-        expect(row("tomato sauce")).not.toHaveTextContent("Added");
-        expect(within(screen.getByRole("form", { name: "Type in a food" })).getByLabelText("Food")).toHaveValue("pasta");
+        await userEvent.click(await screen.findByRole("button", { name: "Type in values for Pasta" }));
+        expect(row("Tomato sauce")).not.toHaveTextContent("Added");
+        expect(within(screen.getByRole("form", { name: "Type in a food" })).getByLabelText("Food")).toHaveValue("Pasta");
       });
 
       it("marks no recognised food when another one was logged instead", async () => {
@@ -1945,12 +2181,12 @@ describe("web app", () => {
         const api = withPhoto();
         renderAt("/food", api, true);
         await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
-        const type = await screen.findByRole("button", { name: "Type in values for tomato sauce" });
+        const type = await screen.findByRole("button", { name: "Type in values for Tomato sauce" });
         const add = async () => {
           const before = vi.mocked(api.logMeal).mock.calls.length;
-          await userEvent.click(screen.getByRole("button", { name: /^Add to/ }));
+          await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
           await waitFor(() => expect(api.logMeal).toHaveBeenCalledTimes(before + 1));
-          await waitFor(() => expect(screen.queryByRole("button", { name: /^Add to/ })).not.toBeInTheDocument());
+          await waitFor(() => expect(screen.queryByRole("button", { name: /^Add to / })).not.toBeInTheDocument());
           expect(screen.queryByText(/^✓ Added$/)).not.toBeInTheDocument();
         };
 
@@ -1966,7 +2202,7 @@ describe("web app", () => {
         await add();
 
         // Handed over to the search, then a barcode scanned.
-        const find = screen.getByRole("button", { name: "Find tomato sauce in Open Food Facts" });
+        const find = screen.getByRole("button", { name: "Find Tomato sauce in Open Food Facts" });
         await userEvent.click(find);
         await userEvent.type(screen.getByLabelText("Barcode"), "7610000000017");
         await userEvent.click(screen.getByRole("button", { name: "Find" }));
@@ -1981,6 +2217,28 @@ describe("web app", () => {
         await userEvent.click(screen.getByRole("button", { name: "Search" }));
         await userEvent.click(await screen.findByRole("button", { name: "Choose Oat flakes" }));
         await add();
+
+        // Handed over to the search, then another food typed in instead: the form starts with the
+        // recognised one, and only under its name is it that food.
+        await userEvent.click(find);
+        await userEvent.click(screen.getByRole("button", { name: "Type in a food instead" }));
+        const instead = within(screen.getByRole("form", { name: "Type in a food" }));
+        expect(instead.getByLabelText("Food")).toHaveValue("Tomato sauce");
+        expect(instead.getByLabelText("Grams eaten")).toHaveValue("100");
+        await userEvent.clear(instead.getByLabelText("Food"));
+        await userEvent.type(instead.getByLabelText("Food"), "Yoghurt");
+        await userEvent.type(instead.getByLabelText("Calories (kcal)"), "60");
+        await add();
+      });
+
+      it("marks the recognised food typed in under its name after a search without a match", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) })));
+        const panel = await recognised(withPhoto());
+        await userEvent.click(panel.getByRole("button", { name: "Find Tomato sauce in Open Food Facts" }));
+        await userEvent.click(screen.getByRole("button", { name: "Type in a food instead" }));
+        await userEvent.type(screen.getByLabelText("Calories (kcal)"), "35");
+        await userEvent.click(within(screen.getByRole("form", { name: "Type in a food" })).getByRole("button", { name: /^Add to/ }));
+        expect(await panel.findByText("✓ Added")).toBeInTheDocument();
       });
 
       it("waits with a note on slow models and can be cancelled", async () => {
@@ -1993,10 +2251,11 @@ describe("web app", () => {
         });
         renderAt("/food", api, true);
         await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
-        expect(await screen.findByRole("status")).toHaveTextContent(/up to a minute on a local model/);
+        const panel = await screen.findByRole("region", { name: "Food on the photo" });
+        expect(await within(panel).findByRole("status")).toHaveTextContent(/up to a minute on a local model/);
         await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(signal?.aborted).toBe(true);
-        expect(screen.queryByRole("status")).not.toBeInTheDocument();
+        expect(panel).not.toBeInTheDocument();
       });
 
       it("sends no photo when the panel is closed while the consent is being saved", async () => {

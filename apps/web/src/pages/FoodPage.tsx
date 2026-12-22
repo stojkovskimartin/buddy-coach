@@ -1,31 +1,45 @@
-import type { MealDay, MealEntry, NutritionTargets } from "@buddy/api-client";
+import type { MealDay, MealEntry, MealEntryIn, NutritionTargets, Photo } from "@buddy/api-client";
 import {
-  MACROS,
   MEAL_LABEL,
+  daysBefore,
   foodByBarcode,
+  formatDate,
   formatNumber,
   isBarcode,
   mealForHour,
   parseAmount,
   parseGrams,
   portion,
+  searchFoodTable,
   searchFoods,
   type Food,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, LocalizedError, useI18n, useMessage } from "../i18n";
+import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
-import { PhotoStrip } from "./Photos";
+import { DayTotals } from "./DayTotals";
+import { EditEntry } from "./EditEntry";
+import { PhotoStrip, PhotoUpload } from "./Photos";
 import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
 
 type Meal = MealEntry["meal"];
 const MEALS = Object.keys(MEAL_LABEL) as Meal[];
+/** How far back food can be added (the server's rule). */
+const DAYS_BACK = 365;
+
+/** A food to add; the page puts the day it shows on it. */
+type NewEntry = Omit<MealEntryIn, "day" | "eaten_at">;
+/** A food picked in the search: a product, or one of the built-in table (no barcode). */
+type Choice = Omit<Food, "barcode"> & { barcode: string | null };
 
 /** A recognised food handed to "Add food": searched in Open Food Facts or typed in. */
 interface Prefill {
   mode: "search" | "manual";
   name: string;
+  /** What to search for (the English name, which finds more products). */
+  query: string;
   grams: string;
   /** Changes on every hand-over, so the same food can be handed over twice. */
   id: number;
@@ -33,34 +47,46 @@ interface Prefill {
   row: number;
 }
 
-/** The food diary of one day: totals against today's targets, entries per meal, and adding food
- * from Open Food Facts (search or barcode) or typed in. */
+/** The food diary of one day, today or earlier: what was eaten against the targets, food from a
+ * photo, entries per meal to correct or delete, and adding food from the built-in table, Open Food
+ * Facts (search or barcode), the foods used lately, or typed in. */
 export function FoodPage() {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [picked, setPicked] = useState(""); // "" = today in the athlete's time zone
+  const [today, setToday] = useState<string | null>(null); // the athlete's today, from the server
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
+  const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useMessage();
+  const [done, setDone] = useMessage();
   const request = useRef(0);
   const status = useRecognitionStatus();
+  const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
   const [recognising, setRecognising] = useState<string | null>(null);
+  const [photoVersion, setPhotoVersion] = useState(0);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [addedRows, setAddedRows] = useState<readonly number[]>([]);
-  const handOver = (mode: Prefill["mode"]) => (row: number, name: string, grams: string) =>
-    setPrefill((p) => ({ mode, name, grams, row, id: (p?.id ?? 0) + 1 }));
+  const [editing, setEditing] = useState<string | null>(null);
+  const focusEdit = useRef<string | null>(null); // the entry whose Edit button gets focus back
+  const title = useRef<HTMLHeadingElement>(null);
+  const handOver = (mode: Prefill["mode"]) => (row: number, name: string, query: string, grams: string) =>
+    setPrefill((p) => ({ mode, name, query, grams, row, id: (p?.id ?? 0) + 1 }));
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the page
     try {
-      // Targets are optional here: without them the diary still shows.
-      const [d, t] = await Promise.all([
+      // Targets and recent foods are optional here: without them the diary still shows.
+      const [d, t, r] = await Promise.all([
         api.getMealDay(picked || undefined),
         api.getTodayTargets().catch(() => null),
+        api.recentFoods().catch(() => []),
       ]);
       if (id !== request.current) return;
       setDay(d);
       setTargets(t);
+      setRecent(r);
+      if (!picked) setToday(d.day);
       setError(null);
     } catch (e) {
       if (id === request.current) setError(failure(e));
@@ -71,31 +97,92 @@ export function FoodPage() {
     void load();
   }, [load]);
 
+  /** Another day: what was open belongs to the day left. */
+  function show(next: string) {
+    setPicked(next === today ? "" : next);
+    recognise(null);
+    setEditing(null);
+    setDone(null);
+  }
+
+  function recognise(photoId: string | null) {
+    setRecognising(photoId);
+    setAddedRows([]);
+    setPrefill(null);
+  }
+
+  async function uploaded(photo: Photo) {
+    setPhotoVersion((v) => v + 1);
+    recognise(photo.id);
+  }
+
   async function remove(entry: MealEntry) {
+    setDone(null);
     try {
       await api.deleteMeal(entry.id);
+      setDone(({ t }) => t.food.entryDeleted(entry.name));
+      title.current?.focus(); // the entry and its button are gone
       await load();
     } catch (e) {
       setError(failure(e));
     }
   }
 
-  const isToday = !picked || picked === targets?.day;
-  const canRecognise = isToday && status?.enabled === true;
+  function closeEdit(entry: MealEntry) {
+    focusEdit.current = entry.id;
+    setEditing(null);
+  }
+
+  const isToday = !picked || picked === today;
+  const current = picked || day?.day || "";
+  const oldest = today && daysBefore(today, DAYS_BACK);
+  const canAdd = isToday || (today !== null && oldest !== null && picked >= oldest && picked < today);
+  const canRecognise = canAdd && status?.enabled === true;
+
+  /** Logs a food on the day shown. */
+  const log = (entry: NewEntry) => api.logMeal(isToday ? entry : { ...entry, day: picked });
 
   return (
     <main className="stack">
       <section className="card" aria-labelledby="food-title">
-        <h1 id="food-title">{t.food.title}</h1>
-        <label className="inline-label">
-          {t.food.day}
-          <input
-            type="date"
-            value={picked || day?.day || ""}
-            max={targets?.day}
-            onChange={(e) => setPicked(e.target.value)}
-          />
-        </label>
+        <h1 id="food-title" ref={title} tabIndex={-1}>
+          {t.food.title}
+        </h1>
+        <div className="day-nav">
+          <button
+            type="button"
+            className="secondary"
+            aria-label={t.food.previousDay}
+            disabled={!current || current === oldest}
+            onClick={() => show(daysBefore(current, 1))}
+          >
+            <span aria-hidden="true">‹</span>
+          </button>
+          <label>
+            <span className="visually-hidden">{t.food.day}</span>
+            <input
+              type="date"
+              value={current}
+              min={oldest ?? undefined}
+              max={today ?? undefined}
+              onChange={(e) => show(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            aria-label={t.food.nextDay}
+            disabled={isToday || !current}
+            onClick={() => show(daysBefore(current, -1))}
+          >
+            <span aria-hidden="true">›</span>
+          </button>
+          {!isToday && (
+            <button type="button" className="ghost" onClick={() => show("")}>
+              {t.food.today}
+            </button>
+          )}
+        </div>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -105,44 +192,116 @@ export function FoodPage() {
           !error && <p className="muted">{t.loading}</p>
         ) : (
           <>
-            <Totals day={day} targets={isToday ? targets : null} />
-            {MEALS.map((meal) => {
-              const entries = day.entries.filter((e) => e.meal === meal);
+            <DayTotals eaten={day.totals} targets={targets} />
+            {!isToday && targets && <p className="muted small">{t.food.todaysTargets}</p>}
+            {isToday && canRecognise && (
+              <div className="photo-start">
+                <PhotoUpload
+                  kind="meal"
+                  label={t.recognition.start}
+                  className=""
+                  icon={<CameraIcon />}
+                  onUploaded={uploaded}
+                />
+                <p className="muted small">{t.recognition.startHint}</p>
+              </div>
+            )}
+            {recognising && canRecognise && (
+              <PhotoRecognition
+                key={recognising}
+                photoId={recognising}
+                recipient={status.provider_label}
+                meal={meal}
+                onMeal={setMeal}
+                addedRows={addedRows}
+                onAdd={async (row, entry) => {
+                  await log(entry);
+                  setAddedRows((rows) => [...rows, row]);
+                }}
+                onAdded={(count) => {
+                  setDone(({ t }) => t.food.entriesAdded(count));
+                  return load();
+                }}
+                onFind={handOver("search")}
+                onType={handOver("manual")}
+                onClose={() => recognise(null)}
+              />
+            )}
+            <p role="status" className={done ? "notice" : "visually-hidden"}>
+              {done}
+            </p>
+            {MEALS.map((slot) => {
+              const entries = day.entries.filter((e) => e.meal === slot);
               if (entries.length === 0) return null;
               return (
-                <div key={meal}>
-                  <h2>{s.mealLabel[meal]}</h2>
+                <div key={slot}>
+                  <h2>{s.mealLabel[slot]}</h2>
                   <ul className="entries">
-                    {entries.map((e) => (
-                      <li key={e.id}>
-                        <span>
-                          {e.name}{" "}
-                          <span className="muted">
-                            · {formatNumber(e.grams, locale)} {t.units.g} · {formatNumber(Math.round(e.kcal), locale)}{" "}
-                            {t.units.kcal}
+                    {entries.map((e) =>
+                      editing === e.id ? (
+                        <li key={e.id}>
+                          <EditEntry
+                            entry={e}
+                            onSaved={async () => {
+                              await load();
+                              closeEdit(e);
+                              setDone(({ t }) => t.food.entrySaved);
+                            }}
+                            onCancel={() => closeEdit(e)}
+                          />
+                        </li>
+                      ) : (
+                        <li key={e.id}>
+                          <span>
+                            {e.name}{" "}
+                            <span className="muted">
+                              · {formatNumber(e.grams, locale)} {t.units.g} · {formatNumber(Math.round(e.kcal), locale)}{" "}
+                              {t.units.kcal}
+                            </span>
                           </span>
-                        </span>
-                        <button
-                          type="button"
-                          className="link"
-                          aria-label={t.food.deleteEntry(e.name)}
-                          onClick={() => void remove(e)}
-                        >
-                          {t.delete}
-                        </button>
-                      </li>
-                    ))}
+                          <span className="entry-actions">
+                            <button
+                              type="button"
+                              className="link"
+                              aria-label={t.food.editEntry(e.name)}
+                              ref={(button) => {
+                                if (button && focusEdit.current === e.id) {
+                                  focusEdit.current = null;
+                                  button.focus();
+                                }
+                              }}
+                              onClick={() => {
+                                setDone(null);
+                                setEditing(e.id);
+                              }}
+                            >
+                              {t.food.edit}
+                            </button>
+                            <button
+                              type="button"
+                              className="link"
+                              aria-label={t.food.deleteEntry(e.name)}
+                              onClick={() => void remove(e)}
+                            >
+                              {t.delete}
+                            </button>
+                          </span>
+                        </li>
+                      ),
+                    )}
                   </ul>
                 </div>
               );
             })}
             {day.entries.length === 0 && <p className="muted">{t.food.nothing}</p>}
+            {!canAdd && <p className="muted">{t.food.outOfRange}</p>}
             <h2>{t.food.mealPhotos}</h2>
             <PhotoStrip
               kind="meal"
               title={t.food.mealPhotos}
               range={{ from: day.day, to: day.day }}
               canAdd={isToday}
+              version={photoVersion}
               action={
                 canRecognise
                   ? (photo, n) => (
@@ -151,10 +310,8 @@ export function FoodPage() {
                         className="link"
                         aria-label={t.recognition.recogniseEntry(n)}
                         onClick={() => {
-                          if (photo.id === recognising) return; // its panel is open already
-                          setRecognising(photo.id);
-                          setAddedRows([]);
-                          setPrefill(null);
+                          // Its panel is open already: keep it as it is.
+                          if (photo.id !== recognising) recognise(photo.id);
                         }}
                       >
                         {t.recognition.recognise}
@@ -163,24 +320,22 @@ export function FoodPage() {
                   : undefined
               }
             />
-            {recognising && canRecognise && (
-              <PhotoRecognition
-                key={recognising}
-                photoId={recognising}
-                recipient={status.provider_label}
-                addedRows={addedRows}
-                onFind={handOver("search")}
-                onType={handOver("manual")}
-                onClose={() => setRecognising(null)}
-              />
-            )}
             <p className="muted small">{t.food.photosNote}</p>
           </>
         )}
       </section>
-      {isToday && (
+      {canAdd && (
         <AddFood
-          onAdded={load}
+          key={picked}
+          title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
+          meal={meal}
+          onMeal={setMeal}
+          recent={recent}
+          log={log}
+          onAdded={() => {
+            setDone(({ t }) => t.food.entriesAdded(1));
+            return load();
+          }}
           prefill={prefill}
           onPrefillAdded={(row) => setAddedRows((rows) => [...rows, row])}
         />
@@ -189,51 +344,29 @@ export function FoodPage() {
   );
 }
 
-function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | null }) {
-  const { t, s, locale } = useI18n();
-  const rows = [
-    { key: "kcal" as const, label: t.food.calories, unit: t.units.kcal },
-    ...MACROS.map((m) => ({ key: m.key, label: s.macroLabels[m.key], unit: t.units.g })),
-  ];
-  return (
-    <dl className="totals">
-      {rows.map((r) => {
-        const eaten = day.totals[r.key];
-        const target = targets?.[r.key];
-        return (
-          <div key={r.key}>
-            <dt>{r.label}</dt>
-            <dd>
-              {formatNumber(Math.round(eaten), locale)}
-              {target ? ` / ${formatNumber(target, locale)}` : ""} {r.unit}
-              {target ? (
-                <progress
-                  max={target}
-                  value={Math.min(eaten, target)}
-                  aria-label={t.food.eatenOfTarget(r.label)}
-                />
-              ) : null}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  );
-}
-
 function AddFood({
+  title,
+  meal,
+  onMeal,
+  recent,
+  log,
   onAdded,
   prefill,
   onPrefillAdded,
 }: {
+  title: string;
+  meal: Meal;
+  onMeal: (meal: Meal) => void;
+  /** Foods used lately, to add again as they were. */
+  recent: readonly MealEntry[];
+  log: (entry: NewEntry) => Promise<unknown>;
   onAdded: () => Promise<void>;
   prefill: Prefill | null;
   /** The food logged after a hand-over is that recognised food (its `row`), unless the user
-   * cancelled, scanned a barcode or searched for something else in between. */
+   * cancelled, scanned a barcode, searched for or typed in something else in between. */
   onPrefillAdded: (row: number) => void;
 }) {
-  const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   // Open Food Facts not reached or not answering: always our own text, never the browser's.
   const lookup = async <T,>(action: () => Promise<T>) => {
     try {
@@ -242,13 +375,13 @@ function AddFood({
       throw new LocalizedError(({ t }) => t.food.searchUnavailable);
     }
   };
-  const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
   const [query, setQuery] = useState("");
   const [barcode, setBarcode] = useState("");
-  const [results, setResults] = useState<Food[] | null>(null);
-  const [food, setFood] = useState<Food | null>(null);
+  const [results, setResults] = useState<Choice[] | null>(null);
+  const [food, setFood] = useState<Choice | null>(null);
   const [grams, setGrams] = useState("100");
-  const [manual, setManual] = useState(false);
+  /** The typed-in form is open, empty or with a recognised food's name and grams. */
+  const [manual, setManual] = useState<{ name: string; grams: string } | "empty" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
 
@@ -269,21 +402,31 @@ function AddFood({
   const find = (text: string) =>
     run(async () => {
       setFood(null);
-      setResults(await lookup(() => searchFoods(text, fetch)));
+      const common: Choice[] = searchFoodTable(text).map((f) => ({
+        name: f.name[locale],
+        brand: null,
+        barcode: null,
+        per100g: f.per100g,
+      }));
+      setResults(common.length > 0 ? common : null); // at once, and also when Open Food Facts is down
+      const products = await lookup(() => searchFoods(text, fetch));
+      setResults([...common, ...products]);
     });
 
   const search = (event: FormEvent) => {
     event.preventDefault();
     if (!query.trim()) return;
-    if (query.trim() !== prefill?.name) waiting.current = null; // another food than the one handed over
+    if (query.trim() !== prefill?.query) waiting.current = null; // another food than the one handed over
     void find(query);
   };
 
   // A recognised food: search for its name, or open the typed-in form with name and grams.
   const handled = useRef<number | null>(null);
   const waiting = useRef<number | null>(null); // the recognised food handed over and not logged yet
-  const logged = async () => {
-    if (waiting.current !== null) onPrefillAdded(waiting.current);
+  const logged = async (typedName?: string) => {
+    // Typed in after a search: only under the name handed over is it that food.
+    const other = prefill?.mode === "search" && typedName !== undefined && typedName !== prefill.name;
+    if (waiting.current !== null && !other) onPrefillAdded(waiting.current);
     waiting.current = null;
     await onAdded();
   };
@@ -294,11 +437,11 @@ function AddFood({
     handled.current = prefill.id;
     if (parseGrams(prefill.grams) !== null) setGrams(prefill.grams);
     if (prefill.mode === "manual") {
-      setManual(true);
+      setManual({ name: prefill.name, grams: prefill.grams });
     } else {
-      setManual(false);
-      setQuery(prefill.name);
-      void find(prefill.name);
+      setManual(null);
+      setQuery(prefill.query);
+      void find(prefill.query);
     }
     section.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }, [prefill]); // only a new hand-over counts (`find` changes every render)
@@ -321,13 +464,14 @@ function AddFood({
     const g = parseGrams(grams);
     if (!food || g === null) return setError(({ t }) => t.food.gramsError);
     void run(async () => {
-      await api.logMeal({
+      await log({
         meal,
         name: food.name,
         grams: g,
         ...portion(food.per100g, g),
-        source: "open_food_facts",
-        barcode: food.barcode,
+        ...(food.barcode === null
+          ? { source: "food_table" as const }
+          : { source: "open_food_facts" as const, barcode: food.barcode }),
       });
       setFood(null);
       setResults(null);
@@ -337,15 +481,22 @@ function AddFood({
     });
   };
 
+  const addAgain = (entry: MealEntry) =>
+    void run(async () => {
+      const { name, grams, kcal, protein_g, carbs_g, fat_g, source, barcode } = entry;
+      await log({ meal, name, grams, kcal, protein_g, carbs_g, fat_g, source, barcode });
+      await onAdded();
+    });
+
   const g = parseGrams(grams);
   const preview = food && g !== null ? portion(food.per100g, g) : null;
 
   return (
     <section className="card" aria-labelledby="add-food-title" ref={section}>
-      <h2 id="add-food-title">{t.food.add}</h2>
+      <h2 id="add-food-title">{title}</h2>
       <label>
         {t.food.meal}
-        <select value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>
+        <select value={meal} onChange={(e) => onMeal(e.target.value as Meal)}>
           {MEALS.map((m) => (
             <option key={m} value={m}>
               {s.mealLabel[m]}
@@ -360,20 +511,41 @@ function AddFood({
       )}
       {manual ? (
         <ManualFood
-          key={prefill?.mode === "manual" ? prefill.id : 0}
-          initial={prefill?.mode === "manual" ? prefill : undefined}
+          key={prefill?.id ?? 0}
+          initial={manual === "empty" ? undefined : manual}
           meal={meal}
-          onDone={async () => {
-            setManual(false);
-            await logged();
+          log={log}
+          onDone={async (name) => {
+            setManual(null);
+            await logged(name);
           }}
           onCancel={() => {
             waiting.current = null;
-            setManual(false);
+            setManual(null);
           }}
         />
       ) : (
         <>
+          {recent.length > 0 && (
+            <div className="recent" role="group" aria-labelledby="recent-title">
+              <h3 id="recent-title">{t.food.recent}</h3>
+              <ul>
+                {recent.map((f) => (
+                  <li key={f.id}>
+                    <button
+                      type="button"
+                      className="chip"
+                      disabled={busy}
+                      aria-label={t.food.addRecent(f.name, formatNumber(f.grams, locale), s.mealLabel[meal])}
+                      onClick={() => addAgain(f)}
+                    >
+                      + {f.name} · {formatNumber(f.grams, locale)} {t.units.g}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <form className="inline" onSubmit={search} aria-label={t.food.searchForm}>
             <label>
               {t.food.search}
@@ -400,11 +572,11 @@ function AddFood({
             <ul className="entries" aria-label={t.food.results}>
               {results.length === 0 && <li className="muted">{t.food.noMatch}</li>}
               {results.map((f) => (
-                <li key={f.barcode}>
+                <li key={f.barcode ?? f.name}>
                   <span>
                     {f.name}{" "}
                     <span className="muted">
-                      {f.brand ? `· ${f.brand} ` : ""}· {Math.round(f.per100g.kcal)} {t.food.per100g}
+                      · {f.barcode === null ? `${t.food.common} ` : f.brand ? `${f.brand} ` : ""}· {Math.round(f.per100g.kcal)} {t.food.per100g}
                     </span>
                   </span>
                   <button
@@ -442,10 +614,13 @@ function AddFood({
               </button>
             </form>
           )}
-          <button type="button" className="link" onClick={() => setManual(true)}>
+          <button type="button" className="link" onClick={() => setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty")}
+          >
             {t.food.typeInstead}
           </button>
-          <p className="muted small">{s.offAttribution}</p>
+          <p className="muted small">
+            {t.food.tableSource} {s.offAttribution}
+          </p>
         </>
       )}
     </section>
@@ -455,16 +630,17 @@ function AddFood({
 function ManualFood({
   initial,
   meal,
+  log,
   onDone,
   onCancel,
 }: {
   /** A recognised food's name and grams. */
   initial?: { name: string; grams: string } | undefined;
   meal: Meal;
-  onDone: () => Promise<void>;
+  log: (entry: NewEntry) => Promise<unknown>;
+  onDone: (name: string) => Promise<void>;
   onCancel: () => void;
 }) {
-  const { api } = useSession();
   const { t, s } = useI18n();
   const [fields, setFields] = useState({
     name: initial?.name ?? "",
@@ -492,13 +668,13 @@ function ManualFood({
     setBusy(true);
     setError(null);
     try {
-      await api.logMeal({
+      await log({
         meal,
         name: fields.name.trim(),
         grams,
         ...(values as Record<keyof typeof values, number>),
       });
-      await onDone();
+      await onDone(fields.name.trim());
     } catch (e) {
       setError(failure(e));
     } finally {

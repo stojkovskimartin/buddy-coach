@@ -1,28 +1,29 @@
-import type { NutritionTargets } from "@buddy/api-client";
-import { MACROS, formatNumber } from "@buddy/shared";
+import type { MealDay, NutritionTargets } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, type TextPick } from "../i18n";
 import { useSession } from "../lib/session";
+import { DayTotals } from "./DayTotals";
 
 type Load =
   | { state: "loading" }
   | { state: "failed"; error: TextPick }
-  | { state: "ready"; targets: NutritionTargets | null };
+  | { state: "ready"; targets: NutritionTargets | null; day: MealDay | null };
 
-/** Today's calorie and macro targets, with the reasons behind them. Reloads when the tab is shown again. */
+/** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown again. */
 export function TargetsCard() {
   const { api } = useSession();
   const i18n = useI18n();
-  const { t, s, locale } = i18n;
+  const { t, s } = i18n;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const request = useRef(0);
 
   const fetchTargets = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
     try {
-      const targets = await api.getTodayTargets();
-      if (id === request.current) setLoad({ state: "ready", targets });
+      // The diary is optional here: without it the targets still show.
+      const [targets, day] = await Promise.all([api.getTodayTargets(), api.getMealDay().catch(() => null)]);
+      if (id === request.current) setLoad({ state: "ready", targets, day });
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
       if (id === request.current)
@@ -60,20 +61,8 @@ export function TargetsCard() {
     const targets = load.targets;
     body = (
       <>
-        <p className="kcal">
-          <strong>{formatNumber(targets.kcal, locale)}</strong> {t.units.kcal}
-          <span className="muted"> · {s.energyGoalText[targets.goal]}</span>
-        </p>
-        <dl className="macros">
-          {MACROS.map((m) => (
-            <div key={m.key}>
-              <dt>{s.macroLabels[m.key]}</dt>
-              <dd>
-                {targets[m.key]} {t.units.g}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <DayTotals eaten={load.day?.totals ?? null} targets={targets} />
+        <p className="muted">{s.energyGoalText[targets.goal]}</p>
         {targets.reasons.length > 0 && (
           <ul className="muted small">
             {targets.reasons.map((r) => (
