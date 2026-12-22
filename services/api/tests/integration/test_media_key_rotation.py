@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
+import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -310,19 +313,42 @@ async def test_what_was_written_while_the_key_had_the_wrong_id_is_not_lost(
     assert "Everything is under the current key" in report
 
 
+@pytest.mark.parametrize("first_id", [1, 2], ids=["ids swapped", "second rotation, ids copied"])
 async def test_a_file_under_the_current_id_but_the_previous_key_is_not_already_done(
-    server: Server, job: Callable[..., Any]
+    app: FastAPI, server: Server, job: Callable[..., Any], first_id: int
 ) -> None:
-    """The two ids swapped by mistake: what the previous key wrote names the current id."""
-    old = server({"media_key": DEV_MEDIA_KEY, "media_key_id": 2})
+    """What the previous key wrote names the id the current key has now: photos and secrets are
+    repaired, and the recovery codes, which cannot be, count as the previous key's."""
+    new_key: dict[str, Any] = {"media_key": PRODUCTION_MEDIA_KEY, "media_key_id": first_id}
+    both = {
+        **new_key,
+        "media_key_previous": DEV_MEDIA_KEY,
+        "media_key_previous_id": 3 - first_id,
+    }
+    old = server({"media_key": DEV_MEDIA_KEY, "media_key_id": first_id})
     headers = await register_and_login(old)
     await _photo(old, headers)
-    await enable_totp(old, headers)
+    secret, codes = await enable_totp(old, headers)
 
-    report, ok = await job("rotate-media-key", DURING)
+    report, ok = await job("rotate-media-key", both)
     assert ok
     assert "2 reencrypted, 0 already" in report
     assert "1 resealed, 0 already" in report
+    assert "STILL NEEDED: recovery codes of 1 account(s)" in report
+    report, ok = await job("rotate-media-key", both)
+    assert ok
+    assert "0 resealed, 1 already" in report
+    assert "STILL NEEDED: recovery codes of 1 account(s)" in report
+    assert (await _login(server(both), "recovery_code", codes[0])).status_code == 200
+
+    # The previous key removed all the same: a problem, never a wrong code.
+    report, ok = await job("rotate-media-key", new_key)
+    assert not ok
+    assert "1 missing key" in report
+    assert "PROBLEM" in report
+    with pytest.raises(UnsealError):
+        await _login(server(new_key), "recovery_code", codes[1])
+    assert await _app_code_works(app, server(new_key), secret)
 
 
 async def test_codes_are_not_dropped_before_the_app_secret_is_resealed(
@@ -344,7 +370,7 @@ async def test_codes_are_not_dropped_when_the_id_line_is_lost_after_a_rotation(
     new = server(AFTER)
     _, codes = await enable_totp(new, await register_and_login(new))
 
-    for _ in range(2):  # also after the job has re-sealed the secret under the wrong id
+    for _ in range(2):  # also after the job
         report, ok = await job("drop-old-recovery-codes", SWAPPED)
         assert not ok
         assert "0 removed, 1 account(s) skipped" in report
@@ -352,19 +378,93 @@ async def test_codes_are_not_dropped_when_the_id_line_is_lost_after_a_rotation(
     assert (await _login(server(AFTER), "recovery_code", codes[0])).status_code == 200
 
 
+async def test_a_lost_id_line_is_named_and_changes_no_secret(
+    app: FastAPI, server: Server, job: Callable[..., Any]
+) -> None:
+    new = server(AFTER)
+    secret, _ = await enable_totp(new, await register_and_login(new))
+
+    async def sealed() -> bytes:
+        async with app.state.db.engine.begin() as conn:
+            found = await conn.execute(text("SELECT secret_sealed FROM identity_totp"))
+            return bytes(found.scalar_one())
+
+    before = await sealed()
+    report, ok = await job("rotate-media-key", SWAPPED)
+    assert not ok
+    assert "0 resealed, 0 already, 0 unreadable, 1 wrong id" in report
+    assert "Put the right BUDDY_MEDIA_KEY_ID back" in report
+    assert report.endswith("Remove no key until this is solved.")
+    assert await sealed() == before
+
+    assert (await job("rotate-media-key", AFTER))[1]
+    assert await _app_code_works(app, server(AFTER), secret)
+
+
+async def _damage_one(client: httpx.AsyncClient, root: Path) -> tuple[Path, str]:
+    """One of two files of a new photo changed by a bit; its path and the photo's id."""
+    photo = await _photo(client, await register_and_login(client))
+    path, data = next(iter(_files(root).items()))
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    return path, photo
+
+
 async def test_one_unreadable_photo_is_a_problem(
     server: Server, job: Callable[..., Any], tmp_path: Path
 ) -> None:
-    old = server(BEFORE)
-    await _photo(old, await register_and_login(old))
-    path, data = next(iter(_files(tmp_path).items()))
-    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    await _damage_one(server(BEFORE), tmp_path)
 
     for command in ("rotate-media-key", "encrypt-photos"):
         report, ok = await job(command, BEFORE)
         assert not ok
         assert "1 already, 0 skipped, 1 unreadable" in report
         assert "PROBLEM" in report
+    assert "the new version is already running" in report  # encrypt-photos, in a deploy
+
+    # The verdict on the previous key comes with the problem.
+    report, ok = await job("rotate-media-key", DURING)
+    assert not ok
+    assert "PROBLEM" in report
+    assert "Apart from the unreadable photo files, nothing needs a previous key" in report
+    await enable_totp(server(BEFORE), await register_and_login(server(BEFORE), "b@example.com"))
+    report, ok = await job("rotate-media-key", DURING)
+    assert not ok
+    assert "PROBLEM" in report
+    assert "STILL NEEDED: recovery codes of 1 account(s)" in report
+
+
+async def test_the_command_names_an_unreadable_photo_on_stderr(
+    server: Server, database_url: str, tmp_path: Path
+) -> None:
+    path, photo = await _damage_one(server(BEFORE), tmp_path)
+    settings = make_settings()
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "buddy_coach.maintenance",
+        "rotate-media-key",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env={
+            **os.environ,
+            "BUDDY_ENVIRONMENT": "test",
+            "BUDDY_DATABASE_URL": database_url,
+            "BUDDY_JWT_SECRET": settings.jwt_secret.get_secret_value(),
+            "BUDDY_MEDIA_KEY": DEV_MEDIA_KEY,
+            "BUDDY_MEDIA_DIR": str(tmp_path),
+        },
+    )
+    out, err = await process.communicate()
+    assert process.returncode == 1
+    assert b"PROBLEM" in out
+    assert photo.encode() not in out
+    [line] = err.decode().strip().splitlines()
+    logged = json.loads(line)
+    assert (logged["msg"], logged["user_id"], logged["photo_id"]) == (
+        "photo_unreadable",
+        path.parent.name,
+        photo,
+    )
 
 
 async def test_a_pending_enrolment_survives_the_rotation(

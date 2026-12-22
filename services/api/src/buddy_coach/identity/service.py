@@ -740,21 +740,33 @@ class IdentityService:
 
     async def reseal_totp_secrets(self) -> Counter[str]:
         """Bring every authenticator secret to the current media key (ADR-0020), one account per
-        transaction with its row locked. Returns counts: ``resealed``, ``already`` and
-        ``unreadable`` (opens with no configured key; left as it is). Safe to repeat."""
+        transaction with its row locked. Returns counts: ``resealed``, ``already``,
+        ``unreadable`` (opens with no configured key) and ``wrong_id`` (no previous key is
+        configured, but the secret names another id than the current key that opens it: the id
+        setting is wrong); the last two are left as they are. Safe to repeat.
+
+        A secret that names the current id but was sealed by the previous key shows that this id
+        was reused or swapped. The account's recovery codes cannot tell, so they get the id of
+        the key that opened the secret; else they would count as done and stop working with the
+        previous key."""
         counts: Counter[str] = Counter()
+        current = self._totp_keys.current_id
         for user_id in await self._repo.totp_user_ids():
             factor = await self._repo.get_totp(user_id)
             if factor is not None:  # else turned off in the meantime
                 sealed = factor.secret_sealed
                 try:
-                    secret = unseal(self._totp_keys, sealed, user_id.bytes)
+                    opened_by, secret = unseal_with_id(self._totp_keys, sealed, user_id.bytes)
                 except UnsealError:
                     counts["unreadable"] += 1
                 else:
-                    if self._sealed_with_current_key(user_id, sealed):
+                    if sealed[0] == opened_by == current:
                         counts["already"] += 1
+                    elif len(self._totp_keys.keys) == 1:
+                        counts["wrong_id"] += 1
                     else:
+                        if sealed[0] == current:
+                            await self._repo.relabel_recovery_codes(user_id, current, opened_by)
                         factor.secret_sealed = seal(self._totp_keys, secret, user_id.bytes)
                         counts["resealed"] += 1
             await self._session.commit()

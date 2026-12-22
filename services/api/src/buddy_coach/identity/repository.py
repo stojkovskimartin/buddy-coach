@@ -241,6 +241,14 @@ class IdentityRepository:
             accounts.setdefault(key_id, set()).add(user_id)
         return accounts
 
+    async def relabel_recovery_codes(self, user_id: uuid.UUID, wrong_id: int, key_id: int) -> None:
+        """Correct the media key id on the user's recovery codes that name ``wrong_id``."""
+        await self._session.execute(
+            update(RecoveryCode)
+            .where(RecoveryCode.user_id == user_id, RecoveryCode.key_id == wrong_id)
+            .values(key_id=key_id)
+        )
+
     async def delete_recovery_codes_under(self, user_id: uuid.UUID, key_id: int) -> int:
         """Delete the user's recovery codes made with this media key; returns how many."""
         result = await self._session.execute(

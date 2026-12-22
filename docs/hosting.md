@@ -447,8 +447,10 @@ key ids, and check that last night's backup exists.
 1. Generate a new key: `python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"`.
    Save it in the password manager and on paper next to the old one, each with its id (the first
    key has id 1). **Keep the old key.**
-2. In `infra/production/.env`, move the old key to the previous settings and put in the new one
-   with the next id. A key never keeps the id of another key:
+2. In `infra/production/.env`, move the old key to the previous settings **with the id it has
+   now** (`BUDDY_MEDIA_KEY_ID`, or 1 if that line is not there), and put in the new key **with the
+   next unused id**, one that no key ever had. The 2 and 1 below are only the
+   example of the first rotation; the second one has 3 and 2:
    ```
    BUDDY_MEDIA_KEY=<new key>
    BUDDY_MEDIA_KEY_ID=2
@@ -461,26 +463,53 @@ key ids, and check that last night's backup exists.
    c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
    $c exec -T api python -m buddy_coach.maintenance rotate-media-key
    ```
-4. Its last line says what to do:
+4. Its last lines say what to do (a "PROBLEM" comes first, then what is known about the previous
+   key):
    - "Nothing needs the previous key any more": go on with step 5.
    - "STILL NEEDED: recovery codes of N account(s)": those codes cannot be converted. Keep the
      previous key and run the job again later; the number falls as users use up their codes or
-     make new ones in the settings. To finish now (for example after a leak), delete the
+     make new ones in the settings. N may include codes made with the new key while it had a wrong
+     id: they work, but cannot be told apart. To finish now (for example after a leak), delete the
      remaining old codes: `$c exec -T api python -m buddy_coach.maintenance drop-old-recovery-codes`.
      It skips accounts whose authenticator secret is not under the new key yet, so run it only
-     after `rotate-media-key` and with the previous key still in `.env`. Tell those users to make new ones: they still log in with their app, but without codes a
-     lost phone means the 7-day recovery. Then run `rotate-media-key` again.
-   - "PROBLEM": something opens with no configured key, or recovery codes name an id that is not
-     configured (`missing key`). Remove nothing. Compare the keys and ids in `.env` with the
+     after `rotate-media-key` and with the previous key still in `.env`. Tell
+     those users to make new ones: they still log in with their app, but without codes a lost phone
+     means the 7-day recovery. Then run `rotate-media-key` again.
+   - "PROBLEM: ... name another id": the `BUDDY_MEDIA_KEY_ID` line was lost or changed. Put back
+     the id this key has in the password manager, `deploy.sh`, and run the job again. If that id is
+     already set, secrets were written while it was not: set the previous key and its id again
+     (step 2) and run the job, which corrects them.
+   - "PROBLEM: ... open with no configured key": this also means recovery codes that name an id
+     that is not configured (`missing key`). Remove nothing. Compare the keys and ids in `.env` with the
      password manager, fix them, `deploy.sh`, and run the job again. A key that was in use for a
      while under a wrong id is no loss: the job finds the right key among the two and corrects the
      id. If a third key was ever in `.env`, what it wrote needs that key: set it as the previous
      one with an id of its own, run the job, then put the real previous key back. Only when every
-     key ever used has been tried is a photo file that stays `unreadable` damaged; the API's log
-     names it when it is opened (`photo_unreadable`), and a backup may hold a good copy.
+     key ever used has been tried is a photo file that stays `unreadable` damaged.
+   - A damaged photo file: the job prints a line `photo_unreadable` with its `user_id`, `photo_id`
+     and `size` (`full` or `thumb`). Get a good copy from a backup from before the damage: open the
+     backup as in "Real disaster" (step 11), but take only this file out of `photos.tar`, and copy
+     it to the server. The file is `<user_id>/<photo_id>.jpg`, for `thumb`
+     `<user_id>/<photo_id>_thumb.jpg`. A copy from before the rotation needs the previous key, so
+     do this while it is still in `.env`:
+     ```bash
+     tar -xf photos.tar ./<user_id>/<photo_id>.jpg     # laptop; then scp the file to the server
+     $c exec -T api sh -c 'cat > /app/media/<user_id>/<photo_id>.jpg' < <photo_id>.jpg   # server
+     ```
+     If no backup has a good copy, delete the photo (its record and both files; it cannot be
+     undone):
+     ```bash
+     $c exec -T db psql -U buddy -d buddy -c "DELETE FROM media_photos WHERE id = '<photo_id>'"
+     $c exec -T api rm -f /app/media/<user_id>/<photo_id>.jpg /app/media/<user_id>/<photo_id>_thumb.jpg
+     ```
+     Run the job again. Once it reports no problem and nothing needs the previous key, step 5 may
+     go on. While a damaged file is still there, step 5 may go on too if the last line says "Apart
+     from the unreadable photo files, nothing needs a previous key" and you have confirmed that
+     every unreadable file is damaged; the job and each deploy then keep ending with "PROBLEM".
 5. Delete `BUDDY_MEDIA_KEY_PREVIOUS` and `BUDDY_MEDIA_KEY_PREVIOUS_ID` from `.env`, but **keep
-   `BUDDY_MEDIA_KEY_ID=2`**. Run `deploy.sh` and `rotate-media-key` once more: it must say
-   "Everything is under the current key". If it reports a problem, put the previous key back with
+   `BUDDY_MEDIA_KEY_ID`** with the new key's id. Run `deploy.sh` and `rotate-media-key` once more: it must say
+   "Everything is under the current key" (with confirmed damaged files still there: the same
+   "Apart from ..." line as before). If it reports any other problem, put the previous key back with
    its id, check that `BUDDY_MEDIA_KEY_ID` is still there, and go back to step 3.
 6. After the next nightly backup run the restore drill (step 11) with the new key. Keep the old
    key in the password manager for two months: older backups need it.

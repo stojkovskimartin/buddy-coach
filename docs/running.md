@@ -169,7 +169,8 @@ The server runs `encrypt-photos` on every deploy and the others every night
   unreadable.
 - `rotate-media-key` does the same, re-seals the authenticator secrets with the current media key
   and says whether anything still needs the previous one; exits with 1 when something opens with
-  no configured key. Safe to repeat.
+  no configured key or the current id is wrong. Safe to repeat. Both name an unreadable photo file
+  on stderr (`photo_unreadable`, user and photo ids).
 - `drop-old-recovery-codes` deletes the recovery codes made with the previous media key, to finish
   a rotation; accounts whose authenticator secret is not under the current key yet are skipped,
   and it exits with 1 then.

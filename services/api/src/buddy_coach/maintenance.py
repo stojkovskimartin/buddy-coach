@@ -23,13 +23,15 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   finish a rotation without waiting for their owners (docs/hosting.md). Skips accounts whose
   authenticator secret is not under the current key yet, and exits with 1 then.
 
-They print only counts: no ids, no content.
+They print only counts, no content; a photo file that does not open is logged to stderr with its
+user and photo ids.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import sys
 import uuid
 from collections import Counter
@@ -44,6 +46,7 @@ from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import Clock, get_clock
 from buddy_coach.core.events import InProcessEventBus
+from buddy_coach.core.logging import configure_logging
 from buddy_coach.core.security import media_keyring
 from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
 from buddy_coach.identity.service import IdentityService
@@ -52,6 +55,8 @@ from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
 from buddy_coach.models_registry import Base
 from buddy_coach.profile.service import ProfileService
+
+logger = logging.getLogger(__name__)
 
 COMMANDS = (
     "purge-photos",
@@ -67,7 +72,12 @@ COMMANDS = (
 PHOTO_OUTCOMES = ("encrypted", "reencrypted", "already", "skipped", "unreadable")
 KEY_PROBLEM = (
     "PROBLEM: some of these open with no configured key. If a media key or its id was removed or "
-    'changed, put it back, and remove no key (docs/hosting.md, "Changing the media key").'
+    'changed, put it back, and remove no key (docs/hosting.md, "Changing the media key", step 4).'
+)
+ID_PROBLEM = (
+    "PROBLEM: authenticator secrets open with the current key but name another id. Put the right "
+    "BUDDY_MEDIA_KEY_ID back; they were left as they are "
+    '(docs/hosting.md, "Changing the media key", step 4).'
 )
 
 
@@ -197,6 +207,11 @@ async def encrypt_photos(
                 user_id, photo_id, size, partial(has_record, user_id, photo_id)
             )
             counts["skipped" if outcome == "gone" else outcome] += 1
+            if outcome == "unreadable":
+                logger.error(
+                    "photo_unreadable",
+                    extra={"user_id": str(user_id), "photo_id": str(photo_id), "size": size},
+                )
     return counts
 
 
@@ -210,7 +225,7 @@ async def rotate_media_key(
     """Bring photo files and authenticator secrets to the current media key; recovery codes are
     HMACs and stay under the key they were made with. Returns the report, whose last line says
     whether the previous key is still needed, and False when something opens with no configured
-    key (a key removed too early, or changed without a new id)."""
+    key (a key removed too early, or a damaged photo) or the current id is wrong."""
     photos = await encrypt_photos(settings, database, storage)
     async with database.session_factory() as session:
         accounts = IdentityService(session, settings, InProcessEventBus())
@@ -221,25 +236,37 @@ async def rotate_media_key(
     keyless = sum(n for key_id, n in codes.items() if key_id not in {current, previous})
     lines = [
         f"photo files: {_per_outcome(photos, PHOTO_OUTCOMES)}",
-        "authenticator secrets: " + _per_outcome(secrets, ("resealed", "already", "unreadable")),
+        "authenticator secrets: "
+        + _per_outcome(secrets, ("resealed", "already", "unreadable"))
+        + f", {secrets['wrong_id']} wrong id",
         f"accounts with recovery codes: {codes.get(current, 0)} current key, "
         f"{under_previous} previous key, {keyless} missing key",
     ]
-    ok = not (photos["unreadable"] or secrets["unreadable"] or keyless)
-    if not ok:
+    unexplained = secrets["unreadable"] or keyless
+    if photos["unreadable"] or unexplained:
         lines.append(KEY_PROBLEM)
-    elif previous is None:
-        lines.append("Everything is under the current key; no previous key is configured.")
-    elif under_previous:
+    if secrets["wrong_id"]:
+        lines.append(ID_PROBLEM)
+    if under_previous:
         lines.append(
             f"The previous key is STILL NEEDED: recovery codes of {under_previous} account(s). "
             "Keep BUDDY_MEDIA_KEY_PREVIOUS."
         )
+    elif unexplained or secrets["wrong_id"]:
+        lines.append("Remove no key until this is solved.")
+    elif photos["unreadable"]:
+        lines.append(
+            "Apart from the unreadable photo files, nothing needs a previous key. Remove no key "
+            "until they are confirmed damaged (step 4)."
+        )
+    elif previous is None:
+        lines.append("Everything is under the current key; no previous key is configured.")
     else:
         lines.append(
             "Nothing needs the previous key any more: remove BUDDY_MEDIA_KEY_PREVIOUS and "
             "BUDDY_MEDIA_KEY_PREVIOUS_ID."
         )
+    ok = not (photos["unreadable"] or unexplained or secrets["wrong_id"])
     return "\n  ".join(lines), ok
 
 
@@ -272,7 +299,10 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
     async def encrypt() -> tuple[str, bool]:
         counts = await encrypt_photos(settings, database, storage)
         report = _per_outcome(counts, PHOTO_OUTCOMES)
-        return (f"{report}\n  {KEY_PROBLEM}", False) if counts["unreadable"] else (report, True)
+        if counts["unreadable"]:
+            running = "If this ran in a deploy: the new version is already running."
+            return f"{report}\n  {KEY_PROBLEM}\n  {running}", False
+        return report, True
 
     async def drop_codes() -> tuple[str, bool]:
         async with database.session_factory() as session:
@@ -311,6 +341,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=COMMANDS)
     args = parser.parse_args()
+    configure_logging("WARNING", sys.stderr)  # stdout is the report
     report, ok = asyncio.run(_run(args.command, get_settings()))
     print(f"{args.command}: {report}")
     if not ok:

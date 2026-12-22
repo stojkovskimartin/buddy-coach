@@ -22,6 +22,11 @@ holder changes, it must be replaceable without losing photos or locking users ou
 - **The id is a hint, the GCM tag decides:** the named key is tried first, then the other
   configured one. A key changed without a new id labels what it writes with the old id; this way
   that still opens once both keys are configured, and the job corrects the id.
+- **A reused id:** when an account's secret names the current id but the previous key opens it, the
+  job gives the account's recovery codes the previous key's id too, in the same transaction. They
+  carry no proof of their key; left alone they would count as done and later fail as wrong codes.
+  When no previous key is configured and a secret names another id than the current key that opens
+  it, the id setting is wrong: the job changes no secret and asks for the id back.
 - **Photo files** already carry a key id byte (1 so far).
 - **Authenticator secrets** start with a byte that was a format version, always 1, and is part of
   the authenticated data. That byte is the key id: stored secrets open unchanged with id 1, no
