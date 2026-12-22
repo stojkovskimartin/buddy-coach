@@ -19,6 +19,19 @@ MAX_FIT_BYTES = 10 * 1024 * 1024
 EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 """A start before this is an unset watch clock (FIT time 0 is 1989)."""
 
+
+class FitUnreadableError(ValidationFailedError):
+    """The upload is not a FIT file, or a damaged one."""
+
+    code = "fit_unreadable"
+
+
+class FitNoActivityError(ValidationFailedError):
+    """A readable FIT file without an activity (e.g. a course or the watch's settings)."""
+
+    code = "fit_no_activity"
+
+
 _SPORTS = {
     "running": ActivityType.RUNNING,
     "cycling": ActivityType.CYCLING,
@@ -72,11 +85,11 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
     stream = Stream.from_bytes_io(io.BytesIO(data))
     decoder = Decoder(stream)
     if not decoder.is_fit():
-        raise ValidationFailedError("This is not a FIT file.")
+        raise FitUnreadableError("This is not a FIT file.")
     # Only sessions are used: skip the work that expands per-second records.
     messages, errors = decoder.read(expand_components=False, merge_heart_rates=False)
     if errors:
-        raise ValidationFailedError("The FIT file is damaged.")
+        raise FitUnreadableError("The FIT file is damaged.")
     sessions = messages.get("session_mesgs", [])
     if len(sessions) > MAX_IMPORT_BATCH:
         raise ValidationFailedError(f"A FIT file can hold at most {MAX_IMPORT_BATCH} sessions.")
@@ -108,7 +121,5 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
                 f"Session {index + 1} of the FIT file is not plausible."
             ) from exc
     if not workouts:
-        raise ValidationFailedError(
-            "The FIT file holds no activity (only activity files are read)."
-        )
+        raise FitNoActivityError("The FIT file holds no activity (only activity files are read).")
     return workouts

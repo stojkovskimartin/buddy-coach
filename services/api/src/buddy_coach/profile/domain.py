@@ -14,6 +14,18 @@ MIN_WEIGHT_KG = 30.0
 MAX_WEIGHT_KG = 300.0
 
 
+class TargetNotBelowWeightError(ValidationFailedError):
+    """A weight-loss target that is not below the current weight."""
+
+    code = "target_not_below_weight"
+
+
+class TargetNotAboveWeightError(ValidationFailedError):
+    """A weight-gain target that is not above the current weight."""
+
+    code = "target_not_above_weight"
+
+
 class Sex(StrEnum):
     """Sex used for energy-expenditure equations."""
 
@@ -159,9 +171,13 @@ def _validate_weight_goal(spec: GoalSpec, current_weight_kg: float | None) -> No
     if current_weight_kg is None:
         return
     if spec.goal_type is GoalType.LOSE_WEIGHT and target >= current_weight_kg:
-        raise ValidationFailedError("To lose weight, the target must be below your current weight.")
+        raise TargetNotBelowWeightError(
+            "To lose weight, the target must be below your current weight."
+        )
     if spec.goal_type is GoalType.GAIN_WEIGHT and target <= current_weight_kg:
-        raise ValidationFailedError("To gain weight, the target must be above your current weight.")
+        raise TargetNotAboveWeightError(
+            "To gain weight, the target must be above your current weight."
+        )
 
 
 @dataclass(frozen=True, slots=True)

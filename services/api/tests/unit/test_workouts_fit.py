@@ -6,7 +6,12 @@ import pytest
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
-from buddy_coach.workouts.fit import activity_for, workouts_from_fit
+from buddy_coach.workouts.fit import (
+    FitNoActivityError,
+    FitUnreadableError,
+    activity_for,
+    workouts_from_fit,
+)
 from tests.support import FIT_RUN as RUN
 from tests.support import FIT_START as START
 from tests.support import fit_file
@@ -46,11 +51,11 @@ def test_sports_map_with_sub_sports_first_and_other_as_fallback() -> None:
 
 
 def test_other_files_are_refused() -> None:
-    with pytest.raises(ValidationFailedError, match="not a FIT file"):
+    with pytest.raises(FitUnreadableError, match="not a FIT file"):
         workouts_from_fit(b"<gpx></gpx>")
-    with pytest.raises(ValidationFailedError, match="damaged"):
+    with pytest.raises(FitUnreadableError, match="damaged"):
         workouts_from_fit(fit_file(RUN)[:-8])
-    with pytest.raises(ValidationFailedError, match="no activity"):
+    with pytest.raises(FitNoActivityError, match="no activity"):
         workouts_from_fit(fit_file())
     with pytest.raises(ValidationFailedError, match="not plausible"):
         workouts_from_fit(fit_file({**RUN, "avg_heart_rate": 250}))
@@ -66,5 +71,5 @@ def test_too_many_sessions_and_unset_clocks() -> None:
     with pytest.raises(ValidationFailedError, match="at most 500 sessions"):
         workouts_from_fit(fit_file(*[RUN] * 501))
     unset = {**RUN, "start_time": datetime(1989, 12, 31, tzinfo=START.tzinfo)}
-    with pytest.raises(ValidationFailedError, match="no activity"):
+    with pytest.raises(FitNoActivityError, match="no activity"):
         workouts_from_fit(fit_file(unset))

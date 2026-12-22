@@ -80,7 +80,10 @@ async def test_unknown_timezone_is_rejected(client: httpx.AsyncClient) -> None:
 async def test_weight_goal_must_point_in_the_right_direction(client: httpx.AsyncClient) -> None:
     headers = await _with_profile(client)
     wrong = await _create_goal(client, headers, goal_type="lose_weight", target_weight_kg=85)
-    assert wrong.status_code == 422
+    assert (wrong.status_code, wrong.json()["code"]) == (422, "target_not_below_weight")
+    assert "below your current weight" in wrong.json()["detail"]
+    low = await _create_goal(client, headers, goal_type="gain_weight", target_weight_kg=60)
+    assert (low.status_code, low.json()["code"]) == (422, "target_not_above_weight")
     right = await _create_goal(client, headers, goal_type="lose_weight", target_weight_kg=74)
     assert right.status_code == 201
 

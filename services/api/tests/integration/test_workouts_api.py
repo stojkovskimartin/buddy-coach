@@ -348,7 +348,9 @@ async def test_a_fit_file_from_a_watch_is_imported_once(client: httpx.AsyncClien
         "2026-11-18",
     )
     bad = await client.post("/api/v1/workouts/fit", content=b"not fit", headers=upload)
-    assert bad.status_code == 422
+    assert (bad.status_code, bad.json()["code"]) == (422, "fit_unreadable")
+    empty = await client.post("/api/v1/workouts/fit", content=fit_file(), headers=upload)
+    assert (empty.status_code, empty.json()["code"]) == (422, "fit_no_activity")
 
 
 async def test_uploading_a_deleted_workouts_fit_file_again_restores_it(
