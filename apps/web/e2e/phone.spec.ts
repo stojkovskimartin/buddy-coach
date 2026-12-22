@@ -71,5 +71,6 @@ test("the page stays clear of a notch in landscape", async ({ page }) => {
   expect(content.x + content.width).toBeLessThanOrEqual(812 - 47);
 
   await page.setViewportSize({ width: 932, height: 430 }); // a large phone: the sidebar
-  expect((await page.getByRole("banner").boundingBox())!.x).toBeGreaterThanOrEqual(47);
+  // The page is drawn again for the new width, so the header may be gone for a moment.
+  await expect.poll(async () => (await page.getByRole("banner").boundingBox())?.x ?? -1).toBeGreaterThanOrEqual(47);
 });
