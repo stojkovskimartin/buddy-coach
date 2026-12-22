@@ -208,7 +208,7 @@ export interface paths {
          * @description Start a sign-up: the same 202 whether or not the address has an account. A new account
          *     gets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.
          *     Needs explicit consent to processing health data, which is stored with a new account in
-         *     one transaction.
+         *     one transaction, with the version of the text that was shown.
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -1846,6 +1846,11 @@ export interface components {
         ConsentIn: {
             /** Granted */
             granted: boolean;
+            /**
+             * Version
+             * @description When giving consent: the version of the text the user was shown. Missing or not the current one: 409 consent_text_outdated, nothing is recorded
+             */
+            version?: number | null;
         };
         /**
          * ConsentOut
@@ -2809,6 +2814,11 @@ export interface components {
              * @description Explicit consent to processing health data; must be true
              */
             health_data_consent: boolean;
+            /**
+             * Health Data Consent Version
+             * @description The version of the consent text the user was shown. Missing or another than the current one: 409 consent_text_outdated, no account is created
+             */
+            health_data_consent_version?: number | null;
             /**
              * Locale
              * @description Language of the e-mail; without it, the request's Accept-Language
@@ -3805,6 +3815,13 @@ export interface operations {
             };
             /** @description This server takes no new accounts (registration_closed) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client showed another version of the consent text (consent_text_outdated) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5591,6 +5608,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConsentOut"];
                 };
+            };
+            /** @description The client showed another version of the consent text (consent_text_outdated) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

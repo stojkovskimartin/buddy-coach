@@ -29,6 +29,7 @@ from tests.support import (
     VALID_PROFILE,
     ApiClient,
     RecordingEventBus,
+    agree,
     make_settings,
     register_and_login,
 )
@@ -114,7 +115,7 @@ async def _athlete(
     await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
     if allow:
         allowed = await client.put(
-            "/api/v1/privacy/consents/food_photos_ai", json={"granted": True}, headers=headers
+            "/api/v1/privacy/consents/food_photos_ai", json=agree("food_photos_ai"), headers=headers
         )
         assert allowed.status_code == 200
     return headers

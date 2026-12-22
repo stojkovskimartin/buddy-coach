@@ -601,6 +601,7 @@ describe("BuddyClient", () => {
       email: "a@b.ch",
       password: "long-password",
       health_data_consent: true,
+      health_data_consent_version: 1,
       locale: "mk",
     });
   });
@@ -678,7 +679,7 @@ describe("BuddyClient", () => {
 
     expect((await client.getConsents()).ai_recipient).toBe("Anthropic (USA)");
     expect((await client.setConsent("ai_coach", true)).current).toBe(true);
-    expect(await api.calls[1]?.json()).toEqual({ granted: true });
+    expect(await api.calls[1]?.json()).toEqual({ granted: true, version: 2 });
   });
 
   it("retries a POST with its body after refreshing", async () => {

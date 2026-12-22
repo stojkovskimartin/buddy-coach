@@ -21,7 +21,9 @@ CURRENT_VERSIONS: dict[ConsentPurpose, int] = {
     ConsentPurpose.AI_COACH: 2,  # 2: the conversation is stored and sent as context (ADR-0021)
     ConsentPurpose.FOOD_PHOTOS_AI: 1,
 }
-"""Raise a purpose's version when what it covers changes: everyone is asked again."""
+"""Raise a purpose's version when what it covers changes: everyone is asked again. The texts in both
+apps change with it, and `CONSENT_TEXT_VERSIONS` in packages/api-client, the version of the text a
+client shows and sends back as proof of what was agreed to."""
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"})
 

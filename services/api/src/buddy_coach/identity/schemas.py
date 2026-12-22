@@ -39,6 +39,11 @@ class RegisterRequest(BaseModel):
     health_data_consent: bool = Field(
         strict=True, description="Explicit consent to processing health data; must be true"
     )
+    health_data_consent_version: int | None = Field(
+        default=None,
+        description="The version of the consent text the user was shown. Missing or another "
+        "than the current one: 409 consent_text_outdated, no account is created",
+    )
     locale: MailLanguage | None = Field(default=None, description=_LOCALE_DESCRIPTION)
 
     @field_validator("health_data_consent")

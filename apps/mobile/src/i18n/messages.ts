@@ -652,6 +652,7 @@ const en = {
     payload_too_large: "",
     forbidden: "",
     consent_required: "",
+    consent_text_outdated: "",
     registration_closed: "",
     email_not_verified: "",
     invalid_code: "",
@@ -1323,6 +1324,9 @@ const mk: Messages = {
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",
     consent_required: "За ова е потребна твоја согласност.",
+    consent_text_outdated:
+      "Текстот на оваа согласност е променет. Ажурирај ја апликацијата, па прочитај го повторно. " +
+      "Ништо не е зачувано.",
     registration_closed: "Овој сервер моментално не прима нови сметки.",
     email_not_verified: "Твојата е-пошта уште не е потврдена. Внеси го кодот од пораката.",
     invalid_code: "Кодот не е точен или истекол. Побарај нов.",

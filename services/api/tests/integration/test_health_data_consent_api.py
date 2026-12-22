@@ -18,7 +18,7 @@ from sqlalchemy import text
 from buddy_coach.consent import domain
 from buddy_coach.consent.domain import ConsentPurpose
 from buddy_coach.integrations.fake import FakeClient
-from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, make_settings, register_and_login
+from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, agree, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -119,7 +119,7 @@ async def test_each_protected_router_refuses_without_consent_and_works_after_it(
     await _withdraw(client, headers)
     _refused(await client.get(f"{API}{path}", headers=headers))
 
-    given = await client.put(HEALTH, json={"granted": True}, headers=headers)
+    given = await client.put(HEALTH, json=agree("health_data"), headers=headers)
     assert given.json()["current"] is True
     assert (await client.get(f"{API}{path}", headers=headers)).status_code == status
 
@@ -139,7 +139,7 @@ async def test_nothing_new_is_stored_without_consent(
     assert export["weights"] == []
     assert export["meals"] == []
 
-    await client.put(HEALTH, json={"granted": True}, headers=headers)
+    await client.put(HEALTH, json=agree("health_data"), headers=headers)
     accepted = await client.request(method, f"{API}{path}", json=body, headers=headers)
     assert accepted.status_code in (200, 201), accepted.text
 
@@ -193,7 +193,7 @@ async def test_stored_data_stays_and_can_be_exported_or_deleted_without_consent(
 
 async def test_the_coach_refuses_but_still_answers_a_crisis(client: httpx.AsyncClient) -> None:
     headers = await _athlete(client)
-    await client.put(f"{API}/privacy/consents/ai_coach", json={"granted": True}, headers=headers)
+    await client.put(f"{API}/privacy/consents/ai_coach", json=agree("ai_coach"), headers=headers)
     await _withdraw(client, headers)
 
     _refused(await client.post(f"{API}/coach/chat", json={"message": "hi"}, headers=headers))
@@ -238,7 +238,7 @@ async def test_a_new_version_of_the_health_data_purpose_asks_again(
     headers = await _athlete(client)
     monkeypatch.setitem(domain.CURRENT_VERSIONS, ConsentPurpose.HEALTH_DATA, 2)
     _refused(await client.get(f"{API}/meals/entries", headers=headers))
-    await client.put(HEALTH, json={"granted": True}, headers=headers)
+    await client.put(HEALTH, json=agree("health_data"), headers=headers)
     assert (await client.get(f"{API}/meals/entries", headers=headers)).status_code == 200
 
 

@@ -223,6 +223,18 @@ type RefreshOutcome = "refreshed" | "expired" | "unavailable";
  * reached or failed). */
 export type SessionRestore = "active" | "none" | "unavailable";
 
+/**
+ * The version of each consent text the web and the phone app show. It is sent when the user agrees,
+ * as proof of what was agreed to; the server refuses any other than its own current version (409
+ * `consent_text_outdated`). Change it together with the texts in both apps, and with
+ * `CURRENT_VERSIONS` in services/api/src/buddy_coach/consent/domain.py.
+ */
+export const CONSENT_TEXT_VERSIONS: Record<ConsentPurpose, number> = {
+  health_data: 1,
+  ai_coach: 2,
+  food_photos_ai: 1,
+};
+
 /** The raw typed client plus convenience methods for the main flows. */
 export class BuddyClient {
   readonly raw: Client<paths>;
@@ -253,7 +265,13 @@ export class BuddyClient {
   ): Promise<CheckEmail> {
     return unwrap(
       await this.raw.POST("/api/v1/auth/register", {
-        body: { email, password, health_data_consent: healthDataConsent, ...(locale ? { locale } : {}) },
+        body: {
+          email,
+          password,
+          health_data_consent: healthDataConsent,
+          health_data_consent_version: CONSENT_TEXT_VERSIONS.health_data,
+          ...(locale ? { locale } : {}),
+        },
       }),
     );
   }
@@ -755,7 +773,7 @@ export class BuddyClient {
     return unwrap(
       await this.raw.PUT("/api/v1/privacy/consents/{purpose}", {
         params: { path: { purpose } },
-        body: { granted },
+        body: granted ? { granted, version: CONSENT_TEXT_VERSIONS[purpose] } : { granted },
       }),
     );
   }

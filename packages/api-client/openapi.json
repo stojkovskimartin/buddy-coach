@@ -774,6 +774,18 @@
           "granted": {
             "title": "Granted",
             "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When giving consent: the version of the text the user was shown. Missing or not the current one: 409 consent_text_outdated, nothing is recorded",
+            "title": "Version"
           }
         },
         "required": [
@@ -2875,6 +2887,18 @@
             "title": "Health Data Consent",
             "type": "boolean"
           },
+          "health_data_consent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of the consent text the user was shown. Missing or another than the current one: 409 consent_text_outdated, no account is created",
+            "title": "Health Data Consent Version"
+          },
           "locale": {
             "anyOf": [
               {
@@ -4663,7 +4687,7 @@
     },
     "/api/v1/auth/register": {
       "post": {
-        "description": "Start a sign-up: the same 202 whether or not the address has an account. A new account\ngets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.\nNeeds explicit consent to processing health data, which is stored with a new account in\none transaction.",
+        "description": "Start a sign-up: the same 202 whether or not the address has an account. A new account\ngets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.\nNeeds explicit consent to processing health data, which is stored with a new account in\none transaction, with the version of the text that was shown.",
         "operationId": "register_api_v1_auth_register_post",
         "parameters": [
           {
@@ -4706,6 +4730,9 @@
           },
           "403": {
             "description": "This server takes no new accounts (registration_closed)"
+          },
+          "409": {
+            "description": "The client showed another version of the consent text (consent_text_outdated)"
           },
           "422": {
             "description": "Invalid input, or health_data_consent missing or false"
@@ -7123,6 +7150,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "The client showed another version of the consent text (consent_text_outdated)"
           },
           "422": {
             "content": {

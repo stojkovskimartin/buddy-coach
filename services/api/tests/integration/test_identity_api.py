@@ -15,6 +15,7 @@ from buddy_coach.identity.events import UserRegistered
 from buddy_coach.identity.service import IdentityService
 from tests.support import (
     DEFAULT_PASSWORD,
+    SIGN_UP_CONSENT,
     RecordingEventBus,
     last_code,
     register,
@@ -41,7 +42,7 @@ async def test_register_answers_check_email_and_mails_a_code(
         json={
             "email": "  New.Athlete@Example.com ",
             "password": DEFAULT_PASSWORD,
-            "health_data_consent": True,
+            **SIGN_UP_CONSENT,
         },
     )
     assert response.status_code == 202
@@ -62,7 +63,7 @@ async def test_register_answers_the_same_for_a_taken_email_and_changes_nothing(
         json={
             "email": "DUP@example.com",
             "password": "another-password-123",
-            "health_data_consent": True,
+            **SIGN_UP_CONSENT,
             "locale": "mk",
         },
     )
@@ -119,7 +120,7 @@ async def test_closed_registration_refuses_new_accounts_but_not_logins(
         json={
             "email": "late@example.com",
             "password": DEFAULT_PASSWORD,
-            "health_data_consent": True,
+            **SIGN_UP_CONSENT,
         },
     )
 
@@ -136,7 +137,7 @@ async def test_closed_registration_refuses_new_accounts_but_not_logins(
 async def test_short_password_is_rejected(client: httpx.AsyncClient) -> None:
     response = await client.post(
         "/api/v1/auth/register",
-        json={"email": "a@example.com", "password": "short", "health_data_consent": True},
+        json={"email": "a@example.com", "password": "short", **SIGN_UP_CONSENT},
     )
     assert response.status_code == 422
 
