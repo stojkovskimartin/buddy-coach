@@ -64,6 +64,7 @@ export function FoodPage() {
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
   const [recognising, setRecognising] = useState<string | null>(null);
+  const openPhoto = useRef<string | null>(null); // a food saved late marks no row of another photo
   const [photoVersion, setPhotoVersion] = useState(0);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [addedRows, setAddedRows] = useState<readonly number[]>([]);
@@ -93,9 +94,13 @@ export function FoodPage() {
     }
   }, [api, picked]);
 
+  // After something was saved: the day shown by then, which may be another than the one saved on.
+  const latest = useRef(load);
   useEffect(() => {
+    latest.current = load;
     void load();
   }, [load]);
+  const reload = () => latest.current();
 
   /** Another day: what was open belongs to the day left. */
   function show(next: string) {
@@ -106,6 +111,7 @@ export function FoodPage() {
   }
 
   function recognise(photoId: string | null) {
+    openPhoto.current = photoId;
     setRecognising(photoId);
     setAddedRows([]);
     setPrefill(null);
@@ -122,7 +128,7 @@ export function FoodPage() {
       await api.deleteMeal(entry.id);
       setDone(({ t }) => t.food.entryDeleted(entry.name));
       title.current?.focus(); // the entry and its button are gone
-      await load();
+      await reload();
     } catch (e) {
       setError(failure(e));
     }
@@ -216,11 +222,11 @@ export function FoodPage() {
                 addedRows={addedRows}
                 onAdd={async (row, entry) => {
                   await log(entry);
-                  setAddedRows((rows) => [...rows, row]);
+                  setAddedRows((rows) => (openPhoto.current === recognising ? [...rows, row] : rows));
                 }}
                 onAdded={(count) => {
                   setDone(({ t }) => t.food.entriesAdded(count));
-                  return load();
+                  return reload();
                 }}
                 onFind={handOver("search")}
                 onType={handOver("manual")}
@@ -243,7 +249,7 @@ export function FoodPage() {
                           <EditEntry
                             entry={e}
                             onSaved={async () => {
-                              await load();
+                              await reload();
                               closeEdit(e);
                               setDone(({ t }) => t.food.entrySaved);
                             }}
@@ -254,8 +260,8 @@ export function FoodPage() {
                         <li key={e.id}>
                           <span>
                             {e.name}{" "}
-                            <span className="muted">
-                              · {formatNumber(e.grams, locale)} {t.units.g} · {formatNumber(Math.round(e.kcal), locale)}{" "}
+                            <span className="muted small entry-values">
+                              {formatNumber(e.grams, locale)} {t.units.g} · {formatNumber(Math.round(e.kcal), locale)}{" "}
                               {t.units.kcal}
                             </span>
                           </span>
@@ -334,7 +340,7 @@ export function FoodPage() {
           log={log}
           onAdded={() => {
             setDone(({ t }) => t.food.entriesAdded(1));
-            return load();
+            return reload();
           }}
           prefill={prefill}
           onPrefillAdded={(row) => setAddedRows((rows) => [...rows, row])}

@@ -51,6 +51,9 @@ form.inline label {
 .card > label.upload + p {
   margin-top: var(--space-4);
 }
+.card > label + .error {
+  margin-top: var(--space-3);
+}
 .card > button.link + p {
   margin-top: var(--space-3);
 }
@@ -311,6 +314,18 @@ form.inline label {
   font-size: var(--text-lg);
   color: var(--text);
 }
+@media (max-width: 560px) {
+  .totals {
+    gap: var(--space-2);
+  }
+  .totals div:not(:first-child) {
+    padding: var(--space-3) var(--space-2);
+  }
+  .totals div:not(:first-child) :is(dt, dd) {
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+}
 .totals div:first-child dd {
   font-size: var(--text-md);
 }
@@ -360,6 +375,9 @@ progress::-moz-progress-bar {
 .entries li:last-child {
   border-bottom: 0;
 }
+.entry-values {
+  display: block;
+}
 .entry-actions {
   flex: none;
   display: flex;
@@ -374,6 +392,9 @@ progress::-moz-progress-bar {
 }
 
 /* Food diary: the day shown, food from a photo, foods to add again */
+.totals ~ p.small {
+  margin-bottom: var(--space-4);
+}
 .day-nav {
   display: flex;
   align-items: center;
@@ -410,6 +431,7 @@ progress::-moz-progress-bar {
 }
 .recent button {
   min-height: 40px;
+  font-size: var(--text-sm);
   text-align: left;
 }
 

@@ -189,7 +189,7 @@ describe("Macedonian", () => {
     const card = await screen.findByRole("region", { name: "Да дозволиш препознавање храна од фотографии?" });
     expect(card).toHaveTextContent("до: никој: модел на овој сервер");
     await userEvent.click(within(card).getByRole("button", { name: "Дозволи" }));
-    expect(await screen.findByLabelText("Грамови (проценка — провери)")).toHaveValue("180");
+    expect(await screen.findByLabelText("Грамови (проценка)")).toHaveValue("180");
     expect(screen.getByLabelText("Храна")).toHaveValue("Тестенини"); // the table's name, not the model's
     expect(screen.getByText("Околу 254 ккал · протеини 9 г · јаглехидрати 51,5 г · масти 1,3 г")).toBeInTheDocument();
     expect(screen.queryByText(/pasta/i)).not.toBeInTheDocument();

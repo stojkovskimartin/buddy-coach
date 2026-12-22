@@ -3,6 +3,9 @@ import { MACROS, formatNumber } from "@buddy/shared";
 
 import { useI18n } from "../i18n";
 
+/** Estimated portions are not exact enough to speak of less. */
+const CLEARLY_ABOVE = 1.05;
+
 /** Calories and macros eaten on a day against the targets, each with a small bar. Without
  * targets only what was eaten is shown, without a day only the targets. Above a target nothing
  * changes its colour: the numbers and one neutral line say it (docs/science.md). */
@@ -39,7 +42,7 @@ export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"] | null;
           );
         })}
       </dl>
-      {eaten && targets && Math.round(eaten.kcal) > targets.kcal && <p className="muted small">{t.food.above}</p>}
+      {eaten && targets && eaten.kcal > targets.kcal * CLEARLY_ABOVE && <p className="muted small">{t.food.above}</p>}
     </>
   );
 }

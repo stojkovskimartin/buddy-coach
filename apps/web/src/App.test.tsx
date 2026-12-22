@@ -1678,6 +1678,13 @@ describe("web app", () => {
       expect(card.querySelector("progress")).not.toHaveAttribute("class");
     });
 
+    it("says nothing about a few kcal above the target", async () => {
+      const api = fakeApi({ getTodayTargets: vi.fn(async () => TARGETS), getMealDay: eatenToday(2460) });
+      renderAt("/", api, true);
+      expect(await screen.findByText("2,460 of 2,450 kcal")).toBeInTheDocument();
+      expect(screen.queryByText(/Above the target/)).not.toBeInTheDocument();
+    });
+
     it("shows the targets alone when the diary cannot be loaded", async () => {
       const getMealDay = vi.fn(async () => Promise.reject(new Error("down")));
       renderAt("/", fakeApi({ getTodayTargets: vi.fn(async () => TARGETS), getMealDay }), true);
@@ -1964,6 +1971,24 @@ describe("web app", () => {
       expect(getMealDay).toHaveBeenLastCalledWith(undefined); // today is the server's, never a fixed day
     });
 
+    it("stays on the day shown when a food added on another day is saved late", async () => {
+      const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => ({
+        day: day ?? "2026-11-19",
+        entries: [],
+        totals: { ...ZERO, kcal: day ? 1800 : 100 },
+      }));
+      let saved: (e: MealEntry) => void = () => undefined;
+      const logMeal = vi.fn(() => new Promise<MealEntry>((resolve) => (saved = resolve)));
+      const api = fakeApi({ getMealDay, logMeal, recentFoods: vi.fn(async () => [mealOf("Rice")]) });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: /^Add Rice/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+      expect(await screen.findByText("1,800")).toBeInTheDocument();
+      await act(async () => saved(mealOf("Rice")));
+      expect(getMealDay).toHaveBeenLastCalledWith("2026-11-18");
+      expect(screen.getByText("1,800")).toBeInTheDocument();
+    });
+
     it("adds nothing in the future or more than a year back", async () => {
       renderAt("/food", fakeApi(), true);
       const picker = await screen.findByLabelText("Day");
@@ -2059,7 +2084,7 @@ describe("web app", () => {
       it("estimates each food's values from the table, following its grams and name", async () => {
         const panel = await recognised(withPhoto());
         expect(panel.getByText("About 254 kcal · protein 9 g · carbs 51.5 g · fat 1.3 g")).toBeInTheDocument();
-        const [grams] = panel.getAllByLabelText("Grams (estimate — check it)");
+        const [grams] = panel.getAllByLabelText("Grams (estimate)");
         await userEvent.clear(grams!);
         expect(panel.getByText("Enter the grams eaten (1-5000).")).toBeInTheDocument();
         expect(panel.getByRole("button", { name: /^Add Pasta to/ })).toBeDisabled();
@@ -2120,7 +2145,7 @@ describe("web app", () => {
         expect(await screen.findByRole("heading", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
         expect(api.recognisePhoto).toHaveBeenCalledWith("p1", expect.any(AbortSignal));
         expect(screen.getByText(/Development recogniser/)).toBeInTheDocument();
-        const grams = screen.getAllByLabelText("Grams (estimate — check it)");
+        const grams = screen.getAllByLabelText("Grams (estimate)");
         expect(grams.map((g) => (g as HTMLInputElement).value)).toEqual(["180", "100"]);
         expect(api.logMeal).not.toHaveBeenCalled(); // nothing is logged until the user adds it
       });
@@ -2134,8 +2159,8 @@ describe("web app", () => {
         const name = (await screen.findAllByRole("textbox", { name: "Food" }))[0]!;
         await userEvent.clear(name);
         await userEvent.type(name, "spaghetti");
-        await userEvent.clear(screen.getAllByLabelText("Grams (estimate — check it)")[0]!);
-        await userEvent.type(screen.getAllByLabelText("Grams (estimate — check it)")[0]!, "200");
+        await userEvent.clear(screen.getAllByLabelText("Grams (estimate)")[0]!);
+        await userEvent.type(screen.getAllByLabelText("Grams (estimate)")[0]!, "200");
         await userEvent.click(screen.getByRole("button", { name: "Find spaghetti in Open Food Facts" }));
 
         expect(screen.getByRole("textbox", { name: "Search food" })).toHaveValue("spaghetti");

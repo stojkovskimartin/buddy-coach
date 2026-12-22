@@ -34,7 +34,7 @@ test("logs a typed-in food and deletes it", async ({ page }) => {
   await form.getByLabel("Carbs (g)").fill("21");
   await form.getByRole("button", { name: "Add to snack" }).click();
 
-  const diary = page.getByRole("region", { name: "Food" });
+  const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByRole("heading", { name: "Snack" })).toBeVisible();
   await expect(diary.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("150 g · 78 kcal");
   await expect(diary.getByRole("definition").first()).toContainText("78");
@@ -86,7 +86,7 @@ test("switches the day: food goes on the day shown and today comes back", async 
   await form.getByLabel("Calories (kcal)").fill("260");
   await form.getByRole("button", { name: /^Add to / }).click();
 
-  const diary = page.getByRole("region", { name: "Food" });
+  const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
   const dayInput = diary.getByLabel("Day");
   const today = await dayInput.inputValue();
@@ -126,12 +126,12 @@ test("recognises the food on a meal photo after consent and logs only what the u
 
   const result = page.getByRole("region", { name: "Pasta with tomato sauce" });
   await expect(result.getByText(/Development recogniser/)).toBeVisible();
-  await expect(result.getByLabel("Grams (estimate — check it)")).toHaveCount(3);
-  await expect(result.getByLabel("Grams (estimate — check it)").first()).toHaveValue("180");
+  await expect(result.getByLabel("Grams (estimate)")).toHaveCount(3);
+  await expect(result.getByLabel("Grams (estimate)").first()).toHaveValue("180");
   const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible(); // nothing yet
 
-  await result.getByLabel("Grams (estimate — check it)").first().fill("200");
+  await result.getByLabel("Grams (estimate)").first().fill("200");
   await result.getByRole("button", { name: "Type in values for Pasta" }).click();
   const form = page.getByRole("region", { name: "Add food" }).getByRole("form", { name: "Type in a food" });
   await expect(form.getByLabel("Food", { exact: true })).toHaveValue("Pasta");
@@ -157,7 +157,7 @@ test("photo, grams confirmed, all added, corrected, an earlier day, eaten agains
   // The estimate follows the grams: pasta 141 kcal, tomato sauce 30, parmesan 456 per 100 g.
   const panel = page.getByRole("region", { name: "Pasta with tomato sauce" });
   await expect(panel.getByText(/^About 254 kcal/)).toBeVisible();
-  await panel.getByLabel("Grams (estimate — check it)").first().fill("200");
+  await panel.getByLabel("Grams (estimate)").first().fill("200");
   await expect(panel.getByText(/^About 282 kcal/)).toBeVisible();
   await expect(panel.getByText(/^All of it: about 380 kcal/)).toBeVisible();
   await expect(diary.getByRole("button", { name: /^Edit / })).toHaveCount(0); // nothing logged yet

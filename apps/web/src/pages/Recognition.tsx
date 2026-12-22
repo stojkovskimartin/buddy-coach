@@ -340,10 +340,12 @@ export function PhotoRecognition({
               <button type="button" disabled={adding || ready.length === 0} onClick={() => void add(ready)}>
                 {r.addAll(ready.length, s.mealLabel[meal])}
               </button>
-              <p className="muted small">
-                {ready.length > 0 && `${r.total}: ${r.estimate(text(sum)).toLowerCase()}`}
-                {open.length > ready.length && ` ${r.skipped(open.length - ready.length)}`}
-              </p>
+              {ready.length > 0 && (
+                <p className="muted small">{`${r.total}: ${r.estimate(text(sum)).toLowerCase()}`}</p>
+              )}
+              {open.length > ready.length && (
+                <p className="muted small">{r.skipped(open.length - ready.length)}</p>
+              )}
             </div>
           )}
           <p className="muted small">{t.food.tableSource}</p>
