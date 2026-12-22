@@ -1,12 +1,12 @@
 import type { MfaStatus, TotpSetup } from "@buddy/api-client";
-import { INTL_LOCALE } from "@buddy/shared";
+import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { BackHandler, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, space } from "../theme";
-import { CodeField, momentText } from "./codeStep";
+import { CodeField } from "./codeStep";
 import { Button, Card, ErrorBanner, Field, InfoBanner } from "./ui";
 
 type Step =
@@ -120,7 +120,7 @@ export function SecurityCard() {
         <View accessibilityLabel={s.recoveryTitle} style={styles.request}>
           <Text style={styles.subheading}>{s.recoveryTitle}</Text>
           <Text style={styles.body}>
-            {s.recoveryText(momentText(new Date(status.recovery.eligible_at), INTL_LOCALE[locale]))}
+            {s.recoveryText(formatMoment(new Date(status.recovery.eligible_at), locale))}
           </Text>
           <Button
             label={s.recoveryCancel}

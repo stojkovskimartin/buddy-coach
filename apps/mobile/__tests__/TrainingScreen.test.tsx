@@ -25,7 +25,7 @@ afterEach(async () => {
 async function openTraining(api: ReturnType<typeof fakeApi>) {
   await render(<App {...appProps(api, true)} />);
   const group = await screen.findByLabelText("Quick actions");
-  await screen.findByText(/This week's load is/); // today's training loaded: the server's day is known
+  await screen.findByText("No training load this week yet."); // today's training loaded: the server's day is known
   await fireEvent.press(within(group).getByRole("button", { name: "Log a workout" }));
   return screen.findByRole("header", { name: "Training" });
 }

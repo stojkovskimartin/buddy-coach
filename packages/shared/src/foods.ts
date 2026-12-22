@@ -43,7 +43,7 @@ export function toFood(product: OffProduct): Food | null {
   const n = product.nutriments ?? {};
   // Pure fat has 900 kcal per 100 g; the server allows 5 % more for the rounding of portions.
   const kcal = nutrient(n, "energy-kcal_100g", 900);
-  if (!name || !/^\d{6,32}$/.test(barcode) || kcal === null) return null;
+  if (!name || !isBarcode(barcode) || kcal === null) return null;
   const grams = (key: string) => nutrient(n, key, 100) ?? 0;
   const per100g = {
     kcal,
@@ -74,9 +74,14 @@ export async function searchFoods(query: string, fetchJson: Fetch): Promise<Food
 
 const UNAVAILABLE = "Food search is not available right now. Try again in a minute.";
 
+/** Whether a text can be a barcode (6 to 32 digits). */
+export function isBarcode(text: string): boolean {
+  return /^\d{6,32}$/.test(text);
+}
+
 /** The product with this barcode, or null when Open Food Facts does not know it. */
 export async function foodByBarcode(barcode: string, fetchJson: Fetch): Promise<Food | null> {
-  if (!/^\d{6,32}$/.test(barcode)) throw new Error("A barcode has 6 to 32 digits.");
+  if (!isBarcode(barcode)) throw new Error("A barcode has 6 to 32 digits.");
   const response = await fetchJson(`${OFF_ORIGIN}/api/v2/product/${barcode}?fields=${FIELDS}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(UNAVAILABLE);

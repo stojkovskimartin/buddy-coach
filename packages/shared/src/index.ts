@@ -9,6 +9,7 @@ export * from "./weight";
 export * from "./foods";
 export * from "./progress";
 export * from "./connections";
+export * from "./format";
 export * from "./i18n";
 export * from "./rules";
 export * from "./workouts";

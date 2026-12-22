@@ -30,9 +30,9 @@ describe("ProgressScreen", () => {
     });
     await openProgress(api);
 
-    expect(await screen.findByText("−1.2 kg since Nov 1")).toBeTruthy();
+    expect(await screen.findByText("−1.2 kg since 1 Nov")).toBeTruthy();
     expect(screen.getByLabelText("Weight over 28 days, 7-day trend and measurements")).toBeTruthy();
-    expect(screen.getByText("1 day logged · on average 2400 kcal and 140 g protein")).toBeTruthy();
+    expect(screen.getByText("1 day logged · on average 2,400 kcal and 140 g protein")).toBeTruthy();
     expect(screen.getByText("Fitness 42 · fatigue 55 · form -13")).toBeTruthy();
     expect(screen.getByText("1 check-in · on average 81 of 100")).toBeTruthy();
   });
@@ -41,7 +41,7 @@ describe("ProgressScreen", () => {
     const api = fakeApi();
     await render(<App {...appProps(api, true)} />);
     await screen.findByRole("tab", { name: "Progress" });
-    await screen.findByText(/^This week's load is/); // Today's training card has loaded
+    await screen.findByText("No training load this week yet."); // Today's training card has loaded
     expect(api.getTrainingLoad.mock.calls).toEqual([[7]]); // Today's week only; Progress waits
 
     await fireEvent.press(screen.getByRole("tab", { name: "Progress" }));
@@ -71,7 +71,7 @@ describe("ProgressScreen", () => {
     });
     await openProgress(api);
     await fireEvent.press(screen.getByRole("radio", { name: "1 year" }));
-    expect(await screen.findByText(/on average 2000 kcal/)).toBeTruthy();
+    expect(await screen.findByText(/on average 2,000 kcal/)).toBeTruthy();
 
     answerFirst([{ day: "2026-11-18", kcal: 3000, protein_g: 100, carbs_g: 200, fat_g: 60 }]);
     await new Promise((resolve) => setTimeout(resolve, 0));

@@ -20,10 +20,10 @@ describe("trendChangeText", () => {
       { day: "2026-08-21", weight_kg: 79.0 },
       { day: "2026-11-19", weight_kg: 77.84 },
     ];
-    expect(trendChangeText(trend)).toBe("−1.2 kg since Aug 21");
-    expect(trendChangeText([...trend].reverse())).toBe("+1.2 kg since Nov 19");
+    expect(trendChangeText(trend)).toBe("−1.2 kg since 21 Aug");
+    expect(trendChangeText([...trend].reverse())).toBe("+1.2 kg since 19 Nov");
     expect(trendChangeText([trend[0]!, { day: "2026-09-01", weight_kg: 79.02 }])).toBe(
-      "Steady since Aug 21",
+      "Steady since 21 Aug",
     );
   });
 

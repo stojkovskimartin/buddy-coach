@@ -308,7 +308,7 @@ describe("Language switch and the profile", () => {
       });
       await openProfile(api);
       expect(await screen.findByText("Request to remove two-step login")).toBeTruthy();
-      expect(screen.getByText(/From December 21, 2099.* a password reset by e-mail removes two-step login/)).toBeTruthy();
+      expect(screen.getByText(/From 21 December 2099 at \d\d:\d\d a password reset by e-mail removes two-step login/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Cancel the request" }));
 
       expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);

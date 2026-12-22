@@ -28,7 +28,7 @@ export function WeightCard({
 }) {
   const { api } = useSession();
   const { t, s, num } = useI18n();
-  const kg = (value: number) => num(value.toFixed(1));
+  const kg = (value: number) => num(value, 1);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

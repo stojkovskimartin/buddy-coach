@@ -6,7 +6,7 @@ import type {
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { INTL_LOCALE, SOURCE_NAME, type SharedText, type UnavailableSource } from "@buddy/shared";
+import { SOURCE_NAME, formatDateTime, type SharedText, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
@@ -43,8 +43,7 @@ const BRANDS: Omit<Record<WorkoutSourceSummary["source"], string>, keyof SharedT
 export function ConnectionsScreen({ active = true }: { active?: boolean }) {
   const { api } = useSession();
   const { locale, t, s } = useI18n();
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) => formatDateTime(new Date(iso), locale);
   const sourceLabel: Record<WorkoutSourceSummary["source"], string> = {
     ...s.weightSourceLabel,
     ...BRANDS,
@@ -205,8 +204,7 @@ function Account({
   const [open, setOpen] = useState(false);
   const name = SOURCE_NAME[a.provider];
   const linked = a.status !== "not_connected";
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" });
+  const when = (iso: string) => formatDateTime(new Date(iso), locale);
 
   useEffect(() => {
     if (!open) return;

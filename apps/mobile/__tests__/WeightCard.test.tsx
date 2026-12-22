@@ -17,7 +17,7 @@ const HISTORY = {
 describe("WeightCard", () => {
   it("shows the latest weight, the trend and where readings came from", async () => {
     await render(<App {...appProps(fakeApi({ listWeights: jest.fn().mockResolvedValue(HISTORY) }), true)} />);
-    expect(await screen.findByText("−1.2 kg since Aug 21")).toBeTruthy();
+    expect(await screen.findByText("−1.2 kg since 21 Aug")).toBeTruthy();
     expect(screen.getAllByText(/77\.6/)).toHaveLength(2); // the latest weight and its list entry
     expect(screen.getByLabelText(/from 79\.2 to 78\.0 kg/)).toBeTruthy();
     expect(screen.getByText(/2026-11-19 · Apple Health/)).toBeTruthy();

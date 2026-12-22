@@ -63,16 +63,16 @@ describe("shared wording", () => {
     expect(en.activityLabel.cross_country_skiing).toBe("Cross-country skiing");
     expect(mk.activityLabel.cross_country_skiing).toBe("Нордиско скијање");
     expect(en.rampText.ok(1700, 1800)).toBe(
-      "This week's load is 1700, within a safe step up from last week (up to 1800).",
+      "This week's load is 1,700, within a safe step up from last week (up to 1,800).",
     );
     expect(mk.rampText.too_steep(1600, 1300)).toBe(
-      "Оптоварувањето оваа недела е 1600 и расте побрзо од безбедното (до 1300). Планирај полесен ден.",
+      "Оптоварувањето оваа недела е 1.600 и расте побрзо од безбедното (до 1.300). Планирај полесен ден.",
     );
   });
 
   it("formats Macedonian summaries with Macedonian words and units", () => {
     expect(mk.foodSummary([{ kcal: 2000, protein_g: 120 }], { kcal: 2400, protein_g: 140 })).toBe(
-      "Внесено за 1 ден · просечно 2000 ккал и 120 г протеини (денешна цел: 2400 ккал, 140 г протеини)",
+      "Внесено за 1 ден · просечно 2.000 ккал и 120 г протеини (денешна цел: 2.400 ккал, 140 г протеини)",
     );
     expect(mk.trainingSummary({ fitness: 42, fatigue: 55, form: -13 }, 1.2)).toBe(
       "Кондиција 42 · замор 55 · форма -13 · сооднос на оптоварување 1,2",
@@ -103,6 +103,6 @@ describe("shared wording", () => {
       { day: "2026-08-21", weight_kg: 78.4 },
       { day: "2026-09-21", weight_kg: 77.2 },
     ]);
-    expect(text).toMatch(/^−1,2 кг од 21/);
+    expect(text).toBe("−1,2 кг од 21 авг");
   });
 });

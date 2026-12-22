@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { foodByBarcode, mealForHour, parseAmount, parseGrams, portion, searchFoods, toFood } from "./foods";
+import { foodByBarcode, isBarcode, mealForHour, parseAmount, parseGrams, portion, searchFoods, toFood } from "./foods";
 
 const OATS = {
   code: "7610000000017",
@@ -80,5 +80,12 @@ describe("portions", () => {
 
   it("suggests the meal by the hour", () => {
     expect([7, 12, 16, 19, 23].map(mealForHour)).toEqual(["breakfast", "lunch", "snack", "dinner", "snack"]);
+  });
+});
+
+describe("isBarcode", () => {
+  it("takes 6 to 32 digits and nothing else", () => {
+    for (const text of ["123456", "7610000000017", "1".repeat(32)]) expect(isBarcode(text)).toBe(true);
+    for (const text of ["", "12345", "1".repeat(33), "76100abc", "7610 0000"]) expect(isBarcode(text)).toBe(false);
   });
 });

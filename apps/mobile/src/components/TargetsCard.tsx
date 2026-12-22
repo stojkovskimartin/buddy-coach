@@ -1,5 +1,5 @@
 import type { NutritionTargets } from "@buddy/api-client";
-import { INTL_LOCALE, MACROS } from "@buddy/shared";
+import { MACROS, formatNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -53,7 +53,7 @@ export function TargetsCard({ reloadKey = 0 }: { reloadKey?: number }) {
     body = (
       <>
         <Text style={styles.kcal}>
-          {targets.kcal.toLocaleString(INTL_LOCALE[locale])} <Text style={styles.unit}>{t.units.kcal}</Text>
+          {formatNumber(targets.kcal, locale)} <Text style={styles.unit}>{t.units.kcal}</Text>
         </Text>
         <Text style={styles.muted}>{s.energyGoalText[targets.goal]}</Text>
         <View style={styles.macros}>

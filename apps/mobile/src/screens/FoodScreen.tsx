@@ -1,10 +1,10 @@
 import type { MealDay, MealEntry, NutritionTargets } from "@buddy/api-client";
 import {
-  INTL_LOCALE,
   MACROS,
   MEAL_LABEL,
   daysBefore,
   foodByBarcode,
+  formatNumber,
   mealForHour,
   parseAmount,
   parseGrams,
@@ -172,7 +172,7 @@ export function FoodScreen({
                     <Text style={styles.body}>
                       {e.name}{" "}
                       <Text style={styles.muted}>
-                        · {num(e.grams)} {t.units.g} · {Math.round(e.kcal)} {t.units.kcal}
+                        · {num(e.grams)} {t.units.g} · {num(Math.round(e.kcal))} {t.units.kcal}
                       </Text>
                     </Text>
                     <Pressable
@@ -246,7 +246,7 @@ export function FoodScreen({
 
 function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | null }) {
   const { locale, t, s } = useI18n();
-  const amount = (n: number) => n.toLocaleString(INTL_LOCALE[locale]);
+  const amount = (n: number) => formatNumber(n, locale);
   const rows = [
     { key: "kcal" as const, label: t.food.calories, unit: t.units.kcal },
     ...MACROS.map(({ key }) => ({ key, label: s.macroLabels[key], unit: t.units.g })),

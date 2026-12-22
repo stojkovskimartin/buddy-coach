@@ -1,4 +1,5 @@
 /** Ranges and summaries for the progress page. */
+import { formatNumber } from "./format";
 
 export const PROGRESS_RANGES = [
   { days: 28, label: "4 weeks" },
@@ -34,6 +35,8 @@ export function todayIn(timeZone: string | null | undefined, now: Date = new Dat
   }
 }
 
+const amount = (value: number | null) => formatNumber(value ?? 0, "en");
+
 /** Mean of the values, rounded; null without values. */
 export function average(values: readonly number[]): number | null {
   if (values.length === 0) return null;
@@ -42,13 +45,13 @@ export function average(values: readonly number[]): number | null {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** "12 days logged · on average 2310 kcal and 140 g protein (today's target: …)". */
+/** "12 days logged · on average 2,310 kcal and 140 g protein (today's target: …)". */
 export function foodSummary(
   days: readonly { kcal: number; protein_g: number }[],
   target: { kcal: number; protein_g: number } | null,
 ): string {
-  const goal = target ? ` (today's target: ${target.kcal} kcal, ${target.protein_g} g protein)` : "";
-  return `${plural(days.length, "day")} logged · on average ${average(days.map((d) => d.kcal))} kcal and ${average(
+  const goal = target ? ` (today's target: ${amount(target.kcal)} kcal, ${target.protein_g} g protein)` : "";
+  return `${plural(days.length, "day")} logged · on average ${amount(average(days.map((d) => d.kcal)))} kcal and ${average(
     days.map((d) => d.protein_g),
   )} g protein${goal}`;
 }
@@ -94,9 +97,13 @@ export type Activity = keyof typeof ACTIVITY_LABEL;
 /** The weekly ramp check's verdict (`TrainingLoad.ramp.verdict`). */
 export type RampVerdict = "ok" | "too_steep";
 
+/** In place of the ramp check while this week has no load (a new account, or a week of rest). */
+export const NO_LOAD_TEXT = "No training load this week yet.";
+
 /** This week's load against the safe step up from last week. */
 export const RAMP_TEXT: Record<RampVerdict, (load: number, max: number) => string> = {
-  ok: (load, max) => `This week's load is ${load}, within a safe step up from last week (up to ${max}).`,
+  ok: (load, max) =>
+    `This week's load is ${amount(load)}, within a safe step up from last week (up to ${amount(max)}).`,
   too_steep: (load, max) =>
-    `This week's load is ${load}, rising faster than is safe (up to ${max}). Plan an easier day.`,
+    `This week's load is ${amount(load)}, rising faster than is safe (up to ${amount(max)}). Plan an easier day.`,
 };

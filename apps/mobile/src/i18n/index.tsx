@@ -1,4 +1,4 @@
-import { SHARED_TEXT, mkNumber, pickLocale, type Locale, type SharedText } from "@buddy/shared";
+import { SHARED_TEXT, formatNumber, pickLocale, type Locale, type SharedText } from "@buddy/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -27,8 +27,8 @@ interface I18n {
   t: Messages;
   /** Wording shared with the web app. */
   s: SharedText;
-  /** A decimal number as written in this language: 77.4 or 77,4. */
-  num: (value: number | string) => string;
+  /** A number as written in this language: 77.4 or 77,4; `digits` fixes the decimals. */
+  num: (value: number, digits?: number) => string;
 }
 
 function i18n(locale: Locale, setLocale: (locale: Locale) => void): I18n {
@@ -37,7 +37,7 @@ function i18n(locale: Locale, setLocale: (locale: Locale) => void): I18n {
     setLocale,
     t: MESSAGES[locale],
     s: SHARED_TEXT[locale],
-    num: (value) => (locale === "mk" ? mkNumber(value) : String(value)),
+    num: (value, digits) => formatNumber(value, locale, digits),
   };
 }
 

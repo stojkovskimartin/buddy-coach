@@ -1,5 +1,5 @@
 import { ApiError, type Consent, type ConsentPurpose, type Profile } from "@buddy/api-client";
-import { INTL_LOCALE, localToday } from "@buddy/shared";
+import { formatDate, localToday } from "@buddy/shared";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
@@ -150,7 +150,7 @@ function PrivacyCard() {
   const photos = findConsent(consents, "food_photos_ai");
   const on = (c: Consent | undefined) => c?.current === true;
   const given = (c: Consent | undefined, off: string) =>
-    on(c) && c?.changed_at ? v.given(new Date(c.changed_at).toLocaleDateString(INTL_LOCALE[locale])) : off;
+    on(c) && c?.changed_at ? v.given(formatDate(new Date(c.changed_at), locale, "medium")) : off;
 
   async function toggle(purpose: ConsentPurpose, granted: boolean) {
     setBusy(true);
