@@ -11,9 +11,13 @@ This is the short version.
 3. Lint, types and all tests green locally, and the CI run on GitHub green.
    CI also checks the production deploy setup (scripts, Caddyfile, compose file, both images;
    docs/hosting.md, step 12).
-4. An independent reviewer agent reviews the diff; findings are fixed or tracked in
-   `docs/backlog.md`.
-5. Merge into `main` with `--no-ff`; the merge commit carries the summary and the review result.
+4. An independent reviewer agent (`.claude/agents/reviewer.md`) reviews the diff; findings are fixed
+   or tracked in `docs/backlog.md`. It records its verdict on the commit it read
+   (`scripts/ship.sh review`), shown on the pull request as the status `review/agent`.
+5. Merge into `main` with `scripts/ship.sh merge`, never by hand. It refuses unless, for the exact
+   last commit, the branch contains the newest `main`, every CI check succeeded and the reviewer
+   approved. A new commit starts from zero, so a feature reaches `main` only as it was tested
+   together with the features already there.
 6. `docs/PROGRESS.md` is updated with the merge.
 
 ## Code layout of a backend module

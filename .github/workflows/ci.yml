@@ -137,8 +137,11 @@ jobs:
         with:
           persist-credentials: false
       # shellcheck comes with the runner image.
-      - name: Shellcheck the server scripts
-        run: shellcheck --version && shellcheck infra/production/scripts/*.sh
+      - name: Shellcheck the server and repository scripts
+        run: shellcheck --version && shellcheck infra/production/scripts/*.sh scripts/*.sh
+      # The gate every branch passes before it reaches main (docs/development.md).
+      - name: Test the merge gate
+        run: scripts/ship_test.sh
       # The Caddy image the web image is built on (web.Dockerfile), so the check matches production.
       - name: Validate the Caddyfile
         run: |

@@ -10,14 +10,14 @@ Paths are disjoint: every path has exactly one owner. An agent may read anything
 
 | Agent | Owns (writes) | Responsibilities | May not |
 | --- | --- | --- | --- |
-| **Orchestrator** | `.github/**`, `infra/**`, root config files (`package.json`, `turbo.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, dotfiles) | Plan, task breakdown, one branch per task, merges after review, CI and infrastructure | Merge without an approving review and green tests; add feature logic while resolving a merge conflict |
+| **Orchestrator** | `.github/**`, `.claude/**`, `infra/**`, `scripts/**`, root config files (`package.json`, `turbo.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, dotfiles) | Plan, task breakdown, one branch per task, merges after review, CI and infrastructure | Merge without an approving review and green tests; add feature logic while resolving a merge conflict |
 | **Architect** | `docs/**`, `AGENTS.md`, `CONTRIBUTING.md`, `services/api/tests/architecture/**` | ADRs, module boundaries, API contracts, data model, architecture tests | Implement features beyond interface stubs |
 | **Backend engineer** | `services/api/**` except `src/buddy_coach/coach/**`, `tests/architecture/**` and `tests/agents/**` | Domain modules, engines, migrations, their unit and integration tests | Touch frontends; read or write another module's tables |
 | **Agent engineer** | `services/api/src/buddy_coach/coach/**`, `services/api/tests/agents/**` | Coach agents, tools, prompts, Safety Guard, their tests | Let an LLM compute numbers that a deterministic engine owns |
 | **Frontend engineer** | `apps/web/**`, `packages/**` | Web app, shared packages, their tests | Hand-edit generated code under `packages/api-client/src/generated/**` |
 | **Mobile engineer** | `apps/mobile/**` | iOS and Android app, health-data bridges, their tests | Store health data unencrypted on the device |
 | **QA engineer** | `e2e/**` | End-to-end tests, test strategy, reviews test quality in every PR | Weaken or delete a test to make it pass |
-| **Reviewer** | nothing (review comments only) | Independent review of every PR | Approve its own work or code it has not read |
+| **Reviewer** | nothing (its verdict only, `scripts/ship.sh review`) | Independent review of every PR, and of its effect on the other features | Approve its own work or code it has not read |
 
 Engineers write the unit and integration tests for their own code. QA owns end-to-end tests and checks test quality.
 
