@@ -3,20 +3,29 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError, ValidationFailedError
-from buddy_coach.meals.domain import check_plausible, validate_range
+from buddy_coach.meals.domain import (
+    MAX_KCAL,
+    FoodSource,
+    check_day,
+    check_plausible,
+    scale,
+    validate_range,
+)
 from buddy_coach.meals.models import MealEntry
 from buddy_coach.meals.repository import MealRepository
 from buddy_coach.meals.schemas import (
     DailyTotalsOut,
     MealDayOut,
+    MealEntryEdit,
     MealEntryIn,
     MealEntryOut,
     NutrientTotals,
@@ -24,6 +33,11 @@ from buddy_coach.meals.schemas import (
 
 FUTURE_TOLERANCE = timedelta(hours=1)
 """Clocks drift a little; anything further ahead is a wrong date."""
+NUTRIENTS = ("kcal", "protein_g", "carbs_g", "fat_g")
+RECENT_DAYS = 60
+RECENT_ENTRIES = 200
+"""How many entries are looked through for the recent foods."""
+RECENT_FOODS = 8
 
 
 class TimezoneLookup(Protocol):
@@ -46,28 +60,69 @@ class MealService:
         self._now = now
 
     async def log(self, user_id: uuid.UUID, data: MealEntryIn) -> MealEntry:
-        """Add a food to the diary (eaten now, unless a time is given)."""
-        eaten_at = data.eaten_at or self._now()
-        if eaten_at > self._now() + FUTURE_TOLERANCE:
-            raise ValidationFailedError("A meal cannot be eaten in the future.")
+        """Add a food to the diary (eaten now, unless a time or a day is given)."""
         check_plausible(data.grams, data.kcal, data.protein_g, data.carbs_g, data.fat_g)
+        now = self._now()
+        timezone = await self._profiles.timezone_for(user_id)
+        today = local_date(now, timezone)
+        eaten_at = data.eaten_at or now
+        if eaten_at > now + FUTURE_TOLERANCE:
+            raise ValidationFailedError("A meal cannot be eaten in the future.")
+        # A clock running ahead shortly before midnight still means today.
+        day = data.day or min(local_date(eaten_at, timezone), today)
+        check_day(day, today)
+        if data.day is not None and day != today:
+            # The time is not known: noon there, which is on that day in the profile's time zone.
+            zone = ZoneInfo(timezone or "UTC")
+            eaten_at = datetime.combine(day, time(12), tzinfo=zone)
         entry = MealEntry(
             user_id=user_id,
-            day=local_date(eaten_at, await self._profiles.timezone_for(user_id)),
-            **data.model_dump(exclude={"eaten_at"}),
+            day=day,
+            **data.model_dump(exclude={"eaten_at", "day"}),
             eaten_at=eaten_at,
         )
         self._repo.add(entry)
         await self._session.commit()
         return entry
 
+    async def edit(self, user_id: uuid.UUID, entry_id: uuid.UUID, edit: MealEntryEdit) -> MealEntry:
+        """Correct an entry of any day; the rules of adding apply to the result. The nutrients
+        follow new grams; only a typed-in food's name and nutrients can be changed themselves."""
+        entry = await self._get(user_id, entry_id)
+        changes = edit.model_dump(exclude_unset=True)
+        if entry.source is not FoodSource.MANUAL and changes.keys() - {"meal", "grams"}:
+            raise ValidationFailedError(
+                "Only the meal and the grams of a food from a database can be changed."
+            )
+        if edit.grams is not None:
+            for name in NUTRIENTS:
+                changes.setdefault(name, scale(getattr(entry, name), entry.grams, edit.grams))
+        for name, value in changes.items():
+            setattr(entry, name, value)
+        if entry.kcal > MAX_KCAL:
+            raise ValidationFailedError(f"At most {MAX_KCAL:.0f} kcal per entry.")
+        check_plausible(entry.grams, entry.kcal, entry.protein_g, entry.carbs_g, entry.fat_g)
+        await self._session.commit()
+        return entry
+
     async def delete(self, user_id: uuid.UUID, entry_id: uuid.UUID) -> None:
         """Remove an entry."""
+        await self._repo.remove(await self._get(user_id, entry_id))
+        await self._session.commit()
+
+    async def _get(self, user_id: uuid.UUID, entry_id: uuid.UUID) -> MealEntry:
         entry = await self._repo.get(user_id, entry_id)
         if entry is None:
             raise NotFoundError("Diary entry not found.")
-        await self._repo.remove(entry)
-        await self._session.commit()
+        return entry
+
+    async def recent(self, user_id: uuid.UUID) -> list[MealEntryOut]:
+        """The last different foods, each as it was last added, newest first."""
+        since = await self.today(user_id) - timedelta(days=RECENT_DAYS)
+        foods: dict[tuple[str, FoodSource, str | None], MealEntry] = {}
+        for entry in await self._repo.latest(user_id, since, RECENT_ENTRIES):
+            foods.setdefault((entry.name.casefold(), entry.source, entry.barcode), entry)
+        return [MealEntryOut.model_validate(e) for e in list(foods.values())[:RECENT_FOODS]]
 
     async def day(self, user_id: uuid.UUID, day: date) -> MealDayOut:
         """One day of the diary with its totals."""

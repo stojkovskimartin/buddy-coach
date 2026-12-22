@@ -10,7 +10,13 @@ from fastapi import APIRouter, Query, Response, status
 
 from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.meals.deps import MealServiceDep
-from buddy_coach.meals.schemas import DailyTotalsOut, MealDayOut, MealEntryIn, MealEntryOut
+from buddy_coach.meals.schemas import (
+    DailyTotalsOut,
+    MealDayOut,
+    MealEntryEdit,
+    MealEntryIn,
+    MealEntryOut,
+)
 
 router = APIRouter(prefix="/meals", tags=["meals"])
 
@@ -23,7 +29,7 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
 async def log_meal(
     body: MealEntryIn, current: CurrentUserDep, service: MealServiceDep
 ) -> MealEntryOut:
-    """Add a food and the nutrients of the portion eaten."""
+    """Add a food and the nutrients of the portion eaten, today or up to 365 days back."""
     return MealEntryOut.model_validate(await service.log(current.id, body))
 
 
@@ -37,6 +43,15 @@ async def meal_day(
     return await service.day(current.id, day or await service.today(current.id))
 
 
+@router.patch("/entries/{entry_id}", response_model=MealEntryOut, responses=_NOT_FOUND)
+async def edit_meal(
+    entry_id: uuid.UUID, body: MealEntryEdit, current: CurrentUserDep, service: MealServiceDep
+) -> MealEntryOut:
+    """Correct a diary entry: its meal and grams (the nutrients follow the grams) and, for a
+    typed-in food only, its name and nutrients."""
+    return MealEntryOut.model_validate(await service.edit(current.id, entry_id, body))
+
+
 @router.delete("/entries/{entry_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND)
 async def delete_meal(
     entry_id: uuid.UUID, current: CurrentUserDep, service: MealServiceDep
@@ -44,6 +59,12 @@ async def delete_meal(
     """Delete a diary entry."""
     await service.delete(current.id, entry_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/recent", response_model=list[MealEntryOut])
+async def recent_foods(current: CurrentUserDep, service: MealServiceDep) -> list[MealEntryOut]:
+    """The last different foods of the diary (at most 8), each as it was last added."""
+    return await service.recent(current.id)
 
 
 @router.get("/daily", response_model=list[DailyTotalsOut])

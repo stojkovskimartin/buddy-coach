@@ -5,11 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from buddy_coach.meals.domain import MAX_GRAMS, FoodSource, MealSlot
-
-MAX_KCAL = 10_000.0
+from buddy_coach.meals.domain import MAX_GRAMS, MAX_KCAL, FoodSource, MealSlot
 
 
 class MealEntryIn(BaseModel):
@@ -29,6 +27,41 @@ class MealEntryIn(BaseModel):
     eaten_at: AwareDatetime | None = Field(
         default=None, description="When it was eaten, with its UTC offset; default now"
     )
+    day: date | None = Field(
+        default=None,
+        description="The day it was eaten, without a time (instead of `eaten_at`): today or up to "
+        "365 days back in the profile's time zone",
+    )
+
+    @model_validator(mode="after")
+    def _one_way_to_say_when(self) -> MealEntryIn:
+        if self.day is not None and self.eaten_at is not None:
+            raise ValueError("Send either day or eaten_at, not both.")
+        return self
+
+
+class MealEntryEdit(BaseModel):
+    """Corrections to a diary entry; only the fields sent are changed. New grams change the
+    nutrients in proportion, except those sent along."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    meal: MealSlot | None = None
+    grams: float | None = Field(default=None, gt=0, le=MAX_GRAMS)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    kcal: float | None = Field(default=None, ge=0, le=MAX_KCAL)
+    protein_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
+    carbs_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
+    fat_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
+
+    @model_validator(mode="after")
+    def _something_and_no_null(self) -> MealEntryEdit:
+        if not self.model_fields_set:
+            raise ValueError("Send at least one field to change.")
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
 
 
 class MealEntryOut(BaseModel):

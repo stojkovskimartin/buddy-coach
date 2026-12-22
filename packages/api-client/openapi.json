@@ -1074,7 +1074,8 @@
         "description": "Where the nutrient values came from.",
         "enum": [
           "manual",
-          "open_food_facts"
+          "open_food_facts",
+          "food_table"
         ],
         "title": "FoodSource",
         "type": "string"
@@ -1742,6 +1743,101 @@
         "title": "MealDayOut",
         "type": "object"
       },
+      "MealEntryEdit": {
+        "description": "Corrections to a diary entry; only the fields sent are changed. New grams change the\nnutrients in proportion, except those sent along.",
+        "properties": {
+          "carbs_g": {
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carbs G"
+          },
+          "fat_g": {
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fat G"
+          },
+          "grams": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 5000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams"
+          },
+          "kcal": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kcal"
+          },
+          "meal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealSlot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "protein_g": {
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein G"
+          }
+        },
+        "title": "MealEntryEdit",
+        "type": "object"
+      },
       "MealEntryIn": {
         "description": "A food and the nutrients of the portion eaten (computed by the app from per-100 g values).",
         "properties": {
@@ -1762,6 +1858,19 @@
             "minimum": 0.0,
             "title": "Carbs G",
             "type": "number"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it was eaten, without a time (instead of `eaten_at`): today or up to 365 days back in the profile's time zone",
+            "title": "Day"
           },
           "eaten_at": {
             "anyOf": [
@@ -6336,7 +6445,7 @@
         ]
       },
       "post": {
-        "description": "Add a food and the nutrients of the portion eaten.",
+        "description": "Add a food and the nutrients of the portion eaten, today or up to 365 days back.",
         "operationId": "log_meal_api_v1_meals_entries_post",
         "requestBody": {
           "content": {
@@ -6427,6 +6536,103 @@
           }
         ],
         "summary": "Delete Meal",
+        "tags": [
+          "meals"
+        ]
+      },
+      "patch": {
+        "description": "Correct a diary entry: its meal and grams (the nutrients follow the grams) and, for a\ntyped-in food only, its name and nutrients.",
+        "operationId": "edit_meal_api_v1_meals_entries__entry_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealEntryEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "Not yours or gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edit Meal",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
+    "/api/v1/meals/recent": {
+      "get": {
+        "description": "The last different foods of the diary (at most 8), each as it was last added.",
+        "operationId": "recent_foods_api_v1_meals_recent_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MealEntryOut"
+                  },
+                  "title": "Response Recent Foods Api V1 Meals Recent Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recent Foods",
         "tags": [
           "meals"
         ]

@@ -787,7 +787,7 @@ export interface paths {
         put?: never;
         /**
          * Log Meal
-         * @description Add a food and the nutrients of the portion eaten.
+         * @description Add a food and the nutrients of the portion eaten, today or up to 365 days back.
          */
         post: operations["log_meal_api_v1_meals_entries_post"];
         delete?: never;
@@ -811,6 +811,31 @@ export interface paths {
          * @description Delete a diary entry.
          */
         delete: operations["delete_meal_api_v1_meals_entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Meal
+         * @description Correct a diary entry: its meal and grams (the nutrients follow the grams) and, for a
+         *     typed-in food only, its name and nutrients.
+         */
+        patch: operations["edit_meal_api_v1_meals_entries__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/meals/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Foods
+         * @description The last different foods of the diary (at most 8), each as it was last added.
+         */
+        get: operations["recent_foods_api_v1_meals_recent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1961,7 +1986,7 @@ export interface components {
          * @description Where the nutrient values came from.
          * @enum {string}
          */
-        FoodSource: "manual" | "open_food_facts";
+        FoodSource: "manual" | "open_food_facts" | "food_table";
         /**
          * GoalIn
          * @description Create a goal.
@@ -2218,6 +2243,26 @@ export interface components {
             totals: components["schemas"]["NutrientTotals"];
         };
         /**
+         * MealEntryEdit
+         * @description Corrections to a diary entry; only the fields sent are changed. New grams change the
+         *     nutrients in proportion, except those sent along.
+         */
+        MealEntryEdit: {
+            /** Carbs G */
+            carbs_g?: number | null;
+            /** Fat G */
+            fat_g?: number | null;
+            /** Grams */
+            grams?: number | null;
+            /** Kcal */
+            kcal?: number | null;
+            meal?: components["schemas"]["MealSlot"] | null;
+            /** Name */
+            name?: string | null;
+            /** Protein G */
+            protein_g?: number | null;
+        };
+        /**
          * MealEntryIn
          * @description A food and the nutrients of the portion eaten (computed by the app from per-100 g values).
          */
@@ -2226,6 +2271,11 @@ export interface components {
             barcode?: string | null;
             /** Carbs G */
             carbs_g: number;
+            /**
+             * Day
+             * @description The day it was eaten, without a time (instead of `eaten_at`): today or up to 365 days back in the profile's time zone
+             */
+            day?: string | null;
             /**
              * Eaten At
              * @description When it was eaten, with its UTC offset; default now
@@ -5089,6 +5139,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    edit_meal_api_v1_meals_entries__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealEntryEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealEntryOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not yours or gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_foods_api_v1_meals_recent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealEntryOut"][];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

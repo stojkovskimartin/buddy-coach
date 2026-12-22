@@ -5,7 +5,14 @@ from datetime import date, timedelta
 import pytest
 
 from buddy_coach.core.errors import ValidationFailedError
-from buddy_coach.meals.domain import MAX_RANGE_DAYS, check_plausible, validate_range
+from buddy_coach.meals.domain import (
+    MAX_DAYS_BACK,
+    MAX_RANGE_DAYS,
+    check_day,
+    check_plausible,
+    scale,
+    validate_range,
+)
 
 TODAY = date(2026, 11, 19)
 
@@ -31,3 +38,17 @@ def test_history_range_is_bounded() -> None:
         validate_range(TODAY, TODAY - timedelta(days=1))
     with pytest.raises(ValidationFailedError):
         validate_range(TODAY - timedelta(days=MAX_RANGE_DAYS), TODAY)
+
+
+def test_nutrients_follow_the_grams() -> None:
+    assert scale(300, 80, 120) == 450
+    assert scale(scale(300, 80, 1), 1, 80) == pytest.approx(300, abs=0.01)
+
+
+def test_food_is_added_today_or_up_to_a_year_back() -> None:
+    check_day(TODAY, TODAY)
+    check_day(TODAY - timedelta(days=MAX_DAYS_BACK), TODAY)
+    with pytest.raises(ValidationFailedError, match="future"):
+        check_day(TODAY + timedelta(days=1), TODAY)
+    with pytest.raises(ValidationFailedError, match="days back"):
+        check_day(TODAY - timedelta(days=MAX_DAYS_BACK + 1), TODAY)
