@@ -39,6 +39,7 @@ export type ImportedWeight = Schemas["ImportedWeight"];
 export type WeightImportResult = Schemas["WeightImportResult"];
 export type MealEntryIn = Schemas["MealEntryIn"];
 export type MealEntry = Schemas["MealEntryOut"];
+export type MealEntryEdit = Schemas["MealEntryEdit"];
 export type MealDay = Schemas["MealDayOut"];
 export type DailyTotals = Schemas["DailyTotalsOut"];
 export type TrainingLoad = Schemas["LoadOut"];
@@ -118,16 +119,23 @@ export class NetworkError extends Error {
   }
 }
 
-/** `fetch` whose failures are `NetworkError`s; a request the app cancelled stays an abort. */
+/** `fetch` whose failures are `NetworkError`s, also when the connection is lost while the answer's
+ * body is read; a request the app cancelled stays an abort. */
 function reportingNetworkErrors(send: typeof globalThis.fetch): typeof globalThis.fetch {
   return async (input, init) => {
-    try {
-      return await send(input, init);
-    } catch (error) {
+    const failed = (error: unknown): never => {
       const aborted = init?.signal?.aborted || (input instanceof Request && input.signal.aborted);
       if (aborted || (error as Error | null)?.name === "AbortError") throw error;
       throw new NetworkError(error);
-    }
+    };
+    const response = await send(input, init).catch(failed);
+    // The text and blob readers fail only when the connection does (parsing is up to the caller).
+    const text = response.text.bind(response);
+    const blob = response.blob.bind(response);
+    response.text = () => text().catch(failed);
+    response.blob = () => blob().catch(failed);
+    response.json = async () => JSON.parse(await response.text()) as unknown;
+    return response;
   };
 }
 
@@ -578,7 +586,7 @@ export class BuddyClient {
     return unwrap(await this.raw.POST("/api/v1/body/weights/import", { body: { weights } }));
   }
 
-  /** Add a food with the nutrients of the portion eaten. */
+  /** Add a food with the nutrients of the portion eaten, now or on an earlier `day`. */
   async logMeal(entry: MealEntryIn): Promise<MealEntry> {
     return unwrap(await this.raw.POST("/api/v1/meals/entries", { body: entry }));
   }
@@ -588,6 +596,24 @@ export class BuddyClient {
     return unwrap(
       await this.raw.GET("/api/v1/meals/entries", { params: { query: day ? { day } : {} } }),
     );
+  }
+
+  /**
+   * Correct a diary entry; only the fields sent change. New grams change the nutrients in
+   * proportion; name and nutrients can be sent for a typed-in food only.
+   */
+  async editMeal(id: string, changes: MealEntryEdit): Promise<MealEntry> {
+    return unwrap(
+      await this.raw.PATCH("/api/v1/meals/entries/{entry_id}", {
+        params: { path: { entry_id: id } },
+        body: changes,
+      }),
+    );
+  }
+
+  /** The last different foods of the diary (at most 8), each as it was last added. */
+  async recentFoods(): Promise<MealEntry[]> {
+    return unwrap(await this.raw.GET("/api/v1/meals/recent"));
   }
 
   async deleteMeal(id: string): Promise<void> {
