@@ -15,12 +15,13 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   (nightly).
 - ``encrypt-photos`` brings every photo file to the current media key: encrypts files stored
   before encryption at rest (ADR-0013) and re-encrypts those of the previous key;
-  run by every deploy, safe to repeat.
+  run by every deploy, safe to repeat; exits with 1 when a file opens with no configured key.
 - ``rotate-media-key`` does the same, re-seals the authenticator secrets too, and says whether
   anything still needs the previous key (ADR-0020). Safe to repeat; exits with 1 when something
   opens with no configured key.
-- ``drop-old-recovery-codes`` deletes recovery codes not made with the current media key, to
-  finish a rotation without waiting for their owners (docs/hosting.md).
+- ``drop-old-recovery-codes`` deletes the recovery codes made with the previous media key, to
+  finish a rotation without waiting for their owners (docs/hosting.md). Skips accounts whose
+  authenticator secret is not under the current key yet, and exits with 1 then.
 
 They print only counts: no ids, no content.
 """
@@ -64,6 +65,10 @@ COMMANDS = (
 )
 
 PHOTO_OUTCOMES = ("encrypted", "reencrypted", "already", "skipped", "unreadable")
+KEY_PROBLEM = (
+    "PROBLEM: some of these open with no configured key. If a media key or its id was removed or "
+    'changed, put it back, and remove no key (docs/hosting.md, "Changing the media key").'
+)
 
 
 async def purge_meal_photos(
@@ -222,11 +227,7 @@ async def rotate_media_key(
     ]
     ok = not (photos["unreadable"] or secrets["unreadable"] or keyless)
     if not ok:
-        lines.append(
-            "PROBLEM: some of these open with no configured key. If a media key was removed or "
-            "changed, put it back with its id, and remove no key "
-            '(docs/hosting.md, "Changing the media key").'
-        )
+        lines.append(KEY_PROBLEM)
     elif previous is None:
         lines.append("Everything is under the current key; no previous key is configured.")
     elif under_previous:
@@ -268,13 +269,22 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
     async def attempts() -> str:
         return f"{await purge_attempts(settings, database, get_clock())} removed"
 
-    async def encrypt() -> str:
-        return _per_outcome(await encrypt_photos(settings, database, storage), PHOTO_OUTCOMES)
+    async def encrypt() -> tuple[str, bool]:
+        counts = await encrypt_photos(settings, database, storage)
+        report = _per_outcome(counts, PHOTO_OUTCOMES)
+        return (f"{report}\n  {KEY_PROBLEM}", False) if counts["unreadable"] else (report, True)
 
-    async def drop_codes() -> str:
+    async def drop_codes() -> tuple[str, bool]:
         async with database.session_factory() as session:
             accounts = IdentityService(session, settings, InProcessEventBus())
-            return f"{await accounts.drop_old_recovery_codes()} removed"
+            removed, skipped = await accounts.drop_old_recovery_codes()
+        report = f"{removed} removed, {skipped} account(s) skipped"
+        if skipped:
+            report += (
+                "\n  PROBLEM: nothing was deleted for the skipped accounts. Run rotate-media-key "
+                "with the previous key configured, then this again."
+            )
+        return report, not skipped
 
     jobs: dict[str, Callable[[], Awaitable[str]]] = {
         "purge-photos": purge,
@@ -282,12 +292,15 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
         "sweep-orphans": orphans,
         "purge-unverified": unverified,
         "purge-attempts": attempts,
+    }
+    key_jobs: dict[str, Callable[[], Awaitable[tuple[str, bool]]]] = {
         "encrypt-photos": encrypt,
+        "rotate-media-key": partial(rotate_media_key, settings, database, storage),
         "drop-old-recovery-codes": drop_codes,
     }
     try:
-        if command == "rotate-media-key":
-            return await rotate_media_key(settings, database, storage)
+        if command in key_jobs:
+            return await key_jobs[command]()
         return await jobs[command](), True
     finally:
         await database.dispose()

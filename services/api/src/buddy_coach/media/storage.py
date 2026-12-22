@@ -162,20 +162,26 @@ def file_key_id(data: bytes) -> int | None:
 def decrypt_photo(
     keys: Keyring | bytes, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size, data: bytes
 ) -> bytes:
-    """The JPEG of an encrypted photo file, opened with the key its id names;
-    ``PhotoUnreadableError`` if it does not decrypt or that key is not configured. A bare key is
-    tried whatever id the file names (the restore drill knows the key, not its id)."""
+    """The JPEG of an encrypted photo file; ``PhotoUnreadableError`` when no configured key opens
+    it. The restore drill passes a bare key: it knows no id."""
+    ring = Keyring.single(keys) if isinstance(keys, bytes) else keys
+    return _open_photo(ring, user_id, photo_id, size, data)[1]
+
+
+def _open_photo(
+    keys: Keyring, user_id: uuid.UUID, photo_id: uuid.UUID, size: Size, data: bytes
+) -> tuple[int, bytes]:
+    """The id of the key that opened the file (the file may name another) and its JPEG."""
     header = len(MAGIC) + 1
     # Shorter than header + nonce + tag (a cut-off write) cannot decrypt either.
     too_short = len(data) < header + NONCE_BYTES + 16
     key_id = file_key_id(data)
-    key = keys if isinstance(keys, bytes) else keys.get(key_id or 0)
-    if too_short or key_id is None or key is None:
+    if too_short or key_id is None:
         raise PhotoUnreadableError(user_id, photo_id)
     nonce = data[header : header + NONCE_BYTES]
     try:
-        return AESGCM(key).decrypt(
-            nonce, data[header + NONCE_BYTES :], _associated_data(user_id, photo_id, size)
+        return keys.decrypt(
+            key_id, nonce, data[header + NONCE_BYTES :], _associated_data(user_id, photo_id, size)
         )
     except InvalidTag as exc:
         raise PhotoUnreadableError(user_id, photo_id) from exc
@@ -263,12 +269,12 @@ class EncryptedPhotoStorage:
             return "gone"
         outcome: Literal["encrypted", "reencrypted"]
         if is_encrypted(data):
-            key_id = file_key_id(data)
+            named_id = file_key_id(data)
             try:
-                data = decrypt_photo(self._keys, user_id, photo_id, size, data)
+                opened_by, data = _open_photo(self._keys, user_id, photo_id, size, data)
             except PhotoUnreadableError:
-                return "unreadable"  # an unknown key id, or it does not decrypt: left as it is
-            if key_id == self._keys.current_id:
+                return "unreadable"  # no configured key opens it: left as it is
+            if named_id == opened_by == self._keys.current_id:
                 return "already"
             outcome = "reencrypted"
         elif data.startswith(JPEG_MAGIC):

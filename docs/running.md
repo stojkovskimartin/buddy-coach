@@ -165,12 +165,14 @@ The server runs `encrypt-photos` on every deploy and the others every night
 - `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest and
   re-encrypts those of the previous media key, for photos that still have a record (files without one are left to the jobs above). Each file is
   written encrypted to a temporary file, synced and swapped in. Safe to repeat; it prints counts
-  (`encrypted`, `reencrypted`, `already`, `skipped`, `unreadable`).
+  (`encrypted`, `reencrypted`, `already`, `skipped`, `unreadable`) and exits with 1 when a file is
+  unreadable.
 - `rotate-media-key` does the same, re-seals the authenticator secrets with the current media key
   and says whether anything still needs the previous one; exits with 1 when something opens with
   no configured key. Safe to repeat.
-- `drop-old-recovery-codes` deletes the recovery codes made with another media key than the
-  current one, to finish a rotation.
+- `drop-old-recovery-codes` deletes the recovery codes made with the previous media key, to finish
+  a rotation; accounts whose authenticator secret is not under the current key yet are skipped,
+  and it exits with 1 then.
 
 Photos are encrypted with `BUDDY_MEDIA_KEY`. Development and tests use the fixed key in
 `.env.example`; production and staging refuse it and refuse to start without their own key.

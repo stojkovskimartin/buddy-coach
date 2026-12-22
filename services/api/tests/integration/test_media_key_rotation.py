@@ -3,6 +3,7 @@ during and after, and a previous key removed too early."""
 
 from __future__ import annotations
 
+import asyncio
 import io
 from collections.abc import Callable
 from pathlib import Path
@@ -16,7 +17,10 @@ from sqlalchemy import text
 
 from buddy_coach import maintenance
 from buddy_coach.core.config import DEV_MEDIA_KEY
-from buddy_coach.core.security import UnsealError
+from buddy_coach.core.events import InProcessEventBus
+from buddy_coach.core.security import UnsealError, media_derived_keyring, seal, unseal
+from buddy_coach.identity.repository import IdentityRepository
+from buddy_coach.identity.service import TOTP_KEY_LABEL, IdentityService
 from buddy_coach.main import create_app
 from tests.support import (
     DEFAULT_PASSWORD,
@@ -86,9 +90,11 @@ def _files(root: Path) -> dict[Path, bytes]:
     return {p: p.read_bytes() for p in root.rglob("*.jpg")}
 
 
-async def _login(client: httpx.AsyncClient, method: str, code: str) -> httpx.Response:
+async def _login(
+    client: httpx.AsyncClient, method: str, code: str, email: str = EMAIL
+) -> httpx.Response:
     step = await client.post(
-        "/api/v1/auth/login", json={"email": EMAIL, "password": DEFAULT_PASSWORD}
+        "/api/v1/auth/login", json={"email": email, "password": DEFAULT_PASSWORD}
     )
     assert step.json()["status"] == "mfa_required"
     return await client.post(
@@ -97,10 +103,12 @@ async def _login(client: httpx.AsyncClient, method: str, code: str) -> httpx.Res
     )
 
 
-async def _app_code_works(app: FastAPI, client: httpx.AsyncClient, secret: str) -> bool:
+async def _app_code_works(
+    app: FastAPI, client: httpx.AsyncClient, secret: str, email: str = EMAIL
+) -> bool:
     async with app.state.db.engine.begin() as conn:  # this step's code may be used again
         await conn.execute(text("UPDATE identity_totp SET last_used_step = NULL"))
-    return (await _login(client, "totp", totp_code(secret))).status_code == 200
+    return (await _login(client, "totp", totp_code(secret), email)).status_code == 200
 
 
 async def test_a_whole_rotation(app: FastAPI, server: Server, job: Callable[..., Any]) -> None:
@@ -218,8 +226,14 @@ async def test_old_recovery_codes_can_be_dropped_to_finish(
     await enable_totp(server(DURING), other)  # codes under the new key stay
     await job("rotate-media-key", DURING)
 
-    assert await job("drop-old-recovery-codes", DURING) == ("10 removed", True)
-    assert await job("drop-old-recovery-codes", DURING) == ("0 removed", True)
+    assert await job("drop-old-recovery-codes", DURING) == (
+        "10 removed, 0 account(s) skipped",
+        True,
+    )
+    assert await job("drop-old-recovery-codes", DURING) == (
+        "0 removed, 0 account(s) skipped",
+        True,
+    )
 
     report, ok = await job("rotate-media-key", DURING)
     assert ok
@@ -245,3 +259,154 @@ def test_the_command_exits_with_1_when_a_key_is_missing(
         maintenance.main()
     assert exit_info.value.code == 1
     assert "PROBLEM" in capsys.readouterr().out
+
+
+SWAPPED: dict[str, Any] = {"media_key": PRODUCTION_MEDIA_KEY}  # the new key under the old id
+
+
+async def test_what_was_written_while_the_key_had_the_wrong_id_is_not_lost(
+    app: FastAPI, server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    old_photo = await _photo(old, headers)
+    secret, codes = await enable_totp(old, headers)
+    swapped = server(SWAPPED)
+    new_photo = await _photo(swapped, headers)  # names id 1, but the new key wrote it
+    other = await register_and_login(swapped, "other@example.com")
+    other_secret, other_codes = await enable_totp(swapped, other)
+
+    async def everything_works(client: httpx.AsyncClient, code: int) -> None:
+        for photo in (old_photo, new_photo):
+            image = await client.get(f"/api/v1/photos/{photo}/image", headers=headers)
+            assert image.status_code == 200
+        assert await _app_code_works(app, client, secret)
+        assert await _app_code_works(app, client, other_secret, "other@example.com")
+        assert (await _login(client, "recovery_code", codes[code])).status_code == 200
+        other_login = await _login(client, "recovery_code", other_codes[code], "other@example.com")
+        assert other_login.status_code == 200
+
+    during = server(DURING)
+    await everything_works(during, 0)
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert "4 reencrypted, 0 already, 0 skipped, 0 unreadable" in report
+    assert "2 resealed, 0 already, 0 unreadable" in report
+    await everything_works(during, 1)
+
+    assert (await job("drop-old-recovery-codes", DURING))[1]
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert "0 reencrypted, 4 already" in report
+    assert "Nothing needs the previous key any more" in report
+    new = server(AFTER)
+    for photo in (old_photo, new_photo):
+        image = await new.get(f"/api/v1/photos/{photo}/image", headers=headers)
+        assert image.status_code == 200
+    assert await _app_code_works(app, new, secret)
+    assert await _app_code_works(app, new, other_secret, "other@example.com")
+    report, ok = await job("rotate-media-key", AFTER)
+    assert ok
+    assert "Everything is under the current key" in report
+
+
+async def test_a_file_under_the_current_id_but_the_previous_key_is_not_already_done(
+    server: Server, job: Callable[..., Any]
+) -> None:
+    """The two ids swapped by mistake: what the previous key wrote names the current id."""
+    old = server({"media_key": DEV_MEDIA_KEY, "media_key_id": 2})
+    headers = await register_and_login(old)
+    await _photo(old, headers)
+    await enable_totp(old, headers)
+
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert "2 reencrypted, 0 already" in report
+    assert "1 resealed, 0 already" in report
+
+
+async def test_codes_are_not_dropped_before_the_app_secret_is_resealed(
+    server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    _, codes = await enable_totp(old, await register_and_login(old))
+
+    for keys in (AFTER, DURING):  # the previous key removed, or the rotation not run yet
+        report, ok = await job("drop-old-recovery-codes", keys)
+        assert not ok
+        assert "0 removed, 1 account(s) skipped" in report
+    assert (await _login(server(DURING), "recovery_code", codes[0])).status_code == 200
+
+
+async def test_codes_are_not_dropped_when_the_id_line_is_lost_after_a_rotation(
+    server: Server, job: Callable[..., Any]
+) -> None:
+    new = server(AFTER)
+    _, codes = await enable_totp(new, await register_and_login(new))
+
+    for _ in range(2):  # also after the job has re-sealed the secret under the wrong id
+        report, ok = await job("drop-old-recovery-codes", SWAPPED)
+        assert not ok
+        assert "0 removed, 1 account(s) skipped" in report
+        assert not (await job("rotate-media-key", SWAPPED))[1]
+    assert (await _login(server(AFTER), "recovery_code", codes[0])).status_code == 200
+
+
+async def test_one_unreadable_photo_is_a_problem(
+    server: Server, job: Callable[..., Any], tmp_path: Path
+) -> None:
+    old = server(BEFORE)
+    await _photo(old, await register_and_login(old))
+    path, data = next(iter(_files(tmp_path).items()))
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+
+    for command in ("rotate-media-key", "encrypt-photos"):
+        report, ok = await job(command, BEFORE)
+        assert not ok
+        assert "1 already, 0 skipped, 1 unreadable" in report
+        assert "PROBLEM" in report
+
+
+async def test_a_pending_enrolment_survives_the_rotation(
+    server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    started = await old.post(
+        "/api/v1/users/me/mfa/totp", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert "1 resealed" in report
+
+    confirmed = await server(AFTER).post(
+        "/api/v1/users/me/mfa/totp/confirm",
+        json={"code": totp_code(started.json()["secret"])},
+        headers=headers,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+
+async def test_a_new_enrolment_during_the_job_is_not_overwritten(
+    app: FastAPI, server: Server
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    await old.post(
+        "/api/v1/users/me/mfa/totp", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    settings = make_settings(**DURING)
+    keys = media_derived_keyring(settings, TOTP_KEY_LABEL)
+    async with app.state.db.session_factory() as enrolling, app.state.db.session_factory() as own:
+        [user_id] = await IdentityRepository(enrolling).totp_user_ids()
+        newer = seal(keys, b"NEWERSECRET", user_id.bytes)
+        assert await IdentityRepository(enrolling).put_totp(user_id, newer)
+        service = IdentityService(own, settings, InProcessEventBus())
+        job = asyncio.create_task(service.reseal_totp_secrets())
+        done, _ = await asyncio.wait({job}, timeout=1)
+        assert not done  # waits for the row
+        await enrolling.commit()
+        assert await job == {"already": 1}
+        factor = await IdentityRepository(own).get_totp(user_id)
+        assert factor is not None
+        assert unseal(keys, factor.secret_sealed, user_id.bytes) == b"NEWERSECRET"

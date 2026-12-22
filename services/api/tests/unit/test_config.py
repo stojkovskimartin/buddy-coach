@@ -326,7 +326,8 @@ def test_production_accepts_a_previous_media_key_with_its_id() -> None:
 def test_previous_media_key_settings_left_empty_mean_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BUDDY_MEDIA_KEY_PREVIOUS", "")
     monkeypatch.setenv("BUDDY_MEDIA_KEY_PREVIOUS_ID", " ")
-    assert len(make_settings().media_keys()[1]) == 1
+    monkeypatch.setenv("BUDDY_MEDIA_KEY_ID", "")
+    assert make_settings().media_keys() == (1, {1: make_settings().media_key_bytes()})
 
 
 @pytest.mark.parametrize(
@@ -351,3 +352,12 @@ def test_previous_media_key_settings_left_empty_mean_none(monkeypatch: pytest.Mo
 def test_production_refuses_a_bad_rotation_set_up(overrides: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         production_settings(**overrides)
+
+
+@pytest.mark.parametrize("field", ["media_key_id", "media_key_previous_id", "media_key"])
+def test_a_refused_setting_never_prints_the_key(field: str) -> None:
+    secret = _OLD_KEY if field != "media_key" else _OLD_KEY[:30]  # wrong field, or cut off
+    with pytest.raises(ValidationError) as refused:
+        production_settings(**{field: secret})
+    assert field in str(refused.value)
+    assert secret[:8] not in str(refused.value)

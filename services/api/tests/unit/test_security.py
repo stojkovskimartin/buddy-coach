@@ -195,3 +195,16 @@ def test_a_secret_sealed_before_key_ids_existed_opens_with_key_id_1() -> None:
 def test_a_keyring_refuses_bad_ids_and_keys(current: int, keys: dict[int, bytes]) -> None:
     with pytest.raises(ValueError, match="key"):
         Keyring(current, keys)
+
+
+def test_mfa_tokens_live_five_minutes_and_are_no_access_tokens() -> None:
+    settings = make_settings()
+    now = datetime.now(UTC)
+    token, claims = create_token(uuid.uuid4(), TokenType.MFA, settings, now=now)
+    assert claims.expires_at - now == timedelta(minutes=5)
+    assert decode_token(token, TokenType.MFA, settings).subject == claims.subject
+    with pytest.raises(AuthenticationError):
+        decode_token(token, TokenType.ACCESS, settings)
+    access, _ = create_token(uuid.uuid4(), TokenType.ACCESS, settings)
+    with pytest.raises(AuthenticationError):
+        decode_token(access, TokenType.MFA, settings)

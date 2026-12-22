@@ -113,7 +113,12 @@ def _decode_media_key(value: str) -> bytes:
 class Settings(BaseSettings):
     """All runtime configuration. Values come from the environment or a ``.env`` file."""
 
-    model_config = SettingsConfigDict(env_prefix="BUDDY_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="BUDDY_",
+        env_file=".env",
+        extra="ignore",
+        hide_input_in_errors=True,  # a refused value may be a key: never in the start-up log
+    )
 
     environment: Environment = Environment.DEVELOPMENT
     database_url: str = "postgresql+asyncpg://buddy:buddy@localhost:5432/buddy"
@@ -222,6 +227,11 @@ class Settings(BaseSettings):
                 msg = "integrations_key must be a Fernet key (Fernet.generate_key())"
                 raise ValueError(msg) from exc
         return value
+
+    @field_validator("media_key_id", mode="before")
+    @classmethod
+    def _empty_id_means_the_default(cls, value: object) -> object:
+        return 1 if isinstance(value, str) and not value.strip() else value
 
     @field_validator("media_key_previous", "media_key_previous_id", mode="before")
     @classmethod

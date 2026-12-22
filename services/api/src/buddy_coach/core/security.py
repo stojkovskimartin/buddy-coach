@@ -92,9 +92,17 @@ class Keyring:
         """The key every new write uses."""
         return self.keys[self.current_id]
 
-    def get(self, key_id: int) -> bytes | None:
-        """The key with this id, or None when it is not configured."""
-        return self.keys.get(key_id)
+    def decrypt(self, named_id: int, nonce: bytes, body: bytes, data: bytes) -> tuple[int, bytes]:
+        """AES-256-GCM: the plaintext and the id of the key that opened it. The key named next to
+        the value is tried first, then the others: a key that was changed without a new id has
+        labelled what it wrote with the wrong one. The tag proves the result. Raises InvalidTag
+        when no configured key opens it."""
+        for key_id in sorted(self.keys, key=lambda k: k != named_id):
+            try:
+                return key_id, AESGCM(self.keys[key_id]).decrypt(nonce, body, data)
+            except InvalidTag:
+                continue
+        raise InvalidTag
 
     def derive(self, label: str) -> Keyring:
         """The same ids with a key for one purpose each, derived with HKDF-SHA256."""
@@ -138,14 +146,17 @@ def seal(keys: Keyring, plaintext: bytes, associated_data: bytes) -> bytes:
 
 
 def unseal(keys: Keyring, sealed: bytes, associated_data: bytes) -> bytes:
-    """Open a value made by ``seal`` with the key its id names; raises UnsealError on any
-    mismatch, or when that key is not configured."""
-    key = keys.get(sealed[0]) if sealed else None
-    if len(sealed) < 1 + _NONCE_BYTES + 16 or key is None:
+    """Open a value made by ``seal``; raises UnsealError when no configured key opens it."""
+    return unseal_with_id(keys, sealed, associated_data)[1]
+
+
+def unseal_with_id(keys: Keyring, sealed: bytes, associated_data: bytes) -> tuple[int, bytes]:
+    """``unseal``, with the id of the key that opened the value (it may be mislabelled)."""
+    if len(sealed) < 1 + _NONCE_BYTES + 16:
         raise UnsealError
     key_id, nonce, body = sealed[:1], sealed[1 : 1 + _NONCE_BYTES], sealed[1 + _NONCE_BYTES :]
     try:
-        return AESGCM(key).decrypt(nonce, body, key_id + associated_data)
+        return keys.decrypt(key_id[0], nonce, body, key_id + associated_data)
     except InvalidTag as exc:
         raise UnsealError from exc
 

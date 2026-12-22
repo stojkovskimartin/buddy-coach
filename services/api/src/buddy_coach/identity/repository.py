@@ -241,11 +241,11 @@ class IdentityRepository:
             accounts.setdefault(key_id, set()).add(user_id)
         return accounts
 
-    async def delete_recovery_codes_not_under(self, user_id: uuid.UUID, key_id: int) -> int:
-        """Delete the user's recovery codes made with another media key; returns how many."""
+    async def delete_recovery_codes_under(self, user_id: uuid.UUID, key_id: int) -> int:
+        """Delete the user's recovery codes made with this media key; returns how many."""
         result = await self._session.execute(
             delete(RecoveryCode)
-            .where(RecoveryCode.user_id == user_id, RecoveryCode.key_id != key_id)
+            .where(RecoveryCode.user_id == user_id, RecoveryCode.key_id == key_id)
             .returning(RecoveryCode.id)
         )
         return len(result.scalars().all())

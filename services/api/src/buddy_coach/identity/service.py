@@ -42,6 +42,7 @@ from buddy_coach.core.security import (
     seal,
     sha256_hex,
     unseal,
+    unseal_with_id,
     verify_password,
 )
 from buddy_coach.identity.domain import (
@@ -751,7 +752,7 @@ class IdentityService:
                 except UnsealError:
                     counts["unreadable"] += 1
                 else:
-                    if sealed[0] == self._totp_keys.current_id:
+                    if self._sealed_with_current_key(user_id, sealed):
                         counts["already"] += 1
                     else:
                         factor.secret_sealed = seal(self._totp_keys, secret, user_id.bytes)
@@ -764,17 +765,37 @@ class IdentityService:
         accounts = await self._repo.recovery_code_accounts()
         return {key_id: len(users) for key_id, users in accounts.items()}
 
-    async def drop_old_recovery_codes(self) -> int:
-        """Delete the recovery codes not made with the current media key, one account per
-        transaction; returns how many."""
+    async def drop_old_recovery_codes(self) -> tuple[int, int]:
+        """Delete the recovery codes made with the previous media key, one account per
+        transaction; returns how many codes were deleted and how many accounts were skipped.
+        An account is skipped (nothing deleted) unless its authenticator secret is already under
+        the current key, so nobody loses both ways in, and when its codes name a key that is not
+        configured: then a key or id is missing from the settings, and the codes may be good."""
         current = self._recovery_keys.current_id
-        removed = 0
-        by_key = await self._repo.recovery_code_accounts()
-        for user_id in {u for key_id, users in by_key.items() if key_id != current for u in users}:
-            await self._repo.get_totp(user_id)  # lock order: the TOTP row first
-            removed += await self._repo.delete_recovery_codes_not_under(user_id, current)
-            await self._session.commit()
-        return removed
+        removed = skipped = 0
+        for key_id, users in (await self._repo.recovery_code_accounts()).items():
+            if key_id == current:
+                continue
+            for user_id in users:
+                factor = await self._repo.get_totp(user_id)  # lock order: the TOTP row first
+                if (
+                    key_id in self._recovery_keys.keys
+                    and factor is not None
+                    and self._sealed_with_current_key(user_id, factor.secret_sealed)
+                ):
+                    removed += await self._repo.delete_recovery_codes_under(user_id, key_id)
+                else:
+                    skipped += 1
+                await self._session.commit()
+        return removed, skipped
+
+    def _sealed_with_current_key(self, user_id: uuid.UUID, sealed: bytes) -> bool:
+        """True when the secret names the current media key and that key opens it."""
+        try:
+            opened_by, _ = unseal_with_id(self._totp_keys, sealed, user_id.bytes)
+        except UnsealError:
+            return False
+        return sealed[0] == opened_by == self._totp_keys.current_id
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord:
         """The account (email, creation time, whether two-step login is on, the backup address
@@ -1024,16 +1045,17 @@ class IdentityService:
         normalised = normalise_recovery_code(code)
         if normalised is None:
             return None
-        expected = {
-            key_id: _recovery_hmac(key, user_id, normalised)
-            for key_id, key in self._recovery_keys.keys.items()
-        }
+        # Under every configured key, not only the one the row names: a key that was changed
+        # without a new id has labelled its codes with the wrong one.
+        keys = self._recovery_keys.keys
+        expected = [_recovery_hmac(key, user_id, normalised) for key in keys.values()]
         match = None
-        for row in stored:  # every row compared in constant time
-            if hmac.compare_digest(row.code_hmac, expected.get(row.key_id, "")):
-                match = row
+        for row in stored:  # every row compared with every key in constant time
+            for candidate in expected:
+                if hmac.compare_digest(row.code_hmac, candidate):
+                    match = row
         if match is None:
-            if any(row.key_id not in expected for row in stored):
+            if any(row.key_id not in keys for row in stored):
                 logger.error("recovery_codes_unreadable", extra={"user_id": str(user_id)})
                 raise UnsealError
             factor = await self._repo.get_totp(user_id)

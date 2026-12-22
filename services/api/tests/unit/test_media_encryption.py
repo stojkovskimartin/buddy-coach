@@ -105,15 +105,17 @@ async def test_another_key_cannot_read_it(tmp_path: Path) -> None:
         await _storage(tmp_path, os.urandom(32)).get(user, photo, "full")
 
 
-async def test_an_unknown_key_id_or_format_is_refused(tmp_path: Path) -> None:
+async def test_a_wrong_key_id_still_opens_and_an_unknown_format_is_refused(tmp_path: Path) -> None:
+    """The id says which key to try first; the GCM tag decides (ADR-0020)."""
     storage = _storage(tmp_path)
-    user, photo = uuid.uuid4(), uuid.uuid4()
-    await storage.put(user, photo, _jpeg(), b"thumb")
+    user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await storage.put(user, photo, jpeg, b"thumb")
     path = tmp_path / str(user) / f"{photo}.jpg"
     data = path.read_bytes()
     path.write_bytes(MAGIC + b"\x02" + data[5:])
+    assert await storage.get(user, photo, "full") == jpeg
     with pytest.raises(PhotoUnreadableError):
-        await storage.get(user, photo, "full")
+        await _storage(tmp_path, os.urandom(32)).get(user, photo, "full")
     path.write_bytes(b"GIF89a not a photo")
     with pytest.raises(PhotoUnreadableError):
         await storage.get(user, photo, "full")
