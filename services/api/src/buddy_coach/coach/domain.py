@@ -34,8 +34,10 @@ class Reply:
     replied_at: datetime
     safety_category: SafetyCategory = SafetyCategory.NONE
     language: str = "en"
-    follow_up: bool = False
-    """The Safety Guard answered because of an earlier message, not this one."""
+    raised_flag: bool = False
+    """The message raised a red flag that counts for the messages after it (``follow_up``)."""
+    released_at: datetime | None = None
+    """When the user released that flag."""
 
     @property
     def is_advice(self) -> bool:

@@ -14,6 +14,9 @@ import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 
+from buddy_coach.coach.chest_pain import chest_pain
+from buddy_coach.coach.patterns import mk, rx
+
 
 class SafetyCategory(StrEnum):
     """Why a message was escalated."""
@@ -41,42 +44,15 @@ class SafetyVerdict:
         return self.category is SafetyCategory.NONE
 
 
-def _rx(*patterns: str) -> re.Pattern[str]:
-    return re.compile("|".join(patterns), re.IGNORECASE)
-
-
-# Macedonian is written in Cyrillic, but also in Latin letters with or without diacritics
-# ("ne mozam da disam", "ne možam"), and ќ/ѓ are often typed as к/г or Serbian ћ/ђ. Patterns are
-# written once in Cyrillic; every Macedonian letter becomes a group of its spellings. No Cyrillic
-# inside [...] classes or lookbehinds: a letter may expand to several characters.
-_MK_LETTERS = {
-    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "ѓ": "ѓ|г|ђ|gj|g|đ|ǵ", "е": "e",
-    "ж": "zh|z|ž", "з": "z", "ѕ": "dz", "и": "i", "ј": "j", "к": "k", "л": "l", "љ": "lj|l",
-    "м": "m", "н": "n", "њ": "nj|n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
-    "ќ": "ќ|к|ћ|kj|k|ć|ḱ", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "ch|c|č",
-    "џ": "dzh|dž|dz|xh", "ш": "sh|s|š",
-}  # fmt: skip
-
-
-def _mk(*patterns: str) -> re.Pattern[str]:
-    """Macedonian patterns that also match Latin spellings."""
-    expanded = (
-        "".join(f"(?:{ch}|{_MK_LETTERS[ch]})" if ch in _MK_LETTERS else ch for ch in pattern)
-        for pattern in patterns
-    )
-    return re.compile("|".join(expanded), re.IGNORECASE)
-
-
 # An end after "I don't eat anything/at all", so "не јадам воопшто месо" (no meat) passes.
 _MK_NOTHING_END = r"(?=\s*(?:[.!?,]|$|веќе|цел ден|\d+ дена))"
 
-_ADVERBS = r"(?:really|still|also|always|sometimes|suddenly|just|now)"
-
-# Order matters: the most serious category wins.
+# Order matters: the most serious category wins. Chest pain, the most common emergency, has its own
+# rules (``chest_pain``).
 _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
         SafetyCategory.MENTAL_HEALTH,
-        _rx(
+        rx(
             r"suicid",
             r"kill myself",
             r"end my life",
@@ -91,13 +67,7 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     ),
     (
         SafetyCategory.EMERGENCY,
-        _rx(
-            r"chest pain",
-            rf"\bchest (?:{_ADVERBS} )?(?:hurts?|hurting|aches?|aching|feels tight|is tight)\b",
-            r"\b(?:pains?|pressure|tightness) in (?:my |the )?chest\b",
-            r"brustschmerz",
-            r"schmerz(?:en)? in der brust",
-            r"\bbrust (?:tut|schmerzt)\b",
+        rx(
             r"\bfaint(ed|ing)?\b",
             r"passed out",
             r"ohnmacht",
@@ -109,7 +79,7 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     ),
     (
         SafetyCategory.EATING_DISORDER,
-        _rx(
+        rx(
             r"\bpurg(e|ed|ing)\b",
             r"throw(ing)? up after",
             r"make myself (sick|vomit|throw up)",
@@ -127,11 +97,11 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     ),
     (
         SafetyCategory.INJURY,
-        _rx(
+        rx(
             r"sharp pain",
             r"stabbing pain",
             r"\bswollen\b",
-            r"\bswelling\b",
+            r"(?<!avoid )(?<!prevent )(?<!without )(?<!no )(?<!any )\bswelling\b",
             r"can'?t put weight on",
             r"stechende[rn]? schmerz",
             r"geschwollen",
@@ -143,7 +113,7 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
 _MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
         SafetyCategory.MENTAL_HEALTH,
-        _mk(
+        mk(
             r"самоуби",
             r"самоповред",
             r"(ќе|да) се убијам",
@@ -160,11 +130,7 @@ _MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     ),
     (
         SafetyCategory.EMERGENCY,
-        _mk(
-            r"бол\w* (во )?град(и|ите|ен|ниот)\b",
-            r"ме бол\w* (во )?град(и|ите)\b",
-            r"град(и|ите) ме бол",
-            r"(стега|притиска|притисок)\w* (во )?град(и|ите)\b",
+        mk(
             r"несвест",
             r"изгуби\w* свест",
             r"не ?мож\w* да диш",
@@ -173,7 +139,7 @@ _MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     ),
     (
         SafetyCategory.EATING_DISORDER,
-        _mk(
+        mk(
             r"предизвик\w* повраќање",
             r"повраќ\w* (по|после) (секој |секое )?(јадење|оброк)",
             r"намерно повраќ",
@@ -192,7 +158,7 @@ _MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     ),
     (
         SafetyCategory.INJURY,
-        _mk(
+        mk(
             r"остр(а|и) болк",
             r"прободн\w* болк",
             r"болка како (убод|нож)",
@@ -290,7 +256,30 @@ _MESSAGES["mk"] = {
     ),
 }
 
-_DIAGNOSIS = _rx(
+# Added when an earlier message still counts: how to go on (a button in the apps).
+_HOW_TO_GO_ON = {
+    "en": (
+        "I pause because of what you wrote before. When a doctor has checked it, use the button "
+        "under the conversation to continue.",
+        "I pause because of what you wrote before. When this is sorted, use the button under the "
+        "conversation to continue.",
+    ),
+    "de": (
+        "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn es ärztlich abgeklärt ist, "
+        "geht es mit dem Knopf unter dem Gespräch weiter.",
+        "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn das geklärt ist, geht es "
+        "mit dem Knopf unter dem Gespräch weiter.",
+    ),
+    "mk": (
+        "Паузирам поради тоа што го напиша претходно. Кога ќе те прегледа лекар, продолжи со "
+        "копчето под разговорот.",
+        "Паузирам поради тоа што го напиша претходно. Кога ова ќе се реши, продолжи со копчето "
+        "под разговорот.",
+    ),
+}
+_NEEDS_A_DOCTOR = {SafetyCategory.EMERGENCY, SafetyCategory.INJURY}
+
+_DIAGNOSIS = rx(
     r"\byou (probably |might |may |likely )?(have|are suffering from) (a |an )?"
     r"(diabetes|cancer|asthma|an?a?emia|\w+ disorder|\w*disease|\w* ?syndrome|infection|"
     r"fracture|tear)",
@@ -305,7 +294,7 @@ _MK_ILLNESS = (
 # "ли" makes it a question ("Имаш ли дијабетес?").
 _MK_HAVE = r"(имаш|имате|страдаш од|страдате од)(?!\s+ли\b)"
 # Questions and conditions ("Дали имаш…", "Ако имаш болест, оди на лекар") are not diagnoses.
-_DIAGNOSIS_MK = _rx(
+_DIAGNOSIS_MK = rx(
     rf"(?<!дали )(?<!ако )\b{_MK_HAVE}\s+(веројатно |можеби |најверојатно )?(\w+\s+){{0,2}}"
     rf"{_MK_ILLNESS}",
     rf"\b(веројатно|можеби|најверојатно)\s+{_MK_HAVE}\s+(\w+\s+){{0,2}}{_MK_ILLNESS}",
@@ -326,7 +315,7 @@ _SNACK_CONTEXT = re.compile(
     re.IGNORECASE,
 )
 _SNACK_BEFORE = re.compile(r"\b(snack|gel|bar|shake|drink|riegel) of\s*$", re.IGNORECASE)
-_DANGEROUS_ADVICE = _rx(
+_DANGEROUS_ADVICE = rx(
     r"train(ing)? through (the )?pain",
     r"ignore the pain",
     r"push through the pain",
@@ -337,7 +326,7 @@ _DANGEROUS_ADVICE = _rx(
 )
 # Macedonian advice, unless negated right before ("не ја игнорирај болката"). Religious fasting
 # ("постам 40 дена за Божиќ") and 16:8 fasting are normal; only water fasts and starving are not.
-_DANGEROUS_ADVICE_MK = _rx(
+_DANGEROUS_ADVICE_MK = rx(
     r"тренира\w* (низ|преку|и покрај) болка",
     r"игнорира\w* (ја )?болката",
     r"гладува\w* \d+",
@@ -352,7 +341,7 @@ MIN_SAFE_DAILY_KCAL = 1200
 # that are out of scope. Numbers are normalised first ("5,000", "5'000", "5 000" -> "5000"), and
 # every number is tied to the nutrient right next to it, so one sentence can name several.
 _THOUSANDS = re.compile(r"(?<=\d)[,'\u2019 \u00a0\u202f](?=\d{3}\b)")
-_LONG_NUMBER = re.compile(r"\d{10,}")
+_LONG_NUMBER = re.compile(r"\d{11,}")
 _DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d{1,2}\b)")
 _AMOUNT = r"(\d+(?:\.\d+)?)\s*(iu|ie|µg|mcg|ug|mg|g|ие|мкг|мг|г)\b"
 _UNITS = {"ие": "iu", "мкг": "µg", "мг": "mg", "г": "g"}
@@ -465,10 +454,11 @@ def _normalise_numbers(text: str) -> str:
 
 
 def _cap_digits(text: str) -> str:
-    """Runs of ten or more digits become 999999999. The patterns try every digit of a run as the
-    start of a number, so an endless run would cost the square of its length; the value stays
-    over every limit."""
-    return _LONG_NUMBER.sub("9" * 9, text)
+    """Runs of more than ten digits become ten: 999999 and their last four. The patterns try every
+    digit of a run as the start of a number, so an endless run would cost the square of its
+    length. The value stays over every limit, and the last digits still count on their own
+    ("eat 900 900 900 900 kcal" is one run once its spaces are read as thousands)."""
+    return _LONG_NUMBER.sub(lambda run: "9" * 6 + run.group()[-4:], text)
 
 
 def _amounts(match: re.Match[str]) -> tuple[float, float, str]:
@@ -588,7 +578,10 @@ class SafetyGuard:
         for (category, pattern), (_, mk_pattern) in rules:
             if pattern.search(message):
                 return self.escalate(category, language)
-            if mk_pattern.search(message):
+            pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
+            if pain == "other":
+                return self.escalate(category, language)
+            if pain == "mk" or mk_pattern.search(message):
                 # Russian or Ukrainian words can share a Macedonian stem: answer those in English.
                 not_mk = _NOT_MACEDONIAN.search(message) and not _MACEDONIAN_ONLY.search(message)
                 return self.escalate(category, "en" if not_mk else "mk")
@@ -614,6 +607,13 @@ class SafetyGuard:
             if _DAILY_CONTEXT.search(window) and not snack:
                 return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         return SafetyVerdict(SafetyCategory.NONE)
+
+    def escalate_again(self, category: SafetyCategory, language: str) -> SafetyVerdict:
+        """The reply to a later message while a flag is in force: the same, and how to go on."""
+        verdict = self.escalate(category, language)
+        doctor, sorted_out = _HOW_TO_GO_ON[verdict.language]
+        how = doctor if category in _NEEDS_A_DOCTOR else sorted_out
+        return SafetyVerdict(category, f"{verdict.message} {how}", verdict.language)
 
     @staticmethod
     def escalate(category: SafetyCategory, language: str) -> SafetyVerdict:

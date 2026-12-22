@@ -565,6 +565,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/coach/turns/{turn_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Flag
+         * @description The user says that a red flag is dealt with (a doctor has checked it), so it no longer
+         *     counts for new messages; earlier flags of the same kind go with it. Only the time is
+         *     recorded. Repeating it changes nothing. Answers the next flag still in force, if any.
+         */
+        post: operations["release_flag_api_v1_coach_turns__turn_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/food-recognition/status": {
         parameters: {
             query?: never;
@@ -1592,6 +1614,8 @@ export interface components {
             degraded: boolean;
             /** Escalated */
             escalated: boolean;
+            /** @description The most serious one in force, if any */
+            flag: components["schemas"]["RedFlagOut"] | null;
             /**
              * Language
              * @description Of the reply: en, de or mk
@@ -1775,6 +1799,11 @@ export interface components {
             /** Language */
             language: string;
             /**
+             * Released At
+             * @description When the user released its red flag
+             */
+            released_at: string | null;
+            /**
              * Replied At
              * Format: date-time
              */
@@ -1914,6 +1943,8 @@ export interface components {
          * @description A page of the conversation, newest last.
          */
         ConversationOut: {
+            /** @description The most serious one in force, if any */
+            flag: components["schemas"]["RedFlagOut"] | null;
             /**
              * Has More
              * @description True when there are older ones: ask with before=<first id>
@@ -2056,6 +2087,14 @@ export interface components {
             pain?: boolean | null;
             /** Rpe */
             rpe?: number | null;
+        };
+        /**
+         * FlagState
+         * @description Whether the coach pauses because of a red flag.
+         */
+        FlagState: {
+            /** @description The most serious one in force, if any */
+            flag: components["schemas"]["RedFlagOut"] | null;
         };
         /**
          * FoodSource
@@ -2790,6 +2829,19 @@ export interface components {
              * Format: date-time
              */
             requested_at: string;
+        };
+        /**
+         * RedFlagOut
+         * @description A red flag in force: the coach pauses until it is released or a day old.
+         */
+        RedFlagOut: {
+            safety_category: components["schemas"]["SafetyCategory"];
+            /**
+             * Turn Id
+             * Format: uuid
+             * @description The exchange that raised it, for POST /coach/turns/{id}/release
+             */
+            turn_id: string;
         };
         /**
          * RefreshRequest
@@ -4692,6 +4744,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    release_flag_api_v1_coach_turns__turn_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlagState"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No exchange of yours with a red flag */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

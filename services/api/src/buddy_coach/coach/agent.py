@@ -58,6 +58,7 @@ class Agent:
             if remaining <= 0:
                 limits.append("token_budget")
                 break
+            await ctx.end_transaction()
             response = await self._llm.complete(
                 LLMRequest(
                     system=system,

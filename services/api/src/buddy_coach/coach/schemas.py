@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.domain import Turn
@@ -15,7 +16,7 @@ from buddy_coach.coach.safety import SafetyCategory
 class ChatRequest(BaseModel):
     """A message to the coach."""
 
-    message: str = Field(min_length=1, max_length=2000)
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
     id: uuid.UUID | None = Field(
         default=None,
         description="Chosen by the client. Sending the same id again never adds the message "
@@ -23,7 +24,27 @@ class ChatRequest(BaseModel):
     )
 
 
-class ChatReply(BaseModel):
+class RedFlagOut(BaseModel):
+    """A red flag in force: the coach pauses until it is released or a day old."""
+
+    turn_id: uuid.UUID = Field(
+        description="The exchange that raised it, for POST /coach/turns/{id}/release"
+    )
+    safety_category: SafetyCategory
+
+
+class FlagState(BaseModel):
+    """Whether the coach pauses because of a red flag."""
+
+    flag: RedFlagOut | None = Field(description="The most serious one in force, if any")
+
+    @staticmethod
+    def flag_of(flag: tuple[SafetyCategory, Turn] | None) -> RedFlagOut | None:
+        """The public form of a flag in force."""
+        return RedFlagOut(turn_id=flag[1].id, safety_category=flag[0]) if flag else None
+
+
+class ChatReply(FlagState):
     """The coach's answer."""
 
     reply: str
@@ -48,6 +69,7 @@ class CoachReplyOut(BaseModel):
     replied_at: datetime
     safety_category: SafetyCategory
     escalated: bool
+    released_at: datetime | None = Field(description="When the user released its red flag")
 
 
 class CoachTurnOut(BaseModel):
@@ -79,11 +101,12 @@ class CoachTurnOut(BaseModel):
                 replied_at=reply.replied_at,
                 safety_category=reply.safety_category,
                 escalated=not reply.is_advice,
+                released_at=reply.released_at,
             ),
         )
 
 
-class ConversationOut(BaseModel):
+class ConversationOut(FlagState):
     """A page of the conversation, newest last."""
 
     turns: list[CoachTurnOut]

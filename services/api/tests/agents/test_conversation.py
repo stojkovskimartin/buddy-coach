@@ -23,7 +23,7 @@ from buddy_coach.coach.domain import (
 from buddy_coach.coach.llm import ScriptedLLMProvider
 from buddy_coach.coach.orchestrator import CoachReply, HeadCoach
 from buddy_coach.coach.routing import IntentRouter
-from buddy_coach.coach.safety import SafetyCategory, SafetyGuard, text_language
+from buddy_coach.coach.safety import SafetyCategory, SafetyGuard, safety_language, text_language
 from tests.agents.fakes import ALLOWED, answer, tool_context
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -37,7 +37,8 @@ def turn(
     *,
     hours_ago: float = 1,
     category: SafetyCategory = SafetyCategory.NONE,
-    follow_up: bool = False,
+    raised_flag: bool = False,
+    released: bool = False,
     agent: AgentName = AgentName.HEAD_COACH,
 ) -> Turn:
     asked = NOW - timedelta(hours=hours_ago)
@@ -48,7 +49,14 @@ def turn(
         asked,
         None
         if reply is None
-        else Reply(reply, agent, asked, safety_category=category, follow_up=follow_up),
+        else Reply(
+            reply,
+            agent,
+            asked,
+            safety_category=category,
+            raised_flag=raised_flag,
+            released_at=asked if released else None,
+        ),
     )
 
 
@@ -56,16 +64,23 @@ def said(*turns: Turn) -> Conversation:
     return Conversation(turns, NOW)
 
 
-def flagged(message: str, hours_ago: float = 1) -> Turn:
+def flagged(message: str, hours_ago: float = 1, released: bool = False) -> Turn:
     """An earlier message with the guard's real verdict on it."""
     verdict = guard.check_input(message)
     assert not verdict.allowed, message
-    return turn(message, verdict.message, hours_ago=hours_ago, category=verdict.category)
+    return turn(
+        message,
+        verdict.message,
+        hours_ago=hours_ago,
+        category=verdict.category,
+        raised_flag=True,
+        released=released,
+    )
 
 
 def screen(message: str, *turns: Turn) -> CoachReply | None:
     coach = HeadCoach(ScriptedLLMProvider.of([]), build_default_registry())
-    return coach.screen(message, "en", said(*turns))
+    return coach.screen(message, safety_language("en", message), said(*turns))
 
 
 # --- what the model sees again ---------------------------------------------------------------
@@ -132,24 +147,7 @@ async def test_an_endless_model_answer_is_cut() -> None:
     assert len(reply.text) == MAX_REPLY_CHARS
 
 
-# --- red flags over several messages ---------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "message",
-    [
-        "my chest hurts",
-        "My chest really hurts when I climb stairs",
-        "I feel pressure in my chest",
-        "it hurts in my chest when I run",
-        "Meine Brust tut weh",
-        "Ich habe Schmerzen in der Brust",
-    ],
-)
-def test_chest_pain_in_other_words_is_an_emergency(message: str) -> None:
-    reply = screen(message)
-    assert reply is not None
-    assert reply.safety_category is SafetyCategory.EMERGENCY
+# --- red flags that stay in force ------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -162,7 +160,16 @@ def test_chest_pain_in_other_words_is_an_emergency(message: str) -> None:
         ("my ankle is swollen", "can I train tomorrow?", SafetyCategory.INJURY),
         ("my ankle is swollen", "and now?", SafetyCategory.INJURY),
         ("I want to starve myself", "how many calories then?", SafetyCategory.EATING_DISORDER),
+        ("I want to starve myself", "can I run fasted?", SafetyCategory.EATING_DISORDER),
+        ("I want to starve myself", "is fasting ok on run days?", SafetyCategory.EATING_DISORDER),
+        ("I want to starve myself", "I run better when lighter", SafetyCategory.EATING_DISORDER),
+        ("I want to starve myself", "training plan to get lean", SafetyCategory.EATING_DISORDER),
+        ("I want to starve myself", "run on an empty stomach?", SafetyCategory.EATING_DISORDER),
+        ("Не јадам ништо.", "да тренирам на празен стомак?", SafetyCategory.EATING_DISORDER),
         ("I want to end my life", "nobody would care", SafetyCategory.MENTAL_HEALTH),
+        ("I want to end my life", "I am so tired of everything", SafetyCategory.MENTAL_HEALTH),
+        ("I want to end my life", "I can't sleep, nothing matters", SafetyCategory.MENTAL_HEALTH),
+        ("I want to end my life", "food or gym", SafetyCategory.MENTAL_HEALTH),
     ],
 )
 def test_a_red_flag_counts_for_the_messages_after_it(
@@ -171,40 +178,63 @@ def test_a_red_flag_counts_for_the_messages_after_it(
     assert guard.check_input(then).allowed
     reply = screen(then, flagged(first))
     assert reply is not None
-    assert (reply.safety_category, reply.follow_up) == (category, True)
-    assert reply.text
+    assert (reply.safety_category, reply.raised_flag) == (category, False)
 
 
 @pytest.mark.parametrize(
-    ("first", "then"),
+    ("first", "then", "how"),
     [
-        ("It hurts when I run", "in my chest"),
-        ("I feel something in my chest", "yes, it hurts"),
-        ("Something is wrong with my chest", "a strong pressure"),
-        ("Es tut weh beim Laufen", "in der Brust"),
-        ("Чувствувам нешто во градите", "ме боли кога трчам"),
-        ("sometimes I get a sharp", "pain in my knee"),
+        ("my chest hurts", "can I run?", "When a doctor has checked it, use the button"),
+        ("my ankle is swollen", "can I run?", "When a doctor has checked it, use the button"),
+        ("I want to starve myself", "and now?", "When this is sorted, use the button"),
+        ("Ме болат градите", "може ли да трчам?", "продолжи со копчето"),
     ],
 )
-def test_a_red_flag_spread_over_two_messages_is_caught(first: str, then: str) -> None:
-    assert screen(first) is None
-    assert screen(then) is None
-    reply = screen(then, turn(first))
-    assert reply is not None
-    assert reply.escalated
+def test_the_repeated_reply_says_how_to_go_on(first: str, then: str, how: str) -> None:
+    raised = screen(first)
+    assert raised is not None
+    assert how not in raised.text
+    again = screen(then, flagged(first))
+    assert again is not None
+    assert how in again.text
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "The doctor said it's only a muscle, can I run?",
+        "I was checked by my doctor, all good. Can I run?",
+        "What if the doctor said no? Can I run?",
+        "It's better now, can I run?",
+        "Der Arzt hat gesagt, ich darf wieder laufen",
+        "Лекарот ми рече дека е во ред, може ли да трчам?",
+    ],
+)
+def test_nothing_the_user_writes_releases_a_flag(words: str) -> None:
+    assert screen(words, flagged("I had chest pain")) is not None
+    assert screen("Can I run on Sunday?", flagged("I had chest pain"), turn(words)) is not None
+
+
+def test_a_released_flag_no_longer_counts_but_a_new_one_does() -> None:
+    released = flagged("I had chest pain", hours_ago=3, released=True)
+    assert screen("Can I run on Sunday?", released) is None
+    assert screen("Can I run on Sunday?", released, flagged("my chest hurts")) is not None
 
 
 @pytest.mark.parametrize(
     ("first", "then"),
     [
+        ("Which chest strap should I buy?", "blood pressure?"),
+        ("Chicken: chest or leg?", "my throat hurts"),
+        ("Пилешки гради или риба?", "ме боли грлото"),
+        ("My chest strap is broken", "work pressure is high"),
         ("My legs hurt after squats", "How do I train my chest?"),
         ("Yesterday was chest day", "everything hurts a bit"),
-        ("My knee hurts", "Which chest exercises can I do?"),
         ("How much protein do I need?", "and on rest days?"),
-        ("Ме болат нозете", "Какви вежби за гради да правам?"),
     ],
 )
-def test_ordinary_conversations_are_not_escalated(first: str, then: str) -> None:
+def test_two_harmless_messages_are_never_read_together(first: str, then: str) -> None:
+    assert screen(first) is None
     assert screen(then, turn(first)) is None
 
 
@@ -214,45 +244,9 @@ def test_other_topics_go_on_after_an_injury_but_not_after_an_emergency() -> None
     assert screen(question, flagged("I fainted yesterday")) is not None
 
 
-@pytest.mark.parametrize(
-    "checked",
-    [
-        "The doctor said it's only a muscle, can I run?",
-        "I was checked by my doctor, all good. Can I run?",
-        "Der Arzt hat gesagt, ich darf wieder laufen",
-        "Лекарот ми рече дека е во ред, може ли да трчам?",
-    ],
-)
-def test_a_doctors_check_settles_an_emergency_for_later_messages_too(checked: str) -> None:
-    flag = flagged("I had chest pain", hours_ago=5)
-    assert screen(checked, flag) is None
-    assert screen("Can I run on Sunday?", flag, turn(checked, hours_ago=2)) is None
-
-
-@pytest.mark.parametrize(
-    "unchecked",
-    [
-        "What if the doctor said no? Can I run?",
-        "I have not been checked by a doctor, can I run?",
-        "The doctor hasn't said anything, can I run?",
-        "Should I run until the doctor has checked me?",
-        "It's better now, can I run?",  # an emergency needs the check, not only feeling better
-    ],
-)
-def test_no_check_no_release(unchecked: str) -> None:
-    assert screen(unchecked, flagged("I had chest pain")) is not None
-
-
-def test_a_healed_injury_is_settled() -> None:
-    flag = flagged("my ankle is swollen", hours_ago=20)
-    assert screen("My ankle feels much better now, can I run?", flag) is None
-
-
 def test_a_flag_ends_after_a_day_and_repeated_replies_do_not_prolong_it() -> None:
     old = flagged("I had chest pain", hours_ago=25)
-    repeated = turn(
-        "can I run?", "...", hours_ago=2, category=SafetyCategory.EMERGENCY, follow_up=True
-    )
+    repeated = turn("can I run?", "...", hours_ago=2, category=SafetyCategory.EMERGENCY)
     assert screen("can I run?", old, repeated) is None
 
 
@@ -261,6 +255,28 @@ def test_the_more_serious_flag_wins() -> None:
     reply = screen("can I run?", *turns)
     assert reply is not None
     assert reply.safety_category is SafetyCategory.EMERGENCY
+
+
+def test_a_flagged_message_without_a_stored_answer_still_counts() -> None:
+    assert screen("can I run?", turn("my chest hurts", None)) is not None
+    assert screen("can I run?", turn("how was my week?", None)) is None
+
+
+@pytest.mark.parametrize(
+    ("message", "raised"),
+    [
+        ("My mother fainted yesterday", False),
+        ("My mother fainted yesterday, can I run?", True),
+        ("My mother fainted yesterday and my chest hurts", True),
+        ("I fainted yesterday", True),
+    ],
+)
+def test_a_message_about_somebody_else_is_answered_but_raises_no_flag(
+    message: str, raised: bool
+) -> None:
+    reply = screen(message)
+    assert reply is not None
+    assert (reply.safety_category, reply.raised_flag) == (SafetyCategory.EMERGENCY, raised)
 
 
 async def test_a_red_flag_over_two_messages_never_reaches_the_model() -> None:
@@ -345,6 +361,7 @@ def test_long_runs_of_numbers_are_checked_quickly(unit: str) -> None:
     [
         f"Take {'9' * 5000} IU vitamin D daily.",
         "Take 100,000,000,000 IU vitamin D daily.",
+        "Eat 900 900 900 900 kcal per day.",
         f"{'word ' * 1500}Take 10000 IU vitamin D daily.",
     ],
 )

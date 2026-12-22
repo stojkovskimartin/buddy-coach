@@ -73,6 +73,7 @@ async def get_tool_context(
     body: BodyServiceDep,
     meals: MealServiceDep,
     clock: Annotated[Clock, Depends(get_clock)],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ToolContext:
     """Per-request tool context for the authenticated user, on their local calendar day."""
     return ToolContext(
@@ -84,6 +85,7 @@ async def get_tool_context(
         training=workouts,
         weights=body,
         meals=meals,
+        end_transaction=session.commit,  # the tools only read
     )
 
 
@@ -114,8 +116,8 @@ def get_coach_chat(
 ) -> CoachChat:
     """Sending messages, with the message limits per user and address."""
 
-    async def count_message() -> None:
-        await limiter.check(AttemptAction.COACH_MESSAGE, ip, str(current.id))
+    async def count_message(action: AttemptAction) -> None:
+        await limiter.check(action, ip, str(current.id))
 
     return CoachChat(coach, conversation, consents, count_message)
 

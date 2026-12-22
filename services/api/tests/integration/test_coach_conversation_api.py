@@ -18,7 +18,8 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from buddy_coach.coach import service as coach_service
-from buddy_coach.coach.llm import LLMError, LLMProvider, LLMRequest, LLMResponse
+from buddy_coach.coach.llm import LLMError, LLMProvider, LLMRequest, LLMResponse, ToolCall
+from buddy_coach.coach.orchestrator import HeadCoach
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
 from buddy_coach.identity.domain import DAILY_ACCOUNT_LIMITS, LIMITS, AttemptAction
@@ -140,6 +141,7 @@ async def test_the_conversation_is_kept_and_sent_with_the_next_message(
             "replied_at": "2026-12-22T12:00:00Z",
             "safety_category": "none",
             "escalated": False,
+            "released_at": None,
         },
     }
     assert [(m.role, m.content) for m in llm_provider.requests[1].messages] == [
@@ -160,7 +162,7 @@ async def test_pages_go_back_from_the_newest(client: httpx.AsyncClient) -> None:
     assert [t["message"] for t in older["turns"]] == ["question 0", "question 1", "question 2"]
     assert older["has_more"] is False
     gone = await _page(client, headers, before=str(uuid.uuid4()))
-    assert gone == {"turns": [], "has_more": False}
+    assert gone == {"turns": [], "has_more": False, "flag": None}
     assert (
         await client.get(CONVERSATION, params={"limit": 51}, headers=headers)
     ).status_code == 422
@@ -388,6 +390,206 @@ async def test_the_message_limit_stops_the_model_but_not_the_safety_guard(
     assert len(llm_provider.requests) == 2
     assert len(await _messages(client, headers)) == 2
     assert (await _send(client, headers, "my chest hurts"))["escalated"] is True
+
+
+async def test_an_answered_message_sent_again_is_never_limited(
+    client: httpx.AsyncClient, llm_provider: EchoLLM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    per_ip, per_user = LIMITS[AttemptAction.COACH_MESSAGE]
+    one = type(per_user)(1, per_user.window)
+    monkeypatch.setitem(LIMITS, AttemptAction.COACH_MESSAGE, (per_ip, one))
+    headers = await _athlete(client)
+    turn_id = str(uuid.uuid4())
+    first = await _send(client, headers, "hello", turn_id)
+    for _ in range(3):
+        assert (await _send(client, headers, "hello", turn_id))["reply"] == first["reply"]
+    assert len(llm_provider.requests) == 1
+
+
+async def test_red_flags_have_a_limit_of_their_own_and_are_always_answered(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    daily = [
+        DAILY_ACCOUNT_LIMITS[a].count
+        for a in (AttemptAction.COACH_MESSAGE, AttemptAction.COACH_RED_FLAG)
+    ]
+    assert sum(daily) < coach_service.MAX_TURNS  # a flag in force is never pushed out
+    per_ip, per_user = LIMITS[AttemptAction.COACH_RED_FLAG]
+    two = type(per_user)(2, per_user.window)
+    monkeypatch.setitem(LIMITS, AttemptAction.COACH_RED_FLAG, (per_ip, two))
+    headers = await _athlete(client)
+    stored = [(await _send(client, headers, "my chest hurts"))["turn_id"] for _ in range(4)]
+    assert [turn_id is not None for turn_id in stored] == [True, True, False, False]
+    assert len(await _messages(client, headers)) == 2
+
+
+async def test_each_message_is_screened_once(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _athlete(client)
+    screened: list[str] = []
+    real = HeadCoach.screen
+
+    def counting(self: HeadCoach, message: str, *args: Any) -> Any:
+        screened.append(message)
+        return real(self, message, *args)
+
+    monkeypatch.setattr(HeadCoach, "screen", counting)
+    await _send(client, headers, "hello")
+    await _send(client, headers, "my chest hurts")
+    assert screened == ["hello", "my chest hurts"]
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\n\t "])
+async def test_a_blank_message_is_refused(client: httpx.AsyncClient, blank: str) -> None:
+    headers = await _athlete(client)
+    assert (await client.post(CHAT, json={"message": blank}, headers=headers)).status_code == 422
+    assert await _messages(client, headers) == []
+
+
+async def _release(
+    client: httpx.AsyncClient, headers: dict[str, str], turn_id: str
+) -> httpx.Response:
+    return await client.post(f"/api/v1/coach/turns/{turn_id}/release", headers=headers)
+
+
+async def test_releasing_a_red_flag_lets_the_coach_go_on(
+    client: httpx.AsyncClient, llm_provider: EchoLLM, clock: Time
+) -> None:
+    headers = await _athlete(client)
+    raised = await _send(client, headers, "my chest hurts")
+    flag = {"turn_id": raised["turn_id"], "safety_category": "emergency"}
+    assert raised["flag"] == flag
+    again = await _send(client, headers, "the doctor said I can run")
+    assert (again["escalated"], again["flag"]) == (True, flag)
+    assert (await _page(client, headers))["flag"] == flag  # after a reload too
+    # The repeated reply raised no flag of its own.
+    assert (await _release(client, headers, again["turn_id"])).status_code == 404
+
+    clock.now += timedelta(hours=1)
+    released = await _release(client, headers, raised["turn_id"])
+    assert (released.status_code, released.json()) == (200, {"flag": None})
+    clock.now += timedelta(hours=1)
+    assert (await _release(client, headers, raised["turn_id"])).json() == {"flag": None}
+    page = await _page(client, headers)
+    assert page["flag"] is None
+    assert page["turns"][0]["reply"]["released_at"] == "2026-12-22T13:00:00Z"  # the first time
+    assert page["turns"][1]["reply"]["released_at"] is None
+
+    answer_now = await _send(client, headers, "can I run?")
+    assert (answer_now["escalated"], answer_now["flag"]) == (False, None)
+    assert "chest" not in repr(llm_provider.requests)  # the exchange still never reaches it
+    assert (await _send(client, headers, "my chest hurts again"))["flag"] is not None
+    assert (await _send(client, headers, "can I run?"))["escalated"] is True
+
+
+async def test_a_release_covers_earlier_flags_of_its_kind_only(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    await _send(client, headers, "my chest hurts")
+    ankle = await _send(client, headers, "my ankle is swollen")
+    second = await _send(client, headers, "my chest still hurts")
+    newer = await _send(client, headers, "I fainted")
+    assert newer["flag"]["turn_id"] == newer["turn_id"]
+    # Releasing an older one than the newest: the newest still counts.
+    left = (await _release(client, headers, second["turn_id"])).json()["flag"]
+    assert left["turn_id"] == newer["turn_id"]
+    left = (await _release(client, headers, newer["turn_id"])).json()["flag"]
+    assert left == {"turn_id": ankle["turn_id"], "safety_category": "injury"}
+
+
+async def test_only_ones_own_red_flags_can_be_released(client: httpx.AsyncClient) -> None:
+    ana = await _athlete(client, "ana@example.com")
+    ben = await _athlete(client, "ben@example.com")
+    raised = await _send(client, ana, "my chest hurts")
+    harmless = await _send(client, ben, "hello")
+    assert (await _release(client, ben, raised["turn_id"])).status_code == 404
+    assert (await _release(client, ben, harmless["turn_id"])).status_code == 404
+    assert (await _release(client, ben, str(uuid.uuid4()))).status_code == 404
+    url = f"/api/v1/coach/turns/{raised['turn_id']}/release"
+    assert (await client.post(url)).status_code == 401
+    assert (await _page(client, ana))["flag"] is not None
+    await _withdraw(client, ana, "health_data")
+    assert (await _release(client, ana, raised["turn_id"])).status_code == 403
+
+
+async def test_a_red_flag_whose_answer_was_lost_counts_and_can_be_released(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client)
+    raised = await _send(client, headers, "my chest hurts")
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE coach_turns SET agent = NULL, replied_at = NULL, reply_sealed = NULL")
+        )
+    assert (await _send(client, headers, "can I run?"))["escalated"] is True
+    assert (await _release(client, headers, raised["turn_id"])).json() == {"flag": None}
+    assert (await _send(client, headers, "can I run?"))["escalated"] is False
+
+
+async def test_clearing_the_conversation_ends_a_flag(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    await _send(client, headers, "my chest hurts")
+    await client.delete(CONVERSATION, headers=headers)
+    assert (await _send(client, headers, "can I run?"))["escalated"] is False
+
+
+async def test_no_transaction_is_open_while_the_model_works(
+    app: FastAPI, client: httpx.AsyncClient, llm_provider: EchoLLM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _athlete(client)
+    database: Database = app.state.db
+    seen: list[list[str]] = []
+
+    async def complete(request: LLMRequest) -> LLMResponse:
+        async with database.engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT state FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND pid <> pg_backend_pid() AND state <> 'idle'"
+                )
+            )
+            seen.append([row[0] for row in rows])
+        if len(seen) == 1:
+            return LLMResponse(tool_calls=(ToolCall("c1", "get_profile_summary", {}),))
+        return answer("ok")
+
+    monkeypatch.setattr(llm_provider, "complete", complete)
+    reply = await _send(client, headers, "hello")
+    assert reply["tools_used"] == ["get_profile_summary"]
+    assert seen == [[], []]
+
+
+async def test_an_account_deleted_while_the_model_answers_leaves_no_trace(
+    app: FastAPI, client: httpx.AsyncClient, llm_provider: EchoLLM
+) -> None:
+    headers = await _athlete(client)
+    llm_provider.gate = asyncio.Event()
+    sending = asyncio.create_task(_send(client, headers, "hello"))
+    await llm_provider.asked(1)
+    gone = await client.post(
+        "/api/v1/account/delete", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    assert gone.status_code == 204
+    llm_provider.gate.set()
+    assert (await sending)["turn_id"] is None
+    async with app.state.db.engine.connect() as conn:
+        assert (await conn.execute(text("SELECT count(*) FROM coach_turns"))).scalar_one() == 0
+
+
+async def test_paging_skips_exchanges_that_do_not_decrypt(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client)
+    for i in range(6):
+        await _send(client, headers, f"question {i}")
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE coach_turns SET message_sealed = '\\x00' WHERE position BETWEEN 3 AND 6")
+        )
+    page = await _page(client, headers, limit=1)
+    assert ([t["message"] for t in page["turns"]], page["has_more"]) == (["question 1"], True)
+    rest = await _page(client, headers, limit=1, before=page["turns"][0]["id"])
+    assert ([t["message"] for t in rest["turns"]], rest["has_more"]) == (["question 0"], False)
 
 
 async def test_texts_are_encrypted_in_the_database_and_never_logged(

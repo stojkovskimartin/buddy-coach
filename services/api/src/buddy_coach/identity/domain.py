@@ -70,6 +70,7 @@ class AttemptAction(StrEnum):
     BACKUP_EMAIL = "backup_email"
     EXPORT_ARCHIVE = "export_archive"
     COACH_MESSAGE = "coach_message"
+    COACH_RED_FLAG = "coach_red_flag"
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,10 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     AttemptAction.EXPORT_ARCHIVE: (Limit(10, _HOUR), Limit(3, _HOUR)),
     # A message to the coach: each one is a paid or slow model call (ADR-0021).
     AttemptAction.COACH_MESSAGE: (Limit(120, _QUARTER), Limit(30, _QUARTER)),
+    # Messages the Safety Guard answers without a model. Beyond it they are still answered, but
+    # not stored. Both daily limits together stay below the 500 exchanges kept, so nobody can push
+    # a red flag in force out of the conversation.
+    AttemptAction.COACH_RED_FLAG: (Limit(400, _QUARTER), Limit(100, _QUARTER)),
 }
 # A second, daily limit per account where guessing pays most: a reset code sets the password,
 # and a second-factor code is all that stands between a known password and the account. For the
@@ -115,6 +120,7 @@ DAILY_ACCOUNT_LIMITS: dict[AttemptAction, Limit] = {
     AttemptAction.RESET: Limit(20, timedelta(days=1)),
     AttemptAction.MFA: Limit(20, timedelta(days=1)),
     AttemptAction.COACH_MESSAGE: Limit(200, timedelta(days=1)),
+    AttemptAction.COACH_RED_FLAG: Limit(200, timedelta(days=1)),
 }
 # Actions whose daily limit counts only failures (``AttemptLimiter.record_failure``), so a user
 # who logs in many times a day with the right code is never locked out of a day.

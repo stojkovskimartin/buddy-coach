@@ -78,6 +78,22 @@ class CoachTurnRepository:
         )
         return result.scalar_one_or_none() is not None
 
+    async def rewrite_reply(
+        self,
+        user_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        *,
+        agent: str,
+        replied_at: datetime,
+        reply_sealed: bytes,
+    ) -> None:
+        """Replace the sealed answer (its red flag was released)."""
+        await self._session.execute(
+            update(CoachTurn)
+            .where(CoachTurn.user_id == user_id, CoachTurn.id == turn_id)
+            .values(agent=agent, replied_at=replied_at, reply_sealed=reply_sealed)
+        )
+
     async def all_of(self, user_id: uuid.UUID) -> Sequence[CoachTurn]:
         """Every turn of a user, oldest first (for the data export)."""
         result = await self._session.execute(

@@ -6,22 +6,24 @@ import json
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.domain import FLAG_AGE, MAX_TURNS, Conversation, Reply, Turn
+from buddy_coach.coach.follow_up import flag_of, flags_in_force
 from buddy_coach.coach.models import CoachTurn
 from buddy_coach.coach.orchestrator import COACH_PURPOSES, CoachReply, ConsentCheck, HeadCoach
 from buddy_coach.coach.repository import CoachTurnRepository
-from buddy_coach.coach.safety import SafetyCategory
+from buddy_coach.coach.safety import SafetyCategory, SafetyGuard
 from buddy_coach.coach.tools import ToolContext
 from buddy_coach.core.config import Settings
 from buddy_coach.core.deps import Clock
-from buddy_coach.core.errors import ConflictError
+from buddy_coach.core.errors import ConflictError, NotFoundError, TooManyAttemptsError
 from buddy_coach.core.security import UnsealError, media_derived_key, seal, unseal
+from buddy_coach.identity.domain import AttemptAction
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +33,9 @@ MIN_CONTEXT_ROWS = 20
 
 
 class ConversationService:
-    """``begin``, ``finish``, ``clear`` and ``purge_expired`` commit; ``export_user`` and
-    ``erase_user`` join the caller's transaction. A turn that does not decrypt is left out
-    everywhere and logged by id."""
+    """``begin``, ``finish``, ``release``, ``clear`` and ``purge_expired`` commit;
+    ``export_user`` and ``erase_user`` join the caller's transaction. A turn that does not decrypt
+    is left out everywhere and logged by id."""
 
     def __init__(self, session: AsyncSession, settings: Settings, now: Clock) -> None:
         self._session = session
@@ -41,6 +43,7 @@ class ConversationService:
         self._key = media_derived_key(settings, KEY_LABEL)
         self._retention = timedelta(days=settings.coach_retention_days)
         self._now = now
+        self._guard = SafetyGuard()
 
     async def page(
         self, user_id: uuid.UUID, limit: int, before: uuid.UUID | None = None
@@ -55,8 +58,73 @@ class ConversationService:
                 return [], False
             position = row.position
         since = self._now() - self._retention
-        rows = await self._repo.newest(user_id, since, limit + 1, position)
-        return self._open_all(reversed(rows[:limit])), len(rows) > limit
+        found: list[Turn] = []  # newest first
+        # Turns that do not decrypt are skipped, so an empty page always means the beginning.
+        while len(found) <= limit:
+            rows = await self._repo.newest(user_id, since, limit + 1, position)
+            found += self._open_all(rows)
+            if len(rows) <= limit:
+                break
+            position = rows[-1].position
+        return found[:limit][::-1], len(found) > limit
+
+    async def find(self, user_id: uuid.UUID, turn_id: uuid.UUID) -> Turn | None:
+        """One turn of the user."""
+        row = await self._repo.get(user_id, turn_id)
+        return self._open(row) if row is not None else None
+
+    async def flag(self, user_id: uuid.UUID) -> tuple[SafetyCategory, Turn] | None:
+        """The most serious red flag in force and the exchange that raised it."""
+        flags = flags_in_force(await self._last_day(user_id), self._guard)
+        return flags[0] if flags else None
+
+    async def release(self, user_id: uuid.UUID, turn_id: uuid.UUID) -> None:
+        """The user says the red flag of an exchange is dealt with: it and earlier flags of the
+        same kind no longer count. Records only the time. Released before: nothing changes."""
+        await self._repo.lock_user(user_id)
+        turn = await self.find(user_id, turn_id)
+        if turn is None:
+            raise NotFoundError("This message was not found.")
+        category = flag_of(turn, self._guard)
+        if category is SafetyCategory.NONE:
+            await self._session.rollback()
+            if turn.reply is not None and turn.reply.released_at is not None:
+                return
+            raise NotFoundError("This message has no red flag.")
+        for earlier in (await self._last_day(user_id)).turns:
+            if flag_of(earlier, self._guard) is category:
+                await self._mark_released(user_id, earlier, category)
+            if earlier.id == turn_id:
+                break  # a flag raised after the one the user saw still counts
+        await self._session.commit()
+
+    async def _mark_released(
+        self, user_id: uuid.UUID, turn: Turn, category: SafetyCategory
+    ) -> None:
+        now = self._now()
+        reply = turn.reply
+        if reply is None:  # the answer was never stored: store the guard's now
+            verdict = self._guard.escalate(category, turn.language)
+            reply = Reply(
+                text=verdict.message or "",
+                agent=AgentName.HEAD_COACH,
+                replied_at=now,
+                safety_category=category,
+                language=verdict.language,
+                raised_flag=True,
+            )
+        await self._repo.rewrite_reply(
+            user_id,
+            turn.id,
+            agent=reply.agent.value,
+            replied_at=reply.replied_at,
+            reply_sealed=self._seal_reply(user_id, turn.id, replace(reply, released_at=now)),
+        )
+
+    async def _last_day(self, user_id: uuid.UUID) -> Conversation:
+        now = self._now()
+        rows = await self._repo.newest(user_id, now - FLAG_AGE, MAX_TURNS)
+        return Conversation(tuple(self._open_all(reversed(rows))), now)
 
     async def earlier(self, user_id: uuid.UUID, turn_id: uuid.UUID) -> Conversation:
         """What a new message builds on: the last day for the red flags and the newest turns for
@@ -70,11 +138,17 @@ class ConversationService:
         return Conversation(tuple(turns), now)
 
     async def begin(
-        self, user_id: uuid.UUID, turn_id: uuid.UUID, message: str, language: str
+        self,
+        user_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        message: str,
+        language: str,
+        reply: CoachReply | None = None,
     ) -> Turn:
-        """Store a message at the end of the conversation, before it is answered. A message sent
-        again (the same id) moves to the end instead of appearing twice; one already answered
-        comes back with its answer."""
+        """Store a message at the end of the conversation, before it is answered; with ``reply``
+        when the Safety Guard has answered it, so a red flag is never stored without its answer.
+        A message sent again (the same id) moves to the end instead of appearing twice; one
+        already answered comes back with its answer."""
         await self._repo.lock_user(user_id)
         row = await self._repo.get(user_id, turn_id)
         known = self._open(row) if row is not None else None
@@ -91,33 +165,30 @@ class ConversationService:
             self._repo.add(row)
         row.position, row.asked_at, row.language = position, now, language
         row.message_sealed = self._seal(user_id, turn_id, "message", message)
-        row.agent = row.replied_at = row.reply_sealed = None  # one that did not decrypt
+        stored = _as_stored(reply, now) if reply else None
+        row.agent = stored.agent.value if stored else None
+        row.replied_at = now if stored else None
+        row.reply_sealed = self._seal_reply(user_id, turn_id, stored) if stored else None
         await self._session.flush()
         await self._repo.drop_up_to(user_id, position - MAX_TURNS)
         await self._session.commit()
-        return Turn(turn_id, message, language, now)
+        return Turn(turn_id, message, language, now, stored)
 
     async def finish(
         self, user_id: uuid.UUID, turn_id: uuid.UUID, reply: CoachReply
     ) -> Turn | None:
         """Store the answer; returns the turn as stored: with the first answer when the same
         message was answered twice at once, None when it was cleared meanwhile."""
-        content = {
-            "text": reply.text,
-            "language": reply.language,
-            "safety_category": reply.safety_category.value,
-            "follow_up": reply.follow_up,
-        }
+        now = self._now()
         await self._repo.set_reply(
             user_id,
             turn_id,
             agent=reply.agent.value,
-            replied_at=self._now(),
-            reply_sealed=self._seal(user_id, turn_id, "reply", json.dumps(content)),
+            replied_at=now,
+            reply_sealed=self._seal_reply(user_id, turn_id, _as_stored(reply, now)),
         )
         await self._session.commit()
-        row = await self._repo.get(user_id, turn_id)
-        return self._open(row) if row is not None else None
+        return await self.find(user_id, turn_id)
 
     async def clear(self, user_id: uuid.UUID) -> None:
         """Delete the whole conversation, at any time and without any consent."""
@@ -141,6 +212,16 @@ class ConversationService:
     def _seal(self, user_id: uuid.UUID, turn_id: uuid.UUID, part: str, text: str) -> bytes:
         return seal(self._key, text.encode(), _owner(user_id, turn_id, part))
 
+    def _seal_reply(self, user_id: uuid.UUID, turn_id: uuid.UUID, reply: Reply) -> bytes:
+        content = {
+            "text": reply.text,
+            "language": reply.language,
+            "safety_category": reply.safety_category.value,
+            "raised_flag": reply.raised_flag,
+            "released_at": reply.released_at.isoformat() if reply.released_at else None,
+        }
+        return self._seal(user_id, turn_id, "reply", json.dumps(content))
+
     def _unseal(self, row: CoachTurn, part: str, sealed: bytes) -> str:
         return unseal(self._key, sealed, _owner(row.user_id, row.id, part)).decode()
 
@@ -159,7 +240,10 @@ class ConversationService:
                     replied_at=row.replied_at,
                     safety_category=SafetyCategory(content["safety_category"]),
                     language=content["language"],
-                    follow_up=content["follow_up"],
+                    raised_flag=content["raised_flag"],
+                    released_at=datetime.fromisoformat(content["released_at"])
+                    if content["released_at"]
+                    else None,
                 )
         except UnsealError:
             logger.error(
@@ -177,10 +261,12 @@ def _owner(user_id: uuid.UUID, turn_id: uuid.UUID, part: str) -> bytes:
 
 @dataclass(frozen=True, slots=True)
 class Answer:
-    """The coach's reply and the stored turn it belongs to; None when nothing is stored."""
+    """The coach's reply, the stored turn it belongs to (None when nothing is stored) and the red
+    flag now in force."""
 
     reply: CoachReply
-    turn: Turn | None
+    turn: Turn | None = None
+    flag: tuple[SafetyCategory, Turn] | None = None
 
 
 class CoachChat:
@@ -191,43 +277,56 @@ class CoachChat:
         coach: HeadCoach,
         conversation: ConversationService,
         consents: ConsentCheck,
-        count_message: Callable[[], Awaitable[None]],
+        count_message: Callable[[AttemptAction], Awaitable[None]],
     ) -> None:
         self._coach = coach
         self._conversation = conversation
         self._consents = consents
         self._count_message = count_message
-        """Counts one message against the user's limits; raises TooManyAttemptsError."""
+        """Counts one message against a limit of the user; raises TooManyAttemptsError."""
 
     async def send(self, message: str, turn_id: uuid.UUID, ctx: ToolContext) -> Answer:
         """Answer a message with the conversation before it.
 
         Without the consents nothing is read or stored: a red flag in the message itself still
-        gets the Safety Guard's reply, anything else is refused (ConsentRequiredError). A red
-        flag is answered over the message limit too. When the model fails, the message stays
-        stored without an answer and can be sent again under the same id.
+        gets the Safety Guard's reply, anything else is refused (ConsentRequiredError). A message
+        already answered gives its answer again and counts against no limit. When the model
+        fails, the message stays stored without an answer and can be sent again under its id.
         """
         user_id = ctx.user_id
         if not await self._consented(user_id):
-            return Answer(await self._coach.reply(message, ctx, self._consents), None)
+            return Answer(await self._coach.reply(message, ctx, self._consents))
+        known = await self._conversation.find(user_id, turn_id)
+        if known is not None and known.reply is not None and known.message == message:
+            return await self._stored(user_id, known, known.reply)
 
         language = await self._coach.language_of(message, ctx)
         earlier = await self._conversation.earlier(user_id, turn_id)
-        if self._coach.screen(message, language, earlier) is None:
-            await self._count_message()
-        turn = await self._conversation.begin(user_id, turn_id, message, language)
-        if turn.reply is not None:
-            return Answer(_as_coach_reply(turn.reply), turn)
+        escalation = self._coach.screen(message, language, earlier)
+        if escalation is not None:
+            try:
+                await self._count_message(AttemptAction.COACH_RED_FLAG)
+            except TooManyAttemptsError:  # never refused, only not stored any more
+                return Answer(escalation, flag=await self._conversation.flag(user_id))
+            turn = await self._conversation.begin(user_id, turn_id, message, language, escalation)
+            return Answer(escalation, turn, await self._conversation.flag(user_id))
 
-        # No transaction is open here, and none is held for the whole model call.
-        reply = await self._coach.reply(message, ctx, self._consents, earlier)
-        # Withdrawn while the model was answering: the answer is shown, but not stored.
+        await self._count_message(AttemptAction.COACH_MESSAGE)
+        turn = await self._conversation.begin(user_id, turn_id, message, language)
+        if turn.reply is not None:  # answered by the same request sent twice
+            return await self._stored(user_id, turn, turn.reply)
+        reply = await self._coach.answer(message, language, ctx, self._consents, earlier)
+        # Consent withdrawn while the model was answering: the answer is shown, but not stored.
         if reply.degraded or not await self._consented(user_id):
-            return Answer(reply, turn)
-        stored = await self._conversation.finish(user_id, turn_id, reply)
-        if stored is not None and stored.reply is not None and stored.reply.text != reply.text:
-            return Answer(_as_coach_reply(stored.reply), stored)
-        return Answer(reply, stored)
+            stored = await self._conversation.find(user_id, turn_id)  # None: cleared meanwhile
+        else:
+            stored = await self._conversation.finish(user_id, turn_id, reply)
+            if stored is not None and stored.reply and stored.reply.text != reply.text:
+                return await self._stored(user_id, stored, stored.reply)
+        return Answer(reply, stored, await self._conversation.flag(user_id))
+
+    async def _stored(self, user_id: uuid.UUID, turn: Turn, reply: Reply) -> Answer:
+        return Answer(_as_coach_reply(reply), turn, await self._conversation.flag(user_id))
 
     async def _consented(self, user_id: uuid.UUID) -> bool:
         for purpose in COACH_PURPOSES:
@@ -236,11 +335,22 @@ class CoachChat:
         return True
 
 
+def _as_stored(reply: CoachReply, now: datetime) -> Reply:
+    return Reply(
+        text=reply.text,
+        agent=reply.agent,
+        replied_at=now,
+        safety_category=reply.safety_category,
+        language=reply.language,
+        raised_flag=reply.raised_flag,
+    )
+
+
 def _as_coach_reply(reply: Reply) -> CoachReply:
     return CoachReply(
         text=reply.text,
         agent=reply.agent,
         safety_category=reply.safety_category,
-        follow_up=reply.follow_up,
+        raised_flag=reply.raised_flag,
         language=reply.language,
     )

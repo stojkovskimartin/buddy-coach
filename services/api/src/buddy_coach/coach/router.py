@@ -8,7 +8,13 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from buddy_coach.coach.deps import CoachChatDep, ConversationServiceDep, ToolContextDep
-from buddy_coach.coach.schemas import ChatReply, ChatRequest, CoachTurnOut, ConversationOut
+from buddy_coach.coach.schemas import (
+    ChatReply,
+    ChatRequest,
+    CoachTurnOut,
+    ConversationOut,
+    FlagState,
+)
 from buddy_coach.consent.deps import HEALTH_DATA_CONSENT, HEALTH_DATA_CONSENT_RESPONSES
 from buddy_coach.identity.deps import CurrentUserDep
 
@@ -42,6 +48,7 @@ async def chat(body: ChatRequest, coach: CoachChatDep, ctx: ToolContextDep) -> C
         degraded=reply.degraded,
         language=reply.language,
         turn_id=answer.turn.id if answer.turn else None,
+        flag=FlagState.flag_of(answer.flag),
     )
 
 
@@ -64,7 +71,30 @@ async def conversation(
     stays readable until it is cleared or expires."""
     turns, has_more = await service.page(current.id, limit, before)
     response.headers["Cache-Control"] = "no-store"
-    return ConversationOut(turns=[CoachTurnOut.of(turn) for turn in turns], has_more=has_more)
+    return ConversationOut(
+        turns=[CoachTurnOut.of(turn) for turn in turns],
+        has_more=has_more,
+        flag=FlagState.flag_of(await service.flag(current.id)),
+    )
+
+
+@router.post(
+    "/turns/{turn_id}/release",
+    response_model=FlagState,
+    dependencies=[HEALTH_DATA_CONSENT],
+    responses={
+        **HEALTH_DATA_CONSENT_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"description": "No exchange of yours with a red flag"},
+    },
+)
+async def release_flag(
+    turn_id: uuid.UUID, current: CurrentUserDep, service: ConversationServiceDep
+) -> FlagState:
+    """The user says that a red flag is dealt with (a doctor has checked it), so it no longer
+    counts for new messages; earlier flags of the same kind go with it. Only the time is
+    recorded. Repeating it changes nothing. Answers the next flag still in force, if any."""
+    await service.release(current.id, turn_id)
+    return FlagState(flag=FlagState.flag_of(await service.flag(current.id)))
 
 
 @router.delete("/conversation", status_code=status.HTTP_204_NO_CONTENT)

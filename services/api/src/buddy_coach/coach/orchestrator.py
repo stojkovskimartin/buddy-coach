@@ -16,7 +16,7 @@ from buddy_coach.coach.domain import (
     Turn,
     context_turns,
 )
-from buddy_coach.coach.follow_up import follow_up_flag
+from buddy_coach.coach.follow_up import blocking_flag, stays_in_force
 from buddy_coach.coach.llm import LLMError, LLMProvider, Message
 from buddy_coach.coach.routing import IntentRouter
 from buddy_coach.coach.safety import (
@@ -56,8 +56,8 @@ class CoachReply:
     limits_hit: tuple[str, ...] = ()
     safety_category: SafetyCategory = SafetyCategory.NONE
     degraded: bool = False
-    follow_up: bool = False
-    """The Safety Guard answered because of an earlier message."""
+    raised_flag: bool = False
+    """The message raised a red flag that counts for the messages after it."""
     language: str = "en"
 
     @property
@@ -92,22 +92,22 @@ class HeadCoach:
         """The Safety Guard's fixed reply to a red flag, in the message or together with the
         conversation before it; None when coaching may go on."""
         verdict = self._guard.check_input(message, language)
-        follow_up = verdict.allowed
-        if follow_up:
-            topics = self._router.topics(message)
-            flag = follow_up_flag(message, topics, earlier, self._guard)
+        raised = stays_in_force(message, verdict.category)
+        if verdict.allowed:
+            topics = self._router.topics(message) | {self._router.route(message)}
+            flag = blocking_flag(message, topics, earlier, self._guard)
             if flag is SafetyCategory.NONE:
                 return None
-            verdict = self._guard.escalate(flag, language)
+            verdict = self._guard.escalate_again(flag, language)
         logger.info(
             "coach_escalated_input",
-            extra={"category": verdict.category, "follow_up": follow_up},
+            extra={"category": verdict.category, "raised_flag": raised},
         )
         return CoachReply(
             text=verdict.message or "",
             agent=AgentName.HEAD_COACH,
             safety_category=verdict.category,
-            follow_up=follow_up,
+            raised_flag=raised,
             language=verdict.language,
         )
 
@@ -120,16 +120,24 @@ class HeadCoach:
     ) -> CoachReply:
         """Answer one user message, with what was said before it (only ever the same user's).
 
-        Raises ConsentRequiredError before any routing or model call when the user has not
-        given the health-data or the AI coach consent; crisis messages still get the Safety
-        Guard's fixed reply.
+        ``screen``, then ``answer``: without the health-data or the AI coach consent it raises
+        ConsentRequiredError before any routing or model call; crisis messages still get the
+        Safety Guard's fixed reply.
         """
-        profile = await ctx.profiles.find_profile(ctx.user_id)
-        language = safety_language(profile.locale if profile else None, message)
+        language = await self.language_of(message, ctx)
         escalation = self.screen(message, language, earlier)
-        if escalation is not None:
-            return escalation
+        return escalation or await self.answer(message, language, ctx, consents, earlier)
 
+    async def answer(
+        self,
+        message: str,
+        language: str,
+        ctx: ToolContext,
+        consents: ConsentCheck,
+        earlier: Conversation = NO_CONVERSATION,
+    ) -> CoachReply:
+        """Route a message that passed ``screen`` to its specialist and check the answer. No
+        database transaction is open while the model works."""
         for purpose in COACH_PURPOSES:
             if not await consents.has_consent(ctx.user_id, purpose):
                 raise ConsentRequiredError(purpose.value)
@@ -138,6 +146,7 @@ class HeadCoach:
         last = context[-1].reply if context else None
         agent_name = self._router.route(message, last.agent if last else AgentName.HEAD_COACH)
         contract = CONTRACTS[agent_name]
+        profile = await ctx.profiles.find_profile(ctx.user_id)
         style = profile.coach_style.value if profile else None
         try:
             result = await Agent(contract, self._llm, self._registry).run(

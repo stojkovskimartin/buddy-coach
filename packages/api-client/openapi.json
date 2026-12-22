@@ -257,6 +257,17 @@
             "title": "Escalated",
             "type": "boolean"
           },
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedFlagOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most serious one in force, if any"
+          },
           "language": {
             "description": "Of the reply: en, de or mk",
             "title": "Language",
@@ -291,6 +302,7 @@
           }
         },
         "required": [
+          "flag",
           "reply",
           "agent",
           "tools_used",
@@ -615,6 +627,19 @@
             "title": "Language",
             "type": "string"
           },
+          "released_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the user released its red flag",
+            "title": "Released At"
+          },
           "replied_at": {
             "format": "date-time",
             "title": "Replied At",
@@ -634,7 +659,8 @@
           "language",
           "replied_at",
           "safety_category",
-          "escalated"
+          "escalated",
+          "released_at"
         ],
         "title": "CoachReplyOut",
         "type": "object"
@@ -898,6 +924,17 @@
       "ConversationOut": {
         "description": "A page of the conversation, newest last.",
         "properties": {
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedFlagOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most serious one in force, if any"
+          },
           "has_more": {
             "description": "True when there are older ones: ask with before=<first id>",
             "title": "Has More",
@@ -912,6 +949,7 @@
           }
         },
         "required": [
+          "flag",
           "turns",
           "has_more"
         ],
@@ -1225,6 +1263,27 @@
           }
         },
         "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FlagState": {
+        "description": "Whether the coach pauses because of a red flag.",
+        "properties": {
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedFlagOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most serious one in force, if any"
+          }
+        },
+        "required": [
+          "flag"
+        ],
+        "title": "FlagState",
         "type": "object"
       },
       "FoodSource": {
@@ -2856,6 +2915,26 @@
           "eligible_at"
         ],
         "title": "RecoveryStatus",
+        "type": "object"
+      },
+      "RedFlagOut": {
+        "description": "A red flag in force: the coach pauses until it is released or a day old.",
+        "properties": {
+          "safety_category": {
+            "$ref": "#/components/schemas/SafetyCategory"
+          },
+          "turn_id": {
+            "description": "The exchange that raised it, for POST /coach/turns/{id}/release",
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "safety_category"
+        ],
+        "title": "RedFlagOut",
         "type": "object"
       },
       "RefreshRequest": {
@@ -5899,6 +5978,61 @@
           }
         ],
         "summary": "Conversation",
+        "tags": [
+          "coach"
+        ]
+      }
+    },
+    "/api/v1/coach/turns/{turn_id}/release": {
+      "post": {
+        "description": "The user says that a red flag is dealt with (a doctor has checked it), so it no longer\ncounts for new messages; earlier flags of the same kind go with it. Only the time is\nrecorded. Repeating it changes nothing. Answers the next flag still in force, if any.",
+        "operationId": "release_flag_api_v1_coach_turns__turn_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "No exchange of yours with a red flag"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Release Flag",
         "tags": [
           "coach"
         ]
