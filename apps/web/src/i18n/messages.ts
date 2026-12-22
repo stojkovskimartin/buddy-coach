@@ -437,9 +437,10 @@ const en = {
     releaseDoctor: "A doctor has checked this – continue",
     releaseOther: "This is sorted – continue",
     releaseConfirm:
-      "Continue only if a doctor has really examined you for this. If it comes back, stop and call 144 " +
-      "(Switzerland) or 112.",
+      "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
+    emergencyNumbers: "In an emergency call 144 (Switzerland) or 112 (Europe).",
+    released: "The coach continues.",
     clear: "Delete the conversation",
     clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
     cleared: "The conversation is deleted.",
@@ -768,6 +769,7 @@ const en = {
   errors: {
     unauthenticated: "",
     conflict: "",
+    red_flag_changed: "",
     validation_failed: "",
     target_not_below_weight: "",
     target_not_above_weight: "",
@@ -1218,9 +1220,12 @@ const mk: Messages = {
     releaseDoctor: "Лекар го провери ова – продолжи",
     releaseOther: "Ова е решено – продолжи",
     releaseConfirm:
-      "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и јави се на 112 или " +
-      "194 (Северна Македонија) или на 144 (Швајцарија).",
+      "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и " +
+      "повикај помош.",
     releaseYes: "Да, ме прегледа лекар",
+    emergencyNumbers:
+      "Во итен случај јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија).",
+    released: "Тренерот продолжува.",
     clear: "Избриши го разговорот",
     clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",
     cleared: "Разговорот е избришан.",
@@ -1567,6 +1572,7 @@ const mk: Messages = {
   errors: {
     unauthenticated: "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
     conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
+    red_flag_changed: "Ова предупредување е променето. Отвори го разговорот повторно.",
     validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",
     target_not_below_weight: "За слабеење, целната тежина мора да е под сегашната.",
     target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",

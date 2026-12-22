@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConsentCard } from "../components/ConsentCard";
-import { RedFlagBar } from "../components/RedFlagBar";
+import { needsDoctor, RedFlagBar } from "../components/RedFlagBar";
 import { Button } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
@@ -210,7 +210,11 @@ export function CoachScreen() {
           flag={flag}
           style={styles.consent}
           release={async () => {
-            const next = await api.releaseRedFlag(flag.turn_id);
+            const next = await api.releaseRedFlag(flag);
+            // The bar disappears or changes; on Android too nothing else would say so.
+            AccessibilityInfo.announceForAccessibility(
+              !next ? t.coach.released : needsDoctor(next) ? t.coach.pausedDoctor : t.coach.pausedOther,
+            );
             flagKnown.current = true;
             setFlag(next);
           }}

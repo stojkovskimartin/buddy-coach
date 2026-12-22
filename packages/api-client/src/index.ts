@@ -810,10 +810,14 @@ export class BuddyClient {
     return unwrap(await this.raw.GET("/api/v1/coach/conversation", { params: { query: page } }));
   }
 
-  /** The user says the red flag an exchange raised is dealt with; answers the next one in force. */
-  async releaseRedFlag(turnId: string): Promise<RedFlag | null> {
-    const params = { path: { turn_id: turnId } };
-    return unwrap(await this.raw.POST("/api/v1/coach/turns/{turn_id}/release", { params })).flag;
+  /** The user says the red flag they were shown is dealt with; answers the next one in force. One
+   * raised after it stays in force. */
+  async releaseRedFlag(shown: RedFlag): Promise<RedFlag | null> {
+    const released = await this.raw.POST("/api/v1/coach/turns/{turn_id}/release", {
+      params: { path: { turn_id: shown.turn_id } },
+      body: { safety_category: shown.safety_category },
+    });
+    return unwrap(released).flag;
   }
 
   /** Delete the whole conversation; needs no consent. */

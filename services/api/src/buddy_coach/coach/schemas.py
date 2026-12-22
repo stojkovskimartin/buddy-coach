@@ -33,6 +33,12 @@ class RedFlagOut(BaseModel):
     safety_category: SafetyCategory
 
 
+class ReleaseRequest(BaseModel):
+    """Which red flag the user was shown when they released it."""
+
+    safety_category: SafetyCategory
+
+
 class FlagState(BaseModel):
     """Whether the coach pauses because of a red flag."""
 

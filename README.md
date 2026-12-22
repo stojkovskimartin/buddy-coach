@@ -40,7 +40,7 @@ Then open **http://localhost:8000/docs** (interactive API page) and try, in this
 3. Click **Authorize** (top right), paste the token, confirm.
 4. `PUT /api/v1/profile` – your body data, e.g. `{"birth_year": 1998, "sex": "male", "height_cm": 182, "weight_kg": 79, "experience": "intermediate", "available_days_per_week": 5, "minutes_per_session": 60}`.
 5. `POST /api/v1/goals` – e.g. `{"goal_type": "endurance_event", "title": "Half Ironman", "sport": "triathlon", "target_date": "2027-06-20"}`.
-6. `PUT /api/v1/privacy/consents/ai_coach` – `{"granted": true}` (the coach answers only with this consent).
+6. `PUT /api/v1/privacy/consents/ai_coach` – `{"granted": true, "version": 2}` (the coach answers only with this consent).
 7. `POST /api/v1/coach/chat` – `{"message": "How many calories should I eat?"}`.
 
 Without an API key the coach runs in **development mode**: it calls the real tools and engines

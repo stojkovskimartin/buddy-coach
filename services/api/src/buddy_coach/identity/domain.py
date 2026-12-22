@@ -109,8 +109,8 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     # A message to the coach: each one is a paid or slow model call (ADR-0021).
     AttemptAction.COACH_MESSAGE: (Limit(120, _QUARTER), Limit(30, _QUARTER)),
     # Messages the Safety Guard answers without a model. Beyond it they are still answered, but
-    # not stored. Both daily limits together stay below the 500 exchanges kept, so nobody can push
-    # a red flag in force out of the conversation.
+    # only stored when they raise a new flag. Both daily limits together stay below the 500
+    # exchanges kept, so repeated replies cannot push a flag in force out of the conversation.
     AttemptAction.COACH_RED_FLAG: (Limit(400, _QUARTER), Limit(100, _QUARTER)),
 }
 # A second, daily limit per account where guessing pays most: a reset code sets the password,

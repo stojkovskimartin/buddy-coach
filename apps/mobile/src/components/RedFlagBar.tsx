@@ -7,8 +7,13 @@ import { errorMessage } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { Button, ErrorBanner } from "./ui";
 
+/** Emergencies and injuries go on after a doctor's check, the others once they are sorted. */
+export function needsDoctor(flag: RedFlag): boolean {
+  return flag.safety_category === "emergency" || flag.safety_category === "injury";
+}
+
 /** Says that the coach pauses because of a red flag, with the button to go on, like the web's.
- * After an emergency it asks once more. */
+ * An emergency always shows the numbers to call, and its button asks once more. */
 export function RedFlagBar({
   flag,
   release,
@@ -23,7 +28,7 @@ export function RedFlagBar({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const emergency = flag.safety_category === "emergency";
-  const doctor = emergency || flag.safety_category === "injury";
+  const doctor = needsDoctor(flag);
 
   async function go() {
     setBusy(true);
@@ -42,11 +47,23 @@ export function RedFlagBar({
       <Text accessibilityLiveRegion="polite" style={styles.text}>
         {confirming ? t.coach.releaseConfirm : doctor ? t.coach.pausedDoctor : t.coach.pausedOther}
       </Text>
+      {emergency && <Text style={styles.numbers}>{t.coach.emergencyNumbers}</Text>}
       <ErrorBanner message={error} />
       {confirming ? (
         <>
-          <Button label={t.coach.releaseYes} busy={busy} onPress={() => void go()} />
-          <Button variant="secondary" label={t.cancel} disabled={busy} onPress={() => setConfirming(false)} />
+          <Button
+            label={t.coach.releaseYes}
+            accessibilityHint={t.coach.releaseConfirm}
+            busy={busy}
+            onPress={() => void go()}
+          />
+          <Button
+            variant="secondary"
+            label={t.cancel}
+            accessibilityHint={t.coach.releaseConfirm}
+            disabled={busy}
+            onPress={() => setConfirming(false)}
+          />
         </>
       ) : (
         <Button
@@ -63,4 +80,5 @@ export function RedFlagBar({
 const styles = StyleSheet.create({
   bar: { gap: space.sm },
   text: { fontSize: font.body, color: colors.text },
+  numbers: { fontSize: font.body, fontWeight: "700", color: colors.text },
 });

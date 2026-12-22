@@ -14,6 +14,7 @@ from buddy_coach.coach.schemas import (
     CoachTurnOut,
     ConversationOut,
     FlagState,
+    ReleaseRequest,
 )
 from buddy_coach.consent.deps import HEALTH_DATA_CONSENT, HEALTH_DATA_CONSENT_RESPONSES
 from buddy_coach.identity.deps import CurrentUserDep
@@ -85,15 +86,22 @@ async def conversation(
     responses={
         **HEALTH_DATA_CONSENT_RESPONSES,
         status.HTTP_404_NOT_FOUND: {"description": "No exchange of yours with a red flag"},
+        status.HTTP_409_CONFLICT: {
+            "description": "It carries another flag than the one shown (red_flag_changed)"
+        },
     },
 )
 async def release_flag(
-    turn_id: uuid.UUID, current: CurrentUserDep, service: ConversationServiceDep
+    turn_id: uuid.UUID,
+    body: ReleaseRequest,
+    current: CurrentUserDep,
+    service: ConversationServiceDep,
 ) -> FlagState:
     """The user says that a red flag is dealt with (a doctor has checked it), so it no longer
-    counts for new messages; earlier flags of the same kind go with it. Only the time is
-    recorded. Repeating it changes nothing. Answers the next flag still in force, if any."""
-    await service.release(current.id, turn_id)
+    counts for new messages; earlier flags of the same kind go with it, later ones do not.
+    Only the time is recorded. Repeating it changes nothing. Answers the next flag still in
+    force, if any."""
+    await service.release(current.id, turn_id, body.safety_category)
     return FlagState(flag=FlagState.flag_of(await service.flag(current.id)))
 
 

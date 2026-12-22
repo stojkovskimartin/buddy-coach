@@ -14,7 +14,7 @@ import { errorText, useI18n } from "../i18n";
 import { useSession } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { AiConsentCard, findConsent, useConsents } from "./Consent";
-import { RedFlagBar } from "./RedFlagBar";
+import { needsDoctor, RedFlagBar } from "./RedFlagBar";
 
 const PAGE = 20;
 /** Closer to the end than this counts as reading the newest message. */
@@ -66,8 +66,8 @@ export function CoachPage() {
   const { consents, reload, set } = useConsents();
   /** Set when the server refused for want of consent after the page thought it was given. */
   const [refused, setRefused] = useState(false);
-  /** The conversation was just deleted (announced; the button that did it is gone). */
-  const [emptied, setEmptied] = useState(false);
+  /** What a button that is gone now did, for screen readers. */
+  const [done, setDone] = useState<"cleared" | "released" | "pausedDoctor" | "pausedOther" | null>(null);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed = !refused && (consents === null || findConsent(consents, "ai_coach")?.current === true);
 
@@ -143,6 +143,7 @@ export function CoachPage() {
     const settle = (changes: Partial<Turn>) =>
       setTurns((all) => all.map((other) => (other.id === id ? { ...other, ...changes } : other)));
     follow.current = true;
+    setDone(null);
     setTurns((all) => [...all.filter((other) => other.id !== id), turn]);
     if (!again) setMessage("");
     setBusy(true);
@@ -186,7 +187,7 @@ export function CoachPage() {
 
   function cleared() {
     setTurns([]);
-    setEmptied(true);
+    setDone("cleared");
     setHasMore(false);
     setLoadError(null);
     flagRequest()(null);
@@ -254,7 +255,7 @@ export function CoachPage() {
         </div>
       </div>
       <p role="status" className="visually-hidden">
-        {emptied && turns.length === 0 ? t.coach.cleared : ""}
+        {done && t.coach[done]}
       </p>
       {allowed && flag && !busy && (
         <RedFlagBar
@@ -262,7 +263,9 @@ export function CoachPage() {
           flag={flag}
           release={async () => {
             const showFlag = flagRequest();
-            showFlag(await api.releaseRedFlag(flag.turn_id));
+            const next = await api.releaseRedFlag(flag);
+            showFlag(next);
+            setDone(!next ? "released" : needsDoctor(next) ? "pausedDoctor" : "pausedOther");
             input.current?.focus();
           }}
         />

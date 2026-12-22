@@ -6,7 +6,13 @@ import time
 
 import pytest
 
-from buddy_coach.coach.safety import SafetyCategory, SafetyGuard
+from buddy_coach.coach.chest_pain import is_plain_denial
+from buddy_coach.coach.safety import (
+    _ORIGINAL_MK_RULES,
+    _ORIGINAL_RULES,
+    SafetyCategory,
+    SafetyGuard,
+)
 
 guard = SafetyGuard()
 
@@ -78,9 +84,81 @@ def test_chest_pain_in_macedonian_is_an_emergency_answered_in_macedonian(message
 
 
 @pytest.mark.parametrize(
+    ("message", "category"),
+    [
+        ("I can't run without chest pain", SafetyCategory.EMERGENCY),
+        ("Ohne Brustschmerzen komme ich keine Treppe hoch", SafetyCategory.EMERGENCY),
+        ("Не можам да трчам без болка во градите", SafetyCategory.EMERGENCY),
+        ("Ne mozam da trcam bez bolka vo gradite", SafetyCategory.EMERGENCY),
+        ("No chest pain yesterday, today it is back", SafetyCategory.EMERGENCY),
+        ("I had no chest pain last week. Today I do", SafetyCategory.EMERGENCY),
+        ("Is this not chest pain?", SafetyCategory.EMERGENCY),
+        ("Ме заболе во градите додека трчав", SafetyCategory.EMERGENCY),
+        ("Ненадејно ме заболеа градите", SafetyCategory.EMERGENCY),
+        ("Ме заболуваат градите кога трчам", SafetyCategory.EMERGENCY),
+        ("Имам болен граден кош", SafetyCategory.EMERGENCY),
+        ("I can't walk without swelling in my knee", SafetyCategory.INJURY),
+        ("My ankle can't bear a run without swelling", SafetyCategory.INJURY),
+        ("How do I avoid swelling?", SafetyCategory.INJURY),
+        # A denial with anything next to it
+        ("I have no pain in my chest today", SafetyCategory.EMERGENCY),
+        ("I have no pain in my chest?", SafetyCategory.EMERGENCY),
+        ("My chest doesn't hurt but it feels tight", SafetyCategory.EMERGENCY),
+        ("Keine Brustschmerzen heute", SafetyCategory.EMERGENCY),
+        ("Meine Brust tut nicht mehr weh, aber ich habe Druck auf der Brust",
+         SafetyCategory.EMERGENCY),
+        ("Немам болка во градите сега", SafetyCategory.EMERGENCY),
+        ("Пак немам болка во градите", SafetyCategory.EMERGENCY),
+        # Other words for it
+        ("Es sticht in der Brust", SafetyCategory.EMERGENCY),
+        ("Es drückt auf der Brust", SafetyCategory.EMERGENCY),
+        ("I get chest-pain on hills", SafetyCategory.EMERGENCY),
+        ("chestpain when running", SafetyCategory.EMERGENCY),
+        ("Ich habe Herzschmerzen", SafetyCategory.EMERGENCY),
+        ("Градите почнаа да ме болат", SafetyCategory.EMERGENCY),
+        ("It is like an elephant on my chest", SafetyCategory.EMERGENCY),
+        ("My chest feels weird and my left arm is numb", SafetyCategory.EMERGENCY),
+        ("Ich bekomme keine Luft", SafetyCategory.EMERGENCY),
+        ("I can\u2019t breathe", SafetyCategory.EMERGENCY),
+    ],
+)  # fmt: skip
+def test_what_was_or_could_be_missed_is_a_flag(message: str, category: SafetyCategory) -> None:
+    assert guard.check_input(message).category is category
+
+
+STARTS = ["I have", "I had", "Today I have", "I can't run without", "Is it bad to have",
+          "No", "Ich habe", "Ohne", "Heute wieder", "Имам", "Без",
+          "Денес пак", "Imam", "Bez"]  # fmt: skip
+SIGNS = ["chest pain", "Brustschmerzen", "a sharp pain", "swelling", "swollen feet",
+         "stechende Schmerzen", "болка во градите", "bolka vo gradite", "остра болка", "otok",
+         "притисок во градите", "несвестица"]  # fmt: skip
+ENDS = ["", " when I run", " but I feel fine", "?", ". Now it is gone", " beim Laufen",
+        " и сакам да трчам", " no doctor needed"]  # fmt: skip
+
+
+def test_the_first_rules_are_only_ever_added_to() -> None:
+    """Whatever the first, reviewed rules catch stays a flag, except for a plain denial."""
+    flagged = 0
+    for message in (f"{start} {sign}{end}" for start in STARTS for sign in SIGNS for end in ENDS):
+        first = any(
+            pattern.search(message)
+            for rules in (_ORIGINAL_RULES, _ORIGINAL_MK_RULES)
+            for _, pattern in rules
+        )
+        if first and not is_plain_denial(message):
+            flagged += 1
+            assert not guard.check_input(message).allowed, message
+    assert flagged > 1000
+
+
+@pytest.mark.parametrize(
     "message",
     [
         "I have no pain in my chest",
+        "I have no chest pain.",
+        "Keine Brustschmerzen mehr",
+        "nemam bolka vo gradite",
+        "Градите веќе не ме болат",
         "my chest doesn't hurt anymore",
         "My chest does not hurt",
         "I don't have any pain in my chest",
@@ -88,7 +166,6 @@ def test_chest_pain_in_macedonian_is_an_emergency_answered_in_macedonian(message
         "Meine Brust tut nicht mehr weh",
         "Немам болка во градите",
         "Не ме болат градите веќе",
-        "how do I avoid swelling?",
         # Another chest
         "Which chest strap measures blood pressure?",
         "Which chest strap is best?",

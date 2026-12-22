@@ -287,7 +287,13 @@ describe("the coach page", () => {
     const releaseRedFlag = vi.fn(async () => null);
     const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag: EMERGENCY }));
     show(fakeApi([], { coachConversation, releaseRedFlag }));
-    await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
+    const numbers = "In an emergency call 144 (Switzerland) or 112 (Europe).";
+    expect(await screen.findByText(numbers)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: RELEASE }));
+    expect(screen.getByText(numbers)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes, a doctor has examined me" })).toHaveAccessibleDescription(
+      /^Continue only if a doctor has really examined you/,
+    );
     expect(screen.getByText(/Continue only if a doctor has really examined you/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -295,8 +301,9 @@ describe("the coach page", () => {
 
     await userEvent.click(screen.getByRole("button", { name: RELEASE }));
     await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
-    expect(releaseRedFlag).toHaveBeenCalledWith("turn-1");
+    expect(releaseRedFlag).toHaveBeenCalledWith(EMERGENCY);
     await waitFor(() => expect(screen.queryByText(/The coach pauses/)).not.toBeInTheDocument());
+    expect(screen.getByRole("status")).toHaveTextContent("The coach continues.");
     expect(screen.getByLabelText("Your message")).toHaveFocus();
   });
 
@@ -311,8 +318,11 @@ describe("the coach page", () => {
     await ask("my chest hurts");
     await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
     await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
-    await userEvent.click(await screen.findByRole("button", { name: "This is sorted – continue" }));
-    expect(releaseRedFlag).toHaveBeenLastCalledWith("turn-0"); // no second question
+    const sorted = await screen.findByRole("button", { name: "This is sorted – continue" });
+    expect(screen.queryByText(/In an emergency call/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("The coach pauses some topics until this is sorted.");
+    await userEvent.click(sorted);
+    expect(releaseRedFlag).toHaveBeenLastCalledWith({ turn_id: "turn-0", safety_category: "eating_disorder" }); // no second question
   });
 
   it("keeps the button when the release fails", async () => {

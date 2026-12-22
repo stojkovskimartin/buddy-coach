@@ -3009,6 +3009,19 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "ReleaseRequest": {
+        "description": "Which red flag the user was shown when they released it.",
+        "properties": {
+          "safety_category": {
+            "$ref": "#/components/schemas/SafetyCategory"
+          }
+        },
+        "required": [
+          "safety_category"
+        ],
+        "title": "ReleaseRequest",
+        "type": "object"
+      },
       "ResetPasswordRequest": {
         "description": "Set a new password with the code from the reset e-mail.",
         "properties": {
@@ -5985,7 +5998,7 @@
     },
     "/api/v1/coach/turns/{turn_id}/release": {
       "post": {
-        "description": "The user says that a red flag is dealt with (a doctor has checked it), so it no longer\ncounts for new messages; earlier flags of the same kind go with it. Only the time is\nrecorded. Repeating it changes nothing. Answers the next flag still in force, if any.",
+        "description": "The user says that a red flag is dealt with (a doctor has checked it), so it no longer\ncounts for new messages; earlier flags of the same kind go with it, later ones do not.\nOnly the time is recorded. Repeating it changes nothing. Answers the next flag still in\nforce, if any.",
         "operationId": "release_flag_api_v1_coach_turns__turn_id__release_post",
         "parameters": [
           {
@@ -5999,6 +6012,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -6015,6 +6038,9 @@
           },
           "404": {
             "description": "No exchange of yours with a red flag"
+          },
+          "409": {
+            "description": "It carries another flag than the one shown (red_flag_changed)"
           },
           "422": {
             "content": {

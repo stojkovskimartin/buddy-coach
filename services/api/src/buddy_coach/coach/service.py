@@ -40,6 +40,13 @@ MIN_CONTEXT_ROWS = 20
 """Read at least this many newest turns for the model's context, besides the last day's."""
 
 
+class RedFlagChangedError(ConflictError):
+    """The exchange carries another red flag than the one the user was shown."""
+
+    code = "red_flag_changed"
+    title = "Red flag changed"
+
+
 class ConversationService:
     """``begin``, ``finish``, ``release``, ``clear``, ``purge_expired`` and
     ``reseal`` commit; ``export_user`` and ``erase_user`` join the caller's transaction. A turn
@@ -86,12 +93,15 @@ class ConversationService:
         flags = flags_in_force(await self._last_day(user_id), self._guard)
         return flags[0] if flags else None
 
-    async def release(self, user_id: uuid.UUID, turn_id: uuid.UUID) -> None:
-        """The user says the red flag of an exchange is dealt with: it and earlier flags of the
-        same kind no longer count. Records only the time. Released before: nothing changes."""
+    async def release(self, user_id: uuid.UUID, turn_id: uuid.UUID, shown: SafetyCategory) -> None:
+        """The user says the red flag they were ``shown`` on an exchange is dealt with. It and the
+        flags of the same kind before it no longer count; one raised after it still does (the page
+        may have been open for long). A flag older than a day counts no more, so releasing it
+        touches nothing else. Records only the time. Released before: nothing changes."""
         await self._repo.lock_user(user_id)
-        turn = await self.find(user_id, turn_id)
-        if turn is None:
+        row = await self._repo.get(user_id, turn_id)
+        turn = self._open(row) if row is not None else None
+        if row is None or turn is None:
             raise NotFoundError("This message was not found.")
         category = flag_of(turn, self._guard)
         if category is SafetyCategory.NONE:
@@ -99,11 +109,16 @@ class ConversationService:
             if turn.reply is not None and turn.reply.released_at is not None:
                 return
             raise NotFoundError("This message has no red flag.")
-        for earlier in (await self._last_day(user_id)).turns:
-            if flag_of(earlier, self._guard) is category:
-                await self._mark_released(user_id, earlier, category)
-            if earlier.id == turn_id:
-                break  # a flag raised after the one the user saw still counts
+        if category is not shown:
+            await self._session.rollback()
+            raise RedFlagChangedError("This warning has changed. Reload the conversation.")
+        day = self._now() - FLAG_AGE
+        if turn.asked_at > day:
+            before = await self._repo.newest(user_id, day, MAX_TURNS, before=row.position)
+            for earlier in self._open_all(before):
+                if flag_of(earlier, self._guard) is category:
+                    await self._mark_released(user_id, earlier, category)
+        await self._mark_released(user_id, turn, category)
         await self._session.commit()
 
     async def _mark_released(
@@ -364,8 +379,11 @@ class CoachChat:
         if escalation is not None:
             try:
                 await self._count_message(AttemptAction.COACH_RED_FLAG)
-            except TooManyAttemptsError:  # never refused, only not stored any more
-                return Answer(escalation, flag=await self._conversation.flag(user_id))
+            except TooManyAttemptsError:
+                # Never refused. A message that raises a flag is always stored, so that the flag
+                # counts; only the repeated replies are not stored any more.
+                if not escalation.raised_flag:
+                    return Answer(escalation, flag=await self._conversation.flag(user_id))
             turn = await self._conversation.begin(user_id, turn_id, message, language, escalation)
             return Answer(escalation, turn, await self._conversation.flag(user_id))
 

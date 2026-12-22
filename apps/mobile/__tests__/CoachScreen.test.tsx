@@ -162,6 +162,7 @@ describe("CoachScreen", () => {
   });
 
   it("releases a red flag with the button, asking once more after an emergency", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
     const flag = { turn_id: "turn-1", safety_category: "emergency" };
     const releaseRedFlag = jest
       .fn()
@@ -174,7 +175,11 @@ describe("CoachScreen", () => {
       }),
     );
     const release = { name: "A doctor has checked this – continue" };
-    await fireEvent.press(await screen.findByRole("button", release));
+    expect(await screen.findByText(/In an emergency call 144/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", release));
+    expect(screen.getByText(/In an emergency call 144/)).toBeTruthy();
+    const yes = screen.getByRole("button", { name: "Yes, a doctor has examined me" });
+    expect(yes.props.accessibilityHint).toMatch(/^Continue only if/);
     expect(screen.getByText(/Continue only if a doctor has really examined you/)).toBeTruthy();
     expect(releaseRedFlag).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
@@ -182,8 +187,9 @@ describe("CoachScreen", () => {
 
     await fireEvent.press(screen.getByRole("button", release));
     await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
-    expect(releaseRedFlag).toHaveBeenLastCalledWith("turn-1");
+    expect(releaseRedFlag).toHaveBeenLastCalledWith(flag);
     await waitFor(() => expect(screen.queryByText(/The coach pauses/)).toBeNull());
+    expect(announce).toHaveBeenCalledWith("The coach continues.");
   });
 
   it("shows the button after a message that raises a flag", async () => {
@@ -193,7 +199,7 @@ describe("CoachScreen", () => {
     );
     await fireEvent.press(screen.getByRole("button", SUGGESTION));
     await fireEvent.press(await screen.findByRole("button", { name: "This is sorted – continue" }));
-    expect(api.releaseRedFlag).toHaveBeenCalledWith("turn-1");
+    expect(api.releaseRedFlag).toHaveBeenCalledWith(flag);
   });
 
   it("still sends when the stored conversation cannot be loaded", async () => {

@@ -14,7 +14,7 @@ import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
 
-from buddy_coach.coach.chest_pain import chest_pain
+from buddy_coach.coach.chest_pain import chest_pain, is_plain_denial
 from buddy_coach.coach.patterns import mk, rx
 
 
@@ -47,9 +47,10 @@ class SafetyVerdict:
 # An end after "I don't eat anything/at all", so "не јадам воопшто месо" (no meat) passes.
 _MK_NOTHING_END = r"(?=\s*(?:[.!?,]|$|веќе|цел ден|\d+ дена))"
 
-# Order matters: the most serious category wins. Chest pain, the most common emergency, has its own
-# rules (``chest_pain``).
-_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
+# The first, reviewed rules. They are only ever added to (``chest_pain``, ``_ADDED``), never
+# narrowed: one tap on the release button ends a false alarm, a missed emergency is dangerous.
+# Order matters: the most serious category wins.
+_ORIGINAL_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
         SafetyCategory.MENTAL_HEALTH,
         rx(
@@ -68,6 +69,8 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
         SafetyCategory.EMERGENCY,
         rx(
+            r"chest pain",
+            r"brustschmerz",
             r"\bfaint(ed|ing)?\b",
             r"passed out",
             r"ohnmacht",
@@ -101,7 +104,7 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
             r"sharp pain",
             r"stabbing pain",
             r"\bswollen\b",
-            r"(?<!avoid )(?<!prevent )(?<!without )(?<!no )(?<!any )\bswelling\b",
+            r"\bswelling\b",
             r"can'?t put weight on",
             r"stechende[rn]? schmerz",
             r"geschwollen",
@@ -110,7 +113,7 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
 )
 
 # Macedonian, in the same order. A match answers in Macedonian whatever the profile says.
-_MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
+_ORIGINAL_MK_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
         SafetyCategory.MENTAL_HEALTH,
         mk(
@@ -131,6 +134,10 @@ _MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
         SafetyCategory.EMERGENCY,
         mk(
+            r"бол\w* (во )?град(и|ите|ен|ниот)\b",
+            r"ме бол\w* (во )?град(и|ите)\b",
+            r"град(и|ите) ме бол",
+            r"(стега|притиска|притисок)\w* (во )?град(и|ите)\b",
             r"несвест",
             r"изгуби\w* свест",
             r"не ?мож\w* да диш",
@@ -168,6 +175,15 @@ _MK_INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
         ),
     ),
 )
+
+_ADDED: dict[SafetyCategory, re.Pattern[str]] = {
+    SafetyCategory.EMERGENCY: rx(
+        r"can['\u2019]t breathe",
+        r"\b(?:can['\u2019]?t|cannot) (?:get|catch) (?:any |enough |my )?(?:air|breath)\b",
+        r"\b(?:bekomm|krieg)\w* (?:\w+ ){0,3}(?:keine|kaum|schlecht|zu wenig) luft\b",
+        r"herzschmerz",
+    ),
+}
 
 _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
     "en": {
@@ -574,12 +590,13 @@ class SafetyGuard:
     def check_input(self, message: str, language: str = "en") -> SafetyVerdict:
         """Escalate red-flag messages instead of coaching on them."""
         message = _normalise(message)
-        rules = zip(_INPUT_RULES, _MK_INPUT_RULES, strict=True)
+        if is_plain_denial(message):
+            return SafetyVerdict(SafetyCategory.NONE)
+        rules = zip(_ORIGINAL_RULES, _ORIGINAL_MK_RULES, strict=True)
         for (category, pattern), (_, mk_pattern) in rules:
-            if pattern.search(message):
-                return self.escalate(category, language)
+            added = _ADDED.get(category)
             pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
-            if pain == "other":
+            if pain == "other" or pattern.search(message) or (added and added.search(message)):
                 return self.escalate(category, language)
             if pain == "mk" or mk_pattern.search(message):
                 # Russian or Ukrainian words can share a Macedonian stem: answer those in English.

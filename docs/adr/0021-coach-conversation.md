@@ -58,8 +58,10 @@ compatibility mode for clients that send no version. Withdrawing needs none.
 
 - Each message is checked alone; messages are never joined ("which chest strap?", then "blood
   pressure?" is no emergency). Chest pain has rules of its own (`chest_pain.py`): the symptom must
-  belong to the chest in one sentence; other meanings (strap, press, chicken) and denials do not
-  count, but pain during training does.
+  belong to the chest in one sentence. They come on top of the first, reviewed rules, which are
+  never narrowed (a test compares), because a false alarm costs one tap and a miss is dangerous.
+  Only other meanings of the word (strap, chest day, chicken) and a message that is nothing but a
+  plain denial ("I have no pain in my chest") do not count.
 - A flag counts for 24 hours, also when its answer was lost. After an emergency every message gets
   the fixed reply; after an injury those about training, recovery or motivation; after an
   eating-disorder flag those about food, weight or fasting (the reply promises no diet numbers);
@@ -68,7 +70,9 @@ compatibility mode for clients that send no version. Withdrawing needs none.
 - **Only a button releases it** (`POST /coach/turns/{id}/release`: "A doctor has checked this –
   continue", after an emergency with one more question; "This is sorted – continue" for the
   others), or deleting the conversation. Nothing the user writes does: "the doctor said…" is too
-  easy to misread. A release covers earlier flags of the same kind; a new flag counts again. Only
+  easy to misread. The request names
+  the flag that was shown (exchange and kind, else 409 `red_flag_changed`); the release covers flags
+  of the same kind before it, never one raised after it, and a flag older than a day only itself. Only
   its time is stored, inside the sealed answer. The API names the flag in force with every answer
   and page, so the button survives a reload.
 - "My mother fainted yesterday", with nothing more in the message, is answered but raises no flag.
@@ -81,8 +85,9 @@ same id answers it at the end of the conversation. An answered id returns its an
 model call; another text under the same id is 409. Messages sent at the same moment are answered
 side by side. At most 30 messages per 15 minutes and 200 a day per account, 120 per 15 minutes per
 IP address (429 `too_many_attempts`). Messages the Safety Guard answers have a limit of their own
-(100 per 15 minutes, 200 a day): beyond it they are still answered, but not stored. Both daily limits
-together stay below the 500 exchanges kept, so a flag in force cannot be pushed out. An answered
+(100 per 15 minutes, 200 a day): beyond it they are still answered, and stored only if they raise a new
+flag. Both daily limits together stay below the 500 exchanges kept, so repeated replies cannot push
+a flag in force out. An answered
 message sent again counts against no limit.
 
 **Routing.** Macedonian keywords (Cyrillic); a message without keywords stays with the specialist

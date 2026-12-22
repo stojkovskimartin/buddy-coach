@@ -577,8 +577,9 @@ export interface paths {
         /**
          * Release Flag
          * @description The user says that a red flag is dealt with (a doctor has checked it), so it no longer
-         *     counts for new messages; earlier flags of the same kind go with it. Only the time is
-         *     recorded. Repeating it changes nothing. Answers the next flag still in force, if any.
+         *     counts for new messages; earlier flags of the same kind go with it, later ones do not.
+         *     Only the time is recorded. Repeating it changes nothing. Answers the next flag still in
+         *     force, if any.
          */
         post: operations["release_flag_api_v1_coach_turns__turn_id__release_post"];
         delete?: never;
@@ -2880,6 +2881,13 @@ export interface components {
             password: string;
         };
         /**
+         * ReleaseRequest
+         * @description Which red flag the user was shown when they released it.
+         */
+        ReleaseRequest: {
+            safety_category: components["schemas"]["SafetyCategory"];
+        };
+        /**
          * ResetPasswordRequest
          * @description Set a new password with the code from the reset e-mail.
          */
@@ -4756,7 +4764,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4776,6 +4788,13 @@ export interface operations {
             };
             /** @description No exchange of yours with a red flag */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It carries another flag than the one shown (red_flag_changed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

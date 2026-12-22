@@ -166,6 +166,9 @@
 .red-flag p {
   margin: 0;
 }
+.red-flag .numbers {
+  font-weight: 700;
+}
 .suggestions {
   display: flex;
   flex-wrap: wrap;

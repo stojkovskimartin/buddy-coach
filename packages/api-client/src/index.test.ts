@@ -716,7 +716,10 @@ describe("BuddyClient", () => {
         bodies.push(await req.json());
         return json(200, { reply: "ok" });
       },
-      "POST /api/v1/coach/turns/3f1c/release": () => json(200, { flag: null }),
+      "POST /api/v1/coach/turns/3f1c/release": async (req) => {
+        bodies.push(await req.json());
+        return json(200, { flag: null });
+      },
       "DELETE /api/v1/coach/conversation": () => new Response(null, { status: 204 }),
     });
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
@@ -726,7 +729,8 @@ describe("BuddyClient", () => {
     expect(seen).toEqual(["", "?limit=5&before=abc"]);
     await client.chat("hello", "3f1c");
     expect(bodies).toEqual([{ message: "hello", id: "3f1c" }]);
-    await expect(client.releaseRedFlag("3f1c")).resolves.toBeNull();
+    await expect(client.releaseRedFlag({ turn_id: "3f1c", safety_category: "injury" })).resolves.toBeNull();
+    expect(bodies[1]).toEqual({ safety_category: "injury" });
     await expect(client.clearCoachConversation()).resolves.toBeUndefined();
   });
 

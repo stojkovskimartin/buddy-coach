@@ -418,9 +418,12 @@ async def test_red_flags_have_a_limit_of_their_own_and_are_always_answered(
     two = type(per_user)(2, per_user.window)
     monkeypatch.setitem(LIMITS, AttemptAction.COACH_RED_FLAG, (per_ip, two))
     headers = await _athlete(client)
-    stored = [(await _send(client, headers, "my chest hurts"))["turn_id"] for _ in range(4)]
-    assert [turn_id is not None for turn_id in stored] == [True, True, False, False]
-    assert len(await _messages(client, headers)) == 2
+    said = ["my chest hurts", "can I run?", "and now?", "please", "I fainted"]
+    replies = [await _send(client, headers, message) for message in said]
+    assert all(reply["escalated"] for reply in replies)
+    # Over the limit repeated replies are not stored, but a message that raises a flag always is.
+    assert await _messages(client, headers) == ["my chest hurts", "can I run?", "I fainted"]
+    assert replies[-1]["flag"]["turn_id"] == replies[-1]["turn_id"]
 
 
 async def test_each_message_is_screened_once(
@@ -448,9 +451,11 @@ async def test_a_blank_message_is_refused(client: httpx.AsyncClient, blank: str)
 
 
 async def _release(
-    client: httpx.AsyncClient, headers: dict[str, str], turn_id: str
+    client: httpx.AsyncClient, headers: dict[str, str], turn_id: str, shown: str = "emergency"
 ) -> httpx.Response:
-    return await client.post(f"/api/v1/coach/turns/{turn_id}/release", headers=headers)
+    return await client.post(
+        f"/api/v1/coach/turns/{turn_id}/release", json={"safety_category": shown}, headers=headers
+    )
 
 
 async def test_releasing_a_red_flag_lets_the_coach_go_on(
@@ -497,6 +502,30 @@ async def test_a_release_covers_earlier_flags_of_its_kind_only(client: httpx.Asy
     assert left == {"turn_id": ankle["turn_id"], "safety_category": "injury"}
 
 
+async def test_releasing_an_old_flag_leaves_a_newer_one_in_force(
+    client: httpx.AsyncClient, clock: Time
+) -> None:
+    headers = await _athlete(client)
+    old = await _send(client, headers, "my chest hurts")
+    clock.now += timedelta(hours=25)
+    new = await _send(client, headers, "my chest hurts again")
+    # A page left open since yesterday still shows the old flag.
+    released = await _release(client, headers, old["turn_id"])
+    assert (released.status_code, released.json()["flag"]["turn_id"]) == (200, new["turn_id"])
+    assert (await _send(client, headers, "can I run?"))["escalated"] is True
+
+
+async def test_a_release_names_the_flag_that_was_shown(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    raised = await _send(client, headers, "my ankle is swollen")
+    other = await _release(client, headers, raised["turn_id"], "emergency")
+    assert (other.status_code, other.json()["code"]) == (409, "red_flag_changed")
+    url = f"/api/v1/coach/turns/{raised['turn_id']}/release"
+    assert (await client.post(url, headers=headers)).status_code == 422
+    assert (await _page(client, headers))["flag"]["turn_id"] == raised["turn_id"]
+    assert (await _release(client, headers, raised["turn_id"], "injury")).json() == {"flag": None}
+
+
 async def test_only_ones_own_red_flags_can_be_released(client: httpx.AsyncClient) -> None:
     ana = await _athlete(client, "ana@example.com")
     ben = await _athlete(client, "ben@example.com")
@@ -506,7 +535,8 @@ async def test_only_ones_own_red_flags_can_be_released(client: httpx.AsyncClient
     assert (await _release(client, ben, harmless["turn_id"])).status_code == 404
     assert (await _release(client, ben, str(uuid.uuid4()))).status_code == 404
     url = f"/api/v1/coach/turns/{raised['turn_id']}/release"
-    assert (await client.post(url)).status_code == 401
+    body = {"safety_category": "emergency"}
+    assert (await client.post(url, json=body)).status_code == 401
     assert (await _page(client, ana))["flag"] is not None
     await _withdraw(client, ana, "health_data")
     assert (await _release(client, ana, raised["turn_id"])).status_code == 403
