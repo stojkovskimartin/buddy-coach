@@ -12,7 +12,8 @@ import pytest
 from PIL import Image
 
 from buddy_coach.core.errors import PhotoUnreadableError
-from buddy_coach.media.storage import MAGIC, EncryptedPhotoStorage, LocalPhotoStorage
+from buddy_coach.core.security import Keyring
+from buddy_coach.media.storage import MAGIC, EncryptedPhotoStorage, LocalPhotoStorage, decrypt_photo
 
 KEY = os.urandom(32)
 
@@ -24,7 +25,7 @@ def _jpeg() -> bytes:
 
 
 def _storage(root: Path, key: bytes = KEY) -> EncryptedPhotoStorage:
-    return EncryptedPhotoStorage(LocalPhotoStorage(str(root)), key)
+    return EncryptedPhotoStorage(LocalPhotoStorage(str(root)), Keyring.single(key))
 
 
 def _temporary_files(folder: Path) -> list[str]:
@@ -104,15 +105,17 @@ async def test_another_key_cannot_read_it(tmp_path: Path) -> None:
         await _storage(tmp_path, os.urandom(32)).get(user, photo, "full")
 
 
-async def test_an_unknown_key_id_or_format_is_refused(tmp_path: Path) -> None:
+async def test_a_wrong_key_id_still_opens_and_an_unknown_format_is_refused(tmp_path: Path) -> None:
+    """The id says which key to try first; the GCM tag decides (ADR-0020)."""
     storage = _storage(tmp_path)
-    user, photo = uuid.uuid4(), uuid.uuid4()
-    await storage.put(user, photo, _jpeg(), b"thumb")
+    user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await storage.put(user, photo, jpeg, b"thumb")
     path = tmp_path / str(user) / f"{photo}.jpg"
     data = path.read_bytes()
     path.write_bytes(MAGIC + b"\x02" + data[5:])
+    assert await storage.get(user, photo, "full") == jpeg
     with pytest.raises(PhotoUnreadableError):
-        await storage.get(user, photo, "full")
+        await _storage(tmp_path, os.urandom(32)).get(user, photo, "full")
     path.write_bytes(b"GIF89a not a photo")
     with pytest.raises(PhotoUnreadableError):
         await storage.get(user, photo, "full")
@@ -147,7 +150,9 @@ async def test_a_plain_jpeg_from_before_encryption_is_still_read_and_logged_with
 async def test_a_plain_file_is_refused_once_plain_reads_are_off(tmp_path: Path) -> None:
     user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
     await LocalPhotoStorage(str(tmp_path)).put(user, photo, jpeg, jpeg)
-    strict = EncryptedPhotoStorage(LocalPhotoStorage(str(tmp_path)), KEY, read_plaintext=False)
+    strict = EncryptedPhotoStorage(
+        LocalPhotoStorage(str(tmp_path)), Keyring.single(KEY), read_plaintext=False
+    )
 
     with pytest.raises(PhotoUnreadableError) as refused:
         await strict.get(user, photo, "full")
@@ -243,3 +248,66 @@ async def test_encrypt_in_place_leaves_an_unknown_file_alone(tmp_path: Path) -> 
 
     assert await storage.encrypt_in_place(user, photo, "full", _yes) == "unreadable"
     assert (tmp_path / str(user) / f"{photo}.jpg").read_bytes() == b"PNG?"
+
+
+# --- key rotation (ADR-0020) -------------------------------------------------------------------
+
+NEW_KEY = os.urandom(32)
+
+
+def _with_keys(root: Path, keys: Keyring) -> EncryptedPhotoStorage:
+    return EncryptedPhotoStorage(LocalPhotoStorage(str(root)), keys)
+
+
+async def test_during_a_rotation_both_keys_read_and_the_new_one_writes(tmp_path: Path) -> None:
+    user, old, new, jpeg = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await _storage(tmp_path).put(user, old, jpeg, jpeg)
+    rotating = _with_keys(tmp_path, Keyring(2, {2: NEW_KEY, 1: KEY}))
+    await rotating.put(user, new, jpeg, jpeg)
+
+    assert await rotating.get(user, old, "full") == jpeg
+    assert await rotating.get(user, new, "full") == jpeg
+    assert (tmp_path / str(user) / f"{new}.jpg").read_bytes().startswith(MAGIC + b"\x02")
+
+
+async def test_a_file_whose_key_is_missing_or_wrong_is_refused(tmp_path: Path) -> None:
+    user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await _storage(tmp_path).put(user, photo, jpeg, jpeg)
+    before = (tmp_path / str(user) / f"{photo}.jpg").read_bytes()
+
+    for keys in (
+        Keyring.single(NEW_KEY, 2),  # the previous key was removed too early
+        Keyring.single(NEW_KEY),  # the key was changed without a new id
+        Keyring(2, {2: NEW_KEY, 1: os.urandom(32)}),  # a wrong previous key
+    ):
+        storage = _with_keys(tmp_path, keys)
+        with pytest.raises(PhotoUnreadableError):
+            await storage.get(user, photo, "full")
+        assert await storage.encrypt_in_place(user, photo, "full", _yes) == "unreadable"
+    assert (tmp_path / str(user) / f"{photo}.jpg").read_bytes() == before
+
+
+async def test_encrypt_in_place_moves_a_file_to_the_current_key_once(tmp_path: Path) -> None:
+    user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await _storage(tmp_path).put(user, photo, jpeg, jpeg)
+    path = tmp_path / str(user) / f"{photo}.jpg"
+    before = path.read_bytes()
+    rotating = _with_keys(tmp_path, Keyring(2, {2: NEW_KEY, 1: KEY}))
+
+    assert await rotating.encrypt_in_place(user, photo, "full", _no) == "gone"
+    assert path.read_bytes() == before
+    assert await rotating.encrypt_in_place(user, photo, "full", _yes) == "reencrypted"
+    assert await rotating.encrypt_in_place(user, photo, "full", _yes) == "already"
+    assert _temporary_files(path.parent) == []
+    assert await _with_keys(tmp_path, Keyring.single(NEW_KEY, 2)).get(user, photo, "full") == jpeg
+
+
+async def test_a_bare_key_opens_a_file_whatever_id_it_names(tmp_path: Path) -> None:
+    """The restore drill (infra/production/scripts/restore.sh) is given a key, not its id."""
+    user, photo, jpeg = uuid.uuid4(), uuid.uuid4(), _jpeg()
+    await _with_keys(tmp_path, Keyring.single(NEW_KEY, 7)).put(user, photo, jpeg, jpeg)
+    data = (tmp_path / str(user) / f"{photo}.jpg").read_bytes()
+
+    assert decrypt_photo(NEW_KEY, user, photo, "full", data) == jpeg
+    with pytest.raises(PhotoUnreadableError):
+        decrypt_photo(KEY, user, photo, "full", data)

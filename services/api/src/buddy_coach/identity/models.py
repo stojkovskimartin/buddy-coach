@@ -13,6 +13,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     UniqueConstraint,
     Uuid,
@@ -117,6 +118,8 @@ class RecoveryCode(Base):
         Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), index=True, nullable=False
     )
     code_hmac: Mapped[str] = mapped_column(String(64), nullable=False)
+    # The media key the HMAC was made with (ADR-0020): it cannot be redone without the code.
+    key_id: Mapped[int] = mapped_column(SmallInteger, server_default="1", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

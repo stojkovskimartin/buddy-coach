@@ -16,7 +16,7 @@ busy decoding images.
 - `EncryptedPhotoStorage` wraps `LocalPhotoStorage` (the `PhotoStorage` protocol stays; the
   services do not change): every file is encrypted with AES-256-GCM (`cryptography`'s `AESGCM`)
   under `BUDDY_MEDIA_KEY`, with associated data `"<user_id>/<photo_id>/<size>"`. File format:
-  `BCE1`, a key id byte (1), a random 12-byte nonce, ciphertext and tag. Deleting and listing are
+  `BCE1`, a key id byte (`BUDDY_MEDIA_KEY_ID`, ADR-0020), a random 12-byte nonce, ciphertext and tag. Deleting and listing are
   unchanged.
 - The key is 32 random bytes in base64url. Development and tests use a fixed key from
   `.env.example`; production and staging refuse to start without their own key. A key is never
@@ -41,8 +41,8 @@ busy decoding images.
 
 - A leaked volume, snapshot, backup or object store shows no photos; someone who controls the
   running server still does, because the key is in its `.env` (SECURITY.md).
-- Losing the key loses every photo. Rotating it needs a new key id and a re-encryption job
-  (`docs/backlog.md`).
+- Losing the key loses every photo. It can be changed without losing any
+  (ADR-0020).
 - The limits count the photos kept for a day: a deleted photo, or an avatar replaced by a new
   one, frees its place.
 - The photo files are not part of the data export yet (`docs/backlog.md`).

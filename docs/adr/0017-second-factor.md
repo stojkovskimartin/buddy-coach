@@ -45,11 +45,11 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
   because the older one was used. The
   secret is 20 random bytes in base32; the `otpauth://` link carries issuer "Buddy Coach" and the
   address as the label.
-- **Storage:** the secret sealed with AES-256-GCM (a version byte, a random nonce, the user id as
+- **Storage:** the secret sealed with AES-256-GCM (the media key's id, a random nonce, the user id as
   associated data, so a row copied to another user does not open) under a key derived with HKDF
   from `BUDDY_MEDIA_KEY` with the label `buddy-coach/totp/v1`. Recovery codes (10 × `xxxxx-xxxxx`,
   base32, 50 bits each) are stored as HMAC-SHA256 of user and code under a second sub-key
-  (`buddy-coach/recovery-codes/v1`), compared in constant time, deleted when used. The media key
+  (`buddy-coach/recovery-codes/v1`), compared in constant time, deleted when used, each row with its key's id (ADR-0020). The media key
   and not `BUDDY_JWT_SECRET`: the media key lives outside the server and its backups (ADR-0013),
   so a leaked database dump reveals neither the authenticator secrets nor the recovery codes,
   even together with the JWT secret. (Whoever has the JWT secret can mint access tokens anyway;
@@ -126,8 +126,10 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
 
 ## Consequences
 
-- Losing or rotating `BUDDY_MEDIA_KEY` disables every second factor: secrets no longer open (a
-  500, logged with the user id) and recovery codes no longer match. Those users cannot log in until
+- Changing `BUDDY_MEDIA_KEY` follows ADR-0020: secrets are re-sealed, old recovery codes need the
+  previous key.
+- Losing `BUDDY_MEDIA_KEY` disables every second factor: secrets no longer open and
+  recovery codes cannot be checked (a 500, logged with the user id). Those users cannot log in until
   their rows are removed by hand; the key's safekeeping (ADR-0013) now matters for logins too.
 - A user without the app and without codes recovers by e-mail after a 7-day wait (ADR-0018).
 - Accepting one step of drift either way gives an attacker three valid codes per 30 seconds;
