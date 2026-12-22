@@ -160,6 +160,8 @@ class Settings(BaseSettings):
     """Read photo files stored as plain JPEGs before encryption; turn off once encrypt-photos
     reports 0 encrypted (then a plain file is refused, 500 ``photo_unreadable``)."""
     meal_photo_retention_days: int = Field(default=90, ge=1, le=3650)
+    coach_retention_days: int = Field(default=90, ge=1, le=3650)
+    """The conversation with the coach is deleted after this many days (ADR-0021)."""
     # Direct account connections: tokens are encrypted with this Fernet key; a provider is
     # offered only when its client id and secret are set too.
     integrations_key: SecretStr | None = None

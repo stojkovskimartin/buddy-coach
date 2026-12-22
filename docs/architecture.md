@@ -115,6 +115,16 @@ QR code that opens the phone app).
 Imports are idempotent by (source, external_id); the athlete's own rating is never overwritten
 by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) bring data in.
 
+## The conversation with the coach
+
+`coach_turns` (ADR-0021) holds one row per exchange, the texts sealed under a key derived from
+`BUDDY_MEDIA_KEY`. `CoachChat.send` (`coach/service.py`): consents → the last day and the newest
+exchanges → Safety Guard on the message and on the conversation (`follow_up.py`) → message limit →
+store the message → model (no transaction open) → output guard → consents again → store the answer
+if there is none yet. `domain.context_turns` chooses what the model sees again (at most 6 answered
+exchanges, 7 days, 4,000 characters). Kept 90 days (`purge-coach`, nightly) and 500 exchanges per
+user.
+
 ## Accounts and e-mail
 
 Accounts v2 (ADR-0011) lives in `identity`:

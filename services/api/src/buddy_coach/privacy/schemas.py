@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from buddy_coach.body.schemas import WeightOut
 from buddy_coach.checkin.schemas import CheckinRecord
+from buddy_coach.coach.schemas import CoachTurnOut
 from buddy_coach.consent.schemas import ConsentRecordOut
 from buddy_coach.identity.schemas import AccountRecord
 from buddy_coach.integrations.schemas import ConnectionRecord
@@ -30,6 +31,7 @@ class DataExport(BaseModel):
     workouts: list[WorkoutRecord]
     weights: list[WeightOut]
     meals: list[MealEntryOut]
+    coach: list[CoachTurnOut]
     photos: list[PhotoRecord]
     connections: list[ConnectionRecord]
     consents: list[ConsentRecordOut]

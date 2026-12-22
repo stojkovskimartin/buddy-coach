@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.deps import BodyServiceDep
 from buddy_coach.checkin.deps import CheckinServiceDep
@@ -16,12 +17,15 @@ from buddy_coach.coach.llm import (
     OpenAICompatibleProvider,
 )
 from buddy_coach.coach.orchestrator import ConsentCheck, HeadCoach
+from buddy_coach.coach.service import CoachChat, ConversationService
 from buddy_coach.coach.tools import ToolContext
 from buddy_coach.consent.deps import ConsentServiceDep
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.config import LLMProviderName, Settings
-from buddy_coach.core.deps import Clock, get_clock
-from buddy_coach.identity.deps import CurrentUserDep
+from buddy_coach.core.db import get_session
+from buddy_coach.core.deps import Clock, get_app_settings, get_clock
+from buddy_coach.identity.deps import AttemptLimiterDep, ClientIpDep, CurrentUserDep
+from buddy_coach.identity.domain import AttemptAction
 from buddy_coach.meals.deps import MealServiceDep
 from buddy_coach.nutrition.deps import NutritionServiceDep
 from buddy_coach.profile.deps import ProfileServiceDep
@@ -88,6 +92,33 @@ def get_consent_check(consents: ConsentServiceDep) -> ConsentCheck:
     return consents
 
 
-HeadCoachDep = Annotated[HeadCoach, Depends(get_head_coach)]
+def get_conversation_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ConversationService:
+    """The stored conversation, sharing the request's session."""
+    return ConversationService(session, settings, now=clock)
+
+
+ConversationServiceDep = Annotated[ConversationService, Depends(get_conversation_service)]
+
+
+def get_coach_chat(
+    current: CurrentUserDep,
+    coach: Annotated[HeadCoach, Depends(get_head_coach)],
+    conversation: ConversationServiceDep,
+    consents: Annotated[ConsentCheck, Depends(get_consent_check)],
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+) -> CoachChat:
+    """Sending messages, with the message limits per user and address."""
+
+    async def count_message() -> None:
+        await limiter.check(AttemptAction.COACH_MESSAGE, ip, str(current.id))
+
+    return CoachChat(coach, conversation, consents, count_message)
+
+
+CoachChatDep = Annotated[CoachChat, Depends(get_coach_chat)]
 ToolContextDep = Annotated[ToolContext, Depends(get_tool_context)]
-ConsentCheckDep = Annotated[ConsentCheck, Depends(get_consent_check)]

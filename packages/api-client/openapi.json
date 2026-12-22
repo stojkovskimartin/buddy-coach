@@ -257,6 +257,11 @@
             "title": "Escalated",
             "type": "boolean"
           },
+          "language": {
+            "description": "Of the reply: en, de or mk",
+            "title": "Language",
+            "type": "string"
+          },
           "reply": {
             "title": "Reply",
             "type": "string"
@@ -270,6 +275,19 @@
             },
             "title": "Tools Used",
             "type": "array"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored exchange; null when nothing was stored (a red flag answered without the consents, or a conversation cleared meanwhile)",
+            "title": "Turn Id"
           }
         },
         "required": [
@@ -278,7 +296,9 @@
           "tools_used",
           "escalated",
           "safety_category",
-          "degraded"
+          "degraded",
+          "language",
+          "turn_id"
         ],
         "title": "ChatReply",
         "type": "object"
@@ -286,6 +306,19 @@
       "ChatRequest": {
         "description": "A message to the coach.",
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chosen by the client. Sending the same id again never adds the message twice: an answered one gives its answer, a failed one is answered now",
+            "title": "Id"
+          },
           "message": {
             "maxLength": 2000,
             "minLength": 1,
@@ -568,6 +601,44 @@
         "title": "CheckinRecord",
         "type": "object"
       },
+      "CoachReplyOut": {
+        "description": "The answer in a stored exchange.",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          },
+          "escalated": {
+            "title": "Escalated",
+            "type": "boolean"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "replied_at": {
+            "format": "date-time",
+            "title": "Replied At",
+            "type": "string"
+          },
+          "safety_category": {
+            "$ref": "#/components/schemas/SafetyCategory"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "agent",
+          "language",
+          "replied_at",
+          "safety_category",
+          "escalated"
+        ],
+        "title": "CoachReplyOut",
+        "type": "object"
+      },
       "CoachStyle": {
         "description": "How the coach talks to the user.",
         "enum": [
@@ -577,6 +648,49 @@
         ],
         "title": "CoachStyle",
         "type": "string"
+      },
+      "CoachTurnOut": {
+        "description": "One stored exchange: the user's message and the coach's answer.",
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoachReplyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the coach could not answer; send the message again with its id"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "language",
+          "asked_at",
+          "reply"
+        ],
+        "title": "CoachTurnOut",
+        "type": "object"
       },
       "ConnectionRecord": {
         "description": "A connected account for the data export: never its tokens or sync cursor.",
@@ -769,6 +883,29 @@
         "title": "ConsentsOut",
         "type": "object"
       },
+      "ConversationOut": {
+        "description": "A page of the conversation, newest last.",
+        "properties": {
+          "has_more": {
+            "description": "True when there are older ones: ask with before=<first id>",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/CoachTurnOut"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "turns",
+          "has_more"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
+      },
       "DailyTotalsOut": {
         "description": "Totals of one day that has entries.",
         "properties": {
@@ -815,6 +952,13 @@
               "$ref": "#/components/schemas/CheckinRecord"
             },
             "title": "Checkins",
+            "type": "array"
+          },
+          "coach": {
+            "items": {
+              "$ref": "#/components/schemas/CoachTurnOut"
+            },
+            "title": "Coach",
             "type": "array"
           },
           "connections": {
@@ -891,6 +1035,7 @@
           "workouts",
           "weights",
           "meals",
+          "coach",
           "photos",
           "connections",
           "consents"
@@ -5587,7 +5732,7 @@
     },
     "/api/v1/coach/chat": {
       "post": {
-        "description": "Send a message to the coach and get its answer. Needs the ai_coach consent.\n\nSingle-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).",
+        "description": "Send a message to the coach and get its answer. Needs the ai_coach consent.\n\nThe message and the answer are stored and give the next message its context (ADR-0021).",
         "operationId": "chat_api_v1_coach_chat_post",
         "requestBody": {
           "content": {
@@ -5613,6 +5758,103 @@
           "403": {
             "description": "The AI coach is not allowed yet (consent_required, purpose ai_coach)"
           },
+          "409": {
+            "description": "Another message has this id (conflict)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Chat",
+        "tags": [
+          "coach"
+        ]
+      }
+    },
+    "/api/v1/coach/conversation": {
+      "delete": {
+        "description": "Delete the whole conversation. Needs no consent.",
+        "operationId": "clear_conversation_api_v1_coach_conversation_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Conversation",
+        "tags": [
+          "coach"
+        ]
+      },
+      "get": {
+        "description": "The stored conversation, newest last. Also without the ai_coach consent: what is stored\nstays readable until it is cleared or expires.",
+        "operationId": "conversation_api_v1_coach_conversation_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only exchanges older than this one",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only exchanges older than this one",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5629,7 +5871,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Chat",
+        "summary": "Conversation",
         "tags": [
           "coach"
         ]

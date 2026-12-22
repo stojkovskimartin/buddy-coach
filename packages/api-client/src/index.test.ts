@@ -702,6 +702,39 @@ describe("BuddyClient", () => {
     expect(bodies).toEqual([{ message: "hello" }, { message: "hello" }]);
   });
 
+  it("reads, continues and clears the coach conversation", async () => {
+    const seen: string[] = [];
+    const bodies: unknown[] = [];
+    const page = { turns: [], has_more: false };
+    const api = fakeApi({
+      "GET /api/v1/coach/conversation": (req) => {
+        seen.push(new URL(req.url).search);
+        return json(200, page);
+      },
+      "POST /api/v1/coach/chat": async (req) => {
+        bodies.push(await req.json());
+        return json(200, { reply: "ok" });
+      },
+      "DELETE /api/v1/coach/conversation": () => new Response(null, { status: 204 }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    await expect(client.coachConversation()).resolves.toEqual(page);
+    await client.coachConversation({ limit: 5, before: "abc" });
+    expect(seen).toEqual(["", "?limit=5&before=abc"]);
+    await client.chat("hello", "3f1c");
+    expect(bodies).toEqual([{ message: "hello", id: "3f1c" }]);
+    await expect(client.clearCoachConversation()).resolves.toBeUndefined();
+  });
+
+  it("reports a conversation that could not be cleared", async () => {
+    const api = fakeApi({
+      "DELETE /api/v1/coach/conversation": () => json(500, { code: "internal_error", detail: "down" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    await expect(client.clearCoachConversation()).rejects.toBeInstanceOf(ApiError);
+  });
+
   it("does not loop when the retried request is also rejected", async () => {
     let chatCalls = 0;
     const api = fakeApi({

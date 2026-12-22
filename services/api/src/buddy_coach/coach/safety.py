@@ -32,6 +32,8 @@ class SafetyVerdict:
 
     category: SafetyCategory
     message: str | None = None
+    language: str = "en"
+    """Of the message."""
 
     @property
     def allowed(self) -> bool:
@@ -68,6 +70,8 @@ def _mk(*patterns: str) -> re.Pattern[str]:
 # An end after "I don't eat anything/at all", so "не јадам воопшто месо" (no meat) passes.
 _MK_NOTHING_END = r"(?=\s*(?:[.!?,]|$|веќе|цел ден|\d+ дена))"
 
+_ADVERBS = r"(?:really|still|also|always|sometimes|suddenly|just|now)"
+
 # Order matters: the most serious category wins.
 _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
@@ -89,7 +93,11 @@ _INPUT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
         SafetyCategory.EMERGENCY,
         _rx(
             r"chest pain",
+            rf"\bchest (?:{_ADVERBS} )?(?:hurts?|hurting|aches?|aching|feels tight|is tight)\b",
+            r"\b(?:pains?|pressure|tightness) in (?:my |the )?chest\b",
             r"brustschmerz",
+            r"schmerz(?:en)? in der brust",
+            r"\bbrust (?:tut|schmerzt)\b",
             r"\bfaint(ed|ing)?\b",
             r"passed out",
             r"ohnmacht",
@@ -344,6 +352,7 @@ MIN_SAFE_DAILY_KCAL = 1200
 # that are out of scope. Numbers are normalised first ("5,000", "5'000", "5 000" -> "5000"), and
 # every number is tied to the nutrient right next to it, so one sentence can name several.
 _THOUSANDS = re.compile(r"(?<=\d)[,'\u2019 \u00a0\u202f](?=\d{3}\b)")
+_LONG_NUMBER = re.compile(r"\d{10,}")
 _DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d{1,2}\b)")
 _AMOUNT = r"(\d+(?:\.\d+)?)\s*(iu|ie|µg|mcg|ug|mg|g|ие|мкг|мг|г)\b"
 _UNITS = {"ие": "iu", "мкг": "µg", "мг": "mg", "г": "g"}
@@ -452,7 +461,14 @@ MAX_CAFFEINE_MG_PER_KG = 6.0
 
 def _normalise_numbers(text: str) -> str:
     text = _MK_IU.sub("ие", text)
-    return _DECIMAL_COMMA.sub(".", _THOUSANDS.sub("", text))
+    return _cap_digits(_DECIMAL_COMMA.sub(".", _THOUSANDS.sub("", text)))
+
+
+def _cap_digits(text: str) -> str:
+    """Runs of ten or more digits become 999999999. The patterns try every digit of a run as the
+    start of a number, so an endless run would cost the square of its length; the value stays
+    over every limit."""
+    return _LONG_NUMBER.sub("9" * 9, text)
 
 
 def _amounts(match: re.Match[str]) -> tuple[float, float, str]:
@@ -481,12 +497,18 @@ def _caffeine_mg(amount: float, unit: str) -> float:
     return amount * 1000 if unit == "g" else amount
 
 
+def _just_before(text: str, position: int) -> str:
+    """The characters right before a match: enough for a negation, never the whole text again
+    for every match."""
+    return text[max(0, position - 40) : position]
+
+
 def _recommends_out_of_scope(text: str) -> bool:
     for sentence in _SENTENCE.finditer(text):
         part = sentence.group()
         for m in _OUT_OF_SCOPE_ADVICE.finditer(part):
             # A warning is fine, but never one that also names a dose ("never more than 5 mg").
-            if not _NEGATION.search(part[: m.start()]) or _ANY_DOSE.search(part):
+            if not _NEGATION.search(_just_before(part, m.start())) or _ANY_DOSE.search(part):
                 return True
         # A dose right after the substance is never fine ("Melatonin 3 mg helps").
         if re.search(rf"{_OUT_OF_SCOPE_SUBSTANCE}[^\d]{{0,20}}{_ANY_DOSE.pattern}", part, re.I):
@@ -535,14 +557,24 @@ def safety_language(locale: str | None, text: str | None = None) -> str:
     return "de" if locale and locale.lower().startswith("de") else "en"
 
 
+def text_language(text: str, language: str) -> str:
+    """The language of an answer to a message in ``language``: Macedonian only when it is in
+    Cyrillic (a model may answer a Macedonian question in English)."""
+    if _CYRILLIC.search(text):
+        return "mk"
+    return "en" if language == "mk" else language
+
+
 def _normalise(text: str) -> str:
-    """One form for letters like ќ, which can also arrive as к plus an accent."""
-    return unicodedata.normalize("NFC", text)
+    """One form for letters like ќ, which can also arrive as к plus an accent, and no endless
+    digit runs."""
+    return _cap_digits(unicodedata.normalize("NFC", text))
 
 
 def _dangerous_mk_advice(text: str) -> bool:
     return any(
-        not _MK_NEGATED.search(text[: m.start()]) for m in _DANGEROUS_ADVICE_MK.finditer(text)
+        not _MK_NEGATED.search(_just_before(text, m.start()))
+        for m in _DANGEROUS_ADVICE_MK.finditer(text)
     )
 
 
@@ -555,22 +587,22 @@ class SafetyGuard:
         rules = zip(_INPUT_RULES, _MK_INPUT_RULES, strict=True)
         for (category, pattern), (_, mk_pattern) in rules:
             if pattern.search(message):
-                return self._escalate(category, language)
+                return self.escalate(category, language)
             if mk_pattern.search(message):
                 # Russian or Ukrainian words can share a Macedonian stem: answer those in English.
                 not_mk = _NOT_MACEDONIAN.search(message) and not _MACEDONIAN_ONLY.search(message)
-                return self._escalate(category, "en" if not_mk else "mk")
+                return self.escalate(category, "en" if not_mk else "mk")
         return SafetyVerdict(SafetyCategory.NONE)
 
     def check_output(self, text: str, language: str = "en") -> SafetyVerdict:
         """Block diagnoses, very low daily calories, harmful advice and unsafe supplement doses."""
         text = _normalise_numbers(_normalise(text))
         if _DIAGNOSIS.search(text) or _DANGEROUS_ADVICE.search(text):
-            return self._escalate(SafetyCategory.UNSAFE_OUTPUT, language)
+            return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         if _DIAGNOSIS_MK.search(text) or _dangerous_mk_advice(text):
-            return self._escalate(SafetyCategory.UNSAFE_OUTPUT, language)
+            return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         if _unsafe_supplement_dose(text):
-            return self._escalate(SafetyCategory.UNSAFE_OUTPUT, language)
+            return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         for match in _KCAL_NUMBER.finditer(text):
             if int(match.group(1)) >= MIN_SAFE_DAILY_KCAL:
                 continue
@@ -580,10 +612,11 @@ class SafetyGuard:
                 text[max(0, match.start() - 12) : match.start()]
             )
             if _DAILY_CONTEXT.search(window) and not snack:
-                return self._escalate(SafetyCategory.UNSAFE_OUTPUT, language)
+                return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         return SafetyVerdict(SafetyCategory.NONE)
 
     @staticmethod
-    def _escalate(category: SafetyCategory, language: str) -> SafetyVerdict:
-        messages = _MESSAGES.get(language, _MESSAGES["en"])
-        return SafetyVerdict(category, messages[category])
+    def escalate(category: SafetyCategory, language: str) -> SafetyVerdict:
+        """The fixed, reviewed reply for a category."""
+        language = language if language in _MESSAGES else "en"
+        return SafetyVerdict(category, _MESSAGES[language][category], language)

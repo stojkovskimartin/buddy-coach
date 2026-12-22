@@ -20,6 +20,12 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
 - Never log health data, tokens, passwords, e-mailed codes, e-mail addresses or mail bodies. Logs
   carry ids, not content.
 - Never send names, emails or user ids to an LLM provider; send only the minimum task context.
+- The conversation with the coach (ADR-0021) is free text about health: encrypted in the database
+  (AES-256-GCM under a key derived from `BUDDY_MEDIA_KEY`; also whether the Safety Guard stepped
+  in), never logged, kept 90 days and 500 exchanges at most, in the export, deleted with the
+  account or by the user at any time without a consent. Only the user's own newest exchanges go to
+  the model; red-flag messages and the replies to them never do, and earlier answers are treated as
+  untrusted input.
 - Encrypt in transit (TLS) and at rest; encrypt device tokens and health-screening answers at field level.
 - Users can export and delete all their data, including AI memory. The ZIP export (ADR-0019)
   decrypts the user's own photos only, streams them without writing them to disk, is limited to 3

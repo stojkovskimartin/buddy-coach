@@ -20,6 +20,9 @@ export type GoalIn = Schemas["GoalIn"];
 export type GoalUpdate = Schemas["GoalUpdate"];
 export type Goal = Schemas["GoalOut"];
 export type ChatReply = Schemas["ChatReply"];
+/** One stored exchange with the coach; `reply` is null when the coach could not answer. */
+export type CoachTurn = Schemas["CoachTurnOut"];
+export type Conversation = Schemas["ConversationOut"];
 export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
 export type Readiness = Schemas["ReadinessOut"];
@@ -765,8 +768,23 @@ export class BuddyClient {
     await this.forgetSession();
   }
 
-  async chat(message: string): Promise<ChatReply> {
-    return unwrap(await this.raw.POST("/api/v1/coach/chat", { body: { message } }));
+  /**
+   * Ask the coach. With an `id` (a UUID the caller chooses) the same message can be sent again
+   * after a failure without appearing twice: an answered one gives its answer.
+   */
+  async chat(message: string, id?: string): Promise<ChatReply> {
+    return unwrap(await this.raw.POST("/api/v1/coach/chat", { body: id ? { message, id } : { message } }));
+  }
+
+  /** A page of the stored conversation, newest last; `before` a turn's id gives older ones. */
+  async coachConversation(page: { limit?: number; before?: string } = {}): Promise<Conversation> {
+    return unwrap(await this.raw.GET("/api/v1/coach/conversation", { params: { query: page } }));
+  }
+
+  /** Delete the whole conversation; needs no consent. */
+  async clearCoachConversation(): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/coach/conversation");
+    if (!result.response.ok) unwrap(result);
   }
 
   /** Adds the bearer token and, on a 401, refreshes once and retries the request. */
