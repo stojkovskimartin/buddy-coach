@@ -102,8 +102,8 @@ of the last exchange in the context.
 
 ## Consequences
 
-- Changing the media key (ADR-0020) must also seal `coach_turns` again; otherwise the
-  conversations stored before the change cannot be read once the old key is removed.
+- Changing the media key (ADR-0020) seals the conversations again with `rotate-media-key`, which
+  reports the previous key as no longer needed only when no exchange needs it.
 - A false alarm (sore chest muscles after bench press) costs a tap on the button.
 - A pain described in words no pattern knows is not caught; the AI classifier in the backlog is
   the next step.

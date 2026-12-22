@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -22,25 +23,32 @@ from buddy_coach.coach.tools import ToolContext
 from buddy_coach.core.config import Settings
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import ConflictError, NotFoundError, TooManyAttemptsError
-from buddy_coach.core.security import UnsealError, media_derived_key, seal, unseal
+from buddy_coach.core.security import (
+    UnsealError,
+    media_derived_keyring,
+    seal,
+    unseal,
+    unseal_with_id,
+)
 from buddy_coach.identity.domain import AttemptAction
 
 logger = logging.getLogger(__name__)
 
 KEY_LABEL = "buddy-coach/coach-chat/v1"
+RESEAL_BATCH = 100
 MIN_CONTEXT_ROWS = 20
 """Read at least this many newest turns for the model's context, besides the last day's."""
 
 
 class ConversationService:
-    """``begin``, ``finish``, ``release``, ``clear`` and ``purge_expired`` commit;
-    ``export_user`` and ``erase_user`` join the caller's transaction. A turn that does not decrypt
-    is left out everywhere and logged by id."""
+    """``begin``, ``finish``, ``release``, ``clear``, ``purge_expired`` and
+    ``reseal`` commit; ``export_user`` and ``erase_user`` join the caller's transaction. A turn
+    that does not decrypt is left out everywhere and logged by id."""
 
     def __init__(self, session: AsyncSession, settings: Settings, now: Clock) -> None:
         self._session = session
         self._repo = CoachTurnRepository(session)
-        self._key = media_derived_key(settings, KEY_LABEL)
+        self._keys = media_derived_keyring(settings, KEY_LABEL)
         self._retention = timedelta(days=settings.coach_retention_days)
         self._now = now
         self._guard = SafetyGuard()
@@ -201,6 +209,53 @@ class ConversationService:
         await self._session.commit()
         return removed
 
+    async def reseal(self, batch: int = RESEAL_BATCH) -> Counter[str]:
+        """Bring every stored exchange to the current media key (ADR-0020), ``batch`` of one user
+        per transaction, locked against new messages, answers and releases. Returns counts of
+        exchanges: ``resealed``, ``already``, ``unreadable`` (opens with no configured key) and
+        ``wrong_id`` (no previous key is configured, but it names another id than the current key
+        that opens it); the last two are left as they are. Safe to repeat."""
+        counts: Counter[str] = Counter()
+        for user_id in await self._repo.user_ids():
+            after = 0
+            while True:
+                await self._repo.lock_user(user_id)
+                rows = await self._repo.locked_batch(user_id, after, batch)
+                for row in rows:
+                    counts[self._reseal_row(row)] += 1
+                await self._session.commit()
+                if len(rows) < batch:
+                    break
+                after = rows[-1].position
+        return counts
+
+    def _reseal_row(self, row: CoachTurn) -> str:
+        parts = {"message": row.message_sealed}
+        if row.reply_sealed is not None:
+            parts["reply"] = row.reply_sealed
+        current = self._keys.current_id
+        opened: dict[str, bytes] = {}
+        done = True
+        try:
+            for part, sealed in parts.items():
+                owner = _owner(row.user_id, row.id, part)
+                opened_by, opened[part] = unseal_with_id(self._keys, sealed, owner)
+                done = done and sealed[0] == opened_by == current
+        except UnsealError:
+            _log_unreadable(row)
+            return "unreadable"
+        if done:
+            return "already"
+        if len(self._keys.keys) == 1:
+            return "wrong_id"
+        resealed = {
+            part: seal(self._keys, text, _owner(row.user_id, row.id, part))
+            for part, text in opened.items()
+        }
+        row.message_sealed = resealed["message"]
+        row.reply_sealed = resealed.get("reply")
+        return "resealed"
+
     async def export_user(self, user_id: uuid.UUID) -> list[Turn]:
         """The user's whole conversation, oldest first, for the data export."""
         return self._open_all(await self._repo.all_of(user_id))
@@ -210,7 +265,7 @@ class ConversationService:
         await self._repo.erase(user_id)
 
     def _seal(self, user_id: uuid.UUID, turn_id: uuid.UUID, part: str, text: str) -> bytes:
-        return seal(self._key, text.encode(), _owner(user_id, turn_id, part))
+        return seal(self._keys, text.encode(), _owner(user_id, turn_id, part))
 
     def _seal_reply(self, user_id: uuid.UUID, turn_id: uuid.UUID, reply: Reply) -> bytes:
         content = {
@@ -223,7 +278,7 @@ class ConversationService:
         return self._seal(user_id, turn_id, "reply", json.dumps(content))
 
     def _unseal(self, row: CoachTurn, part: str, sealed: bytes) -> str:
-        return unseal(self._key, sealed, _owner(row.user_id, row.id, part)).decode()
+        return unseal(self._keys, sealed, _owner(row.user_id, row.id, part)).decode()
 
     def _open_all(self, rows: Iterable[CoachTurn]) -> list[Turn]:
         return [turn for row in rows if (turn := self._open(row)) is not None]
@@ -246,12 +301,15 @@ class ConversationService:
                     else None,
                 )
         except UnsealError:
-            logger.error(
-                "coach_turn_unreadable",
-                extra={"user_id": str(row.user_id), "turn_id": str(row.id)},
-            )
+            _log_unreadable(row)
             return None
         return Turn(row.id, message, row.language, row.asked_at, reply)
+
+
+def _log_unreadable(row: CoachTurn) -> None:
+    logger.error(
+        "coach_turn_unreadable", extra={"user_id": str(row.user_id), "turn_id": str(row.id)}
+    )
 
 
 def _owner(user_id: uuid.UUID, turn_id: uuid.UUID, part: str) -> bytes:

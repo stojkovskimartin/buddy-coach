@@ -87,10 +87,10 @@ limited per user and day.
   deploy), and a plain file is still served until `BUDDY_MEDIA_READ_PLAINTEXT=false`
   (docs/hosting.md, step 12).
 - **Does not protect against** someone who controls the running server: the key is in the
-  server's `.env` and the API's memory, so whoever can read those can read every photo. The
-  database is not encrypted by this.
+  server's `.env` and the API's memory, so whoever can read those can read every photo. In the
+  database only the conversations with the coach and the second factor are encrypted with it.
 - **The key** is kept outside the server and the backups, in the owner's password manager and on
-  paper with the age private key. Losing it loses every photo and every second factor (users with
+  paper with the age private key. Losing it loses every photo, every conversation with the coach and every second factor (users with
   two-step login cannot log in until their rows are removed by hand or their 7-day recovery
   completes, ADR-0017, ADR-0018). It can be
   changed (ADR-0020; docs/hosting.md, "Changing the media key"); copies made before the change

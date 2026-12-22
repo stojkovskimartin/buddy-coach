@@ -206,7 +206,8 @@ Copy each value into `.env` and nowhere else (no chat, no e-mail). Save `.env`'s
 password manager too: without the database password the backups still restore, but the running
 server would have to be set up again.
 
-**The media key** (`BUDDY_MEDIA_KEY`) encrypts every photo file, on the server and in the
+**The media key** (`BUDDY_MEDIA_KEY`) encrypts every photo file and every conversation with the
+coach, on the server and in the
 backups. Store it like the age private key (step 10): in your password manager as "Buddy Coach
 media key" and on paper with your important documents. **Losing it loses every photo**, and
 nobody can recover them. Change it only as in "Changing the media key" (step 12), and never put it in
@@ -457,8 +458,8 @@ key ids, and check that last night's backup exists.
    BUDDY_MEDIA_KEY_PREVIOUS=<old key>
    BUDDY_MEDIA_KEY_PREVIOUS_ID=1
    ```
-3. Run `deploy.sh`, then the rotation. It re-encrypts the photos and the authenticator secrets
-   and can be repeated at any time:
+3. Run `deploy.sh`, then the rotation. It re-encrypts the photos, the authenticator secrets and
+   the conversations with the coach and can be repeated at any time:
    ```bash
    c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
    $c exec -T api python -m buddy_coach.maintenance rotate-media-key
@@ -486,6 +487,10 @@ key ids, and check that last night's backup exists.
      id. If a third key was ever in `.env`, what it wrote needs that key: set it as the previous
      one with an id of its own, run the job, then put the real previous key back. Only when every
      key ever used has been tried is a photo file that stays `unreadable` damaged.
+   - A damaged exchange with the coach (`exchanges with the coach: ... unreadable`, and a line
+     `coach_turn_unreadable` with its `user_id` and `turn_id`), once every key ever used has been
+     tried: the app already leaves it out. It goes by itself after 90 days, or delete it now:
+     `$c exec -T db psql -U buddy -d buddy -c "DELETE FROM coach_turns WHERE user_id = '<user_id>' AND id = '<turn_id>'"`.
    - A damaged photo file: the job prints a line `photo_unreadable` with its `user_id`, `photo_id`
      and `size` (`full` or `thumb`). Get a good copy from a backup from before the damage: open the
      backup as in "Real disaster" (step 11), but take only this file out of `photos.tar`, and copy

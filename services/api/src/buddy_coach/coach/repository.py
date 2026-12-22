@@ -94,6 +94,23 @@ class CoachTurnRepository:
             .values(agent=agent, replied_at=replied_at, reply_sealed=reply_sealed)
         )
 
+    async def user_ids(self) -> Sequence[uuid.UUID]:
+        """Every user with a stored conversation."""
+        result = await self._session.execute(select(CoachTurn.user_id).distinct())
+        return result.scalars().all()
+
+    async def locked_batch(self, user_id: uuid.UUID, after: int, limit: int) -> Sequence[CoachTurn]:
+        """The next turns after a place, as they are now, locked for update."""
+        result = await self._session.execute(
+            select(CoachTurn)
+            .where(CoachTurn.user_id == user_id, CoachTurn.position > after)
+            .order_by(CoachTurn.position)
+            .limit(limit)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalars().all()
+
     async def all_of(self, user_id: uuid.UUID) -> Sequence[CoachTurn]:
         """Every turn of a user, oldest first (for the data export)."""
         result = await self._session.execute(

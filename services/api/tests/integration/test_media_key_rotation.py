@@ -29,6 +29,7 @@ from tests.support import (
     DEFAULT_PASSWORD,
     PRODUCTION_MEDIA_KEY,
     ApiClient,
+    allow_ai_coach,
     enable_totp,
     mailbox,
     make_settings,
@@ -510,3 +511,94 @@ async def test_a_new_enrolment_during_the_job_is_not_overwritten(
         factor = await IdentityRepository(own).get_totp(user_id)
         assert factor is not None
         assert unseal(keys, factor.secret_sealed, user_id.bytes) == b"NEWERSECRET"
+
+
+async def _chat(client: httpx.AsyncClient, headers: dict[str, str], message: str) -> None:
+    sent = await client.post("/api/v1/coach/chat", json={"message": message}, headers=headers)
+    assert sent.status_code == 200, sent.text
+
+
+async def _said(client: httpx.AsyncClient, headers: dict[str, str]) -> list[str]:
+    page = (await client.get("/api/v1/coach/conversation", headers=headers)).json()
+    return [turn["message"] for turn in page["turns"]]
+
+
+async def test_conversations_with_the_coach_are_rotated(
+    app: FastAPI, server: Server, job: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(maintenance.ConversationService.reseal, "__defaults__", (2,))  # batches
+    old = server(BEFORE)
+    ana = await register_and_login(old)
+    ben = await register_and_login(old, "ben@example.com")
+    for headers in (ana, ben):
+        await allow_ai_coach(old, headers)
+    for i in range(4):
+        await _chat(old, ana, f"question {i}")
+    await _chat(old, ana, "my chest hurts")
+    await _chat(old, ben, "Ben's question")
+    async with app.state.db.engine.begin() as conn:  # one the coach could not answer
+        await conn.execute(
+            text(
+                "UPDATE coach_turns SET agent = NULL, replied_at = NULL, reply_sealed = NULL "
+                "WHERE position = 2"
+            )
+        )
+    all_said = [*(f"question {i}" for i in range(4)), "my chest hurts"]
+    during = server(DURING)
+    assert await _said(during, ana) == all_said
+    await _chat(during, ben, "after the change")
+
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    counts = "exchanges with the coach: {}, 0 unreadable, 0 wrong id"
+    assert counts.format("6 resealed, 1 already") in report
+    assert "Nothing needs the previous key any more" in report
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert counts.format("0 resealed, 7 already") in report
+
+    new = server(AFTER)
+    assert await _said(new, ana) == all_said
+    assert await _said(new, ben) == ["Ben's question", "after the change"]
+    page = (await new.get("/api/v1/coach/conversation", headers=ana)).json()
+    assert page["flag"]["safety_category"] == "emergency"
+    assert page["turns"][1]["reply"] is None
+    report, ok = await job("rotate-media-key", AFTER)
+    assert ok
+    assert "Everything is under the current key" in report
+
+
+async def test_a_key_removed_before_the_conversations_were_rotated_is_a_problem(
+    server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    await allow_ai_coach(old, headers)
+    await _chat(old, headers, "hello")
+
+    report, ok = await job("rotate-media-key", AFTER)
+    assert not ok
+    assert "exchanges with the coach: 0 resealed, 0 already, 1 unreadable" in report
+    assert "PROBLEM" in report
+    assert report.endswith("Remove no key until this is solved.")
+
+    assert (await job("rotate-media-key", DURING))[1]  # nothing was lost
+    assert await _said(server(AFTER), headers) == ["hello"]
+
+
+async def test_an_answer_stored_during_the_rotation_is_kept(app: FastAPI, server: Server) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    await allow_ai_coach(old, headers)
+    await _chat(old, headers, "hello")
+    settings = make_settings(**DURING)
+    async with app.state.db.session_factory() as answering, app.state.db.session_factory() as own:
+        await answering.execute(text("UPDATE coach_turns SET language = 'de'"))  # holds the row
+        service = maintenance.ConversationService(own, settings, now=maintenance.get_clock())
+        job = asyncio.create_task(service.reseal())
+        done, _ = await asyncio.wait({job}, timeout=1)
+        assert not done  # waits for the row
+        await answering.commit()
+        assert await job == {"resealed": 1}
+    page = (await server(AFTER).get("/api/v1/coach/conversation", headers=headers)).json()
+    assert [(t["message"], t["language"]) for t in page["turns"]] == [("hello", "de")]

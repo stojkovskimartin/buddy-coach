@@ -33,7 +33,7 @@ docker compose -f infra/docker-compose.yml up --build
 Then open **http://localhost:8000/docs** (interactive API page) and try, in this order:
 
 1. `POST /api/v1/auth/register` – click *Try it out*, enter an email, a password (10+ characters)
-   and `"health_data_consent": true`.
+   `"health_data_consent": true` and `"health_data_consent_version": 1`.
 2. Open the test mailbox at **http://localhost:8025**, read the 6-digit code, then
    `POST /api/v1/auth/verify` with `{"email": "...", "code": "123456", "password": "..."}` – copy the `access_token`
    from the response (later logins: `POST /api/v1/auth/login`).

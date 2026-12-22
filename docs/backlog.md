@@ -56,5 +56,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Macedonian: the short month and weekday names (`format.ts`: "сеп", "ное", "вто") are plain three-letter forms; a native speaker confirms them or prefers "септ.", "ноем." | #84 review | With the native review |
 | Coach: a native speaker reviews the Macedonian safety patterns and replies and the router keywords; keywords for Macedonian in Latin letters ("kolku proteini") | #54 review, #85 | Before beta |
 | Phone: the coach shows the newest 30 stored exchanges; "Load earlier", "Try again" under the same id, day separators and deleting the conversation are on the web only | #85 | Next phone task |
-| Changing the media key (ADR-0020) must also seal `coach_turns` again (key label `buddy-coach/coach-chat/v1`); without it, conversations from before the change are unreadable once the old key is removed | #85 (ADR-0021) | Before the first key change |
 | Coach: a message sent again from another tab while the first request still runs asks the model twice (one answer is stored); a reload during an answer shows "not answered" until the next load | #85 | When it bites |

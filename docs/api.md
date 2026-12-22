@@ -6,7 +6,7 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 
 ## Authentication
 
-1. `POST /auth/register` `{email, password, health_data_consent: true, locale?}` → 202
+1. `POST /auth/register` `{email, password, health_data_consent: true, health_data_consent_version, locale?}` → 202
    `{status: "check_email"}` (password 10–128 characters). The answer is the same whether or not
    the address has an account; only the inbox tells: a new account gets a 6-digit code, an existing
    (verified) one an "account already exists, reset your password?" mail and its password stays;
