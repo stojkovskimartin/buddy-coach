@@ -47,8 +47,8 @@ _GAP = r"[^.!?;\n]{0,40}?"
 
 _CHEST_PAIN = rx(
     # "a pain on the left side of my chest", "it hurts in my chest"
-    rf"\b{_SYMPTOM}\b{_GAP}\b(?:in|on|across|around|over|behind|through|inside|under)\s+{_SPOT}{{0,8}}"
-    r"chest\b",
+    rf"\b{_SYMPTOM}\b{_GAP}\b(?:in|on|across|around|over|behind|through|inside|under|from)\s+{_SPOT}{{0,8}}"
+    r"(?:chest|breastbone|sternum)\b",
     rf"\b{_SYMPTOM}\s+{_SPOT}{{1,8}}chest\b",
     # "chest pain", "my chest really hurts", "my chest started to hurt"
     rf"\bchest\s+{_WORDS}(?:pains?|pressure|tightness|discomfort|hurts?|hurting|aches?|aching"
@@ -56,7 +56,8 @@ _CHEST_PAIN = rx(
     # "my chest is really tight", "my chest feels heavy when running"
     rf"\bchest\s+{_WORDS}{_FEELS}\s+{_WORDS}(?:tight|heavy|constricted|compressed|squeezed|crushed"
     r"|painful|burning)\b",
-    r"\bchest\s+(?:burns|is burning)\b",
+    r"\bchest\s+(?:burns|is\s+(?:burning|killing\s+me))\b",
+    r"\b(?:my|the)\s+heart\s+(?:really\s+)?(?:hurts|aches|is\s+aching)\b",
     r"\b(?:have|having|had|got|get|feel|with)\s+an?\s+(?:\w+\s+)?(?:tight|heavy|painful)\s+chest\b",
     # "my chest won't stop hurting"
     r"\bchest\b[^.!?;\n]{0,20}(?:not|n['\u2019]?t)\s+stop\s+(?:hurting|aching|burning)\b",
@@ -77,8 +78,8 @@ _CHEST_PAIN = rx(
 _MK_SPOT = r"((целите|средината|левата|десната|горниот|страна|страната|дел|на|од|и) ){0,6}"
 _CHEST_PAIN_MK = mk(
     rf"\b(бол|притис|стега|стегн|пече|жига|пробод)\w* ((ми|ме|се|силно|малку|многу) ){{0,2}}"
-    rf"((во|на|преку|низ|околу|зад|врз|од) )?{_MK_SPOT}град(и|ите)\b",
-    rf"\b(тежина|тешко|теснотија|болка) ((ми|ме|е) ){{0,2}}(во|на|од) {_MK_SPOT}град(и|ите)\b",
+    rf"((во|на|преку|низ|околу|зад|врз|од) )?{_MK_SPOT}град(и|ите|ниот)\b",
+    rf"\b(тежина|тешко|теснотија|болка) ((ми|ме|е) ){{0,2}}(во|на|од) {_MK_SPOT}град(и|ите|ниот)\b",
     r"\bград(и|ите) ((ми|ме|се|многу|силно|постојано|малку|пак) ){0,4}"
     r"(бол|стега|стегн|притиска|пече|жига|тешк)\w*",
 )
