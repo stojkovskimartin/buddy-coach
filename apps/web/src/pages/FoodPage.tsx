@@ -405,19 +405,35 @@ function AddFood({
 
   const section = useRef<HTMLElement>(null);
 
-  const find = (text: string) =>
-    run(async () => {
-      setFood(null);
-      const common: Choice[] = searchFoodTable(text).map((f) => ({
-        name: f.name[locale],
-        brand: null,
-        barcode: null,
-        per100g: f.per100g,
-      }));
-      setResults(common.length > 0 ? common : null); // at once, and also when Open Food Facts is down
+  const searches = useRef(0); // only the newest search may change the list
+  const [searching, setSearching] = useState(false);
+  const stopSearch = () => {
+    searches.current += 1;
+    setSearching(false);
+  };
+
+  async function find(text: string) {
+    const id = ++searches.current;
+    setFood(null);
+    setError(null);
+    setSearching(true);
+    const common: Choice[] = searchFoodTable(text).map((f) => ({
+      name: f.name[locale],
+      brand: null,
+      barcode: null,
+      per100g: f.per100g,
+    }));
+    // At once: Open Food Facts can be slow or down, and one of these can be picked meanwhile.
+    setResults(common.length > 0 ? common : null);
+    try {
       const products = await lookup(() => searchFoods(text, fetch));
-      setResults([...common, ...products]);
-    });
+      if (id === searches.current) setResults([...common, ...products]);
+    } catch (e) {
+      if (id === searches.current) setError(failure(e));
+    } finally {
+      if (id === searches.current) setSearching(false);
+    }
+  }
 
   const search = (event: FormEvent) => {
     event.preventDefault();
@@ -457,6 +473,7 @@ function AddFood({
     const code = barcode.trim();
     if (!isBarcode(code)) return setError(({ t }) => t.food.barcodeError);
     waiting.current = null;
+    stopSearch();
     void run(async () => {
       const found = await lookup(() => foodByBarcode(code, fetch));
       if (!found) throw new LocalizedError(({ t }) => t.food.noBarcode);
@@ -561,7 +578,7 @@ function AddFood({
                 placeholder={t.food.placeholder}
               />
             </label>
-            <button type="submit" disabled={busy || !query.trim()}>
+            <button type="submit" disabled={busy || searching || !query.trim()}>
               {t.food.searchButton}
             </button>
           </form>
@@ -574,6 +591,7 @@ function AddFood({
               {t.food.find}
             </button>
           </form>
+          {searching && <p className="muted">{t.loading}</p>}
           {results && (
             <ul className="entries" aria-label={t.food.results}>
               {results.length === 0 && <li className="muted">{t.food.noMatch}</li>}
@@ -590,6 +608,7 @@ function AddFood({
                     className="link"
                     aria-label={t.food.chooseEntry(f.name)}
                     onClick={() => {
+                      stopSearch();
                       setFood(f);
                       setResults(null);
                     }}

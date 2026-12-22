@@ -1939,6 +1939,20 @@ describe("web app", () => {
       expect(screen.getByText(/Open Food Facts \(ODbL\)/)).toBeInTheDocument();
     });
 
+    it("adds a common food while Open Food Facts is still searching, and drops its late answer", async () => {
+      let answer: (r: unknown) => void = () => undefined;
+      vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => (answer = resolve))));
+      const api = fakeApi();
+      renderAt("/food", api, true);
+      await userEvent.type(await screen.findByRole("textbox", { name: "Search food" }), "rice");
+      await userEvent.click(screen.getByRole("button", { name: "Search" }));
+      await userEvent.click(screen.getByRole("button", { name: "Choose Rice" }));
+      await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Rice", source: "food_table" }));
+      await act(async () => answer({ ok: true, status: 200, json: async () => ({ products: [OATS] }) }));
+      expect(screen.queryByRole("list", { name: "Search results" })).not.toBeInTheDocument();
+    });
+
     it("adds food on an earlier day, against today's targets, and goes back to today", async () => {
       const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => ({
         day: day ?? "2026-11-19",

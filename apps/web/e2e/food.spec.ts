@@ -88,7 +88,7 @@ test("switches the day: food goes on the day shown and today comes back", async 
 
   const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
-  const dayInput = diary.getByLabel("Day");
+  const dayInput = diary.getByLabel("Day", { exact: true });
   const today = await dayInput.inputValue();
   const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
