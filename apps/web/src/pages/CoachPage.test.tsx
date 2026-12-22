@@ -1,4 +1,5 @@
-import { ApiError, type ChatReply, type CoachTurn, type Consents } from "@buddy/api-client";
+import { ApiError, NetworkError, type ChatReply, type CoachTurn, type Consents } from "@buddy/api-client";
+import { formatDate } from "@buddy/shared";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -128,7 +129,7 @@ describe("the coach page", () => {
     await screen.findByText("answer 4");
     const days = within(screen.getByRole("region", { name: "Conversation with your coach" })).getAllByRole("heading");
     expect(days.map((day) => day.textContent)).toEqual([
-      `${old.getDate()}/${old.getMonth() + 1}/${old.getFullYear()}`,
+      formatDate(old, "en", "long"),
       "Yesterday",
       "Today",
     ]);
@@ -185,13 +186,14 @@ describe("the coach page", () => {
   it("sends a failed message again under the same id, without a second copy", async () => {
     const chat = vi
       .fn()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new NetworkError(new TypeError("Failed to fetch")))
       .mockImplementation(async (message: string) => replyTo(message));
     show(fakeApi([], { chat }));
     await screen.findByRole("button", { name: "Should I take creatine?" });
     await ask("hello");
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not reach your coach");
+    expect(alert).not.toHaveTextContent("Failed to fetch");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Reply to hello")).toBeInTheDocument();
     expect(messages()).toEqual(["hello"]);

@@ -403,7 +403,7 @@ const en = {
       `${name} is connected. Bringing in the data failed; use Sync now under Accounts.`,
   },
   coach: {
-    title: "Your coach",
+    title: "Coach",
     agents: {
       head_coach: "Head Coach",
       nutrition: "Nutrition",
@@ -1184,7 +1184,7 @@ const mk: Messages = {
       `${name} е поврзано. Внесувањето на податоците не успеа; користи „Синхронизирај сега“ во делот „Сметки“.`,
   },
   coach: {
-    title: "Твојот тренер",
+    title: "Тренер",
     agents: {
       head_coach: "Главен тренер",
       nutrition: "Исхрана",

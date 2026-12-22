@@ -57,3 +57,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Coach: a native speaker reviews the Macedonian safety patterns and replies and the router keywords; keywords for Macedonian in Latin letters ("kolku proteini") | #54 review, #85 | Before beta |
 | Phone: the coach shows the newest 30 stored exchanges; "Load earlier", "Try again" under the same id, day separators and deleting the conversation are on the web only | #85 | Next phone task |
 | Coach: a message sent again from another tab while the first request still runs asks the model twice (one answer is stored); a reload during an answer shows "not answered" until the next load | #85 | When it bites |
+| Web: a failed food recognition keeps the language it was shown in (the other error and status messages follow a switch) | #79 | When it bites |

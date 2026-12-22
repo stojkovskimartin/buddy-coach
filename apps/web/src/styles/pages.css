@@ -62,24 +62,22 @@
 .messages > .earlier {
   align-self: center;
 }
-/* The page takes the window's height and only the messages scroll. While the consent card shows,
-   the page scrolls as usual. */
+/* The page takes the window's height and only the messages scroll. On a very low screen the page
+   grows past it and scrolls too, so nothing ends up behind the phone's tab bar. While the consent
+   card shows, the page scrolls as usual. */
 .shell:has(.chat.fill) {
-  height: 100vh;
-  height: 100dvh;
+  min-height: 100dvh;
 }
 .content:has(> .chat.fill) {
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
 .content > .chat.fill {
-  flex: 1;
+  flex: 1 0 auto;
   width: 100%;
-  min-height: 0;
 }
 .chat.fill .messages {
-  flex: 1;
+  flex: 1 1 0px;
   max-height: none;
 }
 .chat-head {

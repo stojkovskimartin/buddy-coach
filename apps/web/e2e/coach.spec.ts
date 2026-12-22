@@ -5,7 +5,7 @@ import { newAthlete } from "./support";
 test("asks for the AI consent, then the dev coach answers", async ({ page }) => {
   await newAthlete(page, "coach");
   await page.getByRole("link", { name: "Ask your coach" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Your coach" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Coach" })).toBeVisible();
 
   const card = page.getByRole("region", { name: "Allow the AI coach?" });
   await expect(card).toContainText("no one: answers come from the app itself");
@@ -76,6 +76,46 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   await page.reload();
   await expect(page.getByRole("button", { name: "Should I take creatine?" })).toBeVisible();
   await expect(mine).toHaveCount(0);
+});
+
+test("on a phone nothing hides behind the tab bar, also on low screens", async ({ page }) => {
+  await newAthlete(page, "coach-phone");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  for (const text of ["How much protein do I need?", "my chest hurts"]) {
+    await message.fill(text);
+    await message.press("Enter");
+    await expect(page.getByTestId("turn-you").last()).toHaveText(text);
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  }
+  const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
+  await expect(release).toBeVisible();
+
+  for (const [width, height] of [
+    [390, 844],
+    [390, 667],
+    [844, 390], // landscape
+    [390, 320], // the keyboard is open
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const size = `${width}x${height}`;
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, size).toBeLessThanOrEqual(0);
+    for (const element of [release, message, page.getByText(/^Buddy Coach is not a doctor/)]) {
+      await element.evaluate((e) => e.scrollIntoView({ block: "end" }));
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      // What is at the element's middle is the element itself, not the tab bar over it.
+      const free = await element.evaluate((e) => {
+        const box = e.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return top !== null && (e === top || e.contains(top));
+      });
+      expect(free, size).toBe(true);
+    }
+    const list = await page.getByRole("region", { name: "Conversation with your coach" }).boundingBox();
+    expect(list!.height, size).toBeGreaterThan(130);
+  }
 });
 
 test("withdrawing the AI consent in Settings brings the consent card back", async ({ page }) => {

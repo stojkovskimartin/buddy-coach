@@ -1,5 +1,5 @@
 import { ApiError, newMessageId, type ChatReply, type CoachTurn, type RedFlag } from "@buddy/api-client";
-import { daysBefore, localToday } from "@buddy/shared";
+import { daysBefore, formatDate, localToday } from "@buddy/shared";
 import {
   Fragment,
   useCallback,
@@ -300,8 +300,7 @@ export function CoachPage() {
     const today = localToday();
     if (day === today) return t.coach.today;
     if (day === daysBefore(today, 1)) return t.coach.yesterday;
-    const [year, month, date] = day.split("-").map(Number);
-    return locale === "mk" ? `${date}.${month}.${year}` : `${date}/${month}/${year}`;
+    return formatDate(day, locale, "long");
   }
 }
 
