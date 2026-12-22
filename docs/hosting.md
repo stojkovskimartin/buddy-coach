@@ -473,8 +473,11 @@ key ids, and check that last night's backup exists.
      id: they work, but cannot be told apart. To finish now (for example after a leak), delete the
      remaining old codes: `$c exec -T api python -m buddy_coach.maintenance drop-old-recovery-codes`.
      It skips accounts whose authenticator secret is not under the new key yet, so run it only
-     after `rotate-media-key` and with the previous key still in `.env`. Tell
-     those users to make new ones: they still log in with their app, but without codes a lost phone
+     after `rotate-media-key` and with the previous key still in `.env`. Look up whom to tell
+     afterwards: these accounts have two-step login but no codes any more (also those who had used up
+     theirs before):
+     `$c exec -T db psql -U buddy -d buddy -c "SELECT u.email FROM identity_users u JOIN identity_totp t ON t.user_id = u.id WHERE t.confirmed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM identity_recovery_codes c WHERE c.user_id = u.id)"`.
+     Write to them to make new codes: they still log in with their app, but without codes a lost phone
      means the 7-day recovery. Then run `rotate-media-key` again.
    - "PROBLEM: ... name another id": the `BUDDY_MEDIA_KEY_ID` line was lost or changed. Put back
      the id this key has in the password manager, `deploy.sh`, and run the job again. If that id is
@@ -510,12 +513,15 @@ key ids, and check that last night's backup exists.
      Run the job again. Once it reports no problem and nothing needs the previous key, step 5 may
      go on. While a damaged file is still there, step 5 may go on too if the last line says "Apart
      from the unreadable photo files, nothing needs a previous key" and you have confirmed that
-     every unreadable file is damaged; the job and each deploy then keep ending with "PROBLEM".
+     every unreadable file is damaged and does not just need a key that is not configured (try every
+     key ever used, as above); the job and each deploy then keep ending with "PROBLEM".
 5. Delete `BUDDY_MEDIA_KEY_PREVIOUS` and `BUDDY_MEDIA_KEY_PREVIOUS_ID` from `.env`, but **keep
    `BUDDY_MEDIA_KEY_ID`** with the new key's id. Run `deploy.sh` and `rotate-media-key` once more: it must say
    "Everything is under the current key" (with confirmed damaged files still there: the same
    "Apart from ..." line as before). If it reports any other problem, put the previous key back with
    its id, check that `BUDDY_MEDIA_KEY_ID` is still there, and go back to step 3.
+   If step 5 reports `missing key`, finish that before ever starting another rotation: only two keys
+   fit in `.env`, and a third would push out the one those codes need.
 6. After the next nightly backup run the restore drill (step 11) with the new key. Keep the old
    key in the password manager for two months: older backups need it.
 

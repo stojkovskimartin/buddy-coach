@@ -352,6 +352,86 @@ async def test_a_file_under_the_current_id_but_the_previous_key_is_not_already_d
     assert await _app_code_works(app, server(new_key), secret)
 
 
+async def _codes_by_key(app: FastAPI) -> dict[int, int]:
+    async with app.state.db.engine.connect() as conn:
+        rows = await conn.execute(
+            text("SELECT key_id, count(*) FROM identity_recovery_codes GROUP BY key_id")
+        )
+        return {row[0]: row[1] for row in rows}
+
+
+async def test_relabelling_one_accounts_codes_leaves_the_others_alone(
+    app: FastAPI, server: Server, job: Callable[..., Any]
+) -> None:
+    """The new key got the old one's id. Only the account from before has mislabelled codes; the
+    codes another account made with the new key are right and must survive the clean-up."""
+    both = {
+        **SWAPPED,
+        "media_key_previous": DEV_MEDIA_KEY,
+        "media_key_previous_id": 2,
+    }
+    old = server(BEFORE)
+    _, old_codes = await enable_totp(old, await register_and_login(old))
+    during = server(both)
+    other = await register_and_login(during, "other@example.com")
+    _, new_codes = await enable_totp(during, other)
+
+    report, ok = await job("rotate-media-key", both)
+    assert ok
+    assert "1 current key, 1 previous key, 0 missing key" in report
+    assert await _codes_by_key(app) == {1: 10, 2: 10}
+
+    assert await job("drop-old-recovery-codes", both) == ("10 removed, 0 account(s) skipped", True)
+    login = await _login(during, "recovery_code", new_codes[0], "other@example.com")
+    assert login.status_code == 200
+    assert (await _login(during, "recovery_code", old_codes[0])).status_code == 400
+
+
+async def test_codes_renewed_before_the_job_keep_the_new_keys_id(
+    app: FastAPI, server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    secret, _ = await enable_totp(old, headers)
+    async with app.state.db.engine.begin() as conn:  # this step's code may be used again
+        await conn.execute(text("UPDATE identity_totp SET last_used_step = NULL"))
+    renewed = await server(DURING).post(
+        "/api/v1/users/me/mfa/recovery-codes",
+        json={"password": DEFAULT_PASSWORD, "code": totp_code(secret)},
+        headers=headers,
+    )
+    assert renewed.status_code == 200, renewed.text
+
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert "authenticator secrets: 1 resealed" in report
+    assert "Nothing needs the previous key any more" in report
+    assert await _codes_by_key(app) == {2: 10}
+
+
+async def test_the_command_exits_with_1_when_only_the_id_is_wrong(
+    app: FastAPI,
+    server: Server,
+    database_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    new = server(AFTER)
+    await enable_totp(new, await register_and_login(new))
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM identity_recovery_codes"))  # only the secret is left
+    settings = make_settings(database_url=database_url, media_dir=str(tmp_path), **SWAPPED)
+    monkeypatch.setattr(maintenance, "get_settings", lambda: settings)
+    monkeypatch.setattr("sys.argv", ["maintenance", "rotate-media-key"])
+    with pytest.raises(SystemExit) as exit_info:
+        await asyncio.to_thread(maintenance.main)
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "0 unreadable, 1 wrong id" in out
+    assert "0 missing key" in out
+
+
 async def test_codes_are_not_dropped_before_the_app_secret_is_resealed(
     server: Server, job: Callable[..., Any]
 ) -> None:
@@ -427,6 +507,7 @@ async def test_one_unreadable_photo_is_a_problem(
     assert not ok
     assert "PROBLEM" in report
     assert "Apart from the unreadable photo files, nothing needs a previous key" in report
+    assert "may need a key that is not configured" in report
     await enable_totp(server(BEFORE), await register_and_login(server(BEFORE), "b@example.com"))
     report, ok = await job("rotate-media-key", DURING)
     assert not ok

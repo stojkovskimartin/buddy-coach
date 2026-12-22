@@ -272,8 +272,9 @@ async def rotate_media_key(
         lines.append("Remove no key until this is solved.")
     elif photos["unreadable"]:
         lines.append(
-            "Apart from the unreadable photo files, nothing needs a previous key. Remove no key "
-            "until they are confirmed damaged (step 4)."
+            "Apart from the unreadable photo files, nothing needs a previous key. They "
+            "may need a key that is not configured: remove no key until every key ever used has "
+            "been tried and they are confirmed damaged (step 4)."
         )
     elif previous is None:
         lines.append("Everything is under the current key; no previous key is configured.")
