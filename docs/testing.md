@@ -40,7 +40,7 @@ the development recogniser's estimates, one item typed in), weight, training (lo
 feedback, delete), progress charts and periods, the coach (AI consent, the development coach's
 answer, consent withdrawn in Settings), connections (fake Withings, WHOOP and Polar: connect,
 callback, what to import, sync, sync history, disconnect; Garmin, Strava and Oura listed as not available), settings (language, theme, download my data, delete account), the health-data consent (withdrawn
-in Settings, the consent screen, given again) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.
+in Settings, the consent screen, given again), the menu on a phone (bottom bar, More, a page starts at its top) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.
 
 `apps/web/playwright.config.ts` starts everything itself:
 

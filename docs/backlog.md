@@ -29,8 +29,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Coach: router keywords in Macedonian (Macedonian questions go to the Head Coach); a native speaker reviews the Macedonian safety patterns and replies | #54 review | With the Macedonian UI |
 | Safety Guard: dose patterns are slow on very long runs of digits (5,000 digits take seconds; already so before #54); cap the checked length or bound the number patterns | #54 review | Before public launch |
 | Macedonian: the reasons under today's food targets come from the server in English; send codes and translate them in the apps. Product names from Open Food Facts stay as the database has them | #55 | With the target engine's next change |
-| Web: a coach reply that failed, a failed food recognition and the connection callback's result keep the language they were shown in (the other error and status messages follow a switch, #79) | #79 | When it bites |
-| Phone: Macedonian dates use Intl `mk-MK`, which Hermes on Android may lack; check or fall back to month names from the catalog in the phone PR | #55 review | Languages on the phone |
+| Web: a coach reply that failed and a failed food recognition keep the language they were shown in (the other error and status messages follow a switch, #79) | #79 | When it bites |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
@@ -58,3 +57,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |
 | Web: the ZIP export is held in the browser's memory before saving (`fetch().blob()`); a short-lived single-use download link would let the browser stream it to disk, and a cap on concurrent exports would bound the server | #76 review | When accounts get large |
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
+| Web: date and time fields (`<input type="date">`) show the browser's own language and order, not the app's (e.g. 12/22/2026 in an English-US browser); an own date field would change that | #84 | When it bites |
