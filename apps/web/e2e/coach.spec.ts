@@ -85,9 +85,10 @@ test("on a phone nothing hides behind the tab bar, also on low screens", async (
   const message = page.getByRole("textbox", { name: "Your message" });
   for (const text of ["How much protein do I need?", "my chest hurts"]) {
     await message.fill(text);
+    // Off while the coach is still answering the message before: then Enter sends nothing.
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
     await message.press("Enter");
     await expect(page.getByTestId("turn-you").last()).toHaveText(text);
-    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   }
   const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
   await expect(release).toBeVisible();
