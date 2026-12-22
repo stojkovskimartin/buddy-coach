@@ -1,11 +1,13 @@
 import type { Checkin } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, checkinEditable, daysBefore, mkNumber, todayIn } from "@buddy/shared";
+import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, checkinEditable, daysBefore, formatDate, formatNumber, todayIn } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
-import { shortDay } from "../lib/greeting";
 import { useSession } from "../lib/session";
 import { CheckinForm } from "./CheckinCard";
+
+/** Days shown before "Show more": two weeks. */
+const FIRST_DAYS = 14;
 
 type Row = { day: string; checkin: Checkin | null };
 
@@ -23,6 +25,8 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
   const [checkins, setCheckins] = useState<Checkin[] | null>(null);
   const [error, setError] = useMessage();
   const [editing, setEditing] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const firstMore = useRef<HTMLLIElement>(null);
   const request = useRef(0);
 
   useEffect(() => {
@@ -65,11 +69,17 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
   useEffect(() => {
     setCheckins(null);
     setEditing(null);
+    setShowAll(false);
     void load();
   }, [load]);
 
+  useEffect(() => {
+    // The button is gone: keyboard users go on with the first row it brought.
+    if (showAll) firstMore.current?.focus();
+  }, [showAll]);
+
   const hours = (value: number | null | undefined) =>
-    value === null || value === undefined ? null : locale === "mk" ? mkNumber(value) : String(value);
+    value === null || value === undefined ? null : formatNumber(value, locale);
 
   // Days of the last 8 without a check-in can still be filled in.
   const rows: Row[] = [];
@@ -101,14 +111,18 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
       {from && to && rows.length > 0 && (
         <ul
           className="history"
-          aria-label={t.progress.historyList(shortDay(from, t.dateLocale), shortDay(to, t.dateLocale))}
+          aria-label={t.progress.historyList(formatDate(from, locale, "weekday"), formatDate(to, locale, "weekday"))}
         >
-          {rows.map(({ day: iso, checkin: c }) => {
-            const day = shortDay(iso, t.dateLocale);
+          {(showAll ? rows : rows.slice(0, FIRST_DAYS)).map(({ day: iso, checkin: c }, index) => {
+            const day = formatDate(iso, locale, "weekday");
             const limiting = c ? s.limitingText(c.readiness.limiting_factors) : null;
             const editable = today !== null && checkinEditable(iso, today);
             return (
-              <li key={iso} className="history-entry">
+              <li
+                key={iso}
+                className="history-entry"
+                {...(index === FIRST_DAYS ? { ref: firstMore, tabIndex: -1 } : {})}
+              >
                 <div className="history-line">
                   <span className="history-day">{day}</span>
                   {c ? (
@@ -157,6 +171,11 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
             );
           })}
         </ul>
+      )}
+      {!showAll && rows.length > FIRST_DAYS && (
+        <button type="button" className="secondary block show-more" onClick={() => setShowAll(true)}>
+          {t.progress.showMore}
+        </button>
       )}
       <div className="actions">
         <button type="button" className="secondary small-button" onClick={() => setPage((p) => p + 1)}>

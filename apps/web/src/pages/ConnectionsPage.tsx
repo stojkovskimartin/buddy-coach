@@ -6,13 +6,13 @@ import type {
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { INTL_LOCALE, SOURCE_NAME, type Locale, type UnavailableSource } from "@buddy/shared";
+import { SOURCE_NAME, formatDateTime, type Locale, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { QrCode } from "./QrCode";
 
 /** The provider being connected, kept for the callback page (the provider does not send it). */
@@ -31,11 +31,12 @@ const PHONE_APP_URL = "buddycoach://";
 const MAX_FIT_BYTES = 10 * 1024 * 1024;
 
 function when(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleString(INTL_LOCALE[locale], { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(new Date(iso), locale);
 }
 
 /** Where the data comes from: the phone's health app (watches and smart scales), watch files,
- * typed-in entries, and what is coming next. */
+ * typed-in entries, connected accounts, and what is not available. A provider sends the browser
+ * back to `/connections/callback`: the same page then finishes connecting and says how it went. */
 export function ConnectionsPage() {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
@@ -50,6 +51,8 @@ export function ConnectionsPage() {
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [connecting, setConnecting] = useState<IntegrationProvider | null>(null);
+  const [connected, setConnected] = useMessage();
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +68,44 @@ export function ConnectionsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const started = useRef(false);
+  useEffect(() => {
+    if (!location.pathname.endsWith("/callback")) return;
+    if (started.current) return; // the code works once; React may run effects twice in development
+    started.current = true;
+    const query = new URLSearchParams(location.search);
+    // The code leaves the address and the history at once, so a reload never sends it again.
+    void navigate("/connections", { replace: true });
+    if (!location.search) return; // no answer from a provider (e.g. an old bookmark): just the page
+    const provider = sessionStorage.getItem(PENDING_PROVIDER) as IntegrationProvider | null;
+    sessionStorage.removeItem(PENDING_PROVIDER);
+    const code = query.get("code");
+    const state = query.get("state");
+    if (!provider || !(provider in DATA) || !code || !state) {
+      setError(({ t }) => t.connections.callbackFailed);
+      return;
+    }
+    const name = SOURCE_NAME[provider];
+    setConnecting(provider);
+    api
+      .finishIntegration(provider, code, state)
+      .then(
+        (r) =>
+          setConnected(({ t, s }) =>
+            r.synced
+              ? t.connections.callbackDone(name, s.syncText(r, DATA[provider]))
+              : t.connections.callbackSyncFailed(name),
+          ),
+        (e: unknown) => setError(failure(e)),
+      )
+      .finally(() => {
+        setConnecting(null);
+        void load();
+      });
+  }, [api, load, location, navigate, setConnected, setError]);
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -90,6 +131,7 @@ export function ConnectionsPage() {
   async function act(provider: IntegrationProvider, action: "connect" | "sync" | "disconnect") {
     setBusy(true);
     setError(null);
+    setConnected(null);
     setMessage(null);
     try {
       if (action === "connect") {
@@ -114,6 +156,7 @@ export function ConnectionsPage() {
   async function choose(provider: IntegrationProvider, kinds: DataKind[]) {
     setBusy(true);
     setError(null);
+    setConnected(null);
     setMessage(null);
     try {
       const updated = await api.setIntegrationImports(provider, kinds);
@@ -130,8 +173,6 @@ export function ConnectionsPage() {
     <li key={source}>
       <strong>{s.weightSourceLabel[source]}</strong>
       <span className="muted">
-        {" "}
-        ·{" "}
         {status(
           workouts?.find((w) => w.source === source),
           weights.find((w) => w.source === source),
@@ -145,6 +186,12 @@ export function ConnectionsPage() {
       <section className="card">
         <h1>{t.connections.title}</h1>
         <p className="muted">{t.connections.intro}</p>
+        {connecting && <p>{t.connections.callbackBusy(SOURCE_NAME[connecting])}</p>}
+        {connected && (
+          <p role="status" className="notice">
+            {connected}
+          </p>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}
@@ -177,7 +224,7 @@ export function ConnectionsPage() {
           </p>
         )}
         <div aria-live="polite">{uploading ? <p>{t.connections.importing}</p> : fitMessage && <p>{fitMessage}</p>}</div>
-        <label className="upload">
+        <label className="upload button secondary">
           {t.connections.upload}
           <input type="file" accept=".fit" disabled={uploading} onChange={(e) => void upload(e)} />
         </label>
@@ -204,7 +251,7 @@ export function ConnectionsPage() {
             <Account
               key={a.provider}
               account={a}
-              busy={busy}
+              busy={busy || connecting !== null}
               historyVersion={historyVersion}
               onAct={(action) => void act(a.provider, action)}
               onChoose={(kinds) => void choose(a.provider, kinds)}
@@ -338,57 +385,6 @@ function History({ provider, version }: { provider: IntegrationProvider; version
         </ol>
       )}
     </details>
-  );
-}
-
-/** Where the provider sends the browser back to: finishes connecting and shows the result. */
-export function ConnectionCallback() {
-  const { api } = useSession();
-  const { t, s } = useI18n();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const started = useRef(false);
-
-  useEffect(() => {
-    if (started.current) return; // the code works once; React may run effects twice in development
-    started.current = true;
-    const query = new URLSearchParams(location.search);
-    void navigate(location.pathname, { replace: true }); // keep the code out of the history
-    const provider = sessionStorage.getItem(PENDING_PROVIDER) as IntegrationProvider | null;
-    sessionStorage.removeItem(PENDING_PROVIDER);
-    const code = query.get("code");
-    const state = query.get("state");
-    if (!provider || !(provider in DATA) || !code || !state) {
-      setResult({ ok: false, text: t.connections.callbackFailed });
-      return;
-    }
-    const name = SOURCE_NAME[provider];
-    api.finishIntegration(provider, code, state).then(
-      (r) =>
-        setResult(
-          r.synced
-            ? { ok: true, text: t.connections.callbackDone(name, s.syncText(r, DATA[provider])) }
-            : { ok: true, text: t.connections.callbackSyncFailed(name) },
-        ),
-      (e: unknown) => setResult({ ok: false, text: errorMessage(e) }),
-    );
-    // The code works once (the `started` guard), so a language change never runs it again.
-  }, [api, location, navigate, t, s]);
-
-  return (
-    <main className="stack">
-      <section className="card">
-        <h1>{t.connections.callbackTitle}</h1>
-        {!result && <p>{t.connections.callbackBusy}</p>}
-        {result && (
-          <p role={result.ok ? "status" : "alert"} className={result.ok ? undefined : "error"}>
-            {result.text}
-          </p>
-        )}
-        <Link to="/connections">{t.connections.back}</Link>
-      </section>
-    </main>
   );
 }
 

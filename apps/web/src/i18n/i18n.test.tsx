@@ -134,12 +134,13 @@ describe("Macedonian", () => {
   it("shows the quick actions and today's training in Macedonian", async () => {
     renderIn("/", api(), true, "mk");
     const group = await screen.findByRole("group", { name: "Брзи акции" });
+    expect(screen.getByText(/^(понеделник|вторник|среда|четврток|петок|сабота|недела), \d+ [а-ш]+$/)).toBeInTheDocument();
     expect(within(group).getByRole("link", { name: "Внеси оброк" })).toBeInTheDocument();
     expect(within(group).getByRole("link", { name: "Внеси тренинг" })).toBeInTheDocument();
     expect(await within(group).findByRole("button", { name: "Внеси тежина" })).toBeInTheDocument();
     const card = screen.getByRole("region", { name: "Денешен тренинг" });
     expect(await within(card).findByText("Денес сè уште нема внесен тренинг.")).toBeInTheDocument();
-    expect(card).toHaveTextContent("Оптоварувањето оваа недела е 0");
+    expect(card).toHaveTextContent("Оваа недела сè уште нема тренажно оптоварување.");
   });
 
   it("saves a new profile in the language the app is shown in", async () => {
@@ -297,7 +298,7 @@ describe("Macedonian details", () => {
     const weight = { id: "w1", day: "2026-11-20", weight_kg: 77.4, source: "manual" };
     renderIn("/", api({ listWeights: vi.fn(async () => ({ weights: [weight], trend: [] })) as never }), true, "mk");
     expect(await screen.findByText("77,4")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Избриши 77,4 кг од 2026-11-20" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Избриши 77,4 кг од 20 ное 2026" })).toBeInTheDocument();
   });
 });
 
@@ -335,7 +336,7 @@ describe("Macedonian training", () => {
       "mk",
     );
     expect(await screen.findByRole("heading", { level: 1, name: "Тренинг" })).toBeInTheDocument();
-    expect(await screen.findByText(/расте побрзо од безбедното \(до 1300\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/расте побрзо од безбедното \(до 1\.300\)/)).toBeInTheDocument();
     const form = screen.getByRole("form", { name: "Внеси тренинг" });
     expect(within(form).getByRole("radio", { name: "Нордиско скијање" })).toBeInTheDocument();
     expect(within(form).getByRole("radio", { name: "Напор 10 од 10 (максимум)" })).toBeInTheDocument();
@@ -373,6 +374,13 @@ describe("error texts", () => {
     expect(errorText(new ApiError(409, "conflict", "An account exists."), "mk")).toBe(MESSAGES.mk.errors.conflict);
     expect(errorText(new ApiError(500, "something_new", "Boom."), "mk")).toBe(MESSAGES.mk.errors.unknown);
     expect(errorText(new TypeError("Failed to fetch"), "mk")).toBe(MESSAGES.mk.errors.network);
+    expect(errorText(new TypeError("Failed to fetch"), "en")).toBe(
+      "The server cannot be reached. Check your connection and try again.",
+    );
+    const target = new ApiError(422, "target_not_below_weight", "To lose weight, the target must be below…");
+    expect(errorText(target, "mk")).toBe("За слабеење, целната тежина мора да е под сегашната.");
+    expect(errorText(target, "en")).toBe("To lose weight, the target must be below…");
+    expect(errorText(new ApiError(422, "fit_unreadable", "This is not a FIT file."), "mk")).toMatch(/не е FIT датотека/);
     expect(errorText("odd", "mk")).toBe(MESSAGES.mk.errors.unknown);
   });
 
@@ -405,7 +413,7 @@ describe("switching the language", () => {
     });
     renderIn("/", client, true);
     const checkin = await screen.findByRole("region", { name: /How do you feel this morning|How is your day going|How was your day/ });
-    expect(await within(checkin).findByRole("alert")).toHaveTextContent("Failed to fetch");
+    expect(await within(checkin).findByRole("alert")).toHaveTextContent(MESSAGES.en.errors.network);
     const weight = screen.getByRole("region", { name: "Weight" });
     await userEvent.type(within(weight).getByLabelText("Weight now (kg)"), "5");
     await userEvent.click(within(weight).getByRole("button", { name: "Save weight" }));

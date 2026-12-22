@@ -3,6 +3,8 @@ import {
   MACROS,
   MEAL_LABEL,
   foodByBarcode,
+  formatNumber,
+  isBarcode,
   mealForHour,
   parseAmount,
   parseGrams,
@@ -12,7 +14,7 @@ import {
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { errorText, failure, LocalizedError, useI18n, useMessage } from "../i18n";
+import { failure, LocalizedError, useI18n, useMessage } from "../i18n";
 import { useSession } from "../lib/session";
 import { PhotoStrip } from "./Photos";
 import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
@@ -27,13 +29,15 @@ interface Prefill {
   grams: string;
   /** Changes on every hand-over, so the same food can be handed over twice. */
   id: number;
+  /** Which recognised food it is; marked as added once it is logged. */
+  row: number;
 }
 
 /** The food diary of one day: totals against today's targets, entries per meal, and adding food
  * from Open Food Facts (search or barcode) or typed in. */
 export function FoodPage() {
   const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   const [picked, setPicked] = useState(""); // "" = today in the athlete's time zone
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
@@ -42,8 +46,9 @@ export function FoodPage() {
   const status = useRecognitionStatus();
   const [recognising, setRecognising] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
-  const handOver = (mode: Prefill["mode"]) => (name: string, grams: string) =>
-    setPrefill((p) => ({ mode, name, grams, id: (p?.id ?? 0) + 1 }));
+  const [addedRows, setAddedRows] = useState<readonly number[]>([]);
+  const handOver = (mode: Prefill["mode"]) => (row: number, name: string, grams: string) =>
+    setPrefill((p) => ({ mode, name, grams, row, id: (p?.id ?? 0) + 1 }));
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the page
@@ -113,7 +118,8 @@ export function FoodPage() {
                         <span>
                           {e.name}{" "}
                           <span className="muted">
-                            · {e.grams} {t.units.g} · {Math.round(e.kcal)} {t.units.kcal}
+                            · {formatNumber(e.grams, locale)} {t.units.g} · {formatNumber(Math.round(e.kcal), locale)}{" "}
+                            {t.units.kcal}
                           </span>
                         </span>
                         <button
@@ -144,7 +150,12 @@ export function FoodPage() {
                         type="button"
                         className="link"
                         aria-label={t.recognition.recogniseEntry(n)}
-                        onClick={() => setRecognising(photo.id)}
+                        onClick={() => {
+                          if (photo.id === recognising) return; // its panel is open already
+                          setRecognising(photo.id);
+                          setAddedRows([]);
+                          setPrefill(null);
+                        }}
                       >
                         {t.recognition.recognise}
                       </button>
@@ -157,6 +168,7 @@ export function FoodPage() {
                 key={recognising}
                 photoId={recognising}
                 recipient={status.provider_label}
+                addedRows={addedRows}
                 onFind={handOver("search")}
                 onType={handOver("manual")}
                 onClose={() => setRecognising(null)}
@@ -166,13 +178,19 @@ export function FoodPage() {
           </>
         )}
       </section>
-      {isToday && <AddFood onAdded={load} prefill={prefill} />}
+      {isToday && (
+        <AddFood
+          onAdded={load}
+          prefill={prefill}
+          onPrefillAdded={(row) => setAddedRows((rows) => [...rows, row])}
+        />
+      )}
     </main>
   );
 }
 
 function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | null }) {
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   const rows = [
     { key: "kcal" as const, label: t.food.calories, unit: t.units.kcal },
     ...MACROS.map((m) => ({ key: m.key, label: s.macroLabels[m.key], unit: t.units.g })),
@@ -186,8 +204,8 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
           <div key={r.key}>
             <dt>{r.label}</dt>
             <dd>
-              {Math.round(eaten)}
-              {target ? ` / ${target}` : ""} {r.unit}
+              {formatNumber(Math.round(eaten), locale)}
+              {target ? ` / ${formatNumber(target, locale)}` : ""} {r.unit}
               {target ? (
                 <progress
                   max={target}
@@ -203,17 +221,24 @@ function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | nu
   );
 }
 
-function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: Prefill | null }) {
+function AddFood({
+  onAdded,
+  prefill,
+  onPrefillAdded,
+}: {
+  onAdded: () => Promise<void>;
+  prefill: Prefill | null;
+  /** The food logged first after a hand-over is that recognised food (its `row`). */
+  onPrefillAdded: (row: number) => void;
+}) {
   const { api } = useSession();
   const { t, s } = useI18n();
-  // Open Food Facts errors are English; other languages show their own text.
+  // Open Food Facts not reached or not answering: always our own text, never the browser's.
   const lookup = async <T,>(action: () => Promise<T>) => {
     try {
       return await action();
-    } catch (e) {
-      throw new LocalizedError(({ t, locale }) =>
-        locale === "en" ? errorText(e, locale) : t.food.searchUnavailable,
-      );
+    } catch {
+      throw new LocalizedError(({ t }) => t.food.searchUnavailable);
     }
   };
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
@@ -254,7 +279,15 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
 
   // A recognised food: search for its name, or open the typed-in form with name and grams.
   const handled = useRef<number | null>(null);
+  const waiting = useRef<number | null>(null); // the recognised food handed over and not logged yet
+  const logged = async () => {
+    if (waiting.current !== null) onPrefillAdded(waiting.current);
+    waiting.current = null;
+    await onAdded();
+  };
   useEffect(() => {
+    waiting.current = prefill?.row ?? null;
+    if (!prefill) handled.current = null; // another photo: its hand-overs count from 1 again
     if (!prefill || handled.current === prefill.id) return;
     handled.current = prefill.id;
     if (parseGrams(prefill.grams) !== null) setGrams(prefill.grams);
@@ -270,8 +303,10 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
 
   const scan = (event: FormEvent) => {
     event.preventDefault();
+    const code = barcode.trim();
+    if (!isBarcode(code)) return setError(({ t }) => t.food.barcodeError);
     void run(async () => {
-      const found = await lookup(() => foodByBarcode(barcode.trim(), fetch));
+      const found = await lookup(() => foodByBarcode(code, fetch));
       if (!found) throw new LocalizedError(({ t }) => t.food.noBarcode);
       setResults(null);
       setFood(found);
@@ -295,7 +330,7 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
       setResults(null);
       setQuery("");
       setBarcode("");
-      await onAdded();
+      await logged();
     });
   };
 
@@ -327,7 +362,7 @@ function AddFood({ onAdded, prefill }: { onAdded: () => Promise<void>; prefill: 
           meal={meal}
           onDone={async () => {
             setManual(false);
-            await onAdded();
+            await logged();
           }}
           onCancel={() => setManual(false)}
         />

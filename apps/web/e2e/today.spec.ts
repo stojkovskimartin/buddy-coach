@@ -7,7 +7,7 @@ test("quick actions lead to each flow and the dashboard shows what was done", as
   const actions = page.getByRole("group", { name: "Quick actions" });
   const session = page.getByRole("region", { name: "Today's training" });
   await expect(session.getByText("No workout logged today yet.")).toBeVisible();
-  await expect(session).toContainText("This week's load is 0");
+  await expect(session).toContainText("No training load this week yet.");
 
   // Log a workout on the Training page, then back to the dashboard.
   await actions.getByRole("link", { name: "Log a workout" }).click();

@@ -67,6 +67,7 @@
     0 4px 16px light-dark(rgb(16 24 20 / 0.06), rgb(0 0 0 / 0.3));
   --tap: 44px;
   --sidebar: 248px;
+  --tabbar: 60px;
   --content: 1080px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

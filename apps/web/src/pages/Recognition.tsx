@@ -44,6 +44,7 @@ type Phase =
 export function PhotoRecognition({
   photoId,
   recipient,
+  addedRows,
   onFind,
   onType,
   onClose,
@@ -51,8 +52,10 @@ export function PhotoRecognition({
   photoId: string;
   /** The status's `provider_label`. */
   recipient: string | null;
-  onFind: (name: string, grams: string) => void;
-  onType: (name: string, grams: string) => void;
+  /** The foods (by place in the list) already logged. */
+  addedRows: readonly number[];
+  onFind: (row: number, name: string, grams: string) => void;
+  onType: (row: number, name: string, grams: string) => void;
   onClose: () => void;
 }) {
   const { api } = useSession();
@@ -184,7 +187,7 @@ export function PhotoRecognition({
                     className="secondary"
                     disabled={!row.name.trim()}
                     aria-label={r.findEntry(row.name)}
-                    onClick={() => onFind(row.name.trim(), row.grams)}
+                    onClick={() => onFind(index, row.name.trim(), row.grams)}
                   >
                     {r.find}
                   </button>
@@ -192,10 +195,11 @@ export function PhotoRecognition({
                     type="button"
                     className="link"
                     aria-label={r.typeEntry(row.name)}
-                    onClick={() => onType(row.name.trim(), row.grams)}
+                    onClick={() => onType(index, row.name.trim(), row.grams)}
                   >
                     {r.type}
                   </button>
+                  {addedRows.includes(index) && <span className="badge connected">✓ {r.added}</span>}
                 </div>
               </li>
             ))}

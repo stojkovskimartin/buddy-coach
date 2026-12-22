@@ -1,5 +1,5 @@
 import type { Checkin, DailyTotals, NutritionTargets, TrainingLoad, WeightHistory } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, daysBefore, localToday, mkNumber } from "@buddy/shared";
+import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, daysBefore, formatNumber, localToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -107,7 +107,7 @@ export function ProgressPage() {
 
 function Sections({ data }: { data: Data }) {
   const { t, s, locale } = useI18n();
-  const kg = (value: number) => (locale === "mk" ? mkNumber(value.toFixed(1)) : value.toFixed(1));
+  const kg = (value: number) => formatNumber(value, locale, 1);
   const { weights, food, targets, load, checkins, days, range, checkinRange } = data;
   const trend = weights.trend.map((t) => ({ day: t.day, value: t.weight_kg }));
   const measured = weights.weights.map((w) => ({ day: w.day, value: w.weight_kg }));
@@ -147,10 +147,11 @@ function Sections({ data }: { data: Data }) {
             <p>{s.foodSummary(food, targets)}</p>
             <BarChart
               label={t.progress.kcalChart(days, targets?.kcal ?? null)}
+              name={t.progress.kcal}
               days={range}
               unit={t.units.kcal}
               target={targets?.kcal ?? null}
-              points={food.map((d) => ({ day: d.day, value: d.kcal }))}
+              points={food.map((d) => ({ day: d.day, value: Math.round(d.kcal) }))}
             />
           </>
         )}

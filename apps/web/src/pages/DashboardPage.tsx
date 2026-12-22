@@ -1,9 +1,9 @@
 import type { Checkin, Goal, GoalIn, GoalUpdate } from "@buddy/api-client";
-import { GOAL_LIMITS, daysBefore, daysUntil, goalDateBounds, weighedToday } from "@buddy/shared";
+import { GOAL_LIMITS, daysBefore, daysUntil, formatDate, goalDateBounds, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
-import { dayPart, longDate, shortDay } from "../lib/greeting";
+import { dayPart } from "../lib/greeting";
 import { useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
 import { TargetsCard } from "./TargetsCard";
@@ -15,7 +15,7 @@ const HISTORY_DAYS = 7;
 /** The athlete's day at a glance: quick actions, check-in, training, food, goals, weight and the
  * last days. */
 export function DashboardPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [now, setNow] = useState(() => new Date());
   const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionVersion, setSessionVersion] = useState(0);
@@ -43,7 +43,7 @@ export function DashboardPage() {
       <header className="page-header">
         <div>
           <h1>{t.greeting[dayPart(now)]}</h1>
-          <p className="muted">{longDate(now, t.dateLocale)}</p>
+          <p className="muted">{formatDate(now, locale, "long")}</p>
         </div>
       </header>
       <QuickActions
@@ -290,7 +290,7 @@ function GoalsCard() {
  * first. */
 function HistoryCard({ version, today }: { version: number; today: string | null | undefined }) {
   const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   const [days, setDays] = useState<Checkin[] | null>(null);
   const [error, setError] = useMessage();
 
@@ -327,7 +327,7 @@ function HistoryCard({ version, today }: { version: number; today: string | null
         <ul className="history" aria-label={t.dashboard.recentList}>
           {days.map((c) => (
             <li key={c.day}>
-              <span className="history-day">{shortDay(c.day, t.dateLocale)}</span>
+              <span className="history-day">{formatDate(c.day, locale, "weekday")}</span>
               <span className={`dot ${c.readiness.level}`} aria-hidden="true" />
               <span className="history-text">{s.readinessText[c.readiness.level]}</span>
               <strong className="history-score">{c.readiness.score}</strong>

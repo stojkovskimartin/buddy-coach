@@ -1,5 +1,5 @@
 import { MESSAGES } from "../i18n/messages";
-import { checkinSkippedOn, dayPart, shortDay, skipCheckinOn } from "./greeting";
+import { checkinSkippedOn, dayPart, skipCheckinOn } from "./greeting";
 
 afterEach(() => window.localStorage.clear());
 
@@ -18,11 +18,6 @@ it("greets by the part of the day", () => {
   const part = dayPart(new Date(2026, 10, 20, 15));
   expect(MESSAGES.en.greeting[part]).toBe("Good afternoon");
   expect(MESSAGES.mk.greeting[part]).toBe("Добар ден");
-});
-
-it("shows an ISO day as that day in every time zone", () => {
-  expect(shortDay("2026-11-20")).toBe("Fri 20 Nov");
-  expect(shortDay("2026-11-20", "mk-MK")).toMatch(/20/);
 });
 
 it("remembers 'Not now' for the given day only", () => {

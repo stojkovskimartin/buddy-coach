@@ -899,6 +899,7 @@ describe("web app", () => {
     await userEvent.type(await screen.findByLabelText("Your message"), "hi");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Could not reach your coach")).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
   });
 
   it("logs out even if the server cannot be reached", async () => {
@@ -940,6 +941,70 @@ describe("web app", () => {
       await userEvent.click(within(themes).getByRole("radio", { name: "System" }));
       expect(document.documentElement).not.toHaveAttribute("data-theme");
       expect(window.localStorage.getItem("buddy-theme")).toBeNull();
+    });
+
+    it("names the page in the title, in the language shown", async () => {
+      renderAt("/food", fakeApi(), true);
+      const nav = await screen.findByRole("navigation", { name: "Main" });
+      expect(document.title).toBe("Food · Buddy Coach");
+      await userEvent.click(within(nav).getByRole("link", { name: "Training" }));
+      expect(document.title).toBe("Training · Buddy Coach");
+      await userEvent.click(screen.getAllByRole("radio", { name: "Македонски" })[0]!);
+      expect(document.title).toBe("Тренинг · Buddy Coach");
+    });
+
+    it("starts another page at its top, with the focus on its content", async () => {
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+      renderAt("/training", fakeApi(), true);
+      const nav = await screen.findByRole("navigation", { name: "Main" });
+      expect(scrollTo).not.toHaveBeenCalled(); // the first page: the browser's own scroll and focus
+      await userEvent.click(within(nav).getByRole("link", { name: "Food" }));
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      expect(document.getElementById("content")).toHaveFocus();
+      scrollTo.mockRestore();
+    });
+
+    describe("on a phone", () => {
+      beforeEach(() =>
+        vi.stubGlobal("matchMedia", (query: string) => ({
+          matches: query === "(max-width: 860px)",
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        })),
+      );
+      afterEach(() => vi.unstubAllGlobals());
+
+      it("has four tabs and More, without the language and theme switches", async () => {
+        renderAt("/progress", fakeApi(), true);
+        const nav = await screen.findByRole("navigation", { name: "Main" });
+        const tabs = within(nav).getAllByRole("link").map((l) => l.textContent);
+        expect(tabs).toEqual(["Overview", "Food", "Progress", "Coach"]);
+        expect(within(nav).getByRole("link", { name: "Progress" })).toHaveAttribute("aria-current", "page");
+        expect(within(nav).getByRole("button", { name: "More" })).not.toHaveClass("current");
+        expect(screen.queryByRole("group", { name: "Theme" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("group", { name: "Language" })).not.toBeInTheDocument();
+      });
+
+      it("opens the other sections under More, closes them with Escape or a choice, and marks them", async () => {
+        renderAt("/progress", fakeApi(), true);
+        const nav = await screen.findByRole("navigation", { name: "Main" });
+        const more = within(nav).getByRole("button", { name: "More" });
+        await userEvent.click(more);
+        expect(more).toHaveAttribute("aria-expanded", "true");
+        for (const name of ["Training", "Connections", "Profile", "Settings"])
+          expect(within(nav).getByRole("link", { name })).toBeVisible();
+        expect(within(nav).getByRole("button", { name: "Log out" })).toBeVisible();
+
+        await userEvent.keyboard("{Escape}");
+        expect(more).toHaveAttribute("aria-expanded", "false");
+        expect(more).toHaveFocus();
+
+        await userEvent.click(more);
+        await userEvent.click(within(nav).getByRole("link", { name: "Settings" }));
+        expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+        expect(more).toHaveAttribute("aria-expanded", "false");
+        expect(more).toHaveClass("current");
+      });
     });
 
     it("shows no navigation before logging in", () => {
@@ -1182,9 +1247,17 @@ describe("web app", () => {
       const list = await within(card).findByRole("list", { name: "Workouts logged today" });
       expect(within(list).getAllByRole("listitem")).toHaveLength(1);
       expect(list).toHaveTextContent("Cycling 50 min · 40 km · load 180");
-      expect(card).toHaveTextContent("This week's load is 1700, within a safe step up from last week (up to 1800).");
+      expect(card).toHaveTextContent("This week's load is 1,700, within a safe step up from last week (up to 1,800).");
       expect(within(card).getByRole("link", { name: "Workouts and feedback" })).toHaveAttribute("href", "/training");
       expect(api.getTrainingLoad).toHaveBeenCalledWith(7);
+    });
+
+    it("says plainly that a new account has no load yet", async () => {
+      const ramp = { last_week_load: 0, this_week_load: 0, max_allowed_load: 0, verdict: "ok" as const };
+      renderAt("/", fakeApi({ getTrainingLoad: vi.fn(async () => ({ ...LOAD, ramp })) }), true);
+      const card = await screen.findByRole("region", { name: "Today's training" });
+      expect(await within(card).findByText("No training load this week yet.")).toHaveClass("muted");
+      expect(card).not.toHaveTextContent("safe step up");
     });
 
     it("says when nothing is logged today and warns about a steep week", async () => {
@@ -1195,7 +1268,7 @@ describe("web app", () => {
       );
       const card = await screen.findByRole("region", { name: "Today's training" });
       expect(await within(card).findByText("No workout logged today yet.")).toBeInTheDocument();
-      expect(card).toHaveTextContent("rising faster than is safe (up to 1800). Plan an easier day.");
+      expect(card).toHaveTextContent("rising faster than is safe (up to 1,800). Plan an easier day.");
     });
 
     it("shows the error when the training cannot be loaded", async () => {
@@ -1599,7 +1672,7 @@ describe("web app", () => {
       renderAt("/", fakeApi({ listWeights: vi.fn(async () => HISTORY) }), true);
       const card = await screen.findByRole("region", { name: "Weight" });
       expect(await within(card).findByText("77.6")).toBeInTheDocument();
-      expect(within(card).getByText(/−1.2 kg since Aug 21/)).toBeInTheDocument();
+      expect(within(card).getByText(/−1.2 kg since 21 Aug/)).toBeInTheDocument();
       expect(within(card).getByRole("img", { name: /from 79.2 to 78.0 kg/ })).toBeInTheDocument();
       expect(within(card).getByText(/Health Connect/)).toBeInTheDocument();
     });
@@ -1635,7 +1708,7 @@ describe("web app", () => {
       renderAt("/", api, true);
       const card = await screen.findByRole("region", { name: "Weight" });
       await userEvent.click(
-        await within(card).findByRole("button", { name: "Delete 77.6 kg from 2026-11-19" }),
+        await within(card).findByRole("button", { name: "Delete 77.6 kg from 19 Nov 2026" }),
       );
       expect(api.deleteWeight).toHaveBeenCalledWith("w2");
     });
@@ -1671,7 +1744,7 @@ describe("web app", () => {
       };
       const api = fakeApi({ getMealDay: vi.fn(async () => day), getTodayTargets: vi.fn(async () => TARGETS) });
       renderAt("/food", api, true);
-      expect(await screen.findByText("495 / 2500 kcal")).toBeInTheDocument();
+      expect(await screen.findByText("495 / 2,500 kcal")).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Breakfast" })).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Lunch" })).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Delete Rice" }));
@@ -1713,15 +1786,30 @@ describe("web app", () => {
       }));
       const api = fakeApi({ getMealDay, getTodayTargets: vi.fn(async () => TARGETS) });
       renderAt("/food", api, true);
-      expect(await screen.findByText("0 / 2500 kcal")).toBeInTheDocument();
+      expect(await screen.findByText("0 / 2,500 kcal")).toBeInTheDocument();
       const picker = screen.getByLabelText("Day");
       expect(picker).toHaveAttribute("max", "2026-11-19");
       expect(screen.getByRole("heading", { name: "Add food" })).toBeInTheDocument();
 
       fireEvent.change(picker, { target: { value: "2026-11-18" } });
-      expect(await screen.findByText("1800 kcal")).toBeInTheDocument();
+      expect(await screen.findByText("1,800 kcal")).toBeInTheDocument();
       expect(getMealDay).toHaveBeenLastCalledWith("2026-11-18");
       expect(screen.queryByRole("heading", { name: "Add food" })).not.toBeInTheDocument();
+    });
+
+    it("says what a barcode looks like, and never shows the browser's network error", async () => {
+      const fetchMock = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
+      vi.stubGlobal("fetch", fetchMock);
+      renderAt("/food", fakeApi(), true);
+      await userEvent.type(await screen.findByLabelText("Barcode"), "123");
+      await userEvent.click(screen.getByRole("button", { name: "Find" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("A barcode has 6 to 32 digits.");
+      expect(fetchMock).not.toHaveBeenCalled();
+      await userEvent.type(screen.getByLabelText("Barcode"), "4567");
+      await userEvent.click(screen.getByRole("button", { name: "Find" }));
+      await waitFor(() =>
+        expect(screen.getByRole("alert")).toHaveTextContent("Food search is not available right now."),
+      );
     });
 
     it("says when a barcode is unknown", async () => {
@@ -1819,6 +1907,17 @@ describe("web app", () => {
         expect(api.logMeal).toHaveBeenCalledWith(
           expect.objectContaining({ name: "tomato sauce", grams: 100, kcal: 60 }),
         );
+        // The row it came from is marked, the other is not.
+        const row = (name: string) => screen.getByRole("button", { name: `Type in values for ${name}` }).closest("li")!;
+        await waitFor(() => expect(row("tomato sauce")).toHaveTextContent("Added"));
+        expect(row("pasta")).not.toHaveTextContent("Added");
+
+        // Recognised again: nothing is marked, and a row can be handed over like the first time.
+        await userEvent.click(within(row("pasta").closest("section")!).getByRole("button", { name: "Close" }));
+        await userEvent.click(screen.getByRole("button", { name: "Recognise the food on meal photo 1" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Type in values for pasta" }));
+        expect(row("tomato sauce")).not.toHaveTextContent("Added");
+        expect(within(screen.getByRole("form", { name: "Type in a food" })).getByLabelText("Food")).toHaveValue("pasta");
       });
 
       it("waits with a note on slow models and can be cancelled", async () => {
@@ -1909,6 +2008,18 @@ describe("web app", () => {
   describe("progress", () => {
     it("shows weight, food, training and readiness over the chosen period", async () => {
       const api = fakeApi({
+        getTodayTargets: vi.fn(async () => ({
+          day: "2026-11-19",
+          goal: "maintain" as const,
+          kcal: 2500,
+          protein_g: 150,
+          carbs_g: 300,
+          fat_g: 80,
+          maintenance_kcal: 2500,
+          floor_applied: false,
+          training_kcal_estimated: true,
+          reasons: [],
+        })),
         listWeights: vi.fn(async () => ({
           weights: [weightOf(78, { day: "2026-11-19" }), weightOf(79.5, { id: "w0", day: "2026-11-01" })],
           trend: [
@@ -1926,9 +2037,10 @@ describe("web app", () => {
         ]),
       });
       renderAt("/progress", api, true);
-      expect(await screen.findByText(/−1.1 kg since Nov 1/)).toBeInTheDocument();
+      expect(await screen.findByText(/−1.1 kg since 1 Nov/)).toBeInTheDocument();
       expect(screen.getByRole("img", { name: /Weight over 28 days/ })).toBeInTheDocument();
-      expect(screen.getByText(/2 days logged · on average 2501 kcal and 145 g protein/)).toBeInTheDocument();
+      expect(screen.getByText(/2 days logged · on average 2,501 kcal and 145 g protein/)).toBeInTheDocument();
+      expect(screen.getByText("Target 2,500 kcal")).toBeInTheDocument();
       expect(screen.getByText(/Fitness 31.2 · fatigue 40.5 · form -9.3 · load ratio 1.3/)).toBeInTheDocument();
       expect(screen.getByText(/2 check-ins · on average 70 of 100/)).toBeInTheDocument();
       expect(api.getTrainingLoad).toHaveBeenLastCalledWith(28);
@@ -1939,6 +2051,27 @@ describe("web app", () => {
       const checkinRange = vi.mocked(api.listCheckins).mock.lastCall?.[0];
       const weightRange = vi.mocked(api.listWeights).mock.lastCall?.[0];
       expect(checkinRange?.from && weightRange?.from && checkinRange.from > weightRange.from).toBe(true);
+    });
+
+    it("shows a day's values with the arrow keys and under the pointer", async () => {
+      const api = fakeApi({
+        listWeights: vi.fn(async () => ({
+          weights: [weightOf(78.4, { id: "w2", day: "2026-11-19" }), weightOf(79, { id: "w1", day: "2026-11-01" })],
+          trend: [
+            { day: "2026-11-01", weight_kg: 79 },
+            { day: "2026-11-19", weight_kg: 78.6 },
+          ],
+        })),
+      });
+      renderAt("/progress", api, true);
+      const days = await screen.findByRole("slider", { name: /^Weight over 28 days/ });
+      expect(days).toHaveAttribute("aria-valuetext", "19 Nov 2026: Measured 78.4 kg, 7-day trend 78.6 kg");
+      fireEvent.change(days, { target: { value: "0" } });
+      expect(days).toHaveAttribute("aria-valuetext", "1 Nov 2026: Measured 79.0 kg, 7-day trend 79.0 kg");
+      const plot = days.closest<HTMLElement>(".chart-plot")!;
+      expect(plot.querySelector(".chart-tip")).toHaveTextContent("1 Nov 2026Measured 79.0 kg7-day trend 79.0 kg");
+      fireEvent.pointerMove(plot, { clientX: 9999 });
+      expect(plot.querySelector(".chart-tip")).toHaveTextContent("19 Nov 2026");
     });
 
     it("says what is missing in an empty period", async () => {
@@ -2117,7 +2250,7 @@ describe("web app", () => {
       renderAt("/training", fakeApi(), true);
       const nav = await screen.findByRole("navigation", { name: "Main" });
       expect(within(nav).getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
-      expect(await screen.findByText(/This week's load is 1700, within a safe step up/)).toBeInTheDocument();
+      expect(await screen.findByText(/This week's load is 1,700, within a safe step up/)).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Fitness and fatigue chart on Progress" })).toHaveAttribute(
         "href",
         "/progress",
@@ -2464,6 +2597,21 @@ describe("web app", () => {
       expect(within(list).queryByRole("button", { name: "Edit the check-in of Thu 12 Nov" })).not.toBeInTheDocument();
     });
 
+    it("shows two weeks first and the rest with Show more", async () => {
+      const many = Array.from({ length: 20 }, (_, i) =>
+        checkinFor(new Date(Date.UTC(2026, 10, 20 - i)).toISOString().slice(0, 10), { sleep_quality: 4, soreness: 4, mood: 4 }),
+      );
+      renderAt("/progress", fakeApi({ listCheckins: vi.fn(async () => many) }), true);
+      const history = await screen.findByRole("region", { name: "Check-in history" });
+      const more = await within(history).findByRole("button", { name: "Show more" });
+      expect(within(history).getAllByRole("listitem")).toHaveLength(14);
+      await userEvent.click(more);
+      const rows = within(history).getAllByRole("listitem");
+      expect(rows).toHaveLength(20);
+      expect(rows[14]).toHaveFocus();
+      expect(within(history).queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    });
+
     it("edits a late check-in with the dashboard's form and refreshes the chart", async () => {
       const api = fakeApi({ listCheckins: vi.fn(async () => DAYS) });
       renderAt("/progress", api, true);
@@ -2563,8 +2711,8 @@ describe("web app", () => {
       const api = fakeApi({ listPhotos: vi.fn(async () => [photoOf("p1", "progress")]) });
       renderAt("/progress", api, true);
       const strip = await screen.findByRole("group", { name: "Progress photos" });
-      await userEvent.click(await within(strip).findByRole("button", { name: "Open progress photos from 2026-11-19" }));
-      expect(await within(strip).findAllByRole("img", { name: "Progress photos from 2026-11-19" })).toHaveLength(2);
+      await userEvent.click(await within(strip).findByRole("button", { name: "Open progress photos from 19 Nov 2026" }));
+      expect(await within(strip).findAllByRole("img", { name: "Progress photos from 19 Nov 2026" })).toHaveLength(2);
       expect(api.photoImage).toHaveBeenCalledWith("p1", "full");
       await userEvent.click(within(strip).getByRole("button", { name: "Delete photo" }));
       expect(api.deletePhoto).toHaveBeenCalledWith("p1");
@@ -2668,7 +2816,17 @@ describe("web app", () => {
       expect(api.finishIntegration).toHaveBeenCalledTimes(1);
       expect(api.finishIntegration).toHaveBeenCalledWith("withings", "abc", "xyz");
       expect(window.location.search).toBe("");
+      expect(window.location.pathname).toBe("/connections"); // a reload shows the page, not an error
       expect(sessionStorage.getItem("buddy.connecting")).toBeNull();
+    });
+
+    it("shows just the page when the callback address has no answer in it", async () => {
+      const api = fakeApi();
+      renderAt("/connections/callback", api, true);
+      expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/connections");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(api.finishIntegration).not.toHaveBeenCalled();
     });
 
     it("says when the account is connected but the first sync failed", async () => {
@@ -2915,6 +3073,8 @@ describe("web app", () => {
       expect(await card.findByText("No backup address yet.")).toBeInTheDocument();
       expect(card.getByText(/never used to log in and never replaces two-step login/)).toBeInTheDocument();
       await userEvent.click(card.getByRole("button", { name: "Add a backup e-mail" }));
+      expect(card.getByRole("heading", { name: "Backup e-mail" })).toBeInTheDocument();
+      expect(card.queryByRole("heading", { name: "Two-step login" })).not.toBeInTheDocument();
       const form = card.getByRole("form", { name: "Backup e-mail" });
       await userEvent.type(within(form).getByLabelText("Backup e-mail address"), "backup@example.org");
       await userEvent.type(within(form).getByLabelText("Password"), "long-password-1");
@@ -3018,7 +3178,7 @@ describe("web app", () => {
       const card = settingsCard("Privacy");
       const toggle = await card.findByRole("switch", { name: "Allow the AI coach" });
       expect(toggle).toBeChecked();
-      expect(card.getAllByText(/Allowed on 18\/11\/2026\./)).toHaveLength(2); // health data and AI coach
+      expect(card.getAllByText(/Allowed on 18 Nov 2026\./)).toHaveLength(2); // health data and AI coach
       expect(card.getByRole("link", { name: "Read the privacy notice" })).toHaveAttribute("href", "/privacy");
 
       await userEvent.click(toggle);
