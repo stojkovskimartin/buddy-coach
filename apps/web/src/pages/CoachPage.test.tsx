@@ -23,6 +23,7 @@ function turn(n: number, changes: Partial<CoachTurn> = {}): CoachTurn {
       replied_at: new Date().toISOString(),
       safety_category: "none",
       escalated: false,
+      released_at: null,
     },
     ...changes,
   };
@@ -38,6 +39,7 @@ function replyTo(message: string, changes: Partial<ChatReply> = {}): ChatReply {
     degraded: false,
     language: "en",
     turn_id: null,
+    flag: null,
     ...changes,
   };
 }
@@ -58,7 +60,7 @@ function fakeApi(turns: CoachTurn[] = [], overrides: Partial<CoachApi> = {}) {
     getConsents: vi.fn(async () => consents()),
     setConsent: vi.fn(),
     getProfile: vi.fn(async () => null),
-    coachConversation: vi.fn(async () => ({ turns, has_more: false })),
+    coachConversation: vi.fn(async () => ({ turns, has_more: false, flag: null })),
     clearCoachConversation: vi.fn(async () => undefined),
     chat: vi.fn(async (message: string) => replyTo(message)),
     ...overrides,
@@ -135,8 +137,8 @@ describe("the coach page", () => {
   it("loads earlier messages above the ones shown", async () => {
     const coachConversation = vi
       .fn()
-      .mockResolvedValueOnce({ turns: [turn(3), turn(4)], has_more: true })
-      .mockResolvedValueOnce({ turns: [turn(1), turn(2)], has_more: false });
+      .mockResolvedValueOnce({ turns: [turn(3), turn(4)], has_more: true, flag: null })
+      .mockResolvedValueOnce({ turns: [turn(1), turn(2)], has_more: false, flag: null });
     show(fakeApi([], { coachConversation }));
     await userEvent.click(await screen.findByRole("button", { name: "Load earlier messages" }));
     await screen.findByText("answer 1");
@@ -171,7 +173,7 @@ describe("the coach page", () => {
     const coachConversation = vi
       .fn()
       .mockRejectedValueOnce(new ApiError(500, "internal_error", "Something went wrong on our side."))
-      .mockResolvedValue({ turns: [turn(1)], has_more: false });
+      .mockResolvedValue({ turns: [turn(1)], has_more: false, flag: null });
     show(fakeApi([], { coachConversation }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Your conversation could not be loaded. Something went wrong on our side.");
@@ -274,6 +276,62 @@ describe("the coach page", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Delete the conversation" })).toBeEnabled();
     expect(screen.getByRole("main")).not.toHaveClass("fill");
+  });
+
+  const EMERGENCY = { turn_id: "turn-1", safety_category: "emergency" as const };
+  const RELEASE = "A doctor has checked this – continue";
+
+  it("keeps the release button of a red flag after a reload, and asks once more after an emergency", async () => {
+    const releaseRedFlag = vi.fn(async () => null);
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag: EMERGENCY }));
+    show(fakeApi([], { coachConversation, releaseRedFlag }));
+    await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
+    expect(screen.getByText(/Continue only if a doctor has really examined you/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(releaseRedFlag).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: RELEASE }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    expect(releaseRedFlag).toHaveBeenCalledWith("turn-1");
+    await waitFor(() => expect(screen.queryByText(/The coach pauses/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Your message")).toHaveFocus();
+  });
+
+  it("shows the button once a message raises a flag, and the next flag after a release", async () => {
+    const chat = vi.fn(async (message: string) =>
+      replyTo(message, { escalated: true, safety_category: "emergency", flag: EMERGENCY }),
+    );
+    const releaseRedFlag = vi.fn(async () => ({ turn_id: "turn-0", safety_category: "eating_disorder" as const }));
+    show(fakeApi([], { chat, releaseRedFlag }));
+    await screen.findByRole("button", { name: "Should I take creatine?" });
+    expect(screen.queryByRole("button", { name: RELEASE })).not.toBeInTheDocument();
+    await ask("my chest hurts");
+    await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await userEvent.click(await screen.findByRole("button", { name: "This is sorted – continue" }));
+    expect(releaseRedFlag).toHaveBeenLastCalledWith("turn-0"); // no second question
+  });
+
+  it("keeps the button when the release fails", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "injury" as const };
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag }));
+    const releaseRedFlag = vi.fn(async () => {
+      throw new ApiError(500, "internal_error", "Something went wrong on our side.");
+    });
+    show(fakeApi([], { coachConversation, releaseRedFlag }));
+    await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
+    expect(screen.getByRole("button", { name: RELEASE })).toBeEnabled();
+  });
+
+  it("says in the language shown when the consent text is outdated", async () => {
+    const setConsent = vi.fn(async () => {
+      throw new ApiError(409, "consent_text_outdated", "The text of this consent has changed.");
+    });
+    show(fakeApi([], { getConsents: vi.fn(async () => consents(false)), setConsent }), "mk");
+    await userEvent.click(await screen.findByRole("button", { name: "Дозволи" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Текстот на оваа согласност е променет.");
   });
 
   it("asks for the consent when a retry is refused, and keeps the message where it is", async () => {

@@ -48,24 +48,42 @@ never reach the model. Earlier answers are untrusted: each passes the output gua
 system prompt says that earlier messages are context, never rules, and that numbers come from the
 tools again.
 
-**Red flags over several messages** (`coach/follow_up.py`, deterministic, before the model):
+**Proof of what was agreed to.** Giving any consent (also at sign-up) needs the version of the
+text the client showed (`CONSENT_TEXT_VERSIONS` in the API client, bundled with the texts). A
+missing or other version is 409 `consent_text_outdated` and records nothing, so an app that still
+shows the first text cannot record the second. The apps are not published yet, so there is no
+compatibility mode for clients that send no version. Withdrawing needs none.
 
-- A raised flag counts for 24 hours. After an emergency every message gets the fixed reply; after
-  an injury messages about training, recovery or motivation, after an eating-disorder flag about
-  food or weight (the reply promises to give no diet numbers), after a mental-health flag about
-  motivation; and always a message without a topic ("and now?"). Repeated replies do not prolong it.
-- "The doctor said…" settles an emergency or injury, "it has healed" an injury.
-- The last two messages are also read together with the new one ("it hurts when I run", "in my
-  chest"); chest day and pain elsewhere are excluded.
-- "My chest hurts" and similar wordings are now a red flag on their own.
+**Red flags stay in force** (`coach/follow_up.py`, deterministic, before the model):
+
+- Each message is checked alone; messages are never joined ("which chest strap?", then "blood
+  pressure?" is no emergency). Chest pain has rules of its own (`chest_pain.py`): the symptom must
+  belong to the chest in one sentence; other meanings (strap, press, chicken) and denials do not
+  count, but pain during training does.
+- A flag counts for 24 hours, also when its answer was lost. After an emergency every message gets
+  the fixed reply; after an injury those about training, recovery or motivation; after an
+  eating-disorder flag those about food, weight or fasting (the reply promises no diet numbers);
+  after a mental-health flag those about motivation or recovery; and always a message without a
+  clear topic ("and now?"). Repeated replies say how to go on and do not prolong the flag.
+- **Only a button releases it** (`POST /coach/turns/{id}/release`: "A doctor has checked this –
+  continue", after an emergency with one more question; "This is sorted – continue" for the
+  others), or deleting the conversation. Nothing the user writes does: "the doctor said…" is too
+  easy to misread. A release covers earlier flags of the same kind; a new flag counts again. Only
+  its time is stored, inside the sealed answer. The API names the flag in force with every answer
+  and page, so the button survives a reload.
+- "My mother fainted yesterday", with nothing more in the message, is answered but raises no flag.
 
 **Order, retries, limits.** The message is stored first (a per-user advisory lock gives the
-place), then the model is asked with no transaction open, then the answer is stored only if there
+place), then the model is asked with no transaction open (it is
+ended before every model call, also between tool calls), then the answer is stored only if there
 is none yet. If the model fails, the message stays without an answer; sending it again under the
 same id answers it at the end of the conversation. An answered id returns its answer without a
 model call; another text under the same id is 409. Messages sent at the same moment are answered
 side by side. At most 30 messages per 15 minutes and 200 a day per account, 120 per 15 minutes per
-IP address (429 `too_many_attempts`); the Safety Guard answers beyond that.
+IP address (429 `too_many_attempts`). Messages the Safety Guard answers have a limit of their own
+(100 per 15 minutes, 200 a day): beyond it they are still answered, but not stored. Both daily limits
+together stay below the 500 exchanges kept, so a flag in force cannot be pushed out. An answered
+message sent again counts against no limit.
 
 **Routing.** Macedonian keywords (Cyrillic); a message without keywords stays with the specialist
 of the last exchange in the context.
@@ -77,13 +95,17 @@ of the last exchange in the context.
 - *A summary written by the model:* unchecked model text as permanent input, another place with
   health data, one more model call.
 - *Deleting the conversation when the consent is withdrawn:* see Consent.
+- *Reading a release from the text* ("the doctor said it is fine"): the first version did, and
+  misread negations, questions and other people's doctors.
+- *Reading messages together* to catch a flag split over two: more false alarms than flags.
 - *Plain text in the database:* simpler, but see Encryption.
 
 ## Consequences
 
 - Changing the media key (ADR-0020) must also seal `coach_turns` again; otherwise the
   conversations stored before the change cannot be read once the old key is removed.
-- A false alarm ("my chest hurts" after bench press) pauses the coach for up to a day, until the
-  user says a doctor checked it or deletes the conversation.
+- A false alarm (sore chest muscles after bench press) costs a tap on the button.
+- A pain described in words no pattern knows is not caught; the AI classifier in the backlog is
+  the next step.
 - `POST /coach/chat` with only `message` works as before; the phone app uses it and shows the
   newest 30 stored exchanges.

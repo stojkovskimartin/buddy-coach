@@ -34,6 +34,7 @@ export function reply(overrides: Partial<ChatReply> = {}): ChatReply {
     tools_used: [],
     language: "en",
     turn_id: null,
+    flag: null,
     ...overrides,
   };
 }
@@ -221,7 +222,8 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     createGoal: jest.fn(async (g: GoalIn) => goal({ ...g, id: "new" } as Partial<Goal>)),
     updateGoalStatus: jest.fn(async (id: string, status: Goal["status"]) => goal({ id, status })),
     chat: jest.fn().mockResolvedValue(reply()),
-    coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false }),
+    releaseRedFlag: jest.fn().mockResolvedValue(null),
+    coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag: null }),
     getTodayCheckin: jest.fn().mockResolvedValue(null),
     getTodayTargets: jest.fn().mockResolvedValue(null),
     logWeight: jest.fn(async (w: WeightIn) => weight(w.weight_kg)),

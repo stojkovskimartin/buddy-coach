@@ -34,6 +34,7 @@ import {
   type Recognition,
   type SessionRestore,
   type RecognitionStatus,
+  type RedFlag,
   type SyncResult,
   type SyncRun,
   type TotpSetup,
@@ -86,6 +87,7 @@ export interface CoachApi {
   updateGoal(id: string, changes: GoalUpdate): Promise<Goal>;
   chat(message: string, id?: string): Promise<ChatReply>;
   coachConversation(page?: { limit?: number; before?: string }): Promise<Conversation>;
+  releaseRedFlag(turnId: string): Promise<RedFlag | null>;
   clearCoachConversation(): Promise<void>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;

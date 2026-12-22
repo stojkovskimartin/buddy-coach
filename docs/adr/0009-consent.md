@@ -1,6 +1,6 @@
 # ADR-0009: Consent per purpose
 
-- Status: accepted; withdrawal and server-side enforcement of `health_data` changed by ADR-0016, `ai_coach` version 2 by ADR-0021
+- Status: accepted; withdrawal and server-side enforcement of `health_data` changed by ADR-0016, `ai_coach` version 2 and the proof of the text shown by ADR-0021
 - Date: 2026-11-24
 
 ## Context

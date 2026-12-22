@@ -23,6 +23,8 @@ export type ChatReply = Schemas["ChatReply"];
 /** One stored exchange with the coach; `reply` is null when the coach could not answer. */
 export type CoachTurn = Schemas["CoachTurnOut"];
 export type Conversation = Schemas["ConversationOut"];
+/** A red flag in force: the coach pauses until `releaseRedFlag` or for a day. */
+export type RedFlag = Schemas["RedFlagOut"];
 export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
 export type Readiness = Schemas["ReadinessOut"];
@@ -222,6 +224,15 @@ type RefreshOutcome = "refreshed" | "expired" | "unavailable";
 /** The answer of `restoreSession`: signed in, signed out, or not known (the server could not be
  * reached or failed). */
 export type SessionRestore = "active" | "none" | "unavailable";
+
+/** An id for a new message to the coach (a version 4 UUID). It only has to be unique among one
+ * user's messages, so where `crypto.randomUUID` is missing (React Native, plain http)
+ * `Math.random` is enough. */
+export function newMessageId(): string {
+  const web = globalThis.crypto as Crypto | undefined;
+  if (typeof web?.randomUUID === "function") return web.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+}
 
 /**
  * The version of each consent text the web and the phone app show. It is sent when the user agrees,
@@ -797,6 +808,12 @@ export class BuddyClient {
   /** A page of the stored conversation, newest last; `before` a turn's id gives older ones. */
   async coachConversation(page: { limit?: number; before?: string } = {}): Promise<Conversation> {
     return unwrap(await this.raw.GET("/api/v1/coach/conversation", { params: { query: page } }));
+  }
+
+  /** The user says the red flag an exchange raised is dealt with; answers the next one in force. */
+  async releaseRedFlag(turnId: string): Promise<RedFlag | null> {
+    const params = { path: { turn_id: turnId } };
+    return unwrap(await this.raw.POST("/api/v1/coach/turns/{turn_id}/release", { params })).flag;
   }
 
   /** Delete the whole conversation; needs no consent. */

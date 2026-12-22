@@ -1,4 +1,4 @@
-import { ApiError, type ChatReply, type CoachTurn } from "@buddy/api-client";
+import { ApiError, newMessageId, type ChatReply, type CoachTurn, type RedFlag } from "@buddy/api-client";
 import { daysBefore, localToday } from "@buddy/shared";
 import {
   Fragment,
@@ -14,6 +14,7 @@ import { errorText, useI18n } from "../i18n";
 import { useSession } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { AiConsentCard, findConsent, useConsents } from "./Consent";
+import { RedFlagBar } from "./RedFlagBar";
 
 const PAGE = 20;
 /** Closer to the end than this counts as reading the newest message. */
@@ -45,12 +46,6 @@ function stored(turn: CoachTurn): Turn {
   };
 }
 
-/** Random ids need a secure page (https or localhost). Elsewhere the server chooses one. */
-function newId(): { id: string; known: boolean } {
-  if (typeof crypto.randomUUID === "function") return { id: crypto.randomUUID(), known: true };
-  return { id: `local-${Date.now()}-${Math.random()}`, known: false };
-}
-
 export function CoachPage() {
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -76,7 +71,21 @@ export function CoachPage() {
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed = !refused && (consents === null || findConsent(consents, "ai_coach")?.current === true);
 
+  /** The red flag that pauses the coach, from the newest answer of the server. */
+  const [flag, setFlag] = useState<RedFlag | null>(null);
+  const requests = useRef({ sent: 0, shown: 0 });
+  /** Call before a request; the function it returns ignores an answer older than the one shown. */
+  const flagRequest = useCallback(() => {
+    const number = ++requests.current.sent;
+    return (next: RedFlag | null) => {
+      if (number < requests.current.shown) return;
+      requests.current.shown = number;
+      setFlag(next);
+    };
+  }, []);
+
   const load = useCallback(async () => {
+    const showFlag = flagRequest();
     const before = oldest.current;
     setLoading(before ? "earlier" : "first");
     setLoadError(null);
@@ -84,6 +93,7 @@ export function CoachPage() {
       const page = await api.coachConversation({ limit: PAGE, ...(before ? { before } : {}) });
       oldest.current = page.turns[0]?.id ?? before;
       setHasMore(page.has_more);
+      showFlag(page.flag);
       heightBefore.current = before ? (list.current?.scrollHeight ?? null) : null;
       setTurns((shown) => {
         const known = new Set(shown.map((turn) => turn.id)); // sent while the page was loading
@@ -95,7 +105,7 @@ export function CoachPage() {
     } finally {
       setLoading(null);
     }
-  }, [api]);
+  }, [api, flagRequest]);
 
   useEffect(() => {
     void load();
@@ -110,7 +120,7 @@ export function CoachPage() {
     } else if (follow.current) {
       element.scrollTop = element.scrollHeight;
     }
-  }, [turns, busy, allowed]);
+  }, [turns, busy, allowed, flag]);
 
   // The list changes its height with the window, the phone's keyboard and the consent card.
   useEffect(() => {
@@ -127,7 +137,8 @@ export function CoachPage() {
   async function send(text: string, again?: Turn) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
-    const { id, known } = again ? { id: again.id, known: !again.id.startsWith("local-") } : newId();
+    const id = again?.id ?? newMessageId();
+    const showFlag = flagRequest();
     const turn: Turn = { id, message: trimmed, askedAt: new Date(), state: "sending", live: true };
     const settle = (changes: Partial<Turn>) =>
       setTurns((all) => all.map((other) => (other.id === id ? { ...other, ...changes } : other)));
@@ -136,12 +147,11 @@ export function CoachPage() {
     if (!again) setMessage("");
     setBusy(true);
     try {
-      const reply = await api.chat(trimmed, known ? id : undefined);
-      const settled = { id: reply.turn_id ?? id };
-      if (reply.degraded) settle({ ...settled, state: "unanswered" });
+      const reply = await api.chat(trimmed, id);
+      showFlag(reply.flag);
+      if (reply.degraded) settle({ state: "unanswered" });
       else
         settle({
-          ...settled,
           state: "answered",
           reply: { text: reply.reply, agent: reply.agent, language: reply.language, escalated: reply.escalated },
         });
@@ -179,6 +189,7 @@ export function CoachPage() {
     setEmptied(true);
     setHasMore(false);
     setLoadError(null);
+    flagRequest()(null);
     oldest.current = undefined;
     input.current?.focus();
   }
@@ -245,6 +256,17 @@ export function CoachPage() {
       <p role="status" className="visually-hidden">
         {emptied && turns.length === 0 ? t.coach.cleared : ""}
       </p>
+      {allowed && flag && !busy && (
+        <RedFlagBar
+          key={flag.turn_id}
+          flag={flag}
+          release={async () => {
+            const showFlag = flagRequest();
+            showFlag(await api.releaseRedFlag(flag.turn_id));
+            input.current?.focus();
+          }}
+        />
+      )}
       {!allowed && <AiConsentCard recipient={consents?.ai_recipient} onAllow={allow} />}
       <form onSubmit={submit} className="composer" aria-label={t.coach.form}>
         <input

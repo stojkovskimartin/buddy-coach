@@ -58,6 +58,18 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   await message.press("Enter");
   await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
 
+  // Only the button releases it, and that lasts too.
+  const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
+  await release.click();
+  await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
+  await expect(release).toHaveCount(0);
+  await message.fill("can I run on Sunday?");
+  await message.press("Enter");
+  await expect(answers.last()).toContainText("(development coach)");
+  await page.reload();
+  await expect(answers.last()).toContainText("(development coach)");
+  await expect(release).toHaveCount(0);
+
   await page.getByRole("button", { name: "Delete the conversation" }).click();
   await page.getByRole("group", { name: "Delete the conversation" }).getByRole("button", { name: "Delete" }).click();
   await expect(mine).toHaveCount(0);

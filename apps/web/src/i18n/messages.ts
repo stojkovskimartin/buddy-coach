@@ -432,6 +432,14 @@ const en = {
     today: "Today",
     yesterday: "Yesterday",
     unanswered: "The coach has not answered this message.",
+    pausedDoctor: "The coach pauses until a doctor has checked this.",
+    pausedOther: "The coach pauses some topics until this is sorted.",
+    releaseDoctor: "A doctor has checked this – continue",
+    releaseOther: "This is sorted – continue",
+    releaseConfirm:
+      "Continue only if a doctor has really examined you for this. If it comes back, stop and call 144 " +
+      "(Switzerland) or 112.",
+    releaseYes: "Yes, a doctor has examined me",
     clear: "Delete the conversation",
     clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
     cleared: "The conversation is deleted.",
@@ -690,8 +698,8 @@ const en = {
       "Your profile and goals: birth year, sex, height, weight, experience, training time, coach style.",
       "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, heart rate values), " +
         "workouts, your food diary, and meal, progress and profile photos.",
-      "Your conversation with the AI coach: what you write, the answers, when and in which language. What you " +
-        "write can contain health data.",
+      "Your conversation with the AI coach: what you write, the answers, when and in which language, and " +
+        "when you told it to continue after a warning. What you write can contain health data.",
       "Your consents and when you gave or withdrew them.",
     ],
     purposesTitle: "Purposes",
@@ -1205,6 +1213,14 @@ const mk: Messages = {
     today: "Денес",
     yesterday: "Вчера",
     unanswered: "Тренерот не одговори на оваа порака.",
+    pausedDoctor: "Тренерот паузира додека лекар не го провери ова.",
+    pausedOther: "Тренерот паузира некои теми додека ова не се реши.",
+    releaseDoctor: "Лекар го провери ова – продолжи",
+    releaseOther: "Ова е решено – продолжи",
+    releaseConfirm:
+      "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и јави се на 112 или " +
+      "194 (Северна Македонија) или на 144 (Швајцарија).",
+    releaseYes: "Да, ме прегледа лекар",
     clear: "Избриши го разговорот",
     clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",
     cleared: "Разговорот е избришан.",
@@ -1477,8 +1493,8 @@ const mk: Messages = {
       "Твојот профил и цели: година на раѓање, пол, висина, тежина, искуство, време за тренинг, стил на тренерот.",
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
         "вредности на пулсот), тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
-      "Твојот разговор со AI-тренерот: што пишуваш, одговорите, кога и на кој јазик. Тоа што го пишуваш може да " +
-        "содржи здравствени податоци.",
+      "Твојот разговор со AI-тренерот: што пишуваш, одговорите, кога и на кој јазик, и кога си му кажал(а) " +
+        "да продолжи по предупредување. Тоа што го пишуваш може да содржи здравствени податоци.",
       "Твоите согласности и кога се дадени или повлечени.",
     ],
     purposesTitle: "Цели на обработката",

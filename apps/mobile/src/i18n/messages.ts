@@ -573,6 +573,14 @@ const en = {
     send: "Send",
     disclaimer: "Buddy Coach is not a doctor. For medical questions, see a professional.",
     important: "Important",
+    pausedDoctor: "The coach pauses until a doctor has checked this.",
+    pausedOther: "The coach pauses some topics until this is sorted.",
+    releaseDoctor: "A doctor has checked this – continue",
+    releaseOther: "This is sorted – continue",
+    releaseConfirm:
+      "Continue only if a doctor has really examined you for this. If it comes back, stop and call 144 " +
+      "(Switzerland) or 112.",
+    releaseYes: "Yes, a doctor has examined me",
     unreachable: "Could not reach your coach",
     notLoaded: "Your earlier conversation could not be loaded.",
     degraded: "Short answer: the AI coach was unavailable.",
@@ -1246,6 +1254,14 @@ const mk: Messages = {
     send: "Испрати",
     disclaimer: "Buddy Coach не е лекар. За медицински прашања обрати се кај стручно лице.",
     important: "Важно",
+    pausedDoctor: "Тренерот паузира додека лекар не го провери ова.",
+    pausedOther: "Тренерот паузира некои теми додека ова не се реши.",
+    releaseDoctor: "Лекар го провери ова – продолжи",
+    releaseOther: "Ова е решено – продолжи",
+    releaseConfirm:
+      "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и јави се на 112 или " +
+      "194 (Северна Македонија) или на 144 (Швајцарија).",
+    releaseYes: "Да, ме прегледа лекар",
     unreachable: "Тренерот не е достапен",
     notLoaded: "Претходниот разговор не може да се вчита.",
     degraded: "Краток одговор: AI-тренерот не беше достапен.",

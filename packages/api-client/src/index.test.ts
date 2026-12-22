@@ -7,7 +7,7 @@ import {
   NetworkError,
   SERVER_OUTDATED,
   isHealthConsentRequired,
-  memoryTokenStore,
+  memoryTokenStore, newMessageId,
   watchHealthConsent,
   type TokenPair,
 } from "./index";
@@ -716,6 +716,7 @@ describe("BuddyClient", () => {
         bodies.push(await req.json());
         return json(200, { reply: "ok" });
       },
+      "POST /api/v1/coach/turns/3f1c/release": () => json(200, { flag: null }),
       "DELETE /api/v1/coach/conversation": () => new Response(null, { status: 204 }),
     });
     const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
@@ -725,7 +726,18 @@ describe("BuddyClient", () => {
     expect(seen).toEqual(["", "?limit=5&before=abc"]);
     await client.chat("hello", "3f1c");
     expect(bodies).toEqual([{ message: "hello", id: "3f1c" }]);
+    await expect(client.releaseRedFlag("3f1c")).resolves.toBeNull();
     await expect(client.clearCoachConversation()).resolves.toBeUndefined();
+  });
+
+  it("makes message ids without crypto.randomUUID too", () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/;
+    vi.stubGlobal("crypto", {});
+    const ids = [newMessageId(), newMessageId()];
+    vi.unstubAllGlobals();
+    for (const id of ids) expect(id).toMatch(uuid);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(newMessageId()).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("reports a conversation that could not be cleared", async () => {

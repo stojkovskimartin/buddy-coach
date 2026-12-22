@@ -154,6 +154,20 @@
 .agent {
   color: var(--muted);
 }
+.red-flag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+}
+.red-flag p {
+  margin: 0;
+}
 .suggestions {
   display: flex;
   flex-wrap: wrap;

@@ -157,9 +157,11 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
         degraded: false,
         language: "en",
         turn_id: null,
+          flag: null,
       }),
     ),
-    coachConversation: vi.fn(async () => ({ turns: [], has_more: false })),
+    coachConversation: vi.fn(async () => ({ turns: [], has_more: false, flag: null })),
+    releaseRedFlag: vi.fn(async () => null),
     clearCoachConversation: vi.fn(async () => undefined),
     getTodayCheckin: vi.fn(async () => null),
     getTodayTargets: vi.fn(async () => null),
@@ -851,6 +853,7 @@ describe("web app", () => {
           degraded: false,
           language: "en",
           turn_id: null,
+          flag: null,
         };
       }),
       setConsent: vi.fn(async (purpose, granted) => {
@@ -885,6 +888,7 @@ describe("web app", () => {
         degraded: false,
         language: "en",
         turn_id: null,
+          flag: null,
       })),
     });
     renderAt("/coach", api, true);

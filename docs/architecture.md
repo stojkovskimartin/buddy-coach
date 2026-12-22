@@ -118,9 +118,9 @@ by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) b
 ## The conversation with the coach
 
 `coach_turns` (ADR-0021) holds one row per exchange, the texts sealed under a key derived from
-`BUDDY_MEDIA_KEY`. `CoachChat.send` (`coach/service.py`): consents → the last day and the newest
-exchanges → Safety Guard on the message and on the conversation (`follow_up.py`) → message limit →
-store the message → model (no transaction open) → output guard → consents again → store the answer
+`BUDDY_MEDIA_KEY`. `CoachChat.send` (`coach/service.py`): consents → the answer, if the
+message already has one → the last day and the newest exchanges → Safety Guard on the message and
+the red flags in force (`follow_up.py`) → message limit → store the message → model (no transaction open) → output guard → consents again → store the answer
 if there is none yet. `domain.context_turns` chooses what the model sees again (at most 6 answered
 exchanges, 7 days, 4,000 characters). Kept 90 days (`purge-coach`, nightly) and 500 exchanges per
 user.
