@@ -156,10 +156,13 @@ class IdentityRepository:
         windows_before: datetime,
         unconfirmed_backup_before: datetime,
         closed_recoveries_before: datetime,
+        sessions_expired_before: datetime,
     ) -> int:
         """Delete expired codes and second-factor challenges, attempt windows that ended,
-        backup addresses never confirmed since before ``unconfirmed_backup_before`` and
-        recoveries closed before ``closed_recoveries_before``; returns how many rows."""
+        backup addresses never confirmed since before ``unconfirmed_backup_before``,
+        recoveries closed before ``closed_recoveries_before`` and refresh tokens that expired
+        before ``sessions_expired_before``; returns how many rows. Being revoked is no reason to
+        delete a refresh token: only its row can tell that it was used again."""
         codes = await self._session.execute(
             delete(EmailCode).where(EmailCode.expires_at < codes_before)
         )
@@ -181,9 +184,12 @@ class IdentityRepository:
                 < closed_recoveries_before
             )
         )
+        sessions = await self._session.execute(
+            delete(RefreshToken).where(RefreshToken.expires_at < sessions_expired_before)
+        )
         return sum(
             int(getattr(result, "rowcount", 0) or 0)
-            for result in (codes, challenges, windows, backups, recoveries)
+            for result in (codes, challenges, windows, backups, recoveries, sessions)
         )
 
     async def get_totp(self, user_id: uuid.UUID) -> TotpFactor | None:
