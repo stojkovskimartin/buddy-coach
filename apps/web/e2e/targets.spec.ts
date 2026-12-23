@@ -51,3 +51,23 @@ test("a logged workout changes the day's target and its reason", async ({ page }
   await expect(card.getByText(/estimated from your available time/)).toBeVisible();
   expect(await calorieTarget(page)).toBe(planned);
 });
+
+test("two workouts typed in one after the other with the default time both count", async ({ page }) => {
+  await newAthlete(page, "targets-two");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const card = page.getByRole("region", { name: "Today's food targets" });
+  await expect(card.getByText(/about 146 kcal for it, estimated from your available time/)).toBeVisible();
+  const planned = await calorieTarget(page);
+  await nav.getByRole("link", { name: "Training" }).click();
+  const form = page.getByRole("form", { name: "Log a workout" });
+  for (const [activity, minutes] of [["Strength training", "60"], ["Running", "30"]] as const) {
+    await form.getByRole("radio", { name: activity, exact: true }).check();
+    await form.getByLabel("Minutes").fill(minutes);
+    await form.getByRole("button", { name: "Save workout" }).click();
+    await expect(form.getByLabel("Minutes")).toHaveValue(""); // saved, ready for the next one
+  }
+  await nav.getByRole("link", { name: "Overview" }).click();
+  await expect(card.getByText(/about 340 kcal for the 90 min of training logged today/)).toBeVisible();
+  await expect(card.getByText(/look like the same workout/)).toHaveCount(0);
+  expect(Math.abs((await calorieTarget(page)) - planned - (340 - 146))).toBeLessThanOrEqual(1); // rounding
+});

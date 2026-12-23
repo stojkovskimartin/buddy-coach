@@ -20,6 +20,15 @@ describe("reasons of the targets", () => {
     expect(SHARED_TEXT.mk.targetReasons([logged])[0]).toContain("околу 516 ккал за 60 мин тренинг внесен денес");
   });
 
+  it("says that the estimate stays when less energy was logged, whatever the minutes", () => {
+    const below: TargetReason = { code: "training_below_plan", kcal: 222, minutes: 60 };
+    expect(SHARED_TEXT.en.targetReasons([below])[0]).toBe(
+      "60 min of training logged today. That is less energy than the planned estimate, so the target keeps the " +
+        "estimate of about 222 kcal for training.",
+    );
+    expect(SHARED_TEXT.mk.targetReasons([below])[0]).toContain("помалку енергија од планираната проценка");
+  });
+
   it.each(CODES)("%s has its own text in both languages, Macedonian without English", (code) => {
     const reason: TargetReason = { code, kcal: 5, minutes: 7 };
     const [en] = SHARED_TEXT.en.targetReasons([reason]);
@@ -32,8 +41,8 @@ describe("reasons of the targets", () => {
   it("keeps the order and leaves out what this version does not know", () => {
     const reasons = [{ code: "safe_minimum" }, { code: "from_the_future" }, { code: "same_workout" }] as TargetReason[];
     expect(SHARED_TEXT.en.targetReasons(reasons)).toEqual([
-      TARGET_REASON_TEXT.safe_minimum("", ""),
-      TARGET_REASON_TEXT.same_workout("", ""),
+      TARGET_REASON_TEXT.safe_minimum(),
+      TARGET_REASON_TEXT.same_workout(),
     ]);
     // An older server sent whole sentences.
     expect(SHARED_TEXT.mk.targetReasons(["Training energy is estimated."] as unknown as TargetReason[])).toEqual([]);

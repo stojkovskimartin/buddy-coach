@@ -17,52 +17,40 @@ export const MACROS = [
 
 export const NO_TARGETS_TEXT = "Complete your profile to see today's calorie and macro targets.";
 
-/** Why today's targets are what they are (the API's codes, ADR-0023). */
-export type TargetReasonCode =
-  | "training_planned"
-  | "training_plan_done"
-  | "training_logged"
-  | "training_below_plan"
-  | "walking_included"
-  | "same_workout"
-  | "workout_kcal_capped"
-  | "maintenance_capped"
-  | "safe_minimum"
-  | "rate_capped"
-  | "measured_maintenance";
+type ReasonText = (kcal: string, minutes: string) => string;
 
-export interface TargetReason {
-  code: TargetReasonCode;
-  /** Training calories the targets include. */
-  kcal?: number | null;
-  /** Planned minutes a day on average, or the minutes logged today. */
-  minutes?: number | null;
-}
-
-/** Each reason's text from its calories and minutes, already formatted. */
-export type TargetReasonTexts = Record<TargetReasonCode, (kcal: string, minutes: string) => string>;
-
-export const TARGET_REASON_TEXT: TargetReasonTexts = {
-  training_planned: (kcal, minutes) =>
+/** The text of each reason code of the API (ADR-0023) from its calories and minutes, formatted. */
+export const TARGET_REASON_TEXT = {
+  training_planned: (kcal: string, minutes: string) =>
     `No training logged today yet: the target includes about ${kcal} kcal for it, estimated from your available ` +
     `time (${minutes} min a day on average). A workout you log replaces this estimate.`,
   training_plan_done: () =>
-    "You have already done this week's planned training days, so nothing is added for training today until you " +
-    "log a workout.",
-  training_logged: (kcal, minutes) =>
+    "In the six days before today you already trained on as many days as you planned for a week, so nothing is " +
+    "added for training today until you log a workout.",
+  training_logged: (kcal: string, minutes: string) =>
     `Includes about ${kcal} kcal for the ${minutes} min of training logged today. To be careful we count less than ` +
     "a watch shows: its calories are only an estimate.",
-  training_below_plan: (kcal, minutes) =>
-    `${minutes} min of training logged today, less than planned so far: the target keeps the planned estimate of ` +
-    `about ${kcal} kcal for training.`,
+  training_below_plan: (kcal: string, minutes: string) =>
+    `${minutes} min of training logged today. That is less energy than the planned estimate, so the target keeps ` +
+    `the estimate of about ${kcal} kcal for training.`,
   walking_included: () => "Walks are part of your daily movement, which the target already includes.",
   same_workout: () => "Two entries look like the same workout, so it is counted once.",
   workout_kcal_capped: () => "The calories reported for a workout are implausibly high, so they are limited.",
   maintenance_capped: () => "The calories burned today are limited to the highest plausible value for a day.",
-  safe_minimum: () => "The target is held at a safe minimum, so the deficit is smaller than planned.",
+  safe_minimum: () => "The target is held at a safe minimum and never goes below it.",
   rate_capped: () => "The speed of weight change is limited for safety.",
   measured_maintenance: () => "Based on your measured intake and weight trend.",
 };
+
+export type TargetReasonCode = keyof typeof TARGET_REASON_TEXT;
+export type TargetReasonTexts = Record<TargetReasonCode, ReasonText>;
+
+/** What a reason's text needs of the API's `TargetReason`. */
+export interface TargetReason {
+  code: TargetReasonCode;
+  kcal?: number | null;
+  minutes?: number | null;
+}
 
 /** The reasons in one language. A code this version does not know is left out, never shown raw. */
 export function targetReasons(

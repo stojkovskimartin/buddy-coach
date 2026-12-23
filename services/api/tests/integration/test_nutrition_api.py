@@ -162,6 +162,25 @@ async def test_a_logged_workout_replaces_the_estimate_until_it_is_edited_or_dele
     assert await _targets(client, headers) == planned
 
 
+@pytest.mark.parametrize(("second", "kcal"), [("running", 414), ("strength", 233)])
+async def test_two_workouts_typed_in_a_minute_apart_both_count(
+    client: httpx.AsyncClient, second: str, kcal: int
+) -> None:
+    headers = await _athlete(client)
+    for activity, minutes, start in (("strength", 60, "00:00"), (second, 30, "00:01")):
+        workout = {
+            "activity": activity,
+            "duration_min": minutes,
+            "started_at": f"2026-11-19T{start}:00+01:00",
+        }
+        assert (
+            await client.post("/api/v1/workouts", json=workout, headers=headers)
+        ).status_code == 201
+    assert (await _targets(client, headers))["reasons"] == [
+        {"code": "training_logged", "kcal": kcal, "minutes": 90}
+    ]
+
+
 async def test_a_workout_of_yesterday_or_of_someone_else_changes_nothing_today(
     client: httpx.AsyncClient,
 ) -> None:

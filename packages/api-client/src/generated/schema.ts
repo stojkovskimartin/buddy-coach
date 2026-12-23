@@ -3043,19 +3043,16 @@ export interface components {
         /**
          * TargetReason
          * @description One reason behind the targets as a code with its numbers; the apps hold the wording.
+         *
+         *     ``kcal`` is the training energy the target includes, after the 75% and the daily maximum.
+         *     ``minutes`` are the planned minutes a day on average, or the minutes logged today.
          */
         TargetReason: {
             /** Code */
             code: components["schemas"]["TrainingNote"] | components["schemas"]["TargetNote"];
-            /**
-             * Kcal
-             * @description Training calories the targets include
-             */
+            /** Kcal */
             kcal?: number | null;
-            /**
-             * Minutes
-             * @description Planned minutes a day on average, or minutes logged today
-             */
+            /** Minutes */
             minutes?: number | null;
         };
         /**

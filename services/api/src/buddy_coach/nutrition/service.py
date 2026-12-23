@@ -11,7 +11,7 @@ from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.nutrition.domain import PLAN_WINDOW_DAYS, targets_for
-from buddy_coach.nutrition.schemas import TargetReason, TargetsOut
+from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.profile.domain import AthleteSnapshot
 from buddy_coach.workouts.domain import TrainingSession
 
@@ -62,7 +62,5 @@ class NutritionService:
             maintenance_kcal=targets.maintenance_kcal,
             floor_applied=targets.floor_applied,
             training_kcal_estimated=result.training_estimated,
-            reasons=[
-                TargetReason(code=r.code, kcal=r.kcal, minutes=r.minutes) for r in result.reasons
-            ],
+            reasons=list(result.reasons),
         )

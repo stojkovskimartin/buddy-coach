@@ -4,20 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from buddy_coach.nutrition.domain import TrainingNote
-from buddy_coach.science.nutrition import EnergyGoal, TargetNote
-
-
-class TargetReason(BaseModel):
-    """One reason behind the targets as a code with its numbers; the apps hold the wording."""
-
-    code: TrainingNote | TargetNote
-    kcal: int | None = Field(default=None, description="Training calories the targets include")
-    minutes: int | None = Field(
-        default=None, description="Planned minutes a day on average, or minutes logged today"
-    )
+from buddy_coach.nutrition.domain import TargetReason
+from buddy_coach.science.nutrition import EnergyGoal
 
 
 class TargetsOut(BaseModel):
