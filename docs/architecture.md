@@ -163,7 +163,7 @@ Accounts v2 (ADR-0011) lives in `identity`:
   refresh token). Lock order per account: the TOTP row, then challenges, then recovery codes
   (comment in `identity/service.py`). The daily `mfa` limit counts only wrong codes
   (`AttemptLimiter.record_failure`). `core/middleware.py` adds `Cache-Control: no-store` to
-  `/api/v1/auth/*` and `/api/v1/users/me/mfa*`.
+  every answer under `/api/` that does not set its own.
 - Backup address and recovery (ADR-0018): `identity_backup_emails` (one per account, confirmed with
   a `backup` e-mail code, unconfirmed again when two-step login is turned on) gets every security
   notice (`IdentityService._notify`) and a `reset_bk` reset code of its own, whose challenge

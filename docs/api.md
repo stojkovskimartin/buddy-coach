@@ -64,7 +64,8 @@ per account per day (red flags have their own, 400 / 100 and 200, and are answer
 ends; there is no lockout.
 
 The shared TypeScript client (`@buddy/api-client`) does steps 4–5 automatically. Every
-`/auth/*` and `/users/me/mfa*` answer carries `Cache-Control: no-store`.
+answer under `/api/` carries `Cache-Control: no-store` (health data, tokens, codes); photo files
+`private, no-store`.
 
 **Web sessions** (ADR-0014): the web app uses `/auth/web/*` instead of steps 2, 3, 5 and 6, so the
 refresh token never reaches the page.
@@ -161,9 +162,9 @@ such refusal so the apps can show their consent screen.
 | GET | `/integrations/{provider}/runs` | Sync history, newest first: `started_at`, `trigger` (`connect`, `manual`), `outcome` (`ok`, `failed`, `reauth`), `created`, `updated`, `skipped`, `error_code`; counts and codes only, never values. The newest 50 runs, none older than 90 days; empty when not connected |
 | DELETE | `/integrations/{provider}` | Disconnect (204): access ended at the provider where it offers that (Polar deregisters the user; a failure there is logged by type and the connection still goes), tokens and sync history deleted; data already brought in stays |
 | DELETE | `/body/weights/{id}` | Delete a weight (204); the profile keeps the newest one left. `PUT /profile` still sets the weight directly; the next measurement replaces it |
-| POST | `/meals/entries` | Add a food with the nutrients of the portion (201), eaten now, at `eaten_at`, or on `day` (one of the two; stored at noon when it is an earlier day); today or up to 365 days back in the profile's time zone, never later (422); 0.1 to 5000 g; plausibility checked (macros ≤ weight, kcal ≤ 9 per gram). `source`: `manual`, `open_food_facts` or `food_table` (the apps' table of common foods, ADR-0022) |
+| POST | `/meals/entries` | Add a food with the nutrients of the portion (201), eaten now, at `eaten_at`, or on `day` (one of the two; stored at noon when it is an earlier day); today or up to 365 days back in the profile's time zone, never later (422); 0.1 to 5000 g; plausibility checked (macros ≤ weight, kcal ≤ 9 per gram and ≤ 10,000; the refusal's `reason` says which). `source`: `manual`, `open_food_facts` or `food_table` (the apps' table of common foods, ADR-0022) |
 | PATCH | `/meals/entries/{id}` | Correct an entry of any day: `meal`, `grams` (the nutrients follow in proportion, except those sent along) and, for a typed-in food only, `name`, `kcal`, `protein_g`, `carbs_g`, `fat_g`. Only the fields sent change; the rules of adding apply to the result (422); 404 when it is not yours |
-| GET | `/meals/recent` | The last different foods of the past 60 days (at most 8), each as it was last added, newest first |
+| GET | `/meals/recent` | The last different foods of the past 60 days (at most 8, one per name), each as it was last added, newest first |
 | GET | `/meals/entries?day=` | One day of the food diary (default today) in the order eaten, with totals |
 | DELETE | `/meals/entries/{id}` | Delete a diary entry (204) |
 | GET | `/meals/daily?from=&to=` | Calories and macros per day with entries, oldest first (default 28 days, max 366) |
@@ -197,7 +198,7 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `code` | Status | Meaning |
 | --- | --- | --- |
 | `invalid_request` | 422 | Body or parameters fail validation; `errors` lists the fields |
-| `validation_failed` | 422 | A business rule failed (e.g. under 18, target date in the past) |
+| `validation_failed` | 422 | A business rule failed; `reason`, when present, names the rule (below) |
 | `target_not_below_weight`, `target_not_above_weight` | 422 | The target of a weight-loss (weight-gain) goal is not below (above) the current weight |
 | `fit_unreadable` | 422 | The upload is not a FIT file, or a damaged one |
 | `fit_no_activity` | 422 | A readable FIT file without an activity (e.g. a course) |
@@ -226,5 +227,21 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `conflict` | 409 | Duplicate |
 | `too_many_attempts` | 429 | Too many attempts; wait `Retry-After` seconds (also `retry_after` in the body) |
 | `internal_error` | 500 | Unexpected; details are only in the server logs (by `X-Request-ID`) |
+
+**Reasons** of `validation_failed`, for the rules a user can break in the apps. An app shows its own
+text for a `reason` it knows and its general text for the code otherwise, so a new reason never
+breaks an installed app; that is why a new rule gets a reason, not a new code. The Macedonian texts
+are in `packages/shared/src/refusals.ts`; English shows `detail`.
+
+| `reason` | Rule |
+| --- | --- |
+| `macros_over_portion`, `energy_over_portion`, `energy_over_limit` | A food's macros weigh more than the portion; more energy than pure fat (kJ typed as kcal?); more than 10,000 kcal |
+| `under_age` | The birth year is under 18 |
+| `goal_date_past`, `goal_date_far` | A target date not in the future, or more than 3 years ahead |
+| `checkin_in_future`, `checkin_too_late` | A check-in for a later day, or more than 7 days late |
+| `workout_in_future` | A workout that has not started yet |
+| `fit_too_many_sessions`, `fit_implausible` | A FIT file with more than 500 sessions, or with impossible values |
+| `photo_format`, `photo_too_many_pixels` | A photo that cannot be read (damaged, another format), or is too large |
+| `connection_expired` | The sign-in at a provider took too long or is not valid |
 
 Every response carries `X-Request-ID`; send your own to correlate client and server logs.
