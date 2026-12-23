@@ -39,7 +39,6 @@ import {
   CHECKIN_RANGE_DAYS,
   average,
   type Activity,
-  type RampVerdict,
 } from "./progress";
 import { ENERGY_GOAL_TEXT, NO_TARGETS_TEXT, type EnergyGoal } from "./targets";
 import { WEIGHT_EMPTY_TEXT, WEIGHT_INPUT_ERROR, WEIGHT_SOURCE_LABEL, trendChangeText } from "./weight";
@@ -113,7 +112,7 @@ export interface SharedText {
   trainingSummary: (today: { fitness: number; fatigue: number; form: number }, ratio: number | null) => string;
   readinessSummary: (scores: readonly number[], days: number) => string;
   activityLabel: Record<Activity, string>;
-  rampText: Record<RampVerdict, (load: number, max: number) => string>;
+  rampText: typeof RAMP_TEXT;
   noLoad: string;
 }
 
@@ -311,6 +310,10 @@ const mk: SharedText = {
       `Оптоварувањето оваа недела е ${mkNumber(load)}, безбеден чекор нагоре од минатата недела (до ${mkNumber(max)}).`,
     too_steep: (load, max) =>
       `Оптоварувањето оваа недела е ${mkNumber(load)} и расте побрзо од безбедното (до ${mkNumber(max)}). Планирај полесен ден.`,
+    first_ok: (load) =>
+      `Оптоварувањето оваа недела е ${mkNumber(load)}. Минатата недела нема оптоварување за споредба.`,
+    first_too_steep: (load, max) =>
+      `Оптоварувањето оваа недела е ${mkNumber(load)}, многу по недела без тренинг (до ${mkNumber(max)}). Планирај полесен ден.`,
   },
   noLoad: "Оваа недела сè уште нема тренажно оптоварување.",
 };

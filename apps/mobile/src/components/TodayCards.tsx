@@ -1,4 +1,5 @@
 import type { TrainingLoad, Workout } from "@buddy/api-client";
+import { rampKey } from "@buddy/shared";
 import { useEffect, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -131,7 +132,7 @@ export function SessionCard({
       {ramp && ramp.this_week_load >= 0.5 && (
         <View style={[styles.ramp, { backgroundColor: rampColors.background }]}>
           <Text style={[styles.body, { color: rampColors.text }]}>
-            {s.rampText[ramp.verdict](Math.round(ramp.this_week_load), Math.round(ramp.max_allowed_load))}
+            {s.rampText[rampKey(ramp)](Math.round(ramp.this_week_load), Math.round(ramp.max_allowed_load))}
           </Text>
         </View>
       )}

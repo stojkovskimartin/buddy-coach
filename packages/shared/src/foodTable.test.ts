@@ -88,11 +88,31 @@ describe("matchFood", () => {
 
 describe("searchFoodTable", () => {
   it("finds foods by the start of any word, in both languages, the closest names first", () => {
-    expect(searchFoodTable("ябл")).toEqual([]);
-    expect(searchFoodTable("јабол").map((f) => f.name.en)).toEqual(["Apple", "Apple pie", "Apple juice"]);
-    expect(searchFoodTable("rice")[0]?.name.en).toBe("Rice");
-    expect(searchFoodTable("chick bre").map((f) => f.name.en)).toEqual(["Chicken breast", "Fried chicken"]);
-    expect(searchFoodTable("e").length).toBeLessThanOrEqual(5);
-    expect(searchFoodTable(" ")).toEqual([]);
+    expect(searchFoodTable("ябл", "en")).toEqual([]);
+    expect(searchFoodTable("јабол", "en").map((f) => f.name.en)).toEqual(["Apple", "Apple pie", "Apple juice"]);
+    expect(searchFoodTable("rice", "en")[0]?.name.en).toBe("Rice");
+    expect(searchFoodTable("chick bre", "en").map((f) => f.name.en)).toEqual(["Chicken breast", "Fried chicken"]);
+    expect(searchFoodTable("e", "en").length).toBeLessThanOrEqual(5);
+    expect(searchFoodTable(" ", "en")).toEqual([]);
+  });
+
+  it("puts the name shown and whole words first, and the food's other names last", () => {
+    const en = (query: string) => searchFoodTable(query, "en").map((f) => f.name.en);
+    const mk = (query: string) => searchFoodTable(query, "mk").map((f) => f.name.mk);
+    expect(en("egg")).toEqual(["Boiled egg", "Egg noodles", "Fried egg", "Scrambled eggs", "Aubergine"]);
+    expect(mk("леб").slice(0, 4)).toEqual(["Бел леб", "Интегрален леб", "Ржан леб", "Пита-леб"]);
+    expect(mk("леб").at(-1)).toBe("Наут"); // "леблебија", chickpeas
+    expect(en("chicken")[0]).toBe("Chicken breast");
+    expect(en("eggplant")).toEqual(["Aubergine"]); // still found by a name that is not shown
+  });
+
+  it("lists semi-skimmed milk first for 1 or 2 % fat, whole milk otherwise", () => {
+    for (const query of ["milk 1.5%", "млеко 1,5 %", "2% milk"]) {
+      expect(searchFoodTable(query, "en")[0]?.name.en, query).toBe("Semi-skimmed milk");
+    }
+    for (const query of ["milk", "milk 3.5%", "milk 0.1%"]) {
+      expect(searchFoodTable(query, "en")[0]?.name.en, query).toBe("Milk (whole)");
+    }
+    expect(searchFoodTable("yoghurt 1.5%", "en").map((f) => f.id)).not.toContain(119);
   });
 });

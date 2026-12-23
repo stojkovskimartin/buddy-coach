@@ -109,6 +109,8 @@ export class ApiError extends Error {
     readonly purpose?: string,
     /** For `too_many_attempts` (429): seconds until the next try is accepted. */
     readonly retryAfter?: number,
+    /** For `validation_failed`: which rule refused it, when the server names it. */
+    readonly reason?: string,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -967,6 +969,7 @@ function unwrap<T>(result: Result<T>): T {
     detail?: string;
     purpose?: string;
     retry_after?: unknown;
+    reason?: unknown;
   };
   if (result.response.status === 404 && !problem.code) {
     throw new ApiError(404, "server_outdated", SERVER_OUTDATED);
@@ -980,5 +983,6 @@ function unwrap<T>(result: Result<T>): T {
     problem.detail ?? `Request failed with ${result.response.status}`,
     typeof problem.purpose === "string" ? problem.purpose : undefined,
     typeof problem.retry_after === "number" ? problem.retry_after : undefined,
+    typeof problem.reason === "string" ? problem.reason : undefined,
   );
 }
