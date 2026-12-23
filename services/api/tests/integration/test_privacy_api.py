@@ -465,7 +465,7 @@ async def test_no_browser_or_proxy_keeps_a_copy_of_health_data(client: httpx.Asy
         "nutrition/targets/today",
         "workouts",
         "training/load",
-        "weights",
+        "body/weights",
         "meals/entries",
         "photos",
         "integrations",
