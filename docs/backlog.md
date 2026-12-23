@@ -67,7 +67,9 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Food diary: an entry logged as a tiny portion can hold 0 g of a macro (values are rounded to 0.1 when added), and correcting it to a large portion keeps the 0; keep values per 100 g, or send unrounded ones | #86 review | When it bites |
 | Food diary: an id made by the client for each added food, so trying again after a lost answer cannot store it twice (the page loads the diary again after a failure, so the entry is seen) | #86 review | When it bites |
 | Food table: names that find nothing although the value would fit ("canned sardines", "tinned tuna", "100 g rice", "frozen peas", "canned corn", "milk 3.5%", "whole apple", "roasted leg of lamb"); "boiled peanuts" gives the dry-roasted value; "milk 1.5" without the % sign gives whole milk; "свеж кромид" may mean spring onion | #86 review | With the new source of the values |
-| Food diary: "Loading…" between two days is not announced to screen readers, and the page is shorter for a moment | #86 review | With the accessibility pass |
+| Food diary: the page is shorter for a moment while another day loads | #86 review | With the accessibility pass |
+| Phone: a reached limit always says "a few minutes"; say how long from `retry_after`, as the web does | #89 | Next phone task |
+| Numbers typed with one separator and three digits ("1,250" km) are read as a decimal (1.25), because 42,195 km is a real distance; ask back when such a value is unusual for the field | #89 | When it bites |
 | Coach: "I can't catch my breath after sprints" counts as a red flag; whether breathlessness right after hard effort should is the owner's decision | #85 review | Product decision |
 | Coach: false alarms of the chest and breathing patterns: "air in my bike tyre", "weight on my chest" in a training question, and the arm and jaw pattern reaching over commas and full stops into another sentence | #85 review | Next coach PR |
 | Food diary and progress: earlier days are compared with today's targets (said on the page), which depend on today's training; store each day's targets to compare with its own | #86, #87 | With the target engine's next change |
@@ -86,3 +88,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Coach: whether every topic should pause after a crisis (training and food go on, as after #85) | #88 | Product decision |
 | Coach: the food filter during an eating-disorder flag knows most words, not every food, and also replaces an answer with barbell weights in kg | #88 review | With the AI classifier |
 | Overview and Food page show calorie targets also while an eating-disorder flag counts in the coach | #88 | Product decision |
+| Web: the address of the last page (never what was typed) stays in the browser's history after logging out, so Back and a full reload of the login page lead to it after the next login, also of another user | #89 review | When it bites |
+| Food search: "water" lists tuna in water and "ham" the hamburger; "tea", "чај" and "риба" find nothing in the built-in table; Macedonian in Latin letters ("jajce") is not matched | #89 review | With the new source of the values |

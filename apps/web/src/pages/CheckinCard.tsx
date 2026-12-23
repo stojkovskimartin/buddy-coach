@@ -1,9 +1,10 @@
 import type { Checkin, CheckinIn } from "@buddy/api-client";
-import { SCALE_VALUES, parseSleepHours, type CheckinScale } from "@buddy/shared";
+import { SCALE_VALUES, editableNumber, parseSleepHours, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { checkinSkippedOn, dayPart, skipCheckinOn } from "../lib/greeting";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready" };
@@ -109,7 +110,7 @@ export function CheckinCard({
     if (!first) return;
     first.focus();
     setFocusForm(false);
-  }, [focusForm, load, skipped]);
+  }, [focusForm, load, skipped, editing]);
 
   function skip(value: boolean) {
     const known = typeof serverDay === "string";
@@ -118,6 +119,11 @@ export function CheckinCard({
     else if (known) skipCheckinOn(serverDay);
     changedByClick.current = true;
     setSkipped(value);
+  }
+
+  function edit() {
+    setEditing(true);
+    setFocusForm(true);
   }
 
   let body;
@@ -139,7 +145,7 @@ export function CheckinCard({
       </>
     );
   } else if (today && !editing) {
-    body = <ReadinessView checkin={today} onEdit={() => setEditing(true)} />;
+    body = <ReadinessView checkin={today} onEdit={edit} />;
   } else if (!today && skipped) {
     body = (
       <div className="skipped">
@@ -164,6 +170,7 @@ export function CheckinCard({
             request.current++; // a load started before the save must not undo it
             setToday(saved);
             setEditing(false);
+            keepFocus(heading.current, card.current?.querySelector("form")); // the form goes
             onSaved?.();
             onToday?.(saved);
           }}
@@ -228,13 +235,15 @@ export function CheckinForm({
   onSkip?: () => void;
 }) {
   const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   const [answers, setAnswers] = useState<Partial<Record<CheckinScale, number>>>(() =>
     initial
       ? { sleep_quality: initial.sleep_quality, soreness: initial.soreness, mood: initial.mood }
       : {},
   );
-  const [sleepHours, setSleepHours] = useState(initial?.sleep_hours?.toString() ?? "");
+  const [sleepHours, setSleepHours] = useState(() =>
+    initial?.sleep_hours == null ? "" : editableNumber(initial.sleep_hours, locale),
+  );
   const [pain, setPain] = useState(initial?.pain ?? false);
   const [busy, setBusy] = useState(false);
 

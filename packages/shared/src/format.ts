@@ -72,6 +72,12 @@ export function formatMoment(at: Date, locale: Locale): string {
   return `${formatDate(at, locale, "full")} ${locale === "mk" ? "во" : "at"} ${formatTime(at)}`;
 }
 
+/** A number for a text field to edit: every decimal, the language's own point or comma, and no
+ * separator between thousands (it would be read as a decimal one): "1250.5" / "1250,5". */
+export function editableNumber(value: number, locale: Locale): string {
+  return locale === "mk" ? String(value).replace(".", ",") : String(value);
+}
+
 /** "2,573" / "2.573" and "78.4" / "78,4"; `digits` fixes the decimals ("78.0" / "78,0"). Negative
  * numbers get a real minus sign ("−9.3"), and what rounds to zero gets none. */
 export function formatNumber(value: number, locale: Locale, digits?: number): string {

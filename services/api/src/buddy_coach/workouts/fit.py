@@ -92,7 +92,10 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
         raise FitUnreadableError("The FIT file is damaged.")
     sessions = messages.get("session_mesgs", [])
     if len(sessions) > MAX_IMPORT_BATCH:
-        raise ValidationFailedError(f"A FIT file can hold at most {MAX_IMPORT_BATCH} sessions.")
+        raise ValidationFailedError(
+            f"A FIT file can hold at most {MAX_IMPORT_BATCH} sessions.",
+            reason="fit_too_many_sessions",
+        )
     file_key = _file_key(messages.get("file_id_mesgs", []), data)
     workouts: list[ImportedWorkout] = []
     for index, session in enumerate(sessions):
@@ -118,7 +121,8 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
             )
         except ValueError as exc:  # values outside what a workout can be
             raise ValidationFailedError(
-                f"Session {index + 1} of the FIT file is not plausible."
+                f"Session {index + 1} of the FIT file is not plausible.",
+                reason="fit_implausible",
             ) from exc
     if not workouts:
         raise FitNoActivityError("The FIT file holds no activity (only activity files are read).")

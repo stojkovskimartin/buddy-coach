@@ -39,15 +39,21 @@ class FoodSource(StrEnum):
 def check_plausible(
     grams: float, kcal: float, protein_g: float, carbs_g: float, fat_g: float
 ) -> None:
-    """A portion cannot hold more macronutrients than its weight, nor more energy than pure fat.
-    Catches unit mix-ups such as kilojoules sent as kilocalories."""
+    """A portion cannot hold more macronutrients than its weight, nor more energy than pure fat
+    or than ``MAX_KCAL``. Catches unit mix-ups such as kilojoules sent as kilocalories."""
     if protein_g + carbs_g + fat_g > grams * ROUNDING_TOLERANCE:
         raise ValidationFailedError(
-            "Protein, carbs and fat add up to more than the portion weighs."
+            "Protein, carbs and fat add up to more than the portion weighs.",
+            reason="macros_over_portion",
         )
     if kcal > grams * KCAL_PER_G_FAT * ROUNDING_TOLERANCE:
         raise ValidationFailedError(
-            "That is more energy than the portion can hold. kJ instead of kcal?"
+            "That is more energy than the portion can hold. kJ instead of kcal?",
+            reason="energy_over_portion",
+        )
+    if kcal > MAX_KCAL:
+        raise ValidationFailedError(
+            f"At most {MAX_KCAL:.0f} kcal per entry.", reason="energy_over_limit"
         )
 
 
@@ -60,10 +66,13 @@ def scale(value: float, old_grams: float, new_grams: float) -> float:
 def check_day(day: date, today: date) -> None:
     """Food is added to today or an earlier day, at most ``MAX_DAYS_BACK`` days ago."""
     if day > today:
-        raise ValidationFailedError("A meal cannot be eaten in the future.")
+        raise ValidationFailedError(
+            "A meal cannot be eaten in the future.", reason="food_in_future"
+        )
     if day < today - timedelta(days=MAX_DAYS_BACK):
         raise ValidationFailedError(
-            f"Food can be added up to {MAX_DAYS_BACK} days back, not on {day}."
+            f"Food can be added up to {MAX_DAYS_BACK} days back, not on {day}.",
+            reason="food_too_old",
         )
 
 

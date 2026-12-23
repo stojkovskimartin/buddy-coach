@@ -1,4 +1,5 @@
 /** Rules of a workout typed in by hand, the same on the web and the phone. */
+import { parseAmount } from "./foods";
 
 /** A workout lasts at most a day, as the API allows. */
 export const MAX_WORKOUT_MINUTES = 1440;
@@ -49,10 +50,9 @@ export const AVG_HR_RANGE = { min: 30, max: 230 } as const;
  * outside min to max.
  */
 export function parseOptionalNumber(text: string, range: { min: number; max: number }): number | undefined | null {
-  const trimmed = text.trim();
-  if (!trimmed) return undefined;
-  const value = Number(trimmed.replace(",", "."));
-  return Number.isFinite(value) && value >= range.min && value <= range.max ? value : null;
+  if (!text.trim()) return undefined;
+  const value = parseAmount(text);
+  return value !== null && value >= range.min && value <= range.max ? value : null;
 }
 
 /** A typed ISO day ("2026-11-19"), or null when it is no real date. */

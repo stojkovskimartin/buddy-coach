@@ -4,6 +4,7 @@ import {
   DISTANCE_KM_RANGE,
   EFFORT_VALUES,
   SCALE_VALUES,
+  editableNumber,
   feedbackChanges,
   formatDate,
   formatNumber,
@@ -13,6 +14,7 @@ import {
   localToday,
   parseOptionalNumber,
   parseWorkoutMinutes,
+  rampKey,
   workoutChanges,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -20,6 +22,7 @@ import { Link } from "react-router-dom";
 
 import { failure, type Locale, type TextPick, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { monthOf, monthRange, shiftMonth } from "../lib/training";
 
@@ -135,10 +138,10 @@ export function TrainingPage() {
                 key={w.id}
                 workout={w}
                 onChanged={changed}
-                onEdited={() => {
+                onEdited={(item) => {
                   changed();
                   // The list reloads and the workout may leave the month: focus stays on the list.
-                  listHeading.current?.focus();
+                  keepFocus(listHeading.current, item);
                 }}
               />
             ))}
@@ -156,7 +159,7 @@ export function RampText({ ramp }: { ramp: TrainingLoad["ramp"] }) {
   if (load === 0) return <p className="muted">{s.noLoad}</p>;
   return (
     <p className={`traffic ${ramp.verdict === "ok" ? "green" : "amber"}`}>
-      {s.rampText[ramp.verdict](load, Math.round(ramp.max_allowed_load))}
+      {s.rampText[rampKey(ramp)](load, Math.round(ramp.max_allowed_load))}
     </p>
   );
 }
@@ -183,15 +186,16 @@ function emptyFields(): WorkoutFieldsValue {
 }
 
 /** The form's values for a stored workout, in this device's time zone (as it was logged). */
-function fieldsOf(workout: Workout): WorkoutFieldsValue {
+function fieldsOf(workout: Workout, locale: Locale): WorkoutFieldsValue {
+  const number = (value: number | null | undefined) => (value == null ? "" : editableNumber(value, locale));
   const start = new Date(workout.started_at);
   return {
     activity: workout.activity,
-    minutes: String(workout.duration_min),
+    minutes: number(workout.duration_min),
     day: localToday(start),
     time: localTime(start),
-    distance: workout.distance_km !== null && workout.distance_km !== undefined ? String(workout.distance_km) : "",
-    avgHr: workout.avg_hr !== null && workout.avg_hr !== undefined ? String(workout.avg_hr) : "",
+    distance: number(workout.distance_km),
+    avgHr: number(workout.avg_hr),
   };
 }
 
@@ -310,6 +314,12 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const [error, setError] = useMessage();
   const [saved, setSaved] = useState(false);
 
+  /** What was wrong may be corrected now: the next check says. */
+  function change(next: WorkoutFieldsValue) {
+    setFields(next);
+    setError(null);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
@@ -343,9 +353,9 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
     <section className="card" aria-labelledby="t-log">
       <h2 id="t-log">{t.training.log}</h2>
       <form onSubmit={submit} aria-label={t.training.log} className="stack">
-        <WorkoutFields value={fields} onChange={setFields} name="activity" />
+        <WorkoutFields value={fields} onChange={change} name="activity" />
         <EffortScale value={effort} onChange={setEffort} name="effort" />
-        <WorkoutNumbers value={fields} onChange={setFields} />
+        <WorkoutNumbers value={fields} onChange={change} />
         <details>
           <summary>{t.training.more}</summary>
           <FeelingScale value={feeling} onChange={setFeeling} name="feeling" />
@@ -453,13 +463,15 @@ function WorkoutItem({
 }: {
   workout: Workout;
   onChanged: () => void;
-  onEdited: () => void;
+  /** `item` is the workout's own element, which goes when the list reloads. */
+  onEdited: (item: Element | null) => void;
 }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [mode, setMode] = useState<Mode>("view");
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
+  const item = useRef<HTMLLIElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const name = s.activityLabel[workout.activity];
@@ -496,7 +508,7 @@ function WorkoutItem({
   }
 
   return (
-    <li className="workout">
+    <li className="workout" ref={item}>
       <div className="workout-row">
         <div>
           <strong>{name}</strong>{" "}
@@ -557,7 +569,7 @@ function WorkoutItem({
           label={t.training.editFor(name, day)}
           onDone={(saved) => {
             setMode("view");
-            if (saved) onEdited(); // the list reloads; this item may move or leave the month
+            if (saved) onEdited(item.current); // the list reloads; this item may move or leave the month
             else refocus.current = true;
           }}
         />
@@ -654,8 +666,8 @@ function EditWorkoutForm({
   onDone: (saved: boolean) => void;
 }) {
   const { api } = useSession();
-  const { t } = useI18n();
-  const [fields, setFields] = useState<WorkoutFieldsValue>(() => fieldsOf(workout));
+  const { t, locale } = useI18n();
+  const [fields, setFields] = useState<WorkoutFieldsValue>(() => fieldsOf(workout, locale));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const form = useRef<HTMLFormElement>(null);
@@ -663,6 +675,11 @@ function EditWorkoutForm({
   useEffect(() => {
     form.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
   }, []);
+
+  function change(next: WorkoutFieldsValue) {
+    setFields(next);
+    setError(null);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -690,8 +707,8 @@ function EditWorkoutForm({
 
   return (
     <form ref={form} onSubmit={submit} aria-label={label} className="drawer stack">
-      <WorkoutFields value={fields} onChange={setFields} name={`activity-${workout.id}`} />
-      <WorkoutNumbers value={fields} onChange={setFields} />
+      <WorkoutFields value={fields} onChange={change} name={`activity-${workout.id}`} />
+      <WorkoutNumbers value={fields} onChange={change} />
       {error && (
         <p role="alert" className="error">
           {error}

@@ -54,6 +54,7 @@ import {
   type WorkoutSourceSummary,
   watchHealthConsent,
 } from "@buddy/api-client";
+import { REFUSAL_MK } from "@buddy/shared";
 import {
   createContext,
   useCallback,
@@ -388,6 +389,7 @@ export function errorMessage(error: unknown, locale: Locale = currentLocale()): 
   if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
+    if (error.reason && Object.hasOwn(REFUSAL_MK, error.reason)) return REFUSAL_MK[error.reason]!;
     const code = SAME_AS[error.code] ?? error.code;
     return Object.hasOwn(errors, code) && errors[code as ErrorCode] ? errors[code as ErrorCode] : errors.unknown;
   }

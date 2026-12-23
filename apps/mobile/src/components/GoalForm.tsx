@@ -1,5 +1,5 @@
 import type { GoalIn } from "@buddy/api-client";
-import { GOAL_LIMITS, goalDateBounds, isoDate, parseAmount } from "@buddy/shared";
+import { GOAL_LIMITS, editableNumber, goalDateBounds, isoDate, parseAmount } from "@buddy/shared";
 import { useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
@@ -43,7 +43,7 @@ export function GoalForm({
   onCreated: () => void;
 }) {
   const { api } = useSession();
-  const { t, num } = useI18n();
+  const { t, locale } = useI18n();
   const f = t.goalForm;
   const [goalType, setGoalType] = useState<GoalType>("general_fitness");
   const [title, setTitle] = useState("");
@@ -71,7 +71,7 @@ export function GoalForm({
   function check(): GoalIn | string[] {
     const problems: string[] = [];
     const range = (label: string, limits: { min: number; max: number }) =>
-      t.profile.range(label, num(limits.min), num(limits.max));
+      t.profile.range(label, editableNumber(limits.min, locale), editableNumber(limits.max, locale)); // "10,000" would be read as 10
     const goal: GoalIn = {
       goal_type: goalType,
       title: title.trim(),

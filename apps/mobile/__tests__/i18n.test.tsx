@@ -140,6 +140,9 @@ describe("Macedonian", () => {
     expect(errorMessage(new ApiError(422, "target_not_above_weight", "To gain weight…"), "mk")).toBe(
       "За зголемување на тежината, целната тежина мора да е над сегашната.",
     );
+    const refused = new ApiError(422, "validation_failed", "Too much energy.", undefined, undefined, "energy_over_portion");
+    expect(errorMessage(refused, "mk")).toMatch(/kJ наместо ккал/);
+    expect(errorMessage(refused, "en")).toBe("Too much energy.");
     expect(errorMessage(new ApiError(500, "something_new", "Boom"), "mk")).toBe("Нешто тргна наопаку. Обиди се повторно.");
     expect(errorMessage(new ApiError(422, "invalid_request", "Bad"), "mk")).toMatch(/Некои податоци не се точни/);
     expect(errorMessage(new ApiError(409, "conflict", "Email already registered."), "en")).toBe("Email already registered.");

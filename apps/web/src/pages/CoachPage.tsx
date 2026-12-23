@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { errorText, useI18n } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { AiConsentCard, findConsent, useConsents } from "./Consent";
@@ -100,7 +101,7 @@ export function CoachPage() {
         const known = new Set(shown.map((turn) => turn.id)); // sent while the page was loading
         return [...page.turns.filter((turn) => !known.has(turn.id)).map(stored), ...shown];
       });
-      if (before && !page.has_more) list.current?.focus(); // the button is gone
+      if (before && !page.has_more) keepFocus(list.current); // the button goes
     } catch (error) {
       setLoadError({ error });
     } finally {
@@ -193,7 +194,7 @@ export function CoachPage() {
     setLoadError(null);
     flagRequest()(null);
     oldest.current = undefined;
-    input.current?.focus();
+    keepFocus(input.current);
   }
 
   const empty = turns.length === 0 && loading !== "first";
@@ -269,7 +270,7 @@ export function CoachPage() {
             showFlag(next);
             doneCount.current += 1;
             setDone({ text: next ? pausedText(next) : "released" });
-            input.current?.focus();
+            keepFocus(input.current);
           }}
         />
       )}
@@ -310,6 +311,8 @@ export function CoachPage() {
   }
 }
 
+const limited = (error: unknown) => error instanceof ApiError && error.code === "too_many_attempts";
+
 /** The user's message and the coach's answer, or why there is none, with "Try again". */
 function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
   const { t, locale } = useI18n();
@@ -339,7 +342,7 @@ function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
           data-testid="turn-unanswered"
           {...(turn.live ? { role: "alert" } : {})}
         >
-          {turn.live && <span className="flag">{t.coach.unreachable}</span>}
+          {turn.live && <span className="flag">{limited(turn.error) ? t.coach.limitReached : t.coach.unreachable}</span>}
           <p>{turn.state === "failed" ? errorText(turn.error, locale) : t.coach.unanswered}</p>
           <button type="button" className="secondary small-button" disabled={!retry} onClick={() => retry?.()}>
             {t.tryAgain}

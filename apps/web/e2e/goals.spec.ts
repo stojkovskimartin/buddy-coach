@@ -11,6 +11,27 @@ function inDays(days: number): string {
   return day.toISOString().slice(0, 10);
 }
 
+test("keeps a distance typed with a decimal comma, and refuses an unclear one", async ({ page }) => {
+  await newAthlete(page, "goal-comma");
+  await page.evaluate(() => localStorage.setItem("buddy-locale", "mk"));
+  await page.reload();
+  const card = page.getByRole("region", { name: "Твоите цели" });
+  await card.getByRole("button", { name: "Нова цел" }).click();
+  const form = card.getByRole("form", { name: "Нова цел" });
+  await form.getByLabel("Вид").selectOption("endurance_event");
+  await form.getByLabel("Наслов").fill("Полумаратон");
+  await form.getByLabel("Целен датум").fill(inDays(60));
+  const distance = form.getByLabel("Растојание (км)");
+  await distance.pressSequentially("21,1,5");
+  await form.getByRole("button", { name: "Додади цел" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Растојание (км): внеси од 0,1 до 10000.");
+  await distance.fill("");
+  await distance.pressSequentially("21,1");
+  await form.getByRole("button", { name: "Додади цел" }).click();
+  await card.getByRole("button", { name: "Измени ја целта „Полумаратон“" }).click();
+  await expect(card.getByLabel("Растојание (км)")).toHaveValue("21,1");
+});
+
 test("adds goals, marks one achieved, abandons one and reactivates the first", async ({ page }) => {
   await newAthlete(page, "goals");
   const card = page.getByRole("region", { name: "Your goals" });

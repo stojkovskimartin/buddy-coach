@@ -272,6 +272,41 @@ async def test_recent_foods_are_the_last_different_ones(client: httpx.AsyncClien
     ]
     assert (recent[0]["grams"], recent[1]["barcode"]) == (100, SKYR["barcode"])
 
+    # The same name typed in: shown once, as it was last added.
+    await _add(client, headers, name="skyr", grams=90)
+    recent = (await client.get("/api/v1/meals/recent", headers=headers)).json()
+    names = [f["name"].casefold() for f in recent]
+    assert (names[0], names.count("skyr"), recent[0]["grams"]) == ("skyr", 1, 90)
+
+
+@pytest.mark.parametrize(
+    ("values", "reason"),
+    [
+        ({"grams": 100, "kcal": 1600}, "energy_over_portion"),
+        ({"grams": 50, "kcal": 200, "protein_g": 30, "carbs_g": 30}, "macros_over_portion"),
+        ({"grams": 5000, "kcal": 10001}, "energy_over_limit"),
+        ({"grams": 5000, "kcal": 20, "fat_g": 9999}, "macros_over_portion"),
+    ],
+)
+async def test_a_refused_food_names_the_rule_under_the_general_code(
+    client: httpx.AsyncClient, values: dict[str, float], reason: str
+) -> None:
+    headers = await _athlete(client)
+    food = {"meal": "lunch", "name": "Bar", "protein_g": 0, "carbs_g": 0, "fat_g": 0, **values}
+    refused = await client.post(URL, json=food, headers=headers)
+    # The code an installed app knows stays; one that knows the reason says it.
+    assert (refused.status_code, refused.json()["code"]) == (422, "validation_failed")
+    assert refused.json()["reason"] == reason
+
+
+async def test_correcting_a_food_to_a_huge_portion_names_the_limit(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    entry = await _add(client, headers, name="Oil", grams=100, kcal=900)
+    refused = await client.patch(f"{URL}/{entry['id']}", json={"grams": 5000}, headers=headers)
+    assert (refused.status_code, refused.json()["reason"]) == (422, "energy_over_limit")
+
 
 @pytest.mark.parametrize(
     ("method", "path"),

@@ -682,6 +682,14 @@ describe("BuddyClient", () => {
     });
   });
 
+  it("passes on which rule refused an entry", async () => {
+    const api = fakeApi({
+      "POST /api/v1/auth/login": () => json(422, { code: "validation_failed", detail: "No.", reason: "under_age" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(), fetch: api.fetch });
+    await expect(client.login("a@b.ch", "pw")).rejects.toMatchObject({ code: "validation_failed", reason: "under_age" });
+  });
+
   it("reads consents and sets one by purpose", async () => {
     const api = fakeApi({
       "GET /api/v1/privacy/consents": () => json(200, { consents: [], ai_recipient: "Anthropic (USA)" }),

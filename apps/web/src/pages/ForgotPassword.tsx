@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { failure, useI18n, useMessage } from "../i18n";
 import { useSession } from "../lib/session";
 import {
+  addressFailure,
   CodeField,
   PasswordField,
   RESEND_WAIT_SECONDS,
@@ -46,7 +47,7 @@ export function ForgotPassword({
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
-      setError(failure(e));
+      setError(addressFailure(e));
     } finally {
       setBusy(false);
     }

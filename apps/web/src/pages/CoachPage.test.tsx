@@ -234,8 +234,9 @@ describe("the coach page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts.");
     await userEvent.click(screen.getByRole("radio", { name: /Македонски/ }));
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Тренерот не е достапен");
+    expect(alert).toHaveTextContent("Достигнато е ограничувањето за пораки"); // the coach is there
     expect(alert).not.toHaveTextContent("Too many");
+    expect(alert).not.toHaveTextContent("Тренерот не е достапен");
     expect(screen.getByRole("heading", { name: "Денес" })).toBeInTheDocument();
     expect(screen.getByText("Исхрана")).toBeInTheDocument();
     expect(screen.getByText("answer 1")).toHaveAttribute("lang", "en"); // the message itself stays
@@ -298,6 +299,7 @@ describe("the coach page", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(releaseRedFlag).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "A doctor has checked this – continue" })).toHaveFocus();
 
     await userEvent.click(screen.getByRole("button", { name: RELEASE }));
     await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));

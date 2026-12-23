@@ -34,6 +34,7 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   const mine = page.getByTestId("turn-you");
   const answers = page.getByTestId("turn-coach");
   await message.fill("How much protein do I need?");
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled(); // Enter does nothing before
   await message.press("Enter");
   await expect(answers).toHaveCount(1);
   await message.fill("And on Sundays?");

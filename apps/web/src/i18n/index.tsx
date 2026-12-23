@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from "@buddy/api-client";
-import { SHARED_TEXT, pickLocale, type Locale, type SharedText } from "@buddy/shared";
+import { REFUSAL_MK, SHARED_TEXT, pickLocale, type Locale, type SharedText } from "@buddy/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { MESSAGES, type Messages } from "./messages";
@@ -109,7 +109,8 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
 
 /**
  * The text to show for a failure. English shows the server's own message. Other languages
- * translate by the problem's code and never show the English text. A request that reached no server
+ * translate by the problem's reason or code and never show the English text. A limit says how long
+ * to wait. A request that reached no server
  * has its own text in every language, never the browser's ("Failed to fetch").
  */
 export function errorText(error: unknown, locale: Locale = current): string {
@@ -117,8 +118,12 @@ export function errorText(error: unknown, locale: Locale = current): string {
   if (error instanceof LocalizedError) return error.pick(textsIn(locale));
   if (error instanceof NetworkError) return errors.network;
   if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
+  if (error instanceof ApiError && error.code === "too_many_attempts" && error.retryAfter) {
+    return MESSAGES[locale].tooManyAttempts(error.retryAfter);
+  }
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
+    if (error.reason && Object.hasOwn(REFUSAL_MK, error.reason)) return REFUSAL_MK[error.reason]!;
     const code = SAME_AS[error.code] ?? error.code;
     return Object.hasOwn(errors, code) && errors[code as ErrorCode] ? errors[code as ErrorCode] : errors.unknown;
   }

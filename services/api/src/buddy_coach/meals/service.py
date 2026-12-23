@@ -13,7 +13,6 @@ from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError, ValidationFailedError
 from buddy_coach.meals.domain import (
-    MAX_KCAL,
     FoodSource,
     check_day,
     check_plausible,
@@ -67,7 +66,9 @@ class MealService:
         today = local_date(now, timezone)
         eaten_at = data.eaten_at or now
         if eaten_at > now + FUTURE_TOLERANCE:
-            raise ValidationFailedError("A meal cannot be eaten in the future.")
+            raise ValidationFailedError(
+                "A meal cannot be eaten in the future.", reason="food_in_future"
+            )
         # A clock running ahead shortly before midnight still means today.
         day = data.day or min(local_date(eaten_at, timezone), today)
         check_day(day, today)
@@ -99,8 +100,6 @@ class MealService:
                 changes.setdefault(name, scale(getattr(entry, name), entry.grams, edit.grams))
         for name, value in changes.items():
             setattr(entry, name, value)
-        if entry.kcal > MAX_KCAL:
-            raise ValidationFailedError(f"At most {MAX_KCAL:.0f} kcal per entry.")
         check_plausible(entry.grams, entry.kcal, entry.protein_g, entry.carbs_g, entry.fat_g)
         await self._session.commit()
         return entry
@@ -117,11 +116,12 @@ class MealService:
         return entry
 
     async def recent(self, user_id: uuid.UUID) -> list[MealEntryOut]:
-        """The last different foods, each as it was last added, newest first."""
+        """The last different foods, each as it was last added, newest first. One per name, also
+        when it came from two sources: the apps show the name and the grams only."""
         since = await self.today(user_id) - timedelta(days=RECENT_DAYS)
-        foods: dict[tuple[str, FoodSource, str | None], MealEntry] = {}
+        foods: dict[str, MealEntry] = {}
         for entry in await self._repo.latest(user_id, since, RECENT_ENTRIES):
-            foods.setdefault((entry.name.casefold(), entry.source, entry.barcode), entry)
+            foods.setdefault(entry.name.casefold(), entry)
         return [MealEntryOut.model_validate(e) for e in list(foods.values())[:RECENT_FOODS]]
 
     async def day(self, user_id: uuid.UUID, day: date) -> MealDayOut:

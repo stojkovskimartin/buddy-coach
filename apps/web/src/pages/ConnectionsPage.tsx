@@ -12,6 +12,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { QrCode } from "./QrCode";
 
@@ -29,6 +30,8 @@ const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 const PHONE_APP_URL = "buddycoach://";
 
 const MAX_FIT_BYTES = 10 * 1024 * 1024;
+
+const accountId = (provider: IntegrationProvider) => `account-${provider}`;
 
 function when(iso: string, locale: Locale): string {
   return formatDateTime(new Date(iso), locale);
@@ -146,6 +149,7 @@ export function ConnectionsPage() {
         setMessage(({ s }) => `${s.syncText(synced, DATA[provider])}.`);
       } else await api.disconnectIntegration(provider);
       await load();
+      if (action === "disconnect") keepFocus(document.getElementById(accountId(provider))); // its button is gone
     } catch (e) {
       setError(failure(e));
       await load(); // a failed sync changes the status
@@ -296,7 +300,7 @@ function Account({
   const status = a.available || linked ? s.connectionStatusLabel[a.status] : t.connections.notSetUp;
   return (
     <li className="account">
-      <div className="account-head">
+      <div className="account-head" id={accountId(a.provider)} tabIndex={-1}>
         <strong>{name}</strong>
         <span className={`badge ${a.available || linked ? a.status : "not_connected"}`}>{status}</span>
       </div>
