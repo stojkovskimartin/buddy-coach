@@ -490,6 +490,40 @@ describe("switching the language", () => {
     expect(within(weight).getByRole("alert")).toHaveTextContent("Внеси тежина помеѓу 30 и 300 кг.");
   });
 
+  it.each([
+    ["provider_error", MESSAGES.en.recognition.failed, MESSAGES.mk.recognition.failed],
+    ["recognition_busy", MESSAGES.en.recognition.busy, MESSAGES.mk.recognition.busy],
+    ["recognition_unavailable", MESSAGES.en.recognition.unavailable, MESSAGES.mk.recognition.unavailable],
+    ["internal_error", "Broken.", MESSAGES.mk.errors.unknown],
+  ])("shows a failed food recognition (%s) in the new language, without asking again", async (code, en, mk) => {
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    const recognisePhoto = vi.fn(async () => Promise.reject(new ApiError(500, code, "Broken.")));
+    const client = api({
+      listPhotos: vi.fn(async () => [
+        { id: "p1", kind: "meal" as const, day: "2026-11-20", width: 1280, height: 960, created_at: "x" },
+      ]),
+      photoImage: vi.fn(async () => new Blob(["jpeg"])),
+      recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: "none: a model on this server" })),
+      getConsents: vi.fn(async () => ({
+        consents: (["health_data", "food_photos_ai"] as const).map((purpose) => ({
+          purpose,
+          granted: true,
+          current: true,
+          changed_at: null,
+        })),
+        ai_recipient: "",
+      })),
+      recognisePhoto,
+    });
+    renderIn("/food", client, true);
+    await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en);
+    await userEvent.click(screen.getAllByRole("radio", { name: "Македонски" })[0]!);
+    expect(screen.getByRole("alert")).toHaveTextContent(mk);
+    expect(recognisePhoto).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the unreachable server in Macedonian", async () => {
     window.history.pushState({}, "", "/");
     render(<App api={api({ restoreSession: vi.fn(async () => "unavailable" as const) })} locale="mk" />);
