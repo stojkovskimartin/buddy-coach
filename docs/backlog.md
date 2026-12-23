@@ -6,7 +6,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | --- | --- | --- |
 | Scheduled cleanup of expired and revoked refresh tokens | PR #2 review | Milestone 2 |
 | CI workflow running every PR on a clean checkout | PR #1, #2 review | PR #6 |
-| Store and send coach chat history (endpoint is single-turn) | PR #4 review | Milestone 2 |
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
 | Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
 | Safety Guard dose-pattern edge cases: dose after a semicolon ("Take vitamin D; 5000 IU daily"), alternatives ("5000 or 10000 IU"), space-grouped numbers read as one ("Session 3 200 mg" = 3200 mg, safe side). Replace with the AI safety classifier | #7 re-review round 4 | Milestone 3 |
@@ -26,10 +25,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Direct accounts: webhooks and background sync, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
 | Photos: S3-compatible storage with pre-signed URLs, one avatar per user enforced in the database (the per-user quota is done: #65) | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
-| Coach: router keywords in Macedonian (Macedonian questions go to the Head Coach); a native speaker reviews the Macedonian safety patterns and replies | #54 review | With the Macedonian UI |
-| Safety Guard: dose patterns are slow on very long runs of digits (5,000 digits take seconds; already so before #54); cap the checked length or bound the number patterns | #54 review | Before public launch |
 | Macedonian: the reasons under today's food targets come from the server in English; send codes and translate them in the apps. Product names from Open Food Facts stay as the database has them | #55 | With the target engine's next change |
-| Web: a coach reply that failed and a failed food recognition keep the language they were shown in (the other error and status messages follow a switch, #79) | #79 | When it bites |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
@@ -58,3 +54,11 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
 | Web: date and time fields (`<input type="date">`) show the browser's own language and order, not the app's (e.g. 12/22/2026 in an English-US browser); an own date field would change that | #84 | When it bites |
 | Macedonian: the short month and weekday names (`format.ts`: "сеп", "ное", "вто") are plain three-letter forms; a native speaker confirms them or prefers "септ.", "ноем." | #84 review | With the native review |
+| Coach: a native speaker reviews the Macedonian safety patterns and replies and the router keywords; keywords for Macedonian in Latin letters ("kolku proteini") | #54 review, #85 | Before beta |
+| Phone: the coach shows the newest 30 stored exchanges; "Load earlier", "Try again" under the same id, day separators and deleting the conversation are on the web only | #85 | Next phone task |
+| Coach: a message sent again from another tab while the first request still runs asks the model twice (one answer is stored); a reload during an answer shows "not answered" until the next load | #85 | When it bites |
+| Web: a failed food recognition keeps the language it was shown in (the other error and status messages follow a switch) | #79 | When it bites |
+| Coach: the message limits use fixed windows, so in a night over midnight up to twice the daily limit fits; with many new red flags on top, more than the 500 exchanges kept could push a flag in force out (it is a user's own flag, and each of those messages raises a new one) | #85 review | When it bites |
+| Coach: chest pain and breathlessness in words no pattern knows (the patterns cover the common ones, also "an elephant on my chest", "Ich bekomme keine Luft"); the AI classifier above is the real answer | #85 review | Milestone 3 |
+| Coach: "my daughter has chest pain" pauses the coach for the user too until the button is used (only "My mother fainted yesterday." with nothing more, in English, raises no flag) | #85 review | When it bites |
+| Coach: up to 500 unanswered messages of 2,000 characters in one day are checked again with every message (about a second of CPU); store the guard's verdict with the message | #85 review | When it bites |

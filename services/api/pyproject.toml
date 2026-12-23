@@ -52,10 +52,17 @@ ignore = ["B008"]  # FastAPI uses function calls in default args (Depends)
 "tests/**" = ["S101", "S105", "S106"]
 "alembic/**" = ["N999"]
 # Macedonian text is Cyrillic on purpose, so look-alike letters are expected there.
+"src/buddy_coach/coach/chest_pain.py" = ["RUF001"]
+"src/buddy_coach/coach/follow_up.py" = ["RUF001"]
+"src/buddy_coach/coach/patterns.py" = ["RUF001", "RUF003"]
+"src/buddy_coach/coach/routing.py" = ["RUF001"]
 "src/buddy_coach/coach/safety.py" = ["RUF001", "RUF003"]
 "src/buddy_coach/identity/mails.py" = ["RUF001"]
 "tests/agents/test_safety_macedonian.py" = ["RUF001", "RUF003"]
 "tests/agents/test_orchestrator.py" = ["RUF001", "RUF003"]
+"tests/agents/test_conversation.py" = ["RUF001"]
+"tests/agents/test_chest_pain.py" = ["RUF001"]
+"tests/integration/test_coach_conversation_api.py" = ["RUF001"]
 
 [tool.mypy]
 strict = true

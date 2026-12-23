@@ -1,6 +1,6 @@
 # ADR-0003: Coach agent network with explicit limits
 
-- Status: accepted
+- Status: accepted; what the model receives of the conversation: ADR-0021
 - Date: 2026-11-18
 
 ## Context

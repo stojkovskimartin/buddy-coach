@@ -15,6 +15,7 @@ import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 export function Button({
   label,
   accessibilityLabel,
+  accessibilityHint,
   onPress,
   disabled,
   busy,
@@ -23,6 +24,8 @@ export function Button({
   label: string;
   /** Spoken name when the visible label needs context, e.g. "Abandon Zurich Marathon". */
   accessibilityLabel?: string;
+  /** Read after the label, e.g. the question a "Yes" answers. */
+  accessibilityHint?: string;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
@@ -34,6 +37,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!inactive, busy: !!busy }}
       disabled={inactive}
       onPress={onPress}

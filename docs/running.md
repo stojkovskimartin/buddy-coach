@@ -157,6 +157,8 @@ The server runs `encrypt-photos` on every deploy and the others every night
 
 - `purge-photos` removes meal photos past `BUDDY_MEAL_PHOTO_RETENTION_DAYS` for every user
   (the API also removes a user's expired meal photos on their next upload).
+- `purge-coach` removes messages to the coach and their answers past
+  `BUDDY_COACH_RETENTION_DAYS` for every user.
 - `sweep-photo-folders` removes photo folders whose account no longer exists.
 - `sweep-orphans` deletes rows of every table with a `user_id` column whose account no longer
   exists (a request still running while the account was deleted); it prints the count per table.
@@ -351,6 +353,7 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_MEDIA_KEY_PREVIOUS`, `BUDDY_MEDIA_KEY_PREVIOUS_ID` | – | the key before a rotation and its id, only read; set together, until `rotate-media-key` says nothing needs it |
 | `BUDDY_MEDIA_READ_PLAINTEXT` | `true` | read photo files stored as plain JPEGs before encryption; set `false` once `encrypt-photos` reports `0 encrypted` (a plain file is then refused, 500 `photo_unreadable`) |
 | `BUDDY_MEAL_PHOTO_RETENTION_DAYS` | 90 | meal photos older than this are removed; food entries stay |
+| `BUDDY_COACH_RETENTION_DAYS` | 90 | messages to the coach and their answers older than this are hidden and deleted; the privacy notice says 90 days, so change both |
 | `BUDDY_INTEGRATIONS_KEY` | – | Fernet key that encrypts connected accounts' tokens; needed for any direct account (see "Connect a Withings account") |
 | `BUDDY_OAUTH_REDIRECT_URL` | `http://localhost:5173/connections/callback` | where providers send the browser back; https in production |
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |

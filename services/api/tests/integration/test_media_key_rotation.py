@@ -29,6 +29,7 @@ from tests.support import (
     DEFAULT_PASSWORD,
     PRODUCTION_MEDIA_KEY,
     ApiClient,
+    allow_ai_coach,
     enable_totp,
     mailbox,
     make_settings,
@@ -351,6 +352,86 @@ async def test_a_file_under_the_current_id_but_the_previous_key_is_not_already_d
     assert await _app_code_works(app, server(new_key), secret)
 
 
+async def _codes_by_key(app: FastAPI) -> dict[int, int]:
+    async with app.state.db.engine.connect() as conn:
+        rows = await conn.execute(
+            text("SELECT key_id, count(*) FROM identity_recovery_codes GROUP BY key_id")
+        )
+        return {row[0]: row[1] for row in rows}
+
+
+async def test_relabelling_one_accounts_codes_leaves_the_others_alone(
+    app: FastAPI, server: Server, job: Callable[..., Any]
+) -> None:
+    """The new key got the old one's id. Only the account from before has mislabelled codes; the
+    codes another account made with the new key are right and must survive the clean-up."""
+    both = {
+        **SWAPPED,
+        "media_key_previous": DEV_MEDIA_KEY,
+        "media_key_previous_id": 2,
+    }
+    old = server(BEFORE)
+    _, old_codes = await enable_totp(old, await register_and_login(old))
+    during = server(both)
+    other = await register_and_login(during, "other@example.com")
+    _, new_codes = await enable_totp(during, other)
+
+    report, ok = await job("rotate-media-key", both)
+    assert ok
+    assert "1 current key, 1 previous key, 0 missing key" in report
+    assert await _codes_by_key(app) == {1: 10, 2: 10}
+
+    assert await job("drop-old-recovery-codes", both) == ("10 removed, 0 account(s) skipped", True)
+    login = await _login(during, "recovery_code", new_codes[0], "other@example.com")
+    assert login.status_code == 200
+    assert (await _login(during, "recovery_code", old_codes[0])).status_code == 400
+
+
+async def test_codes_renewed_before_the_job_keep_the_new_keys_id(
+    app: FastAPI, server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    secret, _ = await enable_totp(old, headers)
+    async with app.state.db.engine.begin() as conn:  # this step's code may be used again
+        await conn.execute(text("UPDATE identity_totp SET last_used_step = NULL"))
+    renewed = await server(DURING).post(
+        "/api/v1/users/me/mfa/recovery-codes",
+        json={"password": DEFAULT_PASSWORD, "code": totp_code(secret)},
+        headers=headers,
+    )
+    assert renewed.status_code == 200, renewed.text
+
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert "authenticator secrets: 1 resealed" in report
+    assert "Nothing needs the previous key any more" in report
+    assert await _codes_by_key(app) == {2: 10}
+
+
+async def test_the_command_exits_with_1_when_only_the_id_is_wrong(
+    app: FastAPI,
+    server: Server,
+    database_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    new = server(AFTER)
+    await enable_totp(new, await register_and_login(new))
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM identity_recovery_codes"))  # only the secret is left
+    settings = make_settings(database_url=database_url, media_dir=str(tmp_path), **SWAPPED)
+    monkeypatch.setattr(maintenance, "get_settings", lambda: settings)
+    monkeypatch.setattr("sys.argv", ["maintenance", "rotate-media-key"])
+    with pytest.raises(SystemExit) as exit_info:
+        await asyncio.to_thread(maintenance.main)
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "0 unreadable, 1 wrong id" in out
+    assert "0 missing key" in out
+
+
 async def test_codes_are_not_dropped_before_the_app_secret_is_resealed(
     server: Server, job: Callable[..., Any]
 ) -> None:
@@ -426,6 +507,7 @@ async def test_one_unreadable_photo_is_a_problem(
     assert not ok
     assert "PROBLEM" in report
     assert "Apart from the unreadable photo files, nothing needs a previous key" in report
+    assert "may need a key that is not configured" in report
     await enable_totp(server(BEFORE), await register_and_login(server(BEFORE), "b@example.com"))
     report, ok = await job("rotate-media-key", DURING)
     assert not ok
@@ -510,3 +592,94 @@ async def test_a_new_enrolment_during_the_job_is_not_overwritten(
         factor = await IdentityRepository(own).get_totp(user_id)
         assert factor is not None
         assert unseal(keys, factor.secret_sealed, user_id.bytes) == b"NEWERSECRET"
+
+
+async def _chat(client: httpx.AsyncClient, headers: dict[str, str], message: str) -> None:
+    sent = await client.post("/api/v1/coach/chat", json={"message": message}, headers=headers)
+    assert sent.status_code == 200, sent.text
+
+
+async def _said(client: httpx.AsyncClient, headers: dict[str, str]) -> list[str]:
+    page = (await client.get("/api/v1/coach/conversation", headers=headers)).json()
+    return [turn["message"] for turn in page["turns"]]
+
+
+async def test_conversations_with_the_coach_are_rotated(
+    app: FastAPI, server: Server, job: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(maintenance.ConversationService.reseal, "__defaults__", (2,))  # batches
+    old = server(BEFORE)
+    ana = await register_and_login(old)
+    ben = await register_and_login(old, "ben@example.com")
+    for headers in (ana, ben):
+        await allow_ai_coach(old, headers)
+    for i in range(4):
+        await _chat(old, ana, f"question {i}")
+    await _chat(old, ana, "my chest hurts")
+    await _chat(old, ben, "Ben's question")
+    async with app.state.db.engine.begin() as conn:  # one the coach could not answer
+        await conn.execute(
+            text(
+                "UPDATE coach_turns SET agent = NULL, replied_at = NULL, reply_sealed = NULL "
+                "WHERE position = 2"
+            )
+        )
+    all_said = [*(f"question {i}" for i in range(4)), "my chest hurts"]
+    during = server(DURING)
+    assert await _said(during, ana) == all_said
+    await _chat(during, ben, "after the change")
+
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    counts = "exchanges with the coach: {}, 0 unreadable, 0 wrong id"
+    assert counts.format("6 resealed, 1 already") in report
+    assert "Nothing needs the previous key any more" in report
+    report, ok = await job("rotate-media-key", DURING)
+    assert ok
+    assert counts.format("0 resealed, 7 already") in report
+
+    new = server(AFTER)
+    assert await _said(new, ana) == all_said
+    assert await _said(new, ben) == ["Ben's question", "after the change"]
+    page = (await new.get("/api/v1/coach/conversation", headers=ana)).json()
+    assert page["flag"]["safety_category"] == "emergency"
+    assert page["turns"][1]["reply"] is None
+    report, ok = await job("rotate-media-key", AFTER)
+    assert ok
+    assert "Everything is under the current key" in report
+
+
+async def test_a_key_removed_before_the_conversations_were_rotated_is_a_problem(
+    server: Server, job: Callable[..., Any]
+) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    await allow_ai_coach(old, headers)
+    await _chat(old, headers, "hello")
+
+    report, ok = await job("rotate-media-key", AFTER)
+    assert not ok
+    assert "exchanges with the coach: 0 resealed, 0 already, 1 unreadable" in report
+    assert "PROBLEM" in report
+    assert report.endswith("Remove no key until this is solved.")
+
+    assert (await job("rotate-media-key", DURING))[1]  # nothing was lost
+    assert await _said(server(AFTER), headers) == ["hello"]
+
+
+async def test_an_answer_stored_during_the_rotation_is_kept(app: FastAPI, server: Server) -> None:
+    old = server(BEFORE)
+    headers = await register_and_login(old)
+    await allow_ai_coach(old, headers)
+    await _chat(old, headers, "hello")
+    settings = make_settings(**DURING)
+    async with app.state.db.session_factory() as answering, app.state.db.session_factory() as own:
+        await answering.execute(text("UPDATE coach_turns SET language = 'de'"))  # holds the row
+        service = maintenance.ConversationService(own, settings, now=maintenance.get_clock())
+        job = asyncio.create_task(service.reseal())
+        done, _ = await asyncio.wait({job}, timeout=1)
+        assert not done  # waits for the row
+        await answering.commit()
+        assert await job == {"resealed": 1}
+    page = (await server(AFTER).get("/api/v1/coach/conversation", headers=headers)).json()
+    assert [(t["message"], t["language"]) for t in page["turns"]] == [("hello", "de")]

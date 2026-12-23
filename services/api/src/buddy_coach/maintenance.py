@@ -5,6 +5,8 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
 
 - ``purge-photos`` removes meal photos past ``BUDDY_MEAL_PHOTO_RETENTION_DAYS`` for every user
   (nightly).
+- ``purge-coach`` removes messages to the coach and their answers past
+  ``BUDDY_COACH_RETENTION_DAYS`` for every user (nightly).
 - ``sweep-photo-folders`` removes photo folders whose account no longer exists (a failed folder
   removal or an upload in flight while the account was deleted) (nightly).
 - ``sweep-orphans`` deletes rows of every table with a ``user_id`` column whose account no longer
@@ -16,9 +18,9 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
 - ``encrypt-photos`` brings every photo file to the current media key: encrypts files stored
   before encryption at rest (ADR-0013) and re-encrypts those of the previous key;
   run by every deploy, safe to repeat; exits with 1 when a file opens with no configured key.
-- ``rotate-media-key`` does the same, re-seals the authenticator secrets too, and says whether
-  anything still needs the previous key (ADR-0020). Safe to repeat; exits with 1 when something
-  opens with no configured key.
+- ``rotate-media-key`` does the same, re-seals the authenticator secrets and the
+  conversations with the coach too, and says whether anything still needs the previous key
+  (ADR-0020). Safe to repeat; exits with 1 when something opens with no configured key.
 - ``drop-old-recovery-codes`` deletes the recovery codes made with the previous media key, to
   finish a rotation without waiting for their owners (docs/hosting.md). Skips accounts whose
   authenticator secret is not under the current key yet, and exits with 1 then.
@@ -41,6 +43,7 @@ from functools import partial
 
 from sqlalchemy import Table, delete, exists, select, tuple_
 
+from buddy_coach.coach.service import ConversationService
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
@@ -60,6 +63,7 @@ logger = logging.getLogger(__name__)
 
 COMMANDS = (
     "purge-photos",
+    "purge-coach",
     "sweep-photo-folders",
     "sweep-orphans",
     "purge-unverified",
@@ -75,8 +79,8 @@ KEY_PROBLEM = (
     'changed, put it back, and remove no key (docs/hosting.md, "Changing the media key", step 4).'
 )
 ID_PROBLEM = (
-    "PROBLEM: authenticator secrets open with the current key but name another id. Put the right "
-    "BUDDY_MEDIA_KEY_ID back; they were left as they are "
+    "PROBLEM: authenticator secrets or conversations with the coach open with the current key but "
+    "name another id. Put the right BUDDY_MEDIA_KEY_ID back; they were left as they are "
     '(docs/hosting.md, "Changing the media key", step 4).'
 )
 
@@ -94,6 +98,12 @@ async def purge_meal_photos(
             meal_retention_days=settings.meal_photo_retention_days,
         )
         return await service.purge_expired_meals()
+
+
+async def purge_coach_messages(settings: Settings, database: Database, now: Clock) -> int:
+    """Remove every user's exchanges with the coach past the retention period; returns how many."""
+    async with database.session_factory() as session:
+        return await ConversationService(session, settings, now=now).purge_expired()
 
 
 async def sweep_photo_folders(settings: Settings, database: Database, storage: PhotoStorage) -> int:
@@ -222,15 +232,17 @@ def _per_outcome(counts: Counter[str], outcomes: tuple[str, ...]) -> str:
 async def rotate_media_key(
     settings: Settings, database: Database, storage: EncryptedPhotoStorage
 ) -> tuple[str, bool]:
-    """Bring photo files and authenticator secrets to the current media key; recovery codes are
-    HMACs and stay under the key they were made with. Returns the report, whose last line says
-    whether the previous key is still needed, and False when something opens with no configured
-    key (a key removed too early, or a damaged photo) or the current id is wrong."""
+    """Bring photo files, authenticator secrets and conversations with the coach to the current
+    media key; recovery codes are HMACs and stay under the key they were made with. Returns the
+    report, whose last line says whether the previous key is still needed, and False
+    when something opens with no configured key (a key removed too early, or a damaged photo) or
+    the current id is wrong."""
     photos = await encrypt_photos(settings, database, storage)
     async with database.session_factory() as session:
         accounts = IdentityService(session, settings, InProcessEventBus())
         secrets = await accounts.reseal_totp_secrets()
         codes = await accounts.recovery_code_accounts()
+        turns = await ConversationService(session, settings, now=get_clock()).reseal()
     current, previous = settings.media_key_id, settings.media_key_previous_id
     under_previous = codes.get(previous, 0) if previous is not None else 0
     keyless = sum(n for key_id, n in codes.items() if key_id not in {current, previous})
@@ -239,25 +251,30 @@ async def rotate_media_key(
         "authenticator secrets: "
         + _per_outcome(secrets, ("resealed", "already", "unreadable"))
         + f", {secrets['wrong_id']} wrong id",
+        "exchanges with the coach: "
+        + _per_outcome(turns, ("resealed", "already", "unreadable"))
+        + f", {turns['wrong_id']} wrong id",
         f"accounts with recovery codes: {codes.get(current, 0)} current key, "
         f"{under_previous} previous key, {keyless} missing key",
     ]
-    unexplained = secrets["unreadable"] or keyless
+    unexplained = secrets["unreadable"] or turns["unreadable"] or keyless
+    wrong_id = secrets["wrong_id"] or turns["wrong_id"]
     if photos["unreadable"] or unexplained:
         lines.append(KEY_PROBLEM)
-    if secrets["wrong_id"]:
+    if wrong_id:
         lines.append(ID_PROBLEM)
     if under_previous:
         lines.append(
             f"The previous key is STILL NEEDED: recovery codes of {under_previous} account(s). "
             "Keep BUDDY_MEDIA_KEY_PREVIOUS."
         )
-    elif unexplained or secrets["wrong_id"]:
+    elif unexplained or wrong_id:
         lines.append("Remove no key until this is solved.")
     elif photos["unreadable"]:
         lines.append(
-            "Apart from the unreadable photo files, nothing needs a previous key. Remove no key "
-            "until they are confirmed damaged (step 4)."
+            "Apart from the unreadable photo files, nothing needs a previous key. They "
+            "may need a key that is not configured: remove no key until every key ever used has "
+            "been tried and they are confirmed damaged (step 4)."
         )
     elif previous is None:
         lines.append("Everything is under the current key; no previous key is configured.")
@@ -266,7 +283,7 @@ async def rotate_media_key(
             "Nothing needs the previous key any more: remove BUDDY_MEDIA_KEY_PREVIOUS and "
             "BUDDY_MEDIA_KEY_PREVIOUS_ID."
         )
-    ok = not (photos["unreadable"] or unexplained or secrets["wrong_id"])
+    ok = not (photos["unreadable"] or unexplained or wrong_id)
     return "\n  ".join(lines), ok
 
 
@@ -281,6 +298,9 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
 
     async def purge() -> str:
         return f"{await purge_meal_photos(settings, database, storage, get_clock())} removed"
+
+    async def coach() -> str:
+        return f"{await purge_coach_messages(settings, database, get_clock())} removed"
 
     async def sweep() -> str:
         return f"{await sweep_photo_folders(settings, database, storage)} removed"
@@ -318,6 +338,7 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
 
     jobs: dict[str, Callable[[], Awaitable[str]]] = {
         "purge-photos": purge,
+        "purge-coach": coach,
         "sweep-photo-folders": sweep,
         "sweep-orphans": orphans,
         "purge-unverified": unverified,

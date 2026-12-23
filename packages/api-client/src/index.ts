@@ -20,6 +20,11 @@ export type GoalIn = Schemas["GoalIn"];
 export type GoalUpdate = Schemas["GoalUpdate"];
 export type Goal = Schemas["GoalOut"];
 export type ChatReply = Schemas["ChatReply"];
+/** One stored exchange with the coach; `reply` is null when the coach could not answer. */
+export type CoachTurn = Schemas["CoachTurnOut"];
+export type Conversation = Schemas["ConversationOut"];
+/** A red flag in force: the coach pauses until `releaseRedFlag` or for a day. */
+export type RedFlag = Schemas["RedFlagOut"];
 export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
 export type Readiness = Schemas["ReadinessOut"];
@@ -220,6 +225,27 @@ type RefreshOutcome = "refreshed" | "expired" | "unavailable";
  * reached or failed). */
 export type SessionRestore = "active" | "none" | "unavailable";
 
+/** An id for a new message to the coach (a version 4 UUID). It only has to be unique among one
+ * user's messages, so where `crypto.randomUUID` is missing (React Native, plain http)
+ * `Math.random` is enough. */
+export function newMessageId(): string {
+  const web = globalThis.crypto as Crypto | undefined;
+  if (typeof web?.randomUUID === "function") return web.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+}
+
+/**
+ * The version of each consent text the web and the phone app show. It is sent when the user agrees,
+ * as proof of what was agreed to; the server refuses any other than its own current version (409
+ * `consent_text_outdated`). Change it together with the texts in both apps, and with
+ * `CURRENT_VERSIONS` in services/api/src/buddy_coach/consent/domain.py.
+ */
+export const CONSENT_TEXT_VERSIONS: Record<ConsentPurpose, number> = {
+  health_data: 1,
+  ai_coach: 2,
+  food_photos_ai: 1,
+};
+
 /** The raw typed client plus convenience methods for the main flows. */
 export class BuddyClient {
   readonly raw: Client<paths>;
@@ -250,7 +276,13 @@ export class BuddyClient {
   ): Promise<CheckEmail> {
     return unwrap(
       await this.raw.POST("/api/v1/auth/register", {
-        body: { email, password, health_data_consent: healthDataConsent, ...(locale ? { locale } : {}) },
+        body: {
+          email,
+          password,
+          health_data_consent: healthDataConsent,
+          health_data_consent_version: CONSENT_TEXT_VERSIONS.health_data,
+          ...(locale ? { locale } : {}),
+        },
       }),
     );
   }
@@ -752,7 +784,7 @@ export class BuddyClient {
     return unwrap(
       await this.raw.PUT("/api/v1/privacy/consents/{purpose}", {
         params: { path: { purpose } },
-        body: { granted },
+        body: granted ? { granted, version: CONSENT_TEXT_VERSIONS[purpose] } : { granted },
       }),
     );
   }
@@ -765,8 +797,33 @@ export class BuddyClient {
     await this.forgetSession();
   }
 
-  async chat(message: string): Promise<ChatReply> {
-    return unwrap(await this.raw.POST("/api/v1/coach/chat", { body: { message } }));
+  /**
+   * Ask the coach. With an `id` (a UUID the caller chooses) the same message can be sent again
+   * after a failure without appearing twice: an answered one gives its answer.
+   */
+  async chat(message: string, id?: string): Promise<ChatReply> {
+    return unwrap(await this.raw.POST("/api/v1/coach/chat", { body: id ? { message, id } : { message } }));
+  }
+
+  /** A page of the stored conversation, newest last; `before` a turn's id gives older ones. */
+  async coachConversation(page: { limit?: number; before?: string } = {}): Promise<Conversation> {
+    return unwrap(await this.raw.GET("/api/v1/coach/conversation", { params: { query: page } }));
+  }
+
+  /** The user says the red flag they were shown is dealt with; answers the next one in force. One
+   * raised after it stays in force. */
+  async releaseRedFlag(shown: RedFlag): Promise<RedFlag | null> {
+    const released = await this.raw.POST("/api/v1/coach/turns/{turn_id}/release", {
+      params: { path: { turn_id: shown.turn_id } },
+      body: { safety_category: shown.safety_category },
+    });
+    return unwrap(released).flag;
+  }
+
+  /** Delete the whole conversation; needs no consent. */
+  async clearCoachConversation(): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/coach/conversation");
+    if (!result.response.ok) unwrap(result);
   }
 
   /** Adds the bearer token and, on a 401, refreshes once and retries the request. */

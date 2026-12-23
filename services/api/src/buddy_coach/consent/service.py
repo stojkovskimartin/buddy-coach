@@ -17,8 +17,29 @@ from buddy_coach.consent.models import ConsentRecord
 from buddy_coach.consent.repository import ConsentRepository
 from buddy_coach.consent.schemas import ConsentOut, ConsentRecordOut
 from buddy_coach.core.deps import Clock
+from buddy_coach.core.errors import ConflictError
 
 logger = logging.getLogger(__name__)
+
+
+class ConsentTextOutdatedError(ConflictError):
+    """The client showed another version of the consent text than the current one (or did not say
+    which), so agreeing proves nothing: refused, nothing is recorded."""
+
+    code = "consent_text_outdated"
+    title = "Consent text outdated"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The text of this consent has changed. Update the app or reload the page, then read "
+            "it again. Nothing was saved."
+        )
+
+
+def check_text_version(purpose: ConsentPurpose, version: int | None) -> None:
+    """Raise ConsentTextOutdatedError unless the user saw the purpose's current text."""
+    if version != CURRENT_VERSIONS[purpose]:
+        raise ConsentTextOutdatedError
 
 
 class ConsentService:
@@ -57,9 +78,14 @@ class ConsentService:
         )
         await self._session.flush()
 
-    async def set(self, user_id: uuid.UUID, purpose: ConsentPurpose, granted: bool) -> ConsentOut:
-        """Give or withdraw consent. Withdrawing ``health_data`` stops all processing of health
+    async def set(
+        self, user_id: uuid.UUID, purpose: ConsentPurpose, granted: bool, version: int | None = None
+    ) -> ConsentOut:
+        """Give or withdraw consent. Giving needs the ``version`` of the text the user was shown.
+        Withdrawing ``health_data`` stops all processing of health
         data (ADR-0016); what is stored stays until the account is deleted."""
+        if granted:
+            check_text_version(purpose, version)
         await self.record(user_id, purpose, granted)
         await self._session.commit()
         logger.info(

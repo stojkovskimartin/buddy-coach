@@ -1,5 +1,5 @@
-import { ApiError, type ChatReply } from "@buddy/api-client";
-import { useRef, useState } from "react";
+import { ApiError, newMessageId, type ChatReply, type CoachTurn, type RedFlag } from "@buddy/api-client";
+import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   FlatList,
@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConsentCard } from "../components/ConsentCard";
+import { needsDoctor, RedFlagBar } from "../components/RedFlagBar";
 import { Button } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
@@ -23,13 +24,29 @@ import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
 interface Turn {
-  id: number;
+  /** The exchange's id for the message; with "-reply" or "-failed" for what follows it. */
+  id: string;
   from: "you" | "coach";
   text: string;
   agent?: ChatReply["agent"];
   escalated?: boolean;
   failed?: boolean;
   degraded?: boolean;
+  /** From an earlier visit: shown, not announced. */
+  stored?: boolean;
+}
+
+/** Stored exchanges shown when the screen opens; the web app has the older ones too. */
+const STORED_TURNS = 30;
+
+/** The bubbles of a stored exchange: the message and, unless the coach could not answer, the reply. */
+function storedTurns({ id, message, reply }: CoachTurn): Turn[] {
+  const you: Turn = { id, from: "you", text: message };
+  if (!reply) return [you];
+  return [
+    you,
+    { id: `${id}-reply`, from: "coach", text: reply.text, agent: reply.agent, escalated: reply.escalated, stored: true },
+  ];
 }
 
 function aiRecipient(value: string | undefined, t: Messages): string {
@@ -47,13 +64,39 @@ export function CoachScreen() {
   const [busy, setBusy] = useState(false);
   // A ref, not state: two quick taps must not send twice before the re-render.
   const sending = useRef(false);
-  const nextId = useRef(0);
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<Turn>>(null);
   const { consents, reload: loadConsents, set } = useConsents();
   /** Set when the server refused for want of consent. */
   const [refused, setRefused] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
+  /** The stored conversation could not be loaded; sending still works. */
+  const [loadError, setLoadError] = useState<unknown>(null);
+
+  /** The red flag that pauses the coach. */
+  const [flag, setFlag] = useState<RedFlag | null>(null);
+  /** The server has said more about the flag than the page that is still loading. */
+  const flagKnown = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    api.coachConversation({ limit: STORED_TURNS }).then(
+      (page) => {
+        if (!active) return;
+        if (!flagKnown.current) setFlag(page.flag);
+        setTurns((sent) => {
+          // A message sent while the page was loading may already be on it.
+          const known = new Set(sent.map((turn) => turn.id));
+          return [...page.turns.filter((turn) => !known.has(turn.id)).flatMap(storedTurns), ...sent];
+        });
+      },
+      (e: unknown) => active && setLoadError(e),
+    );
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed =
     !refused &&
@@ -75,16 +118,18 @@ export function CoachScreen() {
     const trimmed = text.trim();
     if (!trimmed || sending.current) return;
     sending.current = true;
-    const turnId = nextId.current++;
+    const turnId = newMessageId();
     setTurns((t) => [...t, { id: turnId, from: "you", text: trimmed }]);
     setMessage("");
     setBusy(true);
     try {
-      const reply = await api.chat(trimmed);
+      const reply = await api.chat(trimmed, turnId);
+      flagKnown.current = true;
+      setFlag(reply.flag);
       setTurns((t) => [
         ...t,
         {
-          id: nextId.current++,
+          id: `${turnId}-reply`,
           from: "coach",
           text: reply.reply,
           agent: reply.agent,
@@ -105,7 +150,7 @@ export function CoachScreen() {
       announce(errorMessage(e));
       setTurns((t) => [
         ...t,
-        { id: nextId.current++, from: "coach", text: errorMessage(e), failed: true },
+        { id: `${turnId}-failed`, from: "coach", text: errorMessage(e), failed: true },
       ]);
     } finally {
       sending.current = false;
@@ -122,7 +167,7 @@ export function CoachScreen() {
       <FlatList
         ref={list}
         data={turns}
-        keyExtractor={(turn) => String(turn.id)}
+        keyExtractor={(turn) => turn.id}
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
@@ -143,6 +188,13 @@ export function CoachScreen() {
             </View>
           ) : undefined
         }
+        ListHeaderComponent={
+          loadError ? (
+            <Text style={styles.muted}>
+              {t.coach.notLoaded} {errorMessage(loadError)}
+            </Text>
+          ) : undefined
+        }
         renderItem={({ item }) => <Bubble turn={item} />}
         ListFooterComponent={
           busy ? (
@@ -152,6 +204,22 @@ export function CoachScreen() {
           ) : undefined
         }
       />
+      {allowed && flag && !busy && (
+        <RedFlagBar
+          key={flag.turn_id}
+          flag={flag}
+          style={styles.consent}
+          release={async () => {
+            const next = await api.releaseRedFlag(flag);
+            // The bar disappears or changes; on Android too nothing else would say so.
+            AccessibilityInfo.announceForAccessibility(
+              !next ? t.coach.released : needsDoctor(next) ? t.coach.pausedDoctor : t.coach.pausedOther,
+            );
+            flagKnown.current = true;
+            setFlag(next);
+          }}
+        />
+      )}
       {!allowed && (
         <ConsentCard
           style={styles.consent}
@@ -200,8 +268,10 @@ function Bubble({ turn }: { turn: Turn }) {
     <View
       testID={`turn-${turn.from}`}
       accessible={alert}
-      accessibilityRole={alert ? "alert" : undefined}
-      accessibilityLiveRegion={alert ? "assertive" : turn.from === "coach" ? "polite" : "none"}
+      accessibilityRole={alert && !turn.stored ? "alert" : undefined}
+      accessibilityLiveRegion={
+        turn.stored || turn.from === "you" ? "none" : alert ? "assertive" : "polite"
+      }
       style={[
         styles.bubble,
         turn.from === "you" ? styles.you : styles.coach,

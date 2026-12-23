@@ -48,7 +48,8 @@ or the EU were left out.
 - **Restore drill:** `restore.sh` on the laptop downloads, decrypts and restores into a throwaway
   PostgreSQL container and checks rows per table and a file for every photo record.
 - **Nightly jobs** (systemd timers): `python -m buddy_coach.maintenance purge-photos` (meal
-  photos past retention, for every user) and `sweep-photo-folders` (folders whose account no
+  photos past retention, for every user), `purge-coach` (messages to the coach past retention,
+  ADR-0021) and `sweep-photo-folders` (folders whose account no
   longer exists), then the backup.
 
 ## Consequences

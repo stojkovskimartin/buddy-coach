@@ -30,7 +30,7 @@ describe("CoachScreen", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Allow" }));
     expect(api.setConsent).toHaveBeenCalledWith("ai_coach", true);
-    await waitFor(() => expect(api.chat).toHaveBeenCalledWith("hi")); // typed meanwhile, sent after Allow
+    await waitFor(() => expect(api.chat).toHaveBeenCalledWith("hi", expect.any(String))); // typed meanwhile, sent after Allow
   });
 
   it("keeps a message refused for want of consent and sends it after Allow", async () => {
@@ -52,7 +52,7 @@ describe("CoachScreen", () => {
     await fireEvent.press(allow);
     expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
     expect(api.chat).toHaveBeenCalledTimes(2);
-    expect(api.chat).toHaveBeenLastCalledWith("What after intervals?");
+    expect(api.chat).toHaveBeenLastCalledWith("What after intervals?", expect.any(String));
     expect(screen.getAllByText("What after intervals?")).toHaveLength(1);
     expect(screen.queryByText(/Could not reach your coach/)).toBeNull();
     expect(screen.getByLabelText("Your message").props.value).toBe("");
@@ -67,7 +67,7 @@ describe("CoachScreen", () => {
 
     expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
     expect(screen.getByText("Nutrition")).toBeTruthy();
-    expect(api.chat).toHaveBeenCalledWith("What after intervals?");
+    expect(api.chat).toHaveBeenCalledWith("What after intervals?", expect.any(String));
     expect(announce).toHaveBeenCalledWith("Eat 30 g protein after training.");
   });
 
@@ -89,7 +89,7 @@ describe("CoachScreen", () => {
     resolve(reply());
     await screen.findByTestId("turn-coach");
     expect(api.chat).toHaveBeenCalledTimes(1);
-    expect(api.chat).toHaveBeenCalledWith("Hi coach");
+    expect(api.chat).toHaveBeenCalledWith("Hi coach", expect.any(String));
   });
 
   it("marks escalated replies as important alerts", async () => {
@@ -104,6 +104,111 @@ describe("CoachScreen", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Important/);
     expect(alert).toHaveTextContent(/Please call 144 now/);
+  });
+
+  it("shows the stored conversation above what is sent now, without announcing it", async () => {
+    const stored = {
+      id: "7b0c2f9e-0000-4000-8000-000000000001",
+      message: "My ankle is swollen",
+      language: "en",
+      asked_at: "2026-12-21T18:00:00Z",
+      reply: {
+        text: "Please rest it.",
+        agent: "head_coach" as const,
+        language: "en",
+        replied_at: "2026-12-21T18:00:01Z",
+        safety_category: "injury" as const,
+        escalated: true,
+        released_at: null,
+      },
+    };
+    const unanswered = { ...stored, id: "7b0c2f9e-0000-4000-8000-000000000002", message: "Any tips?", reply: null };
+    const api = await openCoach(
+      fakeApi({
+        coachConversation: jest.fn().mockResolvedValue({ turns: [stored, unanswered], has_more: true, flag: null }),
+      }),
+    );
+    expect(await screen.findByText("Please rest it.")).toBeTruthy();
+    expect(screen.getByText("Any tips?")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", SUGGESTION)).toBeNull();
+    expect(api.coachConversation).toHaveBeenCalledWith({ limit: 30 });
+
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "Thanks");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
+    expect(screen.getAllByTestId("turn-you")).toHaveLength(3);
+  });
+
+  it("shows a message once when it was sent while the conversation was loading", async () => {
+    let load: (page: unknown) => void = () => undefined;
+    const api = await openCoach(
+      fakeApi({ coachConversation: jest.fn(() => new Promise((resolve) => (load = resolve))) }),
+    );
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "Hi coach");
+    await fireEvent.press(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("turn-coach");
+    const id = (api.chat as jest.Mock).mock.calls[0][1] as string;
+    const at = "2026-12-22T09:00:00Z";
+    await act(async () =>
+      load({
+        turns: [{ id, message: "Hi coach", language: "en", asked_at: at, reply: null }],
+        has_more: false,
+        flag: { turn_id: "old", safety_category: "injury" },
+      }),
+    );
+    expect(screen.getAllByText("Hi coach")).toHaveLength(1);
+    expect(screen.queryByText(/The coach pauses/)).toBeNull(); // the answer was newer than the page
+  });
+
+  it("releases a red flag with the button, asking once more after an emergency", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const flag = { turn_id: "turn-1", safety_category: "emergency" };
+    const releaseRedFlag = jest
+      .fn()
+      .mockRejectedValueOnce(new Error("Server error"))
+      .mockResolvedValue(null);
+    await openCoach(
+      fakeApi({
+        releaseRedFlag,
+        coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag }),
+      }),
+    );
+    const release = { name: "A doctor has checked this – continue" };
+    expect(await screen.findByText(/In an emergency call 144/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", release));
+    expect(screen.getByText(/In an emergency call 144/)).toBeTruthy();
+    const yes = screen.getByRole("button", { name: "Yes, a doctor has examined me" });
+    expect(yes.props.accessibilityHint).toMatch(/^Continue only if/);
+    expect(screen.getByText(/Continue only if a doctor has really examined you/)).toBeTruthy();
+    expect(releaseRedFlag).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    expect(await screen.findByText("Server error")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", release));
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    expect(releaseRedFlag).toHaveBeenLastCalledWith(flag);
+    await waitFor(() => expect(screen.queryByText(/The coach pauses/)).toBeNull());
+    expect(announce).toHaveBeenCalledWith("The coach continues.");
+  });
+
+  it("shows the button after a message that raises a flag", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "eating_disorder" as const };
+    const api = await openCoach(
+      fakeApi({ chat: jest.fn().mockResolvedValue(reply({ escalated: true, flag })) }),
+    );
+    await fireEvent.press(screen.getByRole("button", SUGGESTION));
+    await fireEvent.press(await screen.findByRole("button", { name: "This is sorted – continue" }));
+    expect(api.releaseRedFlag).toHaveBeenCalledWith(flag);
+  });
+
+  it("still sends when the stored conversation cannot be loaded", async () => {
+    await openCoach(
+      fakeApi({ coachConversation: jest.fn().mockRejectedValue(new Error("Server error")) }),
+    );
+    expect(await screen.findByText(/earlier conversation could not be loaded\. Server error/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", SUGGESTION));
+    expect(await screen.findByTestId("turn-coach")).toBeTruthy();
   });
 
   it("says when the AI was unavailable and a short answer was used", async () => {

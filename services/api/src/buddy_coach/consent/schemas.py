@@ -32,6 +32,11 @@ class ConsentIn(BaseModel):
     """Give or withdraw consent for one purpose."""
 
     granted: bool
+    version: int | None = Field(
+        default=None,
+        description="When giving consent: the version of the text the user was shown. Missing or "
+        "not the current one: 409 consent_text_outdated, nothing is recorded",
+    )
 
 
 class ConsentRecordOut(BaseModel):

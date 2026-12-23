@@ -257,6 +257,22 @@
             "title": "Escalated",
             "type": "boolean"
           },
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedFlagOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most serious one in force, if any"
+          },
+          "language": {
+            "description": "Of the reply: en, de or mk",
+            "title": "Language",
+            "type": "string"
+          },
           "reply": {
             "title": "Reply",
             "type": "string"
@@ -270,15 +286,31 @@
             },
             "title": "Tools Used",
             "type": "array"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored exchange; null when nothing was stored (a red flag answered without the consents, or a conversation cleared meanwhile)",
+            "title": "Turn Id"
           }
         },
         "required": [
+          "flag",
           "reply",
           "agent",
           "tools_used",
           "escalated",
           "safety_category",
-          "degraded"
+          "degraded",
+          "language",
+          "turn_id"
         ],
         "title": "ChatReply",
         "type": "object"
@@ -286,6 +318,19 @@
       "ChatRequest": {
         "description": "A message to the coach.",
         "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chosen by the client. Sending the same id again never adds the message twice: an answered one gives its answer, a failed one is answered now",
+            "title": "Id"
+          },
           "message": {
             "maxLength": 2000,
             "minLength": 1,
@@ -568,6 +613,58 @@
         "title": "CheckinRecord",
         "type": "object"
       },
+      "CoachReplyOut": {
+        "description": "The answer in a stored exchange.",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentName"
+          },
+          "escalated": {
+            "title": "Escalated",
+            "type": "boolean"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the user released its red flag",
+            "title": "Released At"
+          },
+          "replied_at": {
+            "format": "date-time",
+            "title": "Replied At",
+            "type": "string"
+          },
+          "safety_category": {
+            "$ref": "#/components/schemas/SafetyCategory"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "agent",
+          "language",
+          "replied_at",
+          "safety_category",
+          "escalated",
+          "released_at"
+        ],
+        "title": "CoachReplyOut",
+        "type": "object"
+      },
       "CoachStyle": {
         "description": "How the coach talks to the user.",
         "enum": [
@@ -577,6 +674,49 @@
         ],
         "title": "CoachStyle",
         "type": "string"
+      },
+      "CoachTurnOut": {
+        "description": "One stored exchange: the user's message and the coach's answer.",
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoachReplyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the coach could not answer; send the message again with its id"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "language",
+          "asked_at",
+          "reply"
+        ],
+        "title": "CoachTurnOut",
+        "type": "object"
       },
       "ConnectionRecord": {
         "description": "A connected account for the data export: never its tokens or sync cursor.",
@@ -660,6 +800,18 @@
           "granted": {
             "title": "Granted",
             "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When giving consent: the version of the text the user was shown. Missing or not the current one: 409 consent_text_outdated, nothing is recorded",
+            "title": "Version"
           }
         },
         "required": [
@@ -769,6 +921,41 @@
         "title": "ConsentsOut",
         "type": "object"
       },
+      "ConversationOut": {
+        "description": "A page of the conversation, newest last.",
+        "properties": {
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedFlagOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most serious one in force, if any"
+          },
+          "has_more": {
+            "description": "True when there are older ones: ask with before=<first id>",
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/CoachTurnOut"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "flag",
+          "turns",
+          "has_more"
+        ],
+        "title": "ConversationOut",
+        "type": "object"
+      },
       "DailyTotalsOut": {
         "description": "Totals of one day that has entries.",
         "properties": {
@@ -815,6 +1002,13 @@
               "$ref": "#/components/schemas/CheckinRecord"
             },
             "title": "Checkins",
+            "type": "array"
+          },
+          "coach": {
+            "items": {
+              "$ref": "#/components/schemas/CoachTurnOut"
+            },
+            "title": "Coach",
             "type": "array"
           },
           "connections": {
@@ -891,6 +1085,7 @@
           "workouts",
           "weights",
           "meals",
+          "coach",
           "photos",
           "connections",
           "consents"
@@ -1068,6 +1263,27 @@
           }
         },
         "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FlagState": {
+        "description": "Whether the coach pauses because of a red flag.",
+        "properties": {
+          "flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedFlagOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most serious one in force, if any"
+          }
+        },
+        "required": [
+          "flag"
+        ],
+        "title": "FlagState",
         "type": "object"
       },
       "FoodSource": {
@@ -2701,6 +2917,26 @@
         "title": "RecoveryStatus",
         "type": "object"
       },
+      "RedFlagOut": {
+        "description": "A red flag in force: the coach pauses until it is released or a day old.",
+        "properties": {
+          "safety_category": {
+            "$ref": "#/components/schemas/SafetyCategory"
+          },
+          "turn_id": {
+            "description": "The exchange that raised it, for POST /coach/turns/{id}/release",
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "safety_category"
+        ],
+        "title": "RedFlagOut",
+        "type": "object"
+      },
       "RefreshRequest": {
         "description": "Exchange a refresh token for a new token pair (the old one is revoked).",
         "properties": {
@@ -2729,6 +2965,18 @@
             "description": "Explicit consent to processing health data; must be true",
             "title": "Health Data Consent",
             "type": "boolean"
+          },
+          "health_data_consent_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of the consent text the user was shown. Missing or another than the current one: 409 consent_text_outdated, no account is created",
+            "title": "Health Data Consent Version"
           },
           "locale": {
             "anyOf": [
@@ -2759,6 +3007,19 @@
           "health_data_consent"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "ReleaseRequest": {
+        "description": "Which red flag the user was shown when they released it.",
+        "properties": {
+          "safety_category": {
+            "$ref": "#/components/schemas/SafetyCategory"
+          }
+        },
+        "required": [
+          "safety_category"
+        ],
+        "title": "ReleaseRequest",
         "type": "object"
       },
       "ResetPasswordRequest": {
@@ -4518,7 +4779,7 @@
     },
     "/api/v1/auth/register": {
       "post": {
-        "description": "Start a sign-up: the same 202 whether or not the address has an account. A new account\ngets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.\nNeeds explicit consent to processing health data, which is stored with a new account in\none transaction.",
+        "description": "Start a sign-up: the same 202 whether or not the address has an account. A new account\ngets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.\nNeeds explicit consent to processing health data, which is stored with a new account in\none transaction, with the version of the text that was shown.",
         "operationId": "register_api_v1_auth_register_post",
         "parameters": [
           {
@@ -4561,6 +4822,9 @@
           },
           "403": {
             "description": "This server takes no new accounts (registration_closed)"
+          },
+          "409": {
+            "description": "The client showed another version of the consent text (consent_text_outdated)"
           },
           "422": {
             "description": "Invalid input, or health_data_consent missing or false"
@@ -5587,7 +5851,7 @@
     },
     "/api/v1/coach/chat": {
       "post": {
-        "description": "Send a message to the coach and get its answer. Needs the ai_coach consent.\n\nSingle-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).",
+        "description": "Send a message to the coach and get its answer. Needs the ai_coach consent.\n\nThe message and the answer are stored and give the next message its context (ADR-0021).",
         "operationId": "chat_api_v1_coach_chat_post",
         "requestBody": {
           "content": {
@@ -5613,6 +5877,103 @@
           "403": {
             "description": "The AI coach is not allowed yet (consent_required, purpose ai_coach)"
           },
+          "409": {
+            "description": "Another message has this id (conflict)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Chat",
+        "tags": [
+          "coach"
+        ]
+      }
+    },
+    "/api/v1/coach/conversation": {
+      "delete": {
+        "description": "Delete the whole conversation. Needs no consent.",
+        "operationId": "clear_conversation_api_v1_coach_conversation_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Conversation",
+        "tags": [
+          "coach"
+        ]
+      },
+      "get": {
+        "description": "The stored conversation, newest last. Also without the ai_coach consent: what is stored\nstays readable until it is cleared or expires.",
+        "operationId": "conversation_api_v1_coach_conversation_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only exchanges older than this one",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only exchanges older than this one",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -5629,7 +5990,75 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Chat",
+        "summary": "Conversation",
+        "tags": [
+          "coach"
+        ]
+      }
+    },
+    "/api/v1/coach/turns/{turn_id}/release": {
+      "post": {
+        "description": "The user says that a red flag is dealt with (a doctor has checked it), so it no longer\ncounts for new messages; earlier flags of the same kind go with it, later ones do not.\nOnly the time is recorded. Repeating it changes nothing. Answers the next flag still in\nforce, if any.",
+        "operationId": "release_flag_api_v1_coach_turns__turn_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "No exchange of yours with a red flag"
+          },
+          "409": {
+            "description": "It carries another flag than the one shown (red_flag_changed)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Release Flag",
         "tags": [
           "coach"
         ]
@@ -6881,6 +7310,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "The client showed another version of the consent text (consent_text_outdated)"
           },
           "422": {
             "content": {
