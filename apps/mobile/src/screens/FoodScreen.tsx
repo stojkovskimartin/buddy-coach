@@ -79,7 +79,7 @@ export function FoodScreen({
   const title = useRef<ComponentRef<typeof Text>>(null);
   const editButtons = useRef(new Map<string, ComponentRef<typeof Pressable>>());
   const focusLater = useMoveFocus();
-  /** Where "Add food" is, and whether it stays in view while the diary above it grows. */
+  /** Where "Add food" is, and whether it stays in view when the diary above it grows by the food. */
   const addFoodY = useRef(0);
   const keepAddFood = useRef(false);
   const goToPanel = useRef(false); // scroll to the recognition panel once it has its place
@@ -364,7 +364,7 @@ export function FoodScreen({
                       />
                     ) : (
                       <View key={e.id} style={styles.entry}>
-                        <Text style={styles.body}>
+                        <Text style={styles.entryText}>
                           {e.name}{" "}
                           <Text style={styles.muted}>
                             · {num(e.grams)} {t.units.g} · {num(Math.round(e.kcal))} {t.units.kcal}
@@ -443,8 +443,11 @@ export function FoodScreen({
         {current !== "" && canAdd && (
           <View
             onLayout={(e) => {
-              addFoodY.current = e.nativeEvent.layout.y;
-              if (keepAddFood.current) scrollTo(addFoodY.current);
+              const { y } = e.nativeEvent.layout;
+              if (y === addFoodY.current) return;
+              addFoodY.current = y;
+              if (keepAddFood.current) scrollTo(y);
+              keepAddFood.current = false;
             }}
           >
             <AddFood
@@ -485,7 +488,6 @@ const styles = StyleSheet.create({
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   label: { fontSize: font.body, fontWeight: "600", color: colors.text },
-  body: { fontSize: font.body, color: colors.text, flexShrink: 1 },
   muted: { fontSize: font.small, color: colors.muted },
   dayRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   day: {
@@ -499,8 +501,10 @@ const styles = StyleSheet.create({
   dayText: { fontSize: font.body, fontWeight: "600", color: colors.text },
   photoStart: { gap: space.sm },
   meal: { gap: space.xs },
-  entry: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  entryActions: { flexDirection: "row", gap: space.sm },
+  entry: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm },
+  // On narrow screens the actions go below the name instead of squeezing it.
+  entryText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, fontSize: font.body, color: colors.text },
+  entryActions: { flexDirection: "row", gap: space.md, marginLeft: "auto" },
   linkButton: { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, justifyContent: "center" },
   link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
 });

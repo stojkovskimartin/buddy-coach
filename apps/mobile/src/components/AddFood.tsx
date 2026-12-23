@@ -445,6 +445,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   chip: {
     minHeight: TOUCH_TARGET,
+    maxWidth: "100%", // a long product name wraps
     justifyContent: "center",
     paddingHorizontal: space.md,
     paddingVertical: space.xs,

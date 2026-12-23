@@ -1,7 +1,7 @@
 import { ApiError, NetworkError, type MealDay, type MealEntry, type NutritionTargets } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { AccessibilityInfo, Alert, Platform, TextInput } from "react-native";
+import { AccessibilityInfo, Alert, Platform, ScrollView, TextInput } from "react-native";
 
 import App from "../App";
 import { appProps, fakeApi, meal } from "../test/fakeApi";
@@ -386,5 +386,30 @@ describe("Food diary: adding food", () => {
     await add();
     expect(await screen.findByRole("button", { name: /^Edit / })).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy(); // and the failure is still said
+  });
+});
+
+describe("Food diary: keeping the place", () => {
+  /** "Add food" is `y` below the top of the page by now. */
+  const layout = (y: number) =>
+    fireEvent(screen.getByRole("header", { name: "Add food" }), "layout", { nativeEvent: { layout: { y } } });
+
+  it("brings Add food into view after adding, once more when the diary has grown, not while typing", async () => {
+    // The preset's ScrollView gives every instance the same mock.
+    const { scrollTo } = new (ScrollView as unknown as new (props: object) => { scrollTo: jest.Mock })({});
+    await openFood(fakeApi({ recentFoods: jest.fn().mockResolvedValue([SKYR]) }));
+    await screen.findByRole("button", { name: /^Add Skyr/ });
+    await layout(900);
+    scrollTo.mockClear();
+    await press(/^Add Skyr/);
+    expect(scrollTo.mock.calls).toEqual([[{ y: 900, animated: true }]]);
+    await layout(950); // the new entry above it
+    await layout(1000); // anything later
+    expect(scrollTo.mock.calls).toEqual([[{ y: 900, animated: true }], [{ y: 950, animated: true }]]);
+
+    jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({} as never);
+    await press(/^Add Skyr/);
+    await layout(1050);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 });
