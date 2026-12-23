@@ -145,9 +145,11 @@ export function FoodPage() {
   /** Says how many foods were added; on another day by now, also to which day. */
   function sayAdded(count: number, where: typeof setDone) {
     const dated: TextPick = ({ t, locale }) => t.food.entriesAddedOn(count, formatDate(current, locale, "medium"));
-    if (visits.current !== visit) return setDone(dated);
+    const plain: TextPick = ({ t }) => t.food.entriesAdded(count);
+    if (visits.current !== visit) return setDone(current ? dated : plain);
     // Read when shown: past midnight, loading the diary again moves the page to the new day.
-    where((i18n) => (picked || knownToday.current === current ? i18n.t.food.entriesAdded(count) : dated(i18n)));
+    // Before any day has loaded none is shown, and the server took its own.
+    where((i18n) => (picked || !current || knownToday.current === current ? plain : dated)(i18n));
   }
 
   function edit(entryId: string | null) {
@@ -479,9 +481,11 @@ function AddFood({
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const gramsInput = useRef<HTMLInputElement>(null);
+  const barcodeForm = useRef<HTMLFormElement>(null);
   const typeInstead = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (food) keepFocus(gramsInput.current); // "Choose" is gone; the grams come next
+    // "Choose" is gone, or the barcode is found; the grams come next.
+    if (food) keepFocus(gramsInput.current, barcodeForm.current);
   }, [food]);
 
   const searches = useRef(0); // only the newest search may change the list
@@ -671,7 +675,7 @@ function AddFood({
               {t.food.searchButton}
             </button>
           </form>
-          <form className="inline" onSubmit={scan} aria-label={t.food.barcodeForm}>
+          <form ref={barcodeForm} className="inline" onSubmit={scan} aria-label={t.food.barcodeForm}>
             <label>
               {t.food.barcode}
               <input inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value)} />

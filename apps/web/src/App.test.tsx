@@ -2103,6 +2103,20 @@ describe("web app", () => {
       expect(screen.getByLabelText("Day")).toHaveValue(pinned ? "2026-11-18" : "2026-11-19");
     });
 
+    it("names no day when food is added before the diary has loaded", async () => {
+      const api = fakeApi({
+        getMealDay: vi.fn(() => new Promise<MealDay>(() => undefined)),
+      });
+      renderAt("/food", api, true);
+      const add = within(await screen.findByRole("region", { name: "Add food" }));
+      await userEvent.click(add.getByRole("button", { name: "Type in a food instead" }));
+      await userEvent.type(add.getByLabelText("Food"), "Soup");
+      await userEvent.type(add.getByLabelText("Grams eaten"), "300");
+      await userEvent.type(add.getByLabelText("Calories (kcal)"), "90{Enter}");
+      expect(await screen.findByText("1 food added.")).toBeInTheDocument();
+      expect(screen.queryByText(/NaN|undefined/)).not.toBeInTheDocument();
+    });
+
     it("says of a day to come that it is, not that it is too long ago", async () => {
       const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? "2026-11-19", entries: [], totals: ZERO }));
       renderAt("/food?day=2026-11-25", fakeApi({ getMealDay }), true);
@@ -2145,6 +2159,7 @@ describe("web app", () => {
       const api = fakeApi();
       renderAt(`/food?day=${day}`, api, true);
       expect(await screen.findByRole("heading", { name: "Add food" })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText("Day")).toHaveValue("2026-11-19")); // the diary has loaded
       expect(api.getMealDay).toHaveBeenCalledExactlyOnceWith(undefined);
     });
 
@@ -2173,12 +2188,12 @@ describe("web app", () => {
       const diary = within(await screen.findByRole("region", { name: "Food" }));
       await screen.findByRole("heading", { name: "Add food" });
       const status = diary.getByRole("status");
-      expect(status).toBeEmptyDOMElement();
+      await waitFor(() => expect(status).toBeEmptyDOMElement()); // today has loaded
       expect(screen.queryByText("No photos from this day.")).not.toBeInTheDocument(); // today has "Add a photo"
       await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
       expect(status).toHaveTextContent("Loading…"); // the same element, so it is announced
       await act(async () => answer({ day: "2026-11-18", entries: [], totals: ZERO }));
-      expect(status).toBeEmptyDOMElement();
+      await waitFor(() => expect(status).toBeEmptyDOMElement());
       expect(await screen.findByText("No photos from this day.")).toBeInTheDocument();
     });
 
@@ -2394,6 +2409,14 @@ describe("web app", () => {
       await waitFor(() =>
         expect(screen.getByRole("alert")).toHaveTextContent("Food search is not available right now."),
       );
+    });
+
+    it("goes to the grams when a barcode is found with Enter", async () => {
+      const product = { product_name: "Skyr", nutriments: { "energy-kcal_100g": 63, proteins_100g: 11 } };
+      vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ status: 1, product }) })));
+      renderAt("/food", fakeApi(), true);
+      await userEvent.type(await screen.findByLabelText("Barcode"), "7613404147010{Enter}");
+      await waitFor(() => expect(screen.getByLabelText("Grams eaten")).toHaveFocus());
     });
 
     it("says when a barcode is unknown", async () => {
