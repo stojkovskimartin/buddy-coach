@@ -6,7 +6,7 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 
 ## Authentication
 
-1. `POST /auth/register` `{email, password, health_data_consent: true, locale?}` → 202
+1. `POST /auth/register` `{email, password, health_data_consent: true, health_data_consent_version, locale?}` → 202
    `{status: "check_email"}` (password 10–128 characters). The answer is the same whether or not
    the address has an account; only the inbox tells: a new account gets a 6-digit code, an existing
    (verified) one an "account already exists, reset your password?" mail and its password stays;
@@ -58,7 +58,8 @@ hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete
 second-factor codes (`/auth/mfa`, `/auth/web/mfa`, `/auth/password/reset/mfa`) 30 / 10 per 15 min
 and 20 wrong codes per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min,
 the backup address (`/users/me/backup-email*`) 10 / 5 per 15 min, starting a recovery 10 / 3 per hour,
-the ZIP export (`/privacy/export.zip`) 10 / 3 per hour. Over a limit: 429
+the ZIP export (`/privacy/export.zip`) 10 / 3 per hour, messages to the coach (`/coach/chat`) 120 / 30 per 15 min and 200
+per account per day (red flags have their own, 400 / 100 and 200, and are answered beyond it, and stored only when they raise a new flag). Over a limit: 429
 `too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
 ends; there is no lockout.
 
@@ -88,12 +89,13 @@ refresh token never reaches the page.
 
 Without the current `health_data` consent (withdrawn, never given, or given for an older
 version) every endpoint under `/profile`, `/goals`, `/checkins`, `/nutrition`, `/workouts`,
-`/training`, `/body`, `/meals`, `/photos`, `/food-recognition` and `/integrations` answers 403
+`/training`, `/body`, `/meals`, `/photos`, `/food-recognition` and `/integrations`,
+`GET /coach/conversation` and `POST /coach/turns/{id}/release` answers 403
 `consent_required` with `"purpose": "health_data"`, reads included, and stores nothing (ADR-0016).
 Open without it: `/auth/*`, `/users/me`, `/privacy/consents` (to consent again),
 `/privacy/export`, `/privacy/export.zip`, `/account/delete`, `/health/*`, removing what is stored (`DELETE` of
 `/body/weights/{id}`, `/meals/entries/{id}`, `/workouts/{id}`, `/photos/{id}`,
-`/integrations/{provider}`) and `GET /integrations` (connection status). `/coach/chat` checks it
+`/integrations/{provider}` and `/coach/conversation`) and `GET /integrations` (connection status). `/coach/chat` checks it
 itself after the Safety Guard, so a crisis message is still answered. A sync stops with 403 if
 the consent is withdrawn while it runs. Stored data stays until the user deletes it. The TypeScript client throws `ConsentRequiredError`; `watchHealthConsent` reports every
 such refusal so the apps can show their consent screen.
@@ -102,7 +104,7 @@ such refusal so the apps can show their consent screen.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/auth/register` | Start a sign-up (202, a code by e-mail); needs `health_data_consent: true` |
+| POST | `/auth/register` | Start a sign-up (202, a code by e-mail); needs `health_data_consent: true` and `health_data_consent_version`, the version of the text shown (else 409 `consent_text_outdated`) |
 | POST | `/auth/verify` | Confirm the address with the code; get tokens |
 | POST | `/auth/verify/resend` | A new verification code (202) |
 | POST | `/auth/login` | Get tokens (403 `email_not_verified` before confirming) |
@@ -171,10 +173,13 @@ such refusal so the apps can show their consent screen.
 | DELETE | `/photos/{id}` | Delete a photo and its files (204) |
 | POST | `/photos/{id}/recognition` | The food on one of your meal photos: `{dish, items: [{name, grams}], provider}` (1-8 items; generic English names; grams are the model's estimate, 1-2000, rounded to 5; `provider` `dev` means a fixed development result). Needs the `health_data` and `food_photos_ai` consents (403 `consent_required`). The photo goes to the configured vision model shrunk to 768 px and re-encoded without metadata, with only a fixed prompt; nothing is stored or logged, the user adds the items they confirm through `POST /meals/entries`. 404 when recognition is off or the photo is not your meal photo, 429 `recognition_busy` while your previous request runs (a cancelled one may still be finishing), 503 `recognition_unavailable` when the model stays taken by others for 90 s, 502 `provider_error` ("Could not recognise the photo") when the model fails, answers unusably, answers with more than 64 KiB or takes longer than 90 s in all |
 | GET | `/food-recognition/status` | `{enabled, provider_label}`: whether this server recognises food on meal photos, and who receives the photos (same labels as `ai_recipient`; null when off) |
-| POST | `/coach/chat` | Ask the coach (single message, max 2000 characters). Without the current `health_data` or `ai_coach` consent: 403 `consent_required` with the missing `purpose` (`health_data` first), and no model is called; red-flag messages still get the Safety Guard's fixed reply |
+| POST | `/coach/chat` | Ask the coach: `{message, id?}` (max 2000 characters; `id` a UUID the client chooses) → the answer with its `language`, `turn_id` (the stored exchange, null when nothing was stored) and the fields from before. The message and the answer are stored and the newest exchanges go to the model as context (ADR-0021). `degraded: true`: the AI was unavailable, the message is stored without an answer; send it again with its `id` (`turn_id`) and it is answered without appearing twice. An `id` already answered returns its answer, with another text 409 `conflict`. `flag`: the red flag in force (`{turn_id, safety_category}` or null), because of which the coach answers later messages with the fixed reply too, for a day or until it is released. Without the current `health_data` or `ai_coach` consent: 403 `consent_required` with the missing `purpose` (`health_data` first), and no model is called; red-flag messages still get the Safety Guard's fixed reply |
+| GET | `/coach/conversation?limit=&before=` | The stored conversation, newest last: `{turns: [{id, message, language, asked_at, reply}], has_more, flag}`; `reply` is `{text, agent, language, replied_at, safety_category, escalated, released_at}` or null when the coach could not answer. `limit` 1-50 (default 20), `before` an exchange's id for older ones. Needs `health_data`, not `ai_coach` |
+| POST | `/coach/turns/{id}/release` | `{safety_category}`, the red flag the user was shown on this exchange: it is dealt with; earlier flags of its kind go with it, later ones do not. 409 `red_flag_changed` when the exchange carries another one. Repeating it changes nothing. Answers `{flag}`: the next one in force or null. 404 for an exchange without a flag or of another user. Needs `health_data` |
+| DELETE | `/coach/conversation` | Delete the whole conversation (204); needs no consent |
 | GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`, `food_photos_ai`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
-| PUT | `/privacy/consents/{purpose}` | `{granted}` → the purpose's new state. Every purpose can be given and withdrawn; without `health_data` the endpoints listed under "Health-data consent" answer 403 |
-| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at, needs_reauth, provider_user_id, imports, runs), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
+| PUT | `/privacy/consents/{purpose}` | `{granted, version?}` → the purpose's new state. Giving consent needs the `version` of the text the user was shown; missing or not the current one: 409 `consent_text_outdated`, nothing is recorded. Every purpose can be given and withdrawn; without `health_data` the endpoints listed under "Health-data consent" answer 403 |
+| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at), `profile` (with `locale`), `goals`, `checkins`, `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `coach` (the conversation, as in `GET /coach/conversation`), `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at, needs_reauth, provider_user_id, imports, runs), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
 | GET | `/privacy/export.zip` | The same export with the photos, as one ZIP streamed in pieces (`Content-Type: application/zip`, `Content-Disposition: attachment; filename="buddy-coach-export-<date>.zip"`, `Cache-Control: no-store`): `photos/<kind>/<photo_id>.jpg` for every photo at its original size (1280 px), decrypted, and `data.json` (the JSON export above plus `export_errors`: `[{photo_id}]` for photos whose file is missing or does not decrypt; they are left out). At most 3 per account and 10 per IP address an hour (429 `too_many_attempts`). Open without the health-data consent (ADR-0019) |
 | POST | `/account/delete` | `{password}` → 204 (clears the web session cookie): the account and all its rows, photo files and connections are deleted for good; connected Polar accounts are deregistered at Polar first (best effort). A wrong password is 403 `invalid_password` (not 401, so the client does not refresh) and changes nothing; attempt limits apply |
 | GET | `/health/live`, `/health/ready` | Probes for load balancers (no `/api/v1` prefix) |

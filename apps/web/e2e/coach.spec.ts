@@ -5,7 +5,7 @@ import { newAthlete } from "./support";
 test("asks for the AI consent, then the dev coach answers", async ({ page }) => {
   await newAthlete(page, "coach");
   await page.getByRole("link", { name: "Ask your coach" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Your coach" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Coach" })).toBeVisible();
 
   const card = page.getByRole("region", { name: "Allow the AI coach?" });
   await expect(card).toContainText("no one: answers come from the app itself");
@@ -24,6 +24,99 @@ test("asks for the AI consent, then the dev coach answers", async ({ page }) => 
   await expect(page.getByTestId("turn-coach")).toHaveCount(2);
   await expect(page.getByTestId("turn-coach").last()).not.toHaveAttribute("role", "alert");
   await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
+});
+
+test("the coach remembers the conversation until it is deleted", async ({ page }) => {
+  await newAthlete(page, "coach-history");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  const mine = page.getByTestId("turn-you");
+  const answers = page.getByTestId("turn-coach");
+  await message.fill("How much protein do I need?");
+  await message.press("Enter");
+  await expect(answers).toHaveCount(1);
+  await message.fill("And on Sundays?");
+  await message.press("Enter");
+  await expect(answers).toHaveCount(2);
+  await expect(answers.last()).toContainText("Nutrition"); // the follow-up stays with the specialist
+  await message.fill("my chest hurts");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("call emergency services");
+
+  await page.reload();
+  await expect(mine).toHaveText(["How much protein do I need?", "And on Sundays?", "my chest hurts"]);
+  await expect(answers).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  // The newest message is in view and the page itself does not scroll.
+  await expect(answers.last()).toBeInViewport();
+  await expect(message).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+
+  // The red flag still counts after the reload.
+  await message.fill("can I still run?");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
+
+  // Only the button releases it, and that lasts too.
+  const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
+  await release.click();
+  await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
+  await expect(release).toHaveCount(0);
+  await message.fill("can I run on Sunday?");
+  await message.press("Enter");
+  await expect(answers.last()).toContainText("(development coach)");
+  await page.reload();
+  await expect(answers.last()).toContainText("(development coach)");
+  await expect(release).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Delete the conversation" }).click();
+  await page.getByRole("group", { name: "Delete the conversation" }).getByRole("button", { name: "Delete" }).click();
+  await expect(mine).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Should I take creatine?" })).toBeVisible();
+  await expect(mine).toHaveCount(0);
+});
+
+test("on a phone nothing hides behind the tab bar, also on low screens", async ({ page }) => {
+  await newAthlete(page, "coach-phone");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  for (const text of ["How much protein do I need?", "my chest hurts"]) {
+    await message.fill(text);
+    // Off while the coach is still answering the message before: then Enter sends nothing.
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+    await message.press("Enter");
+    await expect(page.getByTestId("turn-you").last()).toHaveText(text);
+  }
+  const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
+  await expect(release).toBeVisible();
+
+  for (const [width, height] of [
+    [390, 844],
+    [390, 667],
+    [844, 390], // landscape
+    [390, 320], // the keyboard is open
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const size = `${width}x${height}`;
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, size).toBeLessThanOrEqual(0);
+    for (const element of [release, message, page.getByText(/^Buddy Coach is not a doctor/)]) {
+      await element.evaluate((e) => e.scrollIntoView({ block: "end" }));
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      // What is at the element's middle is the element itself, not the tab bar over it.
+      const free = await element.evaluate((e) => {
+        const box = e.getBoundingClientRect();
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return top !== null && (e === top || e.contains(top));
+      });
+      expect(free, size).toBe(true);
+    }
+    const list = await page.getByRole("region", { name: "Conversation with your coach" }).boundingBox();
+    expect(list!.height, size).toBeGreaterThan(130);
+  }
 });
 
 test("withdrawing the AI consent in Settings brings the consent card back", async ({ page }) => {

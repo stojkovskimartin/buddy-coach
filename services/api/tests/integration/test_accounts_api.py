@@ -19,7 +19,7 @@ from buddy_coach.identity.domain import AttemptAction
 from buddy_coach.identity.limits import AttemptLimiter
 from buddy_coach.identity.service import IdentityService
 from buddy_coach.maintenance import purge_attempts, purge_unverified_accounts
-from tests.support import DEFAULT_PASSWORD, last_code, register, register_and_login
+from tests.support import DEFAULT_PASSWORD, SIGN_UP_CONSENT, last_code, register, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -244,7 +244,7 @@ async def test_a_failing_mail_server_does_not_fail_the_sign_up_and_logs_no_addre
     with caplog.at_level(logging.DEBUG):
         response = await client.post(
             "/api/v1/auth/register",
-            json={"email": EMAIL, "password": DEFAULT_PASSWORD, "health_data_consent": True},
+            json={"email": EMAIL, "password": DEFAULT_PASSWORD, **SIGN_UP_CONSENT},
         )
     assert response.status_code == 202
     failures = [r for r in caplog.records if r.getMessage() == "mail_send_failed"]
@@ -293,7 +293,7 @@ async def test_sign_up_codes_and_reset_are_limited_per_account(
     client: httpx.AsyncClient,
 ) -> None:
     cases = [
-        ("/api/v1/auth/register", 5, {"password": DEFAULT_PASSWORD, "health_data_consent": True}),
+        ("/api/v1/auth/register", 5, {"password": DEFAULT_PASSWORD, **SIGN_UP_CONSENT}),
         ("/api/v1/auth/verify/resend", 5, {}),
         ("/api/v1/auth/password/forgot", 5, {}),
         ("/api/v1/auth/verify", 10, {"code": "000000", "password": DEFAULT_PASSWORD}),
@@ -324,7 +324,7 @@ async def test_reset_codes_have_a_daily_cap_per_account(app: FastAPI) -> None:
 async def test_parallel_sign_ups_and_resends_do_not_fail(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
-    body = {"email": EMAIL, "password": DEFAULT_PASSWORD, "health_data_consent": True}
+    body = {"email": EMAIL, "password": DEFAULT_PASSWORD, **SIGN_UP_CONSENT}
     sign_ups = await asyncio.gather(
         *(client.post("/api/v1/auth/register", json=body) for _ in range(3))
     )

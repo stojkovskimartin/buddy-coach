@@ -7,7 +7,7 @@ import {
   NetworkError,
   SERVER_OUTDATED,
   isHealthConsentRequired,
-  memoryTokenStore,
+  memoryTokenStore, newMessageId,
   watchHealthConsent,
   type TokenPair,
 } from "./index";
@@ -614,6 +614,7 @@ describe("BuddyClient", () => {
       email: "a@b.ch",
       password: "long-password",
       health_data_consent: true,
+      health_data_consent_version: 1,
       locale: "mk",
     });
   });
@@ -691,7 +692,7 @@ describe("BuddyClient", () => {
 
     expect((await client.getConsents()).ai_recipient).toBe("Anthropic (USA)");
     expect((await client.setConsent("ai_coach", true)).current).toBe(true);
-    expect(await api.calls[1]?.json()).toEqual({ granted: true });
+    expect(await api.calls[1]?.json()).toEqual({ granted: true, version: 2 });
   });
 
   it("retries a POST with its body after refreshing", async () => {
@@ -713,6 +714,55 @@ describe("BuddyClient", () => {
 
     await expect(client.chat("hello")).resolves.toMatchObject({ reply: "ok" });
     expect(bodies).toEqual([{ message: "hello" }, { message: "hello" }]);
+  });
+
+  it("reads, continues and clears the coach conversation", async () => {
+    const seen: string[] = [];
+    const bodies: unknown[] = [];
+    const page = { turns: [], has_more: false };
+    const api = fakeApi({
+      "GET /api/v1/coach/conversation": (req) => {
+        seen.push(new URL(req.url).search);
+        return json(200, page);
+      },
+      "POST /api/v1/coach/chat": async (req) => {
+        bodies.push(await req.json());
+        return json(200, { reply: "ok" });
+      },
+      "POST /api/v1/coach/turns/3f1c/release": async (req) => {
+        bodies.push(await req.json());
+        return json(200, { flag: null });
+      },
+      "DELETE /api/v1/coach/conversation": () => new Response(null, { status: 204 }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    await expect(client.coachConversation()).resolves.toEqual(page);
+    await client.coachConversation({ limit: 5, before: "abc" });
+    expect(seen).toEqual(["", "?limit=5&before=abc"]);
+    await client.chat("hello", "3f1c");
+    expect(bodies).toEqual([{ message: "hello", id: "3f1c" }]);
+    await expect(client.releaseRedFlag({ turn_id: "3f1c", safety_category: "injury" })).resolves.toBeNull();
+    expect(bodies[1]).toEqual({ safety_category: "injury" });
+    await expect(client.clearCoachConversation()).resolves.toBeUndefined();
+  });
+
+  it("makes message ids without crypto.randomUUID too", () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/;
+    vi.stubGlobal("crypto", {});
+    const ids = [newMessageId(), newMessageId()];
+    vi.unstubAllGlobals();
+    for (const id of ids) expect(id).toMatch(uuid);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(newMessageId()).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("reports a conversation that could not be cleared", async () => {
+    const api = fakeApi({
+      "DELETE /api/v1/coach/conversation": () => json(500, { code: "internal_error", detail: "down" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    await expect(client.clearCoachConversation()).rejects.toBeInstanceOf(ApiError);
   });
 
   it("does not loop when the retried request is also rejected", async () => {

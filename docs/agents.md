@@ -5,17 +5,23 @@ Code: `services/api/src/buddy_coach/coach/`.
 
 ## How one message is answered
 
+The last exchanges of the conversation go with the message (ADR-0021): at most 6 answered ones,
+7 days, 4,000 characters; never one the Safety Guard answered.
+
 1. **Safety Guard (input)** – red flags (emergency, mental health, eating disorder, injury) in
    English, German and Macedonian (Cyrillic and Latin letters) return a fixed, reviewed message.
    No LLM is called. The message's language follows what the athlete wrote (Macedonian for
-   Macedonian or Serbian Cyrillic), then the profile's language.
+   Macedonian or Serbian Cyrillic), then the profile's language. A raised flag
+   counts for the next 24 hours ("my chest hurts", then "can I still run?"; `follow_up.py`) or
+   until the user releases it with a button, never by what they write. Chest pain has its own
+   rules (`chest_pain.py`).
 2. **Consent** – without the user's current `health_data` and `ai_coach` consents (checked in
    that order) the Head Coach raises `ConsentRequiredError` (403 `consent_required` with the
    missing `purpose`): no routing, no tool and no model call, for every provider including `dev`. It runs after the input guard, so red flags are always
    answered. The coach checks it through its own `ConsentCheck` protocol (`coach/deps.py` wires
    the consent service).
-3. **Router** – keyword scoring (English and German) picks a specialist; ties go to the Head Coach,
-   so Macedonian questions go to the Head Coach for now.
+3. **Router** – keyword scoring (English, German and Macedonian in Cyrillic) picks a specialist;
+   ties go to the Head Coach, a message without keywords to the specialist of the last exchange.
 4. **Specialist agent** – loops model → tools → model within its contract limits.
 5. **Safety Guard (output)** – blocks diagnoses, dangerously low daily calories, harmful
    training advice and supplement overdoses, in English, German and Macedonian. Negated
@@ -45,7 +51,8 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 - Data sent to the model: age, sex, height, weight, experience, availability, structured goal
   fields, today's check-in answers and readiness, today's targets, the training load, food-diary
   totals and the weight trend. Never names, emails, ids or user-written free text (food names
-  included).
+  included), except what the user typed to the coach: the message and the earlier exchanges
+  chosen above.
 - Tools that read stored data use the user's local calendar day (injected clock + profile
   timezone), so the coach gives the same numbers as the app.
 

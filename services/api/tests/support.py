@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 from garmin_fit_sdk import Encoder, Profile
 
+from buddy_coach.consent.domain import CURRENT_VERSIONS, ConsentPurpose
 from buddy_coach.core.config import Environment, Settings
 from buddy_coach.core.events import DomainEvent, Handler, InProcessEventBus
 from buddy_coach.core.mail import CapturingMailer
@@ -18,6 +19,18 @@ TEST_JWT_SECRET = "test-secret-" + "x" * 40
 PRODUCTION_MEDIA_KEY = "cHJvZHVjdGlvbi1tZWRpYS1rZXktZm9yLXRlc3RzLTE="  # 32 bytes, tests only
 UNREACHABLE_DB_URL = "postgresql+asyncpg://nobody@127.0.0.1:1/none"
 DEFAULT_PASSWORD = "correct-horse-battery"
+
+
+def agree(purpose: str) -> dict[str, Any]:
+    """The body that gives a consent, after reading its current text."""
+    return {"granted": True, "version": CURRENT_VERSIONS[ConsentPurpose(purpose)]}
+
+
+SIGN_UP_CONSENT = {
+    "health_data_consent": True,
+    "health_data_consent_version": CURRENT_VERSIONS[ConsentPurpose.HEALTH_DATA],
+}
+"""What a sign-up sends for the health-data consent."""
 
 
 def make_settings(**overrides: Any) -> Settings:
@@ -98,7 +111,7 @@ async def register(
     """Start a sign-up with the health-data consent (202, the code goes to the mailbox)."""
     response = await client.post(
         "/api/v1/auth/register",
-        json={"email": email, "password": password, "health_data_consent": True},
+        json={"email": email, "password": password, **SIGN_UP_CONSENT},
     )
     assert response.status_code == 202, response.text
     return response
@@ -146,7 +159,7 @@ async def enable_totp(
 async def allow_ai_coach(client: httpx.AsyncClient, headers: dict[str, str]) -> None:
     """Give the consent the coach needs."""
     response = await client.put(
-        "/api/v1/privacy/consents/ai_coach", json={"granted": True}, headers=headers
+        "/api/v1/privacy/consents/ai_coach", json=agree("ai_coach"), headers=headers
     )
     assert response.status_code == 200, response.text
 

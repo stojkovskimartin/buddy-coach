@@ -10,6 +10,7 @@ import {
   type Consent,
   type ConsentPurpose,
   type Consents,
+  type Conversation,
   type DailyTotals,
   type DataKind,
   type CheckinIn,
@@ -34,6 +35,7 @@ import {
   type Recognition,
   type SessionRestore,
   type RecognitionStatus,
+  type RedFlag,
   type SyncResult,
   type SyncRun,
   type TotpSetup,
@@ -84,7 +86,10 @@ export interface CoachApi {
   createGoal(goal: GoalIn): Promise<Goal>;
   updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
   updateGoal(id: string, changes: GoalUpdate): Promise<Goal>;
-  chat(message: string): Promise<ChatReply>;
+  chat(message: string, id?: string): Promise<ChatReply>;
+  coachConversation(page?: { limit?: number; before?: string }): Promise<Conversation>;
+  releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
+  clearCoachConversation(): Promise<void>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
   logWeight(weight: WeightIn): Promise<Weight>;

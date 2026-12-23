@@ -59,6 +59,10 @@ class MealReader(Protocol):
     ) -> list[DailyTotalsOut]: ...
 
 
+async def _nothing() -> None:
+    """There is no transaction to end."""
+
+
 @dataclass(frozen=True, slots=True)
 class ToolContext:
     """What a tool may use. Tools never see the user's email or name.
@@ -74,6 +78,8 @@ class ToolContext:
     training: LoadReader
     weights: WeightReader
     meals: MealReader
+    end_transaction: Callable[[], Awaitable[None]] = _nothing
+    """Called before every model call, so no database transaction waits for the model."""
 
 
 ToolHandler = Callable[[ToolContext, Any], Awaitable[BaseModel]]

@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import FastAPI
 
+from buddy_coach.consent.domain import CURRENT_VERSIONS, ConsentPurpose
 from buddy_coach.core.config import Environment, get_settings
 from buddy_coach.core.deps import get_clock
 from buddy_coach.core.mail import CapturingMailer
@@ -124,7 +125,12 @@ class Demo:
         try:
             registered = await self._client.post(
                 f"{API_PREFIX}/auth/register",
-                json={"email": email, "password": password, "health_data_consent": True},
+                json={
+                    "email": email,
+                    "password": password,
+                    "health_data_consent": True,
+                    "health_data_consent_version": CURRENT_VERSIONS[ConsentPurpose.HEALTH_DATA],
+                },
             )
         finally:
             self._app.state.mailer = real_mailer
@@ -141,7 +147,11 @@ class Demo:
             )
         ).json()
         self._headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-        await self._call("PUT", "/privacy/consents/ai_coach", json={"granted": True})
+        await self._call(
+            "PUT",
+            "/privacy/consents/ai_coach",
+            json={"granted": True, "version": CURRENT_VERSIONS[ConsentPurpose.AI_COACH]},
+        )
         return True
 
     async def profile_and_goals(self) -> None:

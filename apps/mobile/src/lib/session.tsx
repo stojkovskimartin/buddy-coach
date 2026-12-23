@@ -9,6 +9,8 @@ import {
   BuddyClient,
   type AuthStep,
   type ChatReply,
+  type Conversation,
+  type RedFlag,
   type Checkin,
   type Consent,
   type ConsentPurpose,
@@ -94,7 +96,9 @@ export interface CoachApi {
   listGoals(status?: Goal["status"]): Promise<Goal[]>;
   createGoal(goal: GoalIn): Promise<Goal>;
   updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
-  chat(message: string): Promise<ChatReply>;
+  chat(message: string, id?: string): Promise<ChatReply>;
+  coachConversation(page?: { limit?: number; before?: string }): Promise<Conversation>;
+  releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
   logWeight(weight: WeightIn): Promise<Weight>;

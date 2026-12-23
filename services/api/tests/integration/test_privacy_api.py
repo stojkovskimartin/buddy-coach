@@ -45,6 +45,8 @@ EXCLUDED_KEYS = {
     "code_hmac",
     "recovery_codes",
     "mfa_token",
+    "message_sealed",
+    "reply_sealed",
 }
 
 
@@ -147,6 +149,11 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
         },
     )
     a = Athlete(a.id, tokens.json()["access_token"], tokens.json()["refresh_token"])
+    # An exchange with the coach (coach_turns).
+    chat = await client.post(
+        "/api/v1/coach/chat", json={"message": "What should I eat?"}, headers=a.headers
+    )
+    assert chat.json()["turn_id"], chat.text
     # A confirmed backup address (identity_backup_emails), set with another recovery code.
     backup = await client.put(
         "/api/v1/users/me/backup-email",
@@ -385,6 +392,10 @@ async def test_the_export_has_every_section_and_no_secrets(
     assert len(data["workouts"]) == counts["workouts_sessions"]
     assert len(data["weights"]) == counts["body_weights"]
     assert len(data["meals"]) == counts["meals_entries"]
+    [exchange] = data["coach"]
+    assert set(exchange) == {"id", "message", "language", "asked_at", "reply"}
+    assert exchange["message"] == "What should I eat?"
+    assert "development coach" in exchange["reply"]["text"]
     assert [set(p) for p in data["photos"]] == [{"id", "kind", "day", "width", "height"}]
     assert [c["provider"] for c in data["connections"]] == ["withings"]
     assert set(data["connections"][0]) == {
@@ -408,7 +419,7 @@ async def test_the_export_has_every_section_and_no_secrets(
     }
     assert [(c["purpose"], c["granted"], c["version"]) for c in data["consents"]] == [
         ("health_data", True, 1),
-        ("ai_coach", True, 1),
+        ("ai_coach", True, 2),
     ]
     assert set(data["consents"][0]) == {"purpose", "granted", "version", "changed_at"}
     assert not _keys(data) & EXCLUDED_KEYS

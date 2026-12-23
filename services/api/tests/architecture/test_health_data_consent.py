@@ -66,6 +66,7 @@ OPEN = {
     ("POST", f"{V1}/account/delete"),
     # Checks health_data itself after the Safety Guard, so crisis messages are answered.
     ("POST", f"{V1}/coach/chat"),
+    ("DELETE", f"{V1}/coach/conversation"),  # clearing never needs a consent (ADR-0021)
     # Removing single entries, photos and connections; which accounts are connected.
     ("DELETE", f"{V1}/body/weights/{{weight_id}}"),
     ("DELETE", f"{V1}/meals/entries/{{entry_id}}"),

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, status
 from buddy_coach.consent.deps import ConsentServiceDep
 from buddy_coach.consent.domain import ConsentPurpose, ai_recipient
 from buddy_coach.consent.schemas import ConsentIn, ConsentOut, ConsentsOut
+from buddy_coach.consent.service import check_text_version
 from buddy_coach.core.config import Settings
 from buddy_coach.core.deps import get_app_settings
 from buddy_coach.core.mail import mail_locale
@@ -25,6 +26,10 @@ from buddy_coach.identity.service import IdentityService
 
 router = APIRouter()
 
+_TEXT_OUTDATED = {
+    "description": "The client showed another version of the consent text (consent_text_outdated)"
+}
+
 
 @router.post(
     "/auth/register",
@@ -35,6 +40,7 @@ router = APIRouter()
         status.HTTP_403_FORBIDDEN: {
             "description": "This server takes no new accounts (registration_closed)"
         },
+        status.HTTP_409_CONFLICT: _TEXT_OUTDATED,
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "Invalid input, or health_data_consent missing or false"
         },
@@ -52,7 +58,8 @@ async def register(
     """Start a sign-up: the same 202 whether or not the address has an account. A new account
     gets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.
     Needs explicit consent to processing health data, which is stored with a new account in
-    one transaction."""
+    one transaction, with the version of the text that was shown."""
+    check_text_version(ConsentPurpose.HEALTH_DATA, body.health_data_consent_version)
     await limiter.check(AttemptAction.REGISTER, ip, normalise_email(body.email))
 
     async def record_consent(user_id: uuid.UUID) -> None:
@@ -80,11 +87,16 @@ async def list_consents(
     )
 
 
-@router.put("/privacy/consents/{purpose}", response_model=ConsentOut, tags=["privacy"])
+@router.put(
+    "/privacy/consents/{purpose}",
+    response_model=ConsentOut,
+    tags=["privacy"],
+    responses={status.HTTP_409_CONFLICT: _TEXT_OUTDATED},
+)
 async def set_consent(
     purpose: ConsentPurpose, body: ConsentIn, current: CurrentUserDep, service: ConsentServiceDep
 ) -> ConsentOut:
     """Give or withdraw consent for one purpose (for its current version). Without the
     health-data consent every endpoint that processes health data answers 403
     ``consent_required``; stored data stays until the account is deleted."""
-    return await service.set(current.id, purpose, body.granted)
+    return await service.set(current.id, purpose, body.granted, body.version)

@@ -206,7 +206,8 @@ Copy each value into `.env` and nowhere else (no chat, no e-mail). Save `.env`'s
 password manager too: without the database password the backups still restore, but the running
 server would have to be set up again.
 
-**The media key** (`BUDDY_MEDIA_KEY`) encrypts every photo file, on the server and in the
+**The media key** (`BUDDY_MEDIA_KEY`) encrypts every photo file and every conversation with the
+coach, on the server and in the
 backups. Store it like the age private key (step 10): in your password manager as "Buddy Coach
 media key" and on paper with your important documents. **Losing it loses every photo**, and
 nobody can recover them. Change it only as in "Changing the media key" (step 12), and never put it in
@@ -343,7 +344,7 @@ journalctl -u buddy-backup.service --since today
 
 The last line should say `Backup uploaded: buddy-....tar.age`, and the file appears in the
 bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
-backup at 03:15, server time UTC). The clean-up removes meal photos past their retention period
+backup at 03:15, server time UTC). The clean-up removes meal photos and messages to the coach past their retention period
 and photo folders and rows of deleted accounts.
 
 ## 11. Restore drill (on your laptop)
@@ -457,8 +458,8 @@ key ids, and check that last night's backup exists.
    BUDDY_MEDIA_KEY_PREVIOUS=<old key>
    BUDDY_MEDIA_KEY_PREVIOUS_ID=1
    ```
-3. Run `deploy.sh`, then the rotation. It re-encrypts the photos and the authenticator secrets
-   and can be repeated at any time:
+3. Run `deploy.sh`, then the rotation. It re-encrypts the photos, the authenticator secrets and
+   the conversations with the coach and can be repeated at any time:
    ```bash
    c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
    $c exec -T api python -m buddy_coach.maintenance rotate-media-key
@@ -472,8 +473,11 @@ key ids, and check that last night's backup exists.
      id: they work, but cannot be told apart. To finish now (for example after a leak), delete the
      remaining old codes: `$c exec -T api python -m buddy_coach.maintenance drop-old-recovery-codes`.
      It skips accounts whose authenticator secret is not under the new key yet, so run it only
-     after `rotate-media-key` and with the previous key still in `.env`. Tell
-     those users to make new ones: they still log in with their app, but without codes a lost phone
+     after `rotate-media-key` and with the previous key still in `.env`. Look up whom to tell
+     afterwards: these accounts have two-step login but no codes any more (also those who had used up
+     theirs before):
+     `$c exec -T db psql -U buddy -d buddy -c "SELECT u.email FROM identity_users u JOIN identity_totp t ON t.user_id = u.id WHERE t.confirmed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM identity_recovery_codes c WHERE c.user_id = u.id)"`.
+     Write to them to make new codes: they still log in with their app, but without codes a lost phone
      means the 7-day recovery. Then run `rotate-media-key` again.
    - "PROBLEM: ... name another id": the `BUDDY_MEDIA_KEY_ID` line was lost or changed. Put back
      the id this key has in the password manager, `deploy.sh`, and run the job again. If that id is
@@ -486,6 +490,10 @@ key ids, and check that last night's backup exists.
      id. If a third key was ever in `.env`, what it wrote needs that key: set it as the previous
      one with an id of its own, run the job, then put the real previous key back. Only when every
      key ever used has been tried is a photo file that stays `unreadable` damaged.
+   - A damaged exchange with the coach (`exchanges with the coach: ... unreadable`, and a line
+     `coach_turn_unreadable` with its `user_id` and `turn_id`), once every key ever used has been
+     tried: the app already leaves it out. It goes by itself after 90 days, or delete it now:
+     `$c exec -T db psql -U buddy -d buddy -c "DELETE FROM coach_turns WHERE user_id = '<user_id>' AND id = '<turn_id>'"`.
    - A damaged photo file: the job prints a line `photo_unreadable` with its `user_id`, `photo_id`
      and `size` (`full` or `thumb`). Get a good copy from a backup from before the damage: open the
      backup as in "Real disaster" (step 11), but take only this file out of `photos.tar`, and copy
@@ -505,12 +513,15 @@ key ids, and check that last night's backup exists.
      Run the job again. Once it reports no problem and nothing needs the previous key, step 5 may
      go on. While a damaged file is still there, step 5 may go on too if the last line says "Apart
      from the unreadable photo files, nothing needs a previous key" and you have confirmed that
-     every unreadable file is damaged; the job and each deploy then keep ending with "PROBLEM".
+     every unreadable file is damaged and does not just need a key that is not configured (try every
+     key ever used, as above); the job and each deploy then keep ending with "PROBLEM".
 5. Delete `BUDDY_MEDIA_KEY_PREVIOUS` and `BUDDY_MEDIA_KEY_PREVIOUS_ID` from `.env`, but **keep
    `BUDDY_MEDIA_KEY_ID`** with the new key's id. Run `deploy.sh` and `rotate-media-key` once more: it must say
    "Everything is under the current key" (with confirmed damaged files still there: the same
    "Apart from ..." line as before). If it reports any other problem, put the previous key back with
    its id, check that `BUDDY_MEDIA_KEY_ID` is still there, and go back to step 3.
+   If step 5 reports `missing key`, finish that before ever starting another rotation: only two keys
+   fit in `.env`, and a third would push out the one those codes need.
 6. After the next nightly backup run the restore drill (step 11) with the new key. Keep the old
    key in the password manager for two months: older backups need it.
 

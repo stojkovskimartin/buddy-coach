@@ -6,8 +6,8 @@
 
 ## Context
 
-`BUDDY_MEDIA_KEY` encrypts the photo files and, through derived keys, the authenticator secrets
-and the recovery codes' HMACs. Nothing else uses it: e-mail codes and attempt limits are under
+`BUDDY_MEDIA_KEY` encrypts the photo files and, through derived keys, the authenticator secrets,
+the conversations with the coach (ADR-0021) and the recovery codes' HMACs. Nothing else uses it: e-mail codes and attempt limits are under
 `BUDDY_JWT_SECRET`, account connections under `BUDDY_INTEGRATIONS_KEY`. If it leaks, or its
 holder changes, it must be replaceable without losing photos or locking users out.
 
@@ -31,6 +31,8 @@ holder changes, it must be replaceable without losing photos or locking users ou
 - **Authenticator secrets** start with a byte that was a format version, always 1, and is part of
   the authenticated data. That byte is the key id: stored secrets open unchanged with id 1, no
   migration.
+- **Conversations with the coach** (`coach_turns`) are sealed the same way, message and answer each
+  with its key id.
 - **Recovery codes** cannot be hashed again without the codes. `identity_recovery_codes.key_id`
   (migration `0014`, 1 for existing rows) names the key for the job's counts; a
   code is compared with its HMAC under every configured key. The old key is needed until every
@@ -40,13 +42,15 @@ holder changes, it must be replaceable without losing photos or locking users ou
   authenticator secret is already under the current one, so a wrong setting deletes nothing.
 - **The job:** `python -m buddy_coach.maintenance rotate-media-key` re-encrypts photo files (a
   synced temporary file, the record checked again, `os.replace`, as for `encrypt-photos`) and
-  re-seals the secrets, one account per transaction with its row locked. It runs next to the
+  re-seals the secrets, one account per transaction with its row locked, and the conversations, 100
+  exchanges of one account per transaction, locked. It runs next to the
   live API and can be repeated or interrupted. It opens everything; "already" means
   the current id and opened by the current key. It prints counts, and ends by saying whether the
   previous key is still needed.
-- **A missing key is never a wrong code:** when a photo, secret or recovery code needs a key that
+- **A missing key is never a wrong code:** when a photo, secret, conversation or recovery code needs a key that
   is not configured, the answer is a 500 and an error in
-  the log (`photo_unreadable`, `totp_secret_unreadable`, `recovery_codes_unreadable`), and the
+  the log (`photo_unreadable`, `totp_secret_unreadable`, `recovery_codes_unreadable`; an exchange
+  with the coach is left out of the conversation and logged as `coach_turn_unreadable`), and the
   job reports a problem and exits with 1, as does `encrypt-photos` (so the deploy) for photos.
   What does not open is never overwritten. It opens again once every key that was in use is
   configured; what was written meanwhile needs the key it was written with, so after a mix-up set

@@ -208,7 +208,7 @@ export interface paths {
          * @description Start a sign-up: the same 202 whether or not the address has an account. A new account
          *     gets a 6-digit code by e-mail (``POST /auth/verify``); an existing one a mail saying so.
          *     Needs explicit consent to processing health data, which is stored with a new account in
-         *     one transaction.
+         *     one transaction, with the version of the text that was shown.
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -531,9 +531,57 @@ export interface paths {
          * Chat
          * @description Send a message to the coach and get its answer. Needs the ai_coach consent.
          *
-         *     Single-turn for now: conversation history is not yet stored or sent (see docs/backlog.md).
+         *     The message and the answer are stored and give the next message its context (ADR-0021).
          */
         post: operations["chat_api_v1_coach_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/coach/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversation
+         * @description The stored conversation, newest last. Also without the ai_coach consent: what is stored
+         *     stays readable until it is cleared or expires.
+         */
+        get: operations["conversation_api_v1_coach_conversation_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear Conversation
+         * @description Delete the whole conversation. Needs no consent.
+         */
+        delete: operations["clear_conversation_api_v1_coach_conversation_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/coach/turns/{turn_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Flag
+         * @description The user says that a red flag is dealt with (a doctor has checked it), so it no longer
+         *     counts for new messages; earlier flags of the same kind go with it, later ones do not.
+         *     Only the time is recorded. Repeating it changes nothing. Answers the next flag still in
+         *     force, if any.
+         */
+        post: operations["release_flag_api_v1_coach_turns__turn_id__release_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1592,17 +1640,34 @@ export interface components {
             degraded: boolean;
             /** Escalated */
             escalated: boolean;
+            /** @description The most serious one in force, if any */
+            flag: components["schemas"]["RedFlagOut"] | null;
+            /**
+             * Language
+             * @description Of the reply: en, de or mk
+             */
+            language: string;
             /** Reply */
             reply: string;
             safety_category: components["schemas"]["SafetyCategory"];
             /** Tools Used */
             tools_used: string[];
+            /**
+             * Turn Id
+             * @description The stored exchange; null when nothing was stored (a red flag answered without the consents, or a conversation cleared meanwhile)
+             */
+            turn_id: string | null;
         };
         /**
          * ChatRequest
          * @description A message to the coach.
          */
         ChatRequest: {
+            /**
+             * Id
+             * @description Chosen by the client. Sending the same id again never adds the message twice: an answered one gives its answer, a failed one is answered now
+             */
+            id?: string | null;
             /** Message */
             message: string;
         };
@@ -1750,11 +1815,57 @@ export interface components {
             soreness: number;
         };
         /**
+         * CoachReplyOut
+         * @description The answer in a stored exchange.
+         */
+        CoachReplyOut: {
+            agent: components["schemas"]["AgentName"];
+            /** Escalated */
+            escalated: boolean;
+            /** Language */
+            language: string;
+            /**
+             * Released At
+             * @description When the user released its red flag
+             */
+            released_at: string | null;
+            /**
+             * Replied At
+             * Format: date-time
+             */
+            replied_at: string;
+            safety_category: components["schemas"]["SafetyCategory"];
+            /** Text */
+            text: string;
+        };
+        /**
          * CoachStyle
          * @description How the coach talks to the user.
          * @enum {string}
          */
         CoachStyle: "friendly" | "strict" | "data_driven";
+        /**
+         * CoachTurnOut
+         * @description One stored exchange: the user's message and the coach's answer.
+         */
+        CoachTurnOut: {
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Language */
+            language: string;
+            /** Message */
+            message: string;
+            /** @description Null when the coach could not answer; send the message again with its id */
+            reply: components["schemas"]["CoachReplyOut"] | null;
+        };
         /**
          * ConnectionRecord
          * @description A connected account for the data export: never its tokens or sync cursor.
@@ -1790,6 +1901,11 @@ export interface components {
         ConsentIn: {
             /** Granted */
             granted: boolean;
+            /**
+             * Version
+             * @description When giving consent: the version of the text the user was shown. Missing or not the current one: 409 consent_text_outdated, nothing is recorded
+             */
+            version?: number | null;
         };
         /**
          * ConsentOut
@@ -1849,6 +1965,21 @@ export interface components {
             consents: components["schemas"]["ConsentOut"][];
         };
         /**
+         * ConversationOut
+         * @description A page of the conversation, newest last.
+         */
+        ConversationOut: {
+            /** @description The most serious one in force, if any */
+            flag: components["schemas"]["RedFlagOut"] | null;
+            /**
+             * Has More
+             * @description True when there are older ones: ask with before=<first id>
+             */
+            has_more: boolean;
+            /** Turns */
+            turns: components["schemas"]["CoachTurnOut"][];
+        };
+        /**
          * DailyTotalsOut
          * @description Totals of one day that has entries.
          */
@@ -1876,6 +2007,8 @@ export interface components {
             account: components["schemas"]["AccountRecord"];
             /** Checkins */
             checkins: components["schemas"]["CheckinRecord"][];
+            /** Coach */
+            coach: components["schemas"]["CoachTurnOut"][];
             /** Connections */
             connections: components["schemas"]["ConnectionRecord"][];
             /** Consents */
@@ -1980,6 +2113,14 @@ export interface components {
             pain?: boolean | null;
             /** Rpe */
             rpe?: number | null;
+        };
+        /**
+         * FlagState
+         * @description Whether the coach pauses because of a red flag.
+         */
+        FlagState: {
+            /** @description The most serious one in force, if any */
+            flag: components["schemas"]["RedFlagOut"] | null;
         };
         /**
          * FoodSource
@@ -2741,6 +2882,19 @@ export interface components {
             requested_at: string;
         };
         /**
+         * RedFlagOut
+         * @description A red flag in force: the coach pauses until it is released or a day old.
+         */
+        RedFlagOut: {
+            safety_category: components["schemas"]["SafetyCategory"];
+            /**
+             * Turn Id
+             * Format: uuid
+             * @description The exchange that raised it, for POST /coach/turns/{id}/release
+             */
+            turn_id: string;
+        };
+        /**
          * RefreshRequest
          * @description Exchange a refresh token for a new token pair (the old one is revoked).
          */
@@ -2764,12 +2918,24 @@ export interface components {
              */
             health_data_consent: boolean;
             /**
+             * Health Data Consent Version
+             * @description The version of the consent text the user was shown. Missing or another than the current one: 409 consent_text_outdated, no account is created
+             */
+            health_data_consent_version?: number | null;
+            /**
              * Locale
              * @description Language of the e-mail; without it, the request's Accept-Language
              */
             locale?: ("en" | "mk") | null;
             /** Password */
             password: string;
+        };
+        /**
+         * ReleaseRequest
+         * @description Which red flag the user was shown when they released it.
+         */
+        ReleaseRequest: {
+            safety_category: components["schemas"]["SafetyCategory"];
         };
         /**
          * ResetPasswordRequest
@@ -3764,6 +3930,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The client showed another version of the consent text (consent_text_outdated) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Invalid input, or health_data_consent missing or false */
             422: {
                 headers: {
@@ -4544,6 +4717,134 @@ export interface operations {
             };
             /** @description The AI coach is not allowed yet (consent_required, purpose ai_coach) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another message has this id (conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    conversation_api_v1_coach_conversation_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Only exchanges older than this one */
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_conversation_api_v1_coach_conversation_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    release_flag_api_v1_coach_turns__turn_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlagState"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No exchange of yours with a red flag */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It carries another flag than the one shown (red_flag_changed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5549,6 +5850,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConsentOut"];
                 };
+            };
+            /** @description The client showed another version of the consent text (consent_text_outdated) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

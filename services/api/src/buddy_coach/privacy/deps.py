@@ -11,6 +11,8 @@ from buddy_coach.body.deps import get_body_service
 from buddy_coach.body.service import BodyService
 from buddy_coach.checkin.deps import get_checkin_service
 from buddy_coach.checkin.service import CheckinService
+from buddy_coach.coach.deps import get_conversation_service
+from buddy_coach.coach.service import ConversationService
 from buddy_coach.consent.deps import get_consent_service
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.db import get_session
@@ -37,6 +39,7 @@ def get_privacy_service(  # one argument per module with user data
     workouts: Annotated[WorkoutService, Depends(get_workout_service)],
     weights: Annotated[BodyService, Depends(get_body_service)],
     meals: Annotated[MealService, Depends(get_meal_service)],
+    coach: Annotated[ConversationService, Depends(get_conversation_service)],
     photos: Annotated[PhotoService, Depends(get_photo_service)],
     connections: Annotated[IntegrationsService, Depends(get_integrations_service)],
     consents: Annotated[ConsentService, Depends(get_consent_service)],
@@ -50,6 +53,7 @@ def get_privacy_service(  # one argument per module with user data
         workouts=workouts,
         weights=weights,
         meals=meals,
+        coach=coach,
         photos=photos,
         connections=connections,
         consents=consents,
