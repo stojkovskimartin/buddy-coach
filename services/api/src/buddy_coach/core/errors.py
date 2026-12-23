@@ -58,6 +58,15 @@ class ValidationFailedError(DomainError):
     code = "validation_failed"
     title = "Validation failed"
 
+    def __init__(self, detail: str, *, reason: str | None = None, **context: Any) -> None:
+        super().__init__(detail, **context)
+        self.reason = reason
+
+    def problem_extra(self) -> dict[str, Any]:
+        """``reason`` names the rule, so the apps can say it in the user's language. The code
+        stays the same: an app that does not know the reason still has its general text."""
+        return {} if self.reason is None else {"reason": self.reason}
+
 
 class PayloadTooLargeError(DomainError):
     """The request body is larger than the endpoint accepts."""

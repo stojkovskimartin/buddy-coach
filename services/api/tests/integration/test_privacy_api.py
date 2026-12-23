@@ -26,7 +26,13 @@ from buddy_coach.meals.service import MealService
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import LocalPhotoStorage
 from buddy_coach.models_registry import Base
-from tests.support import enable_totp, last_code, make_settings
+from tests.support import (
+    VALID_PROFILE,
+    enable_totp,
+    last_code,
+    make_settings,
+    register_and_login,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -447,3 +453,27 @@ async def test_a_deleted_workout_is_exported_until_the_account_is_erased(
     )
     assert erased.status_code == 204
     assert (await _rows(app, a.id))["workouts_sessions"] == 0
+
+
+async def test_no_browser_or_proxy_keeps_a_copy_of_health_data(client: httpx.AsyncClient) -> None:
+    headers = await register_and_login(client)
+    await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
+    for path in (
+        "profile",
+        "goals",
+        "checkins",
+        "nutrition/targets/today",
+        "workouts",
+        "training/load",
+        "weights",
+        "meals/entries",
+        "photos",
+        "integrations",
+        "privacy/export",
+        "privacy/consents",
+    ):
+        response = await client.get(f"/api/v1/{path}", headers=headers)
+        assert (response.status_code, response.headers["cache-control"]) == (200, "no-store"), path
+    refused = await client.get("/api/v1/profile")
+    assert (refused.status_code, refused.headers["cache-control"]) == (401, "no-store")
+    assert "cache-control" not in (await client.get("/health/live")).headers

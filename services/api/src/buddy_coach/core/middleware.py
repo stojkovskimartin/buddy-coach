@@ -25,8 +25,9 @@ SECURITY_HEADERS = {
 }
 
 
-NO_STORE_PREFIXES = ("/api/v1/auth/", "/api/v1/users/me/mfa")
-"""Answers that carry tokens, an ``mfa_token``, a 2FA secret or recovery codes: never cached."""
+NO_STORE_PREFIX = "/api/"
+"""Answers of the API hold health data, tokens or codes: no browser or proxy keeps a copy. An
+endpoint that sets its own ``Cache-Control`` keeps it."""
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
@@ -47,8 +48,8 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Request-ID"] = request_id
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
-        if request.url.path.startswith(NO_STORE_PREFIXES):
-            response.headers["Cache-Control"] = "no-store"
+        if request.url.path.startswith(NO_STORE_PREFIX):
+            response.headers.setdefault("Cache-Control", "no-store")
         logger.info(
             "request",
             extra={

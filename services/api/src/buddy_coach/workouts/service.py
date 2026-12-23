@@ -270,7 +270,9 @@ class WorkoutService:
 
     def _refuse_future_start(self, started_at: datetime) -> None:
         if started_at > self._now() + FUTURE_TOLERANCE:
-            raise ValidationFailedError("A workout cannot start in the future.")
+            raise ValidationFailedError(
+                "A workout cannot start in the future.", reason="workout_in_future"
+            )
 
     def _apply(
         self,

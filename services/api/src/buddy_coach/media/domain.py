@@ -95,7 +95,9 @@ def process_photo(data: bytes) -> ProcessedPhoto:
         with Image.open(io.BytesIO(data), formats=ACCEPTED_FORMATS) as probe:
             width, height = probe.size
             if width * height > MAX_PIXELS:
-                raise ValidationFailedError("The photo has too many pixels.")
+                raise ValidationFailedError(
+                    "The photo has too many pixels.", reason="photo_too_many_pixels"
+                )
             probe.verify()
         with Image.open(io.BytesIO(data), formats=ACCEPTED_FORMATS) as source:
             source.seek(0)  # the first frame of an animated image
@@ -115,7 +117,10 @@ def process_photo(data: bytes) -> ProcessedPhoto:
                 full=_jpeg(image), thumb=_jpeg(thumb), width=image.width, height=image.height
             )
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
-        raise ValidationFailedError("Send a JPEG, PNG or WebP photo.") from exc
+        raise ValidationFailedError(
+            "This photo cannot be read. Send a JPEG, PNG or WebP photo that is not damaged.",
+            reason="photo_format",
+        ) from exc
 
 
 def shrink_for_model(data: bytes) -> bytes:
