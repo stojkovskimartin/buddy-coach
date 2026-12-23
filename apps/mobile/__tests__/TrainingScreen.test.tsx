@@ -168,7 +168,7 @@ describe("Training: log a workout", () => {
     expect(screen.getByLabelText("Minutes").props.value).toBe("30");
   });
 
-  it("refreshes today's training card after saving", async () => {
+  it("refreshes today's training card and the food targets after saving", async () => {
     const logged = workout({ id: "new", source: "manual", activity: "rowing", duration_min: 40, load: 120 });
     const api = fakeApi({
       getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
@@ -176,11 +176,13 @@ describe("Training: log a workout", () => {
     });
     await openTraining(api);
     const loads = api.getTrainingLoad.mock.calls.length;
+    const targets = api.getTodayTargets.mock.calls.length;
     api.listWorkouts.mockResolvedValue([logged]);
     await fireEvent.changeText(screen.getByLabelText("Minutes"), "40");
     await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
     await screen.findByText("Workout saved.");
     expect(api.getTrainingLoad.mock.calls.length).toBe(loads + 1);
+    expect(api.getTodayTargets.mock.calls.length).toBe(targets + 1); // the workout counts in them
     await fireEvent.press(screen.getByRole("button", { name: "Back to Today" }));
     const today = await screen.findByLabelText("Workouts today");
     expect(within(today).getByText("Rowing · 40 min · load 120")).toBeTruthy();

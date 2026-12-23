@@ -898,7 +898,7 @@ export interface paths {
         };
         /**
          * Targets Today
-         * @description Today's calories and macros from the athlete's profile and main goal.
+         * @description Today's calories and macros from the athlete's profile, main goal and workouts.
          */
         get: operations["targets_today_api_v1_nutrition_targets_today_get"];
         put?: never;
@@ -3035,6 +3035,30 @@ export interface components {
          */
         SyncTrigger: "connect" | "manual";
         /**
+         * TargetNote
+         * @description Why the targets are what they are, as codes; the apps hold the wording.
+         * @enum {string}
+         */
+        TargetNote: "measured_maintenance" | "maintenance_capped" | "rate_capped" | "safe_minimum";
+        /**
+         * TargetReason
+         * @description One reason behind the targets as a code with its numbers; the apps hold the wording.
+         */
+        TargetReason: {
+            /** Code */
+            code: components["schemas"]["TrainingNote"] | components["schemas"]["TargetNote"];
+            /**
+             * Kcal
+             * @description Training calories the targets include
+             */
+            kcal?: number | null;
+            /**
+             * Minutes
+             * @description Planned minutes a day on average, or minutes logged today
+             */
+            minutes?: number | null;
+        };
+        /**
          * TargetsOut
          * @description Today's energy and macro targets and why they are what they are.
          */
@@ -3058,7 +3082,7 @@ export interface components {
             /** Protein G */
             protein_g: number;
             /** Reasons */
-            reasons: string[];
+            reasons: components["schemas"]["TargetReason"][];
             /** Training Kcal Estimated */
             training_kcal_estimated: boolean;
         };
@@ -3104,6 +3128,12 @@ export interface components {
             /** Secret */
             secret: string;
         };
+        /**
+         * TrainingNote
+         * @description Where the training energy in the targets comes from, as codes with numbers.
+         * @enum {string}
+         */
+        TrainingNote: "training_planned" | "training_plan_done" | "training_logged" | "training_below_plan" | "walking_included" | "same_workout" | "workout_kcal_capped";
         /**
          * TrendPoint
          * @description The smoothed weight of one day with a measurement.

@@ -7,7 +7,7 @@ a run from Garmin, a ride from Strava and a gym session typed in by hand add up 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 from buddy_coach.core.errors import ValidationFailedError
@@ -70,6 +70,23 @@ class LoadSource(StrEnum):
     RPE = "rpe"
     HEART_RATE = "heart_rate"
     TYPICAL = "typical"
+
+
+ACTIVE_KCAL_SOURCES = frozenset({WorkoutSource.APPLE_HEALTH, WorkoutSource.HEALTH_CONNECT})
+"""Sources whose calories are documented as active energy, without resting energy. Any other
+source is taken to include rest (ADR-0023)."""
+
+
+@dataclass(frozen=True, slots=True)
+class TrainingSession:
+    """What other modules need to know about a stored workout: no ids, feedback or heart rate."""
+
+    source: WorkoutSource
+    activity: ActivityType
+    day: date
+    started_at: datetime
+    duration_min: float
+    kcal: float | None
 
 
 TYPICAL_RPE: dict[ActivityType, float] = {

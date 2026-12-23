@@ -237,13 +237,13 @@ export function HomeScreen({
           <CheckinCard reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
         <SessionCard
-          // A saved, rated or deleted workout refreshes the card as well.
+          // A saved, rated or deleted workout refreshes the card as well, and the targets below.
           reloadKey={reloads + workoutChanges}
           onDay={setServerToday}
           onLogWorkout={() => setTraining(true)}
           headingRef={sessionHeading}
         />
-        {profile && <TargetsCard reloadKey={reloads} />}
+        {profile && <TargetsCard reloadKey={reloads + workoutChanges} />}
         <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
           <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} headingRef={weightHeading} />
         </View>

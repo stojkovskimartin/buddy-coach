@@ -1655,7 +1655,7 @@ describe("web app", () => {
       maintenance_kcal: 2900,
       floor_applied: false,
       training_kcal_estimated: true,
-      reasons: ["Training energy is estimated from your available training time."],
+      reasons: [{ code: "training_planned", kcal: 222, minutes: 43 }],
     };
 
     const eatenToday = (kcal: number) =>
@@ -1676,7 +1676,24 @@ describe("web app", () => {
       }
       expect(card.querySelector("progress")).toHaveProperty("value", 1200);
       expect(within(card).queryByText(/Above the target/)).not.toBeInTheDocument();
-      expect(within(card).getByText(TARGETS.reasons[0] as string)).toBeInTheDocument();
+      expect(within(card).getByText(/about 222 kcal for it, estimated from your available time/)).toBeInTheDocument();
+    });
+
+    afterEach(() => window.localStorage.clear());
+
+    it("gives the reasons in Macedonian, without a word of English", async () => {
+      window.localStorage.setItem("buddy-locale", "mk");
+      const reasons: NutritionTargets["reasons"] = [
+        { code: "training_logged", kcal: 516, minutes: 60 },
+        { code: "same_workout" },
+        { code: "safe_minimum" },
+      ];
+      const api = fakeApi({ getTodayTargets: vi.fn(async () => ({ ...TARGETS, reasons })), getMealDay: eatenToday(0) });
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Денешни цели за исхрана" });
+      expect(await within(card).findByText(/околу 516 ккал за 60 мин тренинг внесен денес/)).toBeInTheDocument();
+      expect(within(card).getAllByRole("listitem")).toHaveLength(3);
+      expect(card.textContent).not.toMatch(/[A-Za-z]{2,}/);
     });
 
     it("says neutrally that the day is above the target", async () => {

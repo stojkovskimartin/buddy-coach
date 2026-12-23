@@ -1,6 +1,9 @@
 import type { NutritionTargets } from "@buddy/api-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getLocales } from "expo-localization";
+
 import App from "../App";
 import { appProps, fakeApi } from "../test/fakeApi";
 
@@ -14,8 +17,13 @@ const TARGETS: NutritionTargets = {
   maintenance_kcal: 2900,
   floor_applied: false,
   training_kcal_estimated: true,
-  reasons: ["Training energy is estimated from your available training time."],
+  reasons: [{ code: "training_planned", kcal: 222, minutes: 43 }],
 };
+
+afterEach(async () => {
+  await AsyncStorage.clear();
+  (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "en-US", languageCode: "en" }]);
+});
 
 describe("TargetsCard", () => {
   it("shows calories, macros and why", async () => {
@@ -26,7 +34,14 @@ describe("TargetsCard", () => {
     expect(screen.getByLabelText("Protein 158 grams")).toBeTruthy();
     expect(screen.getByLabelText("Carbs 410 grams")).toBeTruthy();
     expect(screen.getByLabelText("Fat 90 grams")).toBeTruthy();
-    expect(screen.getByText(TARGETS.reasons[0]!)).toBeTruthy();
+    expect(screen.getByText(/about 222 kcal for it, estimated from your available time/)).toBeTruthy();
+  });
+
+  it("gives the reasons in Macedonian", async () => {
+    (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const targets = { ...TARGETS, reasons: [{ code: "training_logged" as const, kcal: 516, minutes: 60 }] };
+    await render(<App {...appProps(fakeApi({ getTodayTargets: jest.fn().mockResolvedValue(targets) }), true)} />);
+    expect(await screen.findByText(/околу 516 ккал за 60 мин тренинг внесен денес/)).toBeTruthy();
   });
 
   it("is hidden until there is a profile", async () => {

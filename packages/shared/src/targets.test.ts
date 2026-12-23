@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+
+import { SHARED_TEXT } from "./i18n";
+import { TARGET_REASON_TEXT, type TargetReason, type TargetReasonCode } from "./targets";
+
+const CODES = Object.keys(TARGET_REASON_TEXT) as TargetReasonCode[];
+
+describe("reasons of the targets", () => {
+  it("say that the training energy is an estimate, with its numbers", () => {
+    const planned: TargetReason = { code: "training_planned", kcal: 1222, minutes: 43 };
+    const [en] = SHARED_TEXT.en.targetReasons([planned]);
+    expect(en).toContain("about 1,222 kcal for it, estimated from your available time (43 min a day on average)");
+    const [mk] = SHARED_TEXT.mk.targetReasons([planned]);
+    expect(mk).toContain("1.222 ккал за тренинг, проценети според времето што го имаш (просечно 43 мин дневно)");
+  });
+
+  it("name the training logged today", () => {
+    const logged: TargetReason = { code: "training_logged", kcal: 516, minutes: 60 };
+    expect(SHARED_TEXT.en.targetReasons([logged])[0]).toContain("about 516 kcal for the 60 min of training logged today");
+    expect(SHARED_TEXT.mk.targetReasons([logged])[0]).toContain("околу 516 ккал за 60 мин тренинг внесен денес");
+  });
+
+  it.each(CODES)("%s has its own text in both languages, Macedonian without English", (code) => {
+    const reason: TargetReason = { code, kcal: 5, minutes: 7 };
+    const [en] = SHARED_TEXT.en.targetReasons([reason]);
+    const [mk] = SHARED_TEXT.mk.targetReasons([reason]);
+    expect(en).toMatch(/^[A-Z0-9].+\.$/);
+    expect(mk).toMatch(/^[А-Ш0-9].+\.$/);
+    expect(mk).not.toMatch(/[A-Za-z]/);
+  });
+
+  it("keeps the order and leaves out what this version does not know", () => {
+    const reasons = [{ code: "safe_minimum" }, { code: "from_the_future" }, { code: "same_workout" }] as TargetReason[];
+    expect(SHARED_TEXT.en.targetReasons(reasons)).toEqual([
+      TARGET_REASON_TEXT.safe_minimum("", ""),
+      TARGET_REASON_TEXT.same_workout("", ""),
+    ]);
+    // An older server sent whole sentences.
+    expect(SHARED_TEXT.mk.targetReasons(["Training energy is estimated."] as unknown as TargetReason[])).toEqual([]);
+  });
+});

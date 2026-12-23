@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 import pytest
@@ -110,8 +111,87 @@ async def test_targets_say_training_is_estimated(client: httpx.AsyncClient) -> N
     await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
     targets = (await client.get(URL, headers=headers)).json()
     assert targets["training_kcal_estimated"] is True
-    assert "available training time" in targets["reasons"][-1]
+    assert targets["reasons"] == [{"code": "training_planned", "kcal": 222, "minutes": 43}]
 
 
 async def test_targets_need_authentication(client: httpx.AsyncClient) -> None:
     assert (await client.get(URL)).status_code == 401
+
+
+async def _targets(client: httpx.AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
+    response = await client.get(URL, headers=headers)
+    assert response.status_code == 200, response.text
+    targets: dict[str, Any] = response.json()
+    return targets
+
+
+async def _athlete(client: httpx.AsyncClient, email: str = "athlete@example.com") -> dict[str, str]:
+    headers = await register_and_login(client, email)
+    await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
+    return headers
+
+
+RUN = {"activity": "running", "started_at": "2026-11-19T00:00:00+01:00", "duration_min": 60}
+"""Midnight in Zurich: the first moment of the athlete's 19 Nov, still 18 Nov in UTC."""
+
+
+async def test_a_logged_workout_replaces_the_estimate_until_it_is_edited_or_deleted(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    planned = await _targets(client, headers)
+
+    run = (await client.post("/api/v1/workouts", json=RUN, headers=headers)).json()
+    logged = await _targets(client, headers)
+    assert logged["training_kcal_estimated"] is False
+    assert logged["reasons"] == [{"code": "training_logged", "kcal": 516, "minutes": 60}]
+    assert logged["kcal"] - planned["kcal"] == pytest.approx(516 - 222, abs=1)
+    assert logged["carbs_g"] > planned["carbs_g"]
+
+    edited = await client.patch(
+        f"/api/v1/workouts/{run['id']}", json={"duration_min": 90}, headers=headers
+    )
+    assert edited.status_code == 200
+    assert (await _targets(client, headers))["reasons"] == [
+        {"code": "training_logged", "kcal": 775, "minutes": 90}
+    ]
+
+    assert (
+        await client.delete(f"/api/v1/workouts/{run['id']}", headers=headers)
+    ).status_code == 204
+    assert await _targets(client, headers) == planned
+
+
+async def test_a_workout_of_yesterday_or_of_someone_else_changes_nothing_today(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    planned = await _targets(client, headers)
+    yesterday = {**RUN, "started_at": "2026-11-18T23:59:00+01:00"}
+    created = await client.post("/api/v1/workouts", json=yesterday, headers=headers)
+    assert created.json()["day"] == "2026-11-18"
+    other = await _athlete(client, "other@example.com")
+    assert (await client.post("/api/v1/workouts", json=RUN, headers=other)).status_code == 201
+    assert await _targets(client, headers) == planned
+
+
+async def test_an_imported_workout_counts_the_devices_calories_once(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    ride = {**RUN, "activity": "cycling", "kcal": 600}
+    imported = await client.post(
+        "/api/v1/workouts/import",
+        json={
+            "workouts": [
+                {**ride, "source": "apple_health", "external_id": "a"},
+                {**ride, "source": "polar", "external_id": "p", "duration_min": 58, "kcal": 640},
+            ]
+        },
+        headers=headers,
+    )
+    assert imported.json()["created"] == 2
+    assert (await _targets(client, headers))["reasons"] == [
+        {"code": "training_logged", "kcal": 450, "minutes": 60},
+        {"code": "same_workout", "kcal": None, "minutes": None},
+    ]
