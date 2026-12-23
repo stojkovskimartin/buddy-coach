@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
+import logging
+import tracemalloc
 import uuid
 import zipfile
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from PIL import Image
+from sqlalchemy import text
+from starlette.types import Message
 
 from buddy_coach.core.deps import get_clock
 from buddy_coach.media.deps import get_photo_storage
-from tests.support import VALID_PROFILE, register_and_login
+from tests.support import VALID_PROFILE, asgi_request, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -199,3 +204,188 @@ async def test_the_photo_entries_are_named_by_kind_and_id_only(
     assert entry.filename == f"photos/avatar/{uuid.UUID(photo)}.jpg"
     assert entry.compress_type == zipfile.ZIP_STORED
     assert entry.date_time == (2026, 11, 19, 9, 0, 0)
+
+
+# --- large accounts, places and the browser's download (ADR-0025) -----------------------------
+
+TICKET_URL = f"{API}/privacy/export/ticket"
+DOWNLOAD_URL = f"{API}/privacy/export/download"
+
+
+async def _many_meals(app: FastAPI, count: int) -> None:
+    """Diary entries of the only account, written by the database."""
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO meals_entries (id, user_id, eaten_at, day, meal, name, grams, kcal, "
+                "protein_g, carbs_g, fat_g, source) "
+                "SELECT gen_random_uuid(), u.id, now(), current_date, 'lunch', "
+                "'Porridge ' || n, 100, 350, 12, 60, 7, 'manual' "
+                "FROM identity_users u, generate_series(1, :count) n"
+            ),
+            {"count": count},
+        )
+
+
+async def _stays() -> Message:
+    await asyncio.Event().wait()
+    raise AssertionError
+
+
+async def _export_works(client: httpx.AsyncClient, headers: dict[str, str]) -> None:
+    _open(await client.get(ZIP_URL, headers=headers))
+
+
+async def test_a_large_account_is_sent_without_holding_it_in_memory(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+    count = 30_000  # ten entries a day for eight years; about 9 MB of JSON
+    await _many_meals(app, count)
+    pieces: list[bytes] = []
+
+    async def send(message: Message) -> None:
+        pieces.append(message.get("body", b""))
+
+    tracemalloc.start()
+    try:
+        await app(asgi_request(ZIP_URL, headers), _stays, send)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    archive = zipfile.ZipFile(io.BytesIO(b"".join(pieces)))
+    assert archive.testzip() is None
+    size = archive.getinfo("data.json").file_size
+    assert len(json.loads(archive.read("data.json"))["meals"]) == count
+    assert size > 7_000_000
+    kept = sum(len(p) for p in pieces)  # what this test itself collects
+    assert peak - kept < 6_000_000, f"peak {peak:,} bytes for {size:,} bytes of JSON"
+    assert max(len(p) for p in pieces) < 1_000_000
+
+
+async def test_one_zip_at_a_time_per_account_and_two_on_the_server(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    accounts = [await _athlete(client, f"{name}@example.com") for name in "abc"]
+    go_on = asyncio.Event()
+    waiting = asyncio.Semaphore(0)
+
+    async def slow_send(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            waiting.release()
+            await go_on.wait()
+
+    running = [
+        asyncio.create_task(app(asgi_request(ZIP_URL, headers), _stays, slow_send))
+        for headers in accounts[:2]
+    ]
+    for _ in running:
+        await waiting.acquire()
+
+    for url, method in [(ZIP_URL, "GET"), (TICKET_URL, "POST")]:
+        own = await client.request(method, url, headers=accounts[0])
+        assert (own.status_code, own.json()["code"]) == (429, "export_running")
+        other = await client.request(method, url, headers=accounts[2])
+        assert (other.status_code, other.json()["code"]) == (503, "export_unavailable")
+
+    go_on.set()
+    await asyncio.gather(*running)
+    await _export_works(client, accounts[2])
+
+
+async def test_a_browser_that_leaves_frees_the_place(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+    started = asyncio.Event()
+
+    async def blocked(message: Message) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    async def leaves() -> Message:
+        await started.wait()
+        return {"type": "http.disconnect"}
+
+    await app(asgi_request(ZIP_URL, headers), leaves, blocked)
+
+    await _export_works(client, headers)
+
+
+async def test_a_browser_that_takes_nothing_is_cut_off(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+
+    async def blocked(message: Message) -> None:
+        await asyncio.Event().wait()
+
+    with monkeypatch.context() as patch:
+        patch.setattr("buddy_coach.privacy.router.SEND_TIMEOUT_S", 0)
+        with pytest.raises(TimeoutError):
+            await app(asgi_request(ZIP_URL, headers), _stays, blocked)
+
+    await _export_works(client, headers)
+
+
+async def test_a_browser_downloads_the_zip_once_with_a_ticket(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    headers = await _athlete(client, "a@example.com")
+    other = await _athlete(client, "b@example.com")
+    photo = await _upload(client, headers, "progress", "green")
+    foreign = await _upload(client, other, "progress", "blue")
+
+    answer = await client.post(TICKET_URL, headers=headers)
+
+    assert answer.status_code == 204
+    assert answer.content == b""
+    assert answer.headers["cache-control"] == "no-store"
+    cookie = answer.headers["set-cookie"]
+    ticket = cookie.split(";")[0].removeprefix("buddy_export=")
+    assert len(ticket) >= 43  # 256 random bits
+    for attribute in ["HttpOnly", "SameSite=strict", f"Path={DOWNLOAD_URL}", "Max-Age=30"]:
+        assert attribute in cookie
+
+    # No Authorization header: the browser opens the address, the cookie comes with it.
+    response = await client.get(DOWNLOAD_URL)
+
+    archive = _open(response)
+    assert set(archive.namelist()) == {"data.json", f"photos/progress/{photo}.jpg"}
+    assert foreign not in archive.read("data.json").decode()
+    assert json.loads(archive.read("data.json"))["account"]["email"] == "a@example.com"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert response.headers["content-disposition"].startswith("attachment;")
+
+    again = await client.get(DOWNLOAD_URL)
+    assert (again.status_code, again.json()["code"]) == (410, "export_ticket_expired")
+    assert not [r for r in caplog.records if ticket in str(vars(r))]
+
+
+async def test_a_ticket_expires_and_works_for_nothing_else(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+    assert (await client.get(DOWNLOAD_URL)).status_code == 410  # no ticket at all
+    assert (await client.get(DOWNLOAD_URL, headers=headers)).status_code == 410  # nor a login
+
+    issued = await client.post(TICKET_URL, headers=headers)
+    ticket = issued.headers["set-cookie"].split(";")[0].removeprefix("buddy_export=")
+    as_bearer = {"Authorization": f"Bearer {ticket}"}
+    assert (await client.get(ZIP_URL, headers=as_bearer)).status_code == 401
+    app.dependency_overrides[get_clock] = lambda: lambda: NOW + timedelta(seconds=30)
+    late = await client.get(DOWNLOAD_URL)
+    assert (late.status_code, late.json()["code"]) == (410, "export_ticket_expired")
+
+
+async def test_tickets_need_a_login_and_count_as_exports(client: httpx.AsyncClient) -> None:
+    assert (await client.post(TICKET_URL)).status_code == 401
+    headers = await _athlete(client, "a@example.com")
+    for _ in range(3):
+        assert (await client.post(TICKET_URL, headers=headers)).status_code == 204
+    for method, url in [("POST", TICKET_URL), ("GET", ZIP_URL)]:
+        refused = await client.request(method, url, headers=headers)
+        assert (refused.status_code, refused.json()["code"]) == (429, "too_many_attempts")

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.deps import get_body_service
@@ -24,6 +26,7 @@ from buddy_coach.meals.deps import get_meal_service
 from buddy_coach.meals.service import MealService
 from buddy_coach.media.deps import get_photo_service
 from buddy_coach.media.service import PhotoService
+from buddy_coach.privacy.gate import ExportGate
 from buddy_coach.privacy.service import PrivacyService
 from buddy_coach.profile.deps import get_profile_service
 from buddy_coach.profile.service import ProfileService
@@ -61,3 +64,33 @@ def get_privacy_service(  # one argument per module with user data
 
 
 PrivacyServiceDep = Annotated[PrivacyService, Depends(get_privacy_service)]
+
+
+def get_export_gate(request: Request) -> ExportGate:
+    """The app's one gate for ZIP exports."""
+    gate: ExportGate = request.app.state.export_gate
+    return gate
+
+
+ExportGateDep = Annotated[ExportGate, Depends(get_export_gate)]
+
+
+class ExportRun:
+    """The export a request started, if any."""
+
+    def __init__(self) -> None:
+        self.user_id: uuid.UUID | None = None
+
+
+async def get_export_run(gate: ExportGateDep) -> AsyncIterator[ExportRun]:
+    """Frees the place of the request's export once its response has ended, also when the
+    browser left or something failed before the first byte."""
+    run = ExportRun()
+    try:
+        yield run
+    finally:
+        if run.user_id is not None:
+            gate.finish(run.user_id)
+
+
+ExportRunDep = Annotated[ExportRun, Depends(get_export_run)]

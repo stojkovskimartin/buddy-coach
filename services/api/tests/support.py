@@ -90,6 +90,24 @@ class ApiClient(httpx.AsyncClient):
         self.mailer = mailer
 
 
+def asgi_request(path: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
+    """An ASGI request, for tests that watch or hold up the answer while it is sent."""
+    return {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+        "client": ("127.0.0.1", 1),
+        "server": ("test", 80),
+    }
+
+
 def mailbox(client: httpx.AsyncClient) -> CapturingMailer:
     """The mailer handed to the test client by the ``client`` fixture."""
     assert isinstance(client, ApiClient), "use the client fixture"

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import date, timedelta
 from typing import Protocol
 
@@ -86,9 +86,10 @@ class CheckinService:
         rows = await self._repo.between(user_id, start - timedelta(days=BASELINE_DAYS), end)
         return [self._out(row, rows) for row in rows if row.day >= start]
 
-    async def export_user(self, user_id: uuid.UUID) -> list[CheckinRecord]:
+    async def export_stream(self, user_id: uuid.UUID) -> AsyncIterator[CheckinRecord]:
         """Every check-in of the user, for the data export."""
-        return [CheckinRecord.model_validate(row) for row in await self._repo.all_of(user_id)]
+        async for row in self._repo.stream_of(user_id):
+            yield CheckinRecord.model_validate(row)
 
     async def erase_user(self, user_id: uuid.UUID) -> None:
         """Delete every check-in of the user. Joins the caller's transaction (no commit)."""

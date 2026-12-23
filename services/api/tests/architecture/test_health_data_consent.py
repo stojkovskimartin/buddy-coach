@@ -63,6 +63,8 @@ OPEN = {
     # The data export and account deletion must always work.
     ("GET", f"{V1}/privacy/export"),
     ("GET", f"{V1}/privacy/export.zip"),  # the same export with the photos (ADR-0019)
+    ("POST", f"{V1}/privacy/export/ticket"),  # the same ZIP, saved by the browser (ADR-0025)
+    ("GET", f"{V1}/privacy/export/download"),
     ("POST", f"{V1}/account/delete"),
     # Checks health_data itself after the Safety Guard, so crisis messages are answered.
     ("POST", f"{V1}/coach/chat"),
