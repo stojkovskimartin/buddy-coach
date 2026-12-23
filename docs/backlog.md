@@ -72,5 +72,8 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Coach: false alarms of the chest and breathing patterns: "air in my bike tyre", "weight on my chest" in a training question, and the arm and jaw pattern reaching over commas and full stops into another sentence | #85 review | Next coach PR |
 | Food diary and progress: earlier days are compared with today's targets (said on the page), which depend on today's training; store each day's targets to compare with its own | #86, #87 | With the target engine's next change |
 | Training load: a workout recorded by two sources counts twice, while the targets count it once (`same_workout` in `nutrition/domain.py`); use one rule for both | #87 (ADR-0023) | Next workouts PR |
-| Targets: walks, alpine skiing at 3 MET and rest days without training energy – product owner and nutritionist to confirm | #87 (ADR-0023) | Product decision |
+| Targets: walks, alpine skiing at 3 MET, rest days without training energy and device calories below a quarter of our estimate as unusable – product owner and nutritionist to confirm | #87 (ADR-0023) | Product decision |
+| Targets: a session with less energy than the plan counts as the plan (a 5 × 60 min strength week: about 1,110 kcal in the targets, 778 trained) – product owner and nutritionist to confirm | #87 review | Product decision |
+| Targets: days without training keep the estimate until the planned training days are done, so a week with 4 of 5 planned runs holds about 2,734 kcal of training where 2,065 were trained – product owner and nutritionist to confirm | #87 review | Product decision |
+| Web and phone: an error boundary, so an error while drawing a page shows a message with "Reload" instead of an empty screen (e.g. an old tab after an update of the API) | #87 review | Next web task |
 | Web: the tip on a chart covers much of the chart at 320 px in Macedonian | #84 review | When it bites |

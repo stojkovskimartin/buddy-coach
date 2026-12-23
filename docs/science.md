@@ -10,8 +10,8 @@ coach before launch**. Each module names the source family of its values.
 | --- | --- |
 | Resting energy | Mifflin–St Jeor: 10 × kg + 6.25 × cm − 5 × age + 5 (men) / − 161 (women) |
 | Maintenance | resting × lifestyle factor (1.2–1.55) + 75% of the training energy, at most 6,000 kcal |
-| Training energy | the day's logged workouts, net of rest; before that an estimate from the available time (6 MET); nothing on a rest day once the week's planned training days are done; never both ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
-| Energy of a workout | the source's calories, at most twice our own estimate; without them (MET − 1) × 3.5 × kg × 5 / 1000 per minute, MET by activity from the 2024 Adult Compendium; walks are part of the lifestyle factor |
+| Training energy | the larger of the day's logged workouts (net of rest) and the estimate from the available time (6 MET); no estimate once the six days before hold the planned number of training days; never both ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
+| Energy of a workout | the source's calories, between a quarter (less is unusable) and twice our own estimate; else (MET − 1) × 3.5 × kg × 5 / 1000 per minute, MET by activity from the 2024 Adult Compendium; walks are part of the lifestyle factor |
 | Weight change | 7,700 kcal per kg; default −0.5% / +0.25% of body weight per week, capped at −1% / +0.5% |
 | Floor | never below the larger of resting energy and 1,500 kcal (men) / 1,200 kcal (women) |
 | Protein | 2.0 (lose) / 1.6 (maintain) / 1.8 (gain) g per kg reference weight, max 35% of energy |

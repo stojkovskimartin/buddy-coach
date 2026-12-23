@@ -18,23 +18,34 @@ and accounts, with calories that mean different things and sometimes twice (ADR-
 2. **Rest day:** when the six days before already hold the planned number of training days, nothing
    is added. The estimate is a weekly average, so a rest day would otherwise get energy that the
    training days have already received in full.
-3. **Training logged:** the workouts of the day, added up, *instead of* the estimate, once they
-   make up a planned session (75% of its minutes) or more energy than the estimate. Until then the
-   estimate stays, so a short warm-up never lowers the target. A whole but easier session can
-   lower it a little; that is the training that was done.
+3. **Training logged:** the larger of the day's workouts, added up, and the estimate of rule 1 or 2.
+   So the workouts replace the estimate as soon as they hold more energy, and a logged session
+   never lowers the target. When the estimate is still higher, the reason says that it counts.
 
 A training day in rule 2 is a day with at least 75% of a planned session's minutes. "Today" and a
 workout's day are in the profile's time zone; a workout belongs to the day it starts. An edit or
 deletion counts at once, up or down.
+
+Examples (man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, keeping his weight; 2,330 kcal without
+training):
+
+| Day | Target | Training in it |
+| --- | --- | --- |
+| Nothing logged | 2,552 | 222 planned |
+| 60 min run | 2,847 | 516 logged |
+| 20 min yoga, or 60 min strength (156 kcal) | 2,552 | 222 planned, still the larger |
+| 60 min strength and 30 min run | 2,744 | 414 logged |
+| Rest day after five training days | 2,330 | nothing |
 
 **Energy of one workout**, net of rest:
 
 - The source's calories. Apple documents a workout's `totalEnergyBurned` as active energy and
   Health Connect its active calories as excluding the basal metabolic rate, so those are used as
   they are. For every other source we found no such statement, so rest (1 MET) is taken off.
-- Without usable calories (none, or less than rest): (MET − 1) × 3.5 × kg × 5 / 1000 kcal a minute.
-  The MET per activity is from the 2024 Adult Compendium; ski touring and "other" count like a planned
-  session (6 MET). Alpine skiing (3 MET) is our own assumption, because the Compendium's value is
+- Without calories, or with net calories below a quarter of our own estimate (a sensor that lost
+  contact; the quarter is our own assumption), our own estimate: (MET − 1) × 3.5 × kg × 5 /
+  1000 kcal a minute. The MET per activity is from the 2024 Adult Compendium; ski touring and "other" count
+  like a planned session (6 MET). Alpine skiing (3 MET) is our own assumption, because the Compendium's value is
   for active time only and a recorded ski day is mostly lifts and breaks.
 - At most twice our own estimate; more is implausible and is cut (the reason says so). The whole
   day's expenditure stops at 6,000 kcal, the range the engine already used for measured values.
@@ -43,10 +54,20 @@ deletion counts at once, up or down.
 
 - The workouts replace the estimate; they are never added to it.
 - Walks are never added: the lifestyle factor stands for daily movement. A hike counts.
-- Two entries are one workout when they overlap for more than half of the shorter one, or when one
-  was typed in and the other came from a device, on the same day, with the same activity and
-  lengths within 25% (the form starts at "now", so a typed-in time is often late). A device's entry is
-  kept over a typed-in one, one with calories over one without, then the longer one.
+- A workout recorded twice counts once:
+  - Two typed-in entries are never the same workout. The form starts at "now", so workouts typed in
+    one after the other overlap.
+  - Two device entries are, when they overlap for more than half of the shorter one, whatever the
+    activity: nobody does two at once, and devices name them differently.
+  - A typed-in and a device entry are, when the activity matches (the same, or one that is easily
+    named differently, such as running and trail running) and they either overlap like that or are
+    of the same day with lengths within 25%, because a typed-in time is often late. An overlap also
+    counts when one of them says "other". Clearly different activities both count, even when they
+    overlap: the typed-in time is the likelier mistake, and dropping a workout is worse.
+  - One device entry stands for one typed-in entry, so a second typed-in run still counts.
+- Of two such entries a clearly longer one (the other is under 75% of its length) is kept, so a
+  fragment never replaces the whole workout. Otherwise a device's entry is kept over a typed-in
+  one, one with calories over one without, then the longer one.
 
 The 75% on training energy, the safe minimum and the caps on weight change stay as they were, for
 planned and logged training alike.
@@ -54,7 +75,7 @@ planned and logged training alike.
 **Reasons are codes with numbers** (`{code, kcal, minutes}`), worded in English and Macedonian in
 `@buddy/shared` for the web and the phone. The coach's tool returns the same object, so it has the
 same numbers, and its description says what each code means; the model words them in the user's
-language. `kcal` is what the target includes, after the 75%.
+language. `kcal` is what the target includes, after the 75% and the 6,000 kcal limit.
 
 **Modules:** `nutrition` asks for the week's workouts through its `TrainingLog` protocol and gets
 plain `TrainingSession` values (no ids, feedback or heart rate) from `WorkoutService.sessions`.
@@ -64,7 +85,8 @@ The router's health-data consent covers it; nothing is logged.
 
 - **Replace the estimate with whatever is logged:** ten minutes of yoga in the morning would take
   hundreds of kcal away until the evening's run.
-- **Never go below the estimate:** simple, but strength training would never count as what it is.
+- **Replace the estimate once a planned session's minutes are logged, also when that is less:** closer
+  to the training done, but one more minute could lower the target, by up to about 750 kcal.
 - **Keep the estimate on rest days:** with 2 × 120 minutes a week, the rest days would add about
   890 kcal a week that the two training days already hold (79 kg).
 - **Spread the energy left in the week over its days:** exact for irregular weeks too, but the
@@ -75,12 +97,25 @@ The router's health-data consent covers it; nothing is logged.
 ## Consequences
 
 - The target moves between days: training days are higher, rest days lower.
-- In a week with fewer training days than planned, the days without training keep the estimate, so
-  the week can hold somewhat more than was trained.
-- Two typed-in workouts and one synced one of the same kind and length on a day count once.
+- Easy sessions count as the plan: five 60-minute strength sessions in a 5 × 60 week put about
+  1,110 kcal into the week's targets where 778 were trained, five of yoga 1,110 instead of 404.
+- In a week with fewer training days than planned the other days keep the estimate: with 4 of 5
+  planned 60-minute runs done, the week's targets hold about 2,734 kcal of training where 2,065
+  were trained. With all five done they hold what was trained.
+- Both slow a planned weight loss. The default deficit at 79 kg is about 3,040 kcal a week; the
+  strength week takes about 11% of it, the week with 4 of 5 runs about 22%. The owner and the
+  nutritionist decide whether that is acceptable (`docs/backlog.md`).
+- Logging more never lowers the target, with one exception: a second entry of the same workout can
+  replace a first one that had more calories. A workout on an earlier day can complete the planned
+  training days and so end today's estimate.
+- A device left running for hours without calories is kept over the shorter workout inside it; the
+  limit of 6,000 kcal applies.
 - The training load still counts a workout recorded by two sources twice (ADR-0007).
 - The progress page compares past days with today's target, which now depends on today's training
   (`docs/backlog.md`).
+- `reasons` were sentences before. A browser tab left open over the update still runs the old page and
+  fails on the new objects; reloading it loads the new one. API and web are deployed together, and a
+  phone app needs the version that belongs to the API.
 - The MET values were read in the Compendium's tracking guide once and not checked a second time;
   they and the assumptions above belong in the nutritionist's review.
 
