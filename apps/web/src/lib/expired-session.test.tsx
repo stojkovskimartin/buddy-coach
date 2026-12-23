@@ -13,7 +13,7 @@ const json = (status: number, body: unknown) =>
 
 /** The server for the app's real API client: `valid` says whether the session still is. */
 function server() {
-  const state = { valid: true };
+  const state = { valid: true, logoutAnswer: Promise.resolve() };
   const token = { access_token: "a", expires_in: 900, status: "ok" };
   vi.stubGlobal(
     "fetch",
@@ -23,7 +23,11 @@ function server() {
         state.valid = true;
         return json(200, token);
       }
-      if (path === "auth/web/session/logout") return new Response(null, { status: 204 });
+      if (path === "auth/web/session/logout") {
+        state.valid = false; // what the page still loads is refused from here on
+        await state.logoutAnswer;
+        return new Response(null, { status: 204 });
+      }
       if (!state.valid) return json(401, { code: "unauthenticated", detail: "No session." });
       if (path === "auth/web/session/refresh") return json(200, token);
       if (path === "privacy/consents") {
@@ -65,9 +69,15 @@ describe("a session the server ended", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/settings");
 
-    // The user's own logout says nothing and starts afresh.
-    state.valid = false;
+    // The user's own logout says nothing and starts afresh, also when a call is refused before
+    // the logout is answered.
+    let answer: () => void = () => undefined;
+    state.logoutAnswer = new Promise((resolve) => (answer = resolve));
     await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await userEvent.click(screen.getByRole("link", { name: "Food" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(window.location.pathname).toBe("/food"); // not thrown out by the refused calls
+    answer();
     await screen.findByLabelText("Email");
     expect(screen.queryByText(/session has ended/)).not.toBeInTheDocument();
     await logIn();
