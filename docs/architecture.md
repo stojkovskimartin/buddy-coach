@@ -93,7 +93,9 @@ after `BUDDY_MEAL_PHOTO_RETENTION_DAYS` (a nightly job, and on the user's next u
 entries stay. The coach imports neither `media` nor `recognition`: photos never reach the
 coach's model. Only `recognition` sends a meal photo, re-encoded at 768 px without metadata, to
 the configured vision model, when the user asks for it and has given the `food_photos_ai` consent
-(ADR-0012); the user checks each suggested item and adds it through the food search or by typing.
+(ADR-0012); the user checks each suggested item and adds it with the average values of the
+built-in food table (`foodTable.ts` in `@buddy/shared`, ADR-0022, never the model's numbers),
+through the food search or by typing.
 
 Food search and barcodes go from the apps straight to Open Food Facts, so its rate limits apply
 per user; the server only stores the diary entries (`meals`), never the food database.

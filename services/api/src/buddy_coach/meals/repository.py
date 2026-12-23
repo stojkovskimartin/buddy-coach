@@ -23,9 +23,13 @@ class MealRepository:
         self._session.add(entry)
 
     async def get(self, user_id: uuid.UUID, entry_id: uuid.UUID) -> MealEntry | None:
-        """An entry, only if it belongs to the user."""
+        """An entry, only if it belongs to the user, locked for update until the transaction
+        ends: concurrent edits run one after the other, each on the row the one before left."""
         result = await self._session.execute(
-            select(MealEntry).where(MealEntry.id == entry_id, MealEntry.user_id == user_id)
+            select(MealEntry)
+            .where(MealEntry.id == entry_id, MealEntry.user_id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 
@@ -39,6 +43,16 @@ class MealRepository:
             select(MealEntry)
             .where(MealEntry.user_id == user_id, MealEntry.day == day)
             .order_by(MealEntry.eaten_at, MealEntry.created_at, MealEntry.id)
+        )
+        return result.scalars().all()
+
+    async def latest(self, user_id: uuid.UUID, since: date, limit: int) -> Sequence[MealEntry]:
+        """The entries added last on days from ``since``, newest first."""
+        result = await self._session.execute(
+            select(MealEntry)
+            .where(MealEntry.user_id == user_id, MealEntry.day >= since)
+            .order_by(MealEntry.created_at.desc(), MealEntry.id)
+            .limit(limit)
         )
         return result.scalars().all()
 

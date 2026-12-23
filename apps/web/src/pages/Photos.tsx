@@ -35,6 +35,58 @@ function PhotoImage({ photo, size, alt }: { photo: Photo; size: "full" | "thumb"
   return <span className="photo-placeholder" role="img" aria-label={`${alt} (${state})`} />;
 }
 
+/** Picks one photo and uploads it. */
+export function PhotoUpload({
+  kind,
+  label,
+  className = "secondary",
+  icon,
+  onUploaded,
+}: {
+  kind: PhotoKind;
+  label: string;
+  className?: string;
+  icon?: ReactNode;
+  onUploaded: (photo: Photo) => void | Promise<void>;
+}) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useMessage();
+
+  async function pick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // the same file can be picked again
+    if (!file) return;
+    if (!ACCEPT.split(",").includes(file.type)) return setError(({ t }) => t.photos.wrongType);
+    if (file.size > MAX_BYTES) return setError(({ t }) => t.photos.tooBig);
+    setBusy(true);
+    setError(null);
+    try {
+      await onUploaded(await api.uploadPhoto(kind, file));
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <label className={`upload button ${className}`}>
+        {icon}
+        {busy ? t.photos.uploading : label}
+        <input type="file" accept={ACCEPT} disabled={busy} onChange={(e) => void pick(e)} />
+      </label>
+    </>
+  );
+}
+
 /**
  * Photos of one kind (meal, progress or avatar) in a period, with upload and delete. Photos are
  * shrunk and stripped of location data by the server; only their owner can see them.
@@ -45,6 +97,7 @@ export function PhotoStrip({
   range,
   canAdd = true,
   action,
+  version = 0,
 }: {
   kind: PhotoKind;
   title: string;
@@ -52,6 +105,8 @@ export function PhotoStrip({
   canAdd?: boolean;
   /** Something to offer under each photo (e.g. "Recognise"); `n` counts from 1. */
   action?: ((photo: Photo, n: number) => ReactNode) | undefined;
+  /** Another number loads the list again (a photo was added elsewhere on the page). */
+  version?: number;
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -75,7 +130,7 @@ export function PhotoStrip({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, version]);
 
   async function change(action: () => Promise<unknown>) {
     setBusy(true);
@@ -89,15 +144,6 @@ export function PhotoStrip({
     } finally {
       setBusy(false);
     }
-  }
-
-  function pick(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = ""; // the same file can be picked again
-    if (!file) return;
-    if (!ACCEPT.split(",").includes(file.type)) return setError(({ t }) => t.photos.wrongType);
-    if (file.size > MAX_BYTES) return setError(({ t }) => t.photos.tooBig);
-    void change(() => api.uploadPhoto(kind, file));
   }
 
   return (
@@ -144,10 +190,14 @@ export function PhotoStrip({
         </figure>
       )}
       {canAdd && (
-        <label className="upload button secondary">
-          {busy ? t.photos.uploading : kind === "avatar" ? t.photos.chooseAvatar : t.photos.add}
-          <input type="file" accept={ACCEPT} disabled={busy} onChange={pick} />
-        </label>
+        <PhotoUpload
+          kind={kind}
+          label={kind === "avatar" ? t.photos.chooseAvatar : t.photos.add}
+          onUploaded={() => {
+            setOpen(null);
+            return load();
+          }}
+        />
       )}
     </div>
   );

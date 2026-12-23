@@ -24,6 +24,7 @@ import {
   type MfaMethod,
   type MfaStatus,
   type MealEntry,
+  type MealEntryEdit,
   type MealEntryIn,
   type NutritionTargets,
   type Photo,
@@ -96,6 +97,8 @@ export interface CoachApi {
   deleteWeight(id: string): Promise<void>;
   logMeal(entry: MealEntryIn): Promise<MealEntry>;
   getMealDay(day?: string): Promise<MealDay>;
+  editMeal(id: string, changes: MealEntryEdit): Promise<MealEntry>;
+  recentFoods(): Promise<MealEntry[]>;
   deleteMeal(id: string): Promise<void>;
   listDailyTotals(range?: { from?: string; to?: string }): Promise<DailyTotals[]>;
   getTrainingLoad(days?: number): Promise<TrainingLoad>;

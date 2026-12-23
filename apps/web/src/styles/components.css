@@ -51,6 +51,9 @@ form.inline label {
 .card > label.upload + p {
   margin-top: var(--space-4);
 }
+.card > label + .error {
+  margin-top: var(--space-3);
+}
 .card > button.link + p {
   margin-top: var(--space-3);
 }
@@ -278,39 +281,63 @@ form.inline label {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.macros,
 .totals {
   display: grid;
   gap: var(--space-3);
   margin: 0 0 var(--space-4);
 }
-.macros {
-  grid-template-columns: repeat(3, 1fr);
-}
 .totals {
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.macros div,
+/* Calories lead over the full width, the macros share the row below. */
+.totals div:first-child {
+  grid-column: 1 / -1;
+}
 .totals div {
   padding: var(--space-3);
   border-radius: var(--radius);
   background: var(--surface-2);
 }
-.macros div {
-  text-align: center;
-}
-.macros dt,
 .totals dt {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 500;
 }
-.macros dd,
 .totals dd {
   margin: 0;
   font-weight: 700;
-  font-size: var(--text-lg);
+  font-size: var(--text-sm);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.totals dd strong {
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+@media (max-width: 560px) {
+  .totals {
+    gap: var(--space-2);
+  }
+  .totals div:not(:first-child) {
+    padding: var(--space-3) var(--space-2);
+  }
+  .totals div:not(:first-child) :is(dt, dd) {
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+}
+/* "Јаглехидрати" and its numbers need more than a third of a very narrow screen. */
+@media (max-width: 375px) {
+  .totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.totals div:first-child dd {
+  font-size: var(--text-md);
+}
+.totals div:first-child strong {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.03em;
 }
 progress {
   display: block;
@@ -353,6 +380,65 @@ progress::-moz-progress-bar {
 }
 .entries li:last-child {
   border-bottom: 0;
+}
+.entry-values {
+  display: block;
+}
+.entry-actions {
+  flex: none;
+  display: flex;
+  gap: var(--space-4);
+}
+.entry-actions button {
+  min-height: var(--tap);
+}
+.edit-entry {
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+/* Food diary: the day shown, food from a photo, foods to add again */
+.totals ~ p.small {
+  margin-bottom: var(--space-4);
+}
+.day-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.day-nav button.secondary {
+  flex: none;
+  width: var(--tap);
+  padding: 0;
+  font-size: var(--text-xl);
+  line-height: 1;
+}
+.photo-start {
+  margin-bottom: var(--space-5);
+}
+.photo-start label.upload + p {
+  margin-top: var(--space-2);
+}
+.recent {
+  margin: var(--space-4) 0;
+}
+.recent h3 {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+.recent ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recent button {
+  min-height: 40px;
+  font-size: var(--text-sm);
+  text-align: left;
 }
 
 /* Charts (SVG; colours through tone classes, never inline styles) */
@@ -702,6 +788,30 @@ button.danger:hover:not(:disabled) {
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
-.recognised .actions {
+.recognised :is(.actions, .estimate) {
   grid-column: 1 / -1;
+  margin: 0;
+}
+.recognised li.added {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.recognition {
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.add-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.add-all p {
+  flex: 1 1 100%;
+  margin: 0;
 }

@@ -14,6 +14,7 @@ Start with **PROGRESS.md** (what is done, what is next) and **running.md** (how 
 | [development.md](development.md) | How work is done: branches, commits, reviews, adding a module or tool |
 | [testing.md](testing.md) | Test strategy and how to run each kind of test |
 | [adr/](adr) | Architecture decision records: why things are the way they are |
+| [../THIRD-PARTY.md](../THIRD-PARTY.md) | Data from others in the apps, and its terms |
 | [backlog.md](backlog.md) | Deferred review findings and known gaps |
 | [../SECURITY.md](../SECURITY.md) | Security and health-data rules |
 | [../AGENTS.md](../AGENTS.md) | The AI development team: roles, path ownership, definition of done |

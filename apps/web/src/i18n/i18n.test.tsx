@@ -45,6 +45,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
       days: [],
       excluded_activities: [],
     })),
+    recentFoods: vi.fn(async () => []),
     getMealDay: vi.fn(async () => ({
       day: "2026-11-20",
       entries: [
@@ -188,8 +189,23 @@ describe("Macedonian", () => {
     const card = await screen.findByRole("region", { name: "Да дозволиш препознавање храна од фотографии?" });
     expect(card).toHaveTextContent("до: никој: модел на овој сервер");
     await userEvent.click(within(card).getByRole("button", { name: "Дозволи" }));
-    expect(await screen.findByLabelText("Грамови (проценка — провери)")).toHaveValue("180");
-    expect(screen.getByRole("button", { name: "Најди pasta во Open Food Facts" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Грамови (проценка)")).toHaveValue("180");
+    expect(screen.getByLabelText("Храна")).toHaveValue("Тестенини"); // the table's name, not the model's
+    expect(screen.getByText("Околу 254 ккал · протеини 9 г · јаглехидрати 51,5 г · масти 1,3 г")).toBeInTheDocument();
+    expect(screen.queryByText(/pasta/i)).not.toBeInTheDocument();
+    // Another name typed: the food assumed is named, and logged, in Macedonian.
+    const name = screen.getByLabelText("Храна");
+    await userEvent.clear(name);
+    await userEvent.type(name, "spaghetti");
+    expect(screen.getByText(/^Како Тестенини: околу 254 ккал/)).toBeInTheDocument();
+    await userEvent.clear(name);
+    await userEvent.type(name, "Тестенини");
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    await userEvent.click(screen.getByRole("button", { name: "Најди Тестенини во Open Food Facts" }));
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain("search_terms=Pasta");
+    expect(await screen.findByRole("button", { name: "Избери Тестенини" })).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it("names the progress periods in Macedonian", async () => {

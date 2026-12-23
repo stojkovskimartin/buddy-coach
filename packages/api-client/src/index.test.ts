@@ -367,6 +367,19 @@ describe("BuddyClient", () => {
       expect(new URL(api.calls[2]!.url).searchParams.has("day")).toBe(false);
       await expect(client.deleteMeal("m1")).resolves.toBeUndefined();
     });
+
+    it("corrects an entry, reports one that is not yours, and reads the recent foods", async () => {
+      const api = fakeApi({
+        "PATCH /api/v1/meals/entries/m1": () => json(200, { id: "m1", grams: 120 }),
+        "PATCH /api/v1/meals/entries/x": () => json(404, { code: "not_found", detail: "Diary entry not found." }),
+        "GET /api/v1/meals/recent": () => json(200, [{ id: "m1", name: "Rice" }]),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+      expect((await client.editMeal("m1", { grams: 120 })).grams).toBe(120);
+      expect(await api.calls[0]?.json()).toEqual({ grams: 120 });
+      await expect(client.editMeal("x", { grams: 120 })).rejects.toMatchObject({ status: 404 });
+      expect((await client.recentFoods()).map((f) => f.name)).toEqual(["Rice"]);
+    });
   });
 
   it("reads daily food totals and the training load with their ranges", async () => {
@@ -804,6 +817,45 @@ describe("BuddyClient", () => {
     });
     const retrying = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: lost.fetch });
     await expect(retrying.me()).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("reports a connection lost while the answer is read the same way, for JSON, errors and files", async () => {
+    const cut = (status: number) =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(new TypeError("terminated"));
+          },
+        }),
+        { status, headers: { "Content-Type": "application/json" } },
+      );
+    const api = fakeApi({
+      "GET /api/v1/users/me": () => cut(200),
+      "GET /api/v1/goals": () => cut(500),
+      "GET /api/v1/photos/p1/image": () => cut(200),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    await expect(client.me()).rejects.toBeInstanceOf(NetworkError);
+    await expect(client.listGoals()).rejects.toBeInstanceOf(NetworkError);
+    await expect(client.photoImage("p1", "thumb")).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  it("leaves reading an answer the app cancelled an abort", async () => {
+    const controller = new AbortController();
+    const api = fakeApi({
+      "POST /api/v1/photos/p1/recognition": () =>
+        new Response(
+          new ReadableStream({
+            pull(stream) {
+              controller.abort();
+              stream.error(new DOMException("Aborted", "AbortError"));
+            },
+          }),
+          { status: 200 },
+        ),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    await expect(client.recognisePhoto("p1", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("leaves a request the app cancelled an abort, not a network failure", async () => {

@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.science.nutrition import KCAL_PER_G_FAT
 
 MAX_RANGE_DAYS = 366
+MIN_GRAMS = 0.1
 MAX_GRAMS = 5000.0
+MAX_KCAL = 10_000.0
+MAX_DAYS_BACK = 365
+"""How far back food can be added: a typing mistake in the year is refused."""
 ROUNDING_TOLERANCE = 1.05
 """Labels round their values; a few percent over the physical limit is still plausible."""
 
@@ -28,6 +32,8 @@ class FoodSource(StrEnum):
 
     MANUAL = "manual"
     OPEN_FOOD_FACTS = "open_food_facts"
+    FOOD_TABLE = "food_table"
+    """The apps' built-in table of common foods (ADR-0022): an estimate."""
 
 
 def check_plausible(
@@ -42,6 +48,22 @@ def check_plausible(
     if kcal > grams * KCAL_PER_G_FAT * ROUNDING_TOLERANCE:
         raise ValidationFailedError(
             "That is more energy than the portion can hold. kJ instead of kcal?"
+        )
+
+
+def scale(value: float, old_grams: float, new_grams: float) -> float:
+    """A nutrient of a portion after its weight changed. Four decimals are kept, so changing the
+    grams back gives the same value again."""
+    return round(value * new_grams / old_grams, 4)
+
+
+def check_day(day: date, today: date) -> None:
+    """Food is added to today or an earlier day, at most ``MAX_DAYS_BACK`` days ago."""
+    if day > today:
+        raise ValidationFailedError("A meal cannot be eaten in the future.")
+    if day < today - timedelta(days=MAX_DAYS_BACK):
+        raise ValidationFailedError(
+            f"Food can be added up to {MAX_DAYS_BACK} days back, not on {day}."
         )
 
 

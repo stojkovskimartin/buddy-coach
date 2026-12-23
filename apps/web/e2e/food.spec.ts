@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { newAthlete } from "./support";
+import { DEMO, logIn, newAthlete } from "./support";
 
 /** A small JPEG drawn by the browser itself. */
 async function generatedJpeg(page: Page): Promise<Buffer> {
@@ -34,7 +34,7 @@ test("logs a typed-in food and deletes it", async ({ page }) => {
   await form.getByLabel("Carbs (g)").fill("21");
   await form.getByRole("button", { name: "Add to snack" }).click();
 
-  const diary = page.getByRole("region", { name: "Food" });
+  const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByRole("heading", { name: "Snack" })).toBeVisible();
   await expect(diary.getByRole("listitem").filter({ hasText: "Apple" })).toContainText("150 g · 78 kcal");
   await expect(diary.getByRole("definition").first()).toContainText("78");
@@ -75,7 +75,7 @@ test("refuses a file that is not a photo", async ({ page }) => {
   await expect(photos.getByRole("alert")).toHaveText("Choose a JPEG, PNG or WebP photo.");
 });
 
-test("switches the day: earlier days are read-only and today comes back", async ({ page }) => {
+test("switches the day: food goes on the day shown and today comes back", async ({ page }) => {
   await newAthlete(page, "food-day");
   await page.goto("/food");
   const add = page.getByRole("region", { name: "Add food" });
@@ -86,18 +86,25 @@ test("switches the day: earlier days are read-only and today comes back", async 
   await form.getByLabel("Calories (kcal)").fill("260");
   await form.getByRole("button", { name: /^Add to / }).click();
 
-  const diary = page.getByRole("region", { name: "Food" });
+  const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
-  const dayInput = diary.getByLabel("Day");
+  const dayInput = diary.getByLabel("Day", { exact: true });
   const today = await dayInput.inputValue();
   const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
   await dayInput.fill(yesterday);
   await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible();
-  await expect(add).toHaveCount(0); // food is added to today only
+  await expect(page.getByRole("heading", { name: /^Add food on / })).toBeVisible();
   await expect(page.getByRole("group", { name: "Meal photos" }).getByLabel("Add a photo")).toHaveCount(0);
+  // Used today, so one tap adds it to yesterday too.
+  await page.getByRole("button", { name: /^Add Rice, 200 g, to / }).click();
+  await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
+  await expect(dayInput).toHaveValue(yesterday);
+  await diary.getByRole("button", { name: "Delete Rice" }).click();
+  await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible();
 
-  await dayInput.fill(today);
+  await diary.getByRole("button", { name: "Today" }).click();
+  await expect(dayInput).toHaveValue(today);
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
   await expect(add).toBeVisible();
 });
@@ -119,19 +126,84 @@ test("recognises the food on a meal photo after consent and logs only what the u
 
   const result = page.getByRole("region", { name: "Pasta with tomato sauce" });
   await expect(result.getByText(/Development recogniser/)).toBeVisible();
-  await expect(result.getByLabel("Grams (estimate — check it)")).toHaveCount(3);
-  await expect(result.getByLabel("Grams (estimate — check it)").first()).toHaveValue("180");
+  await expect(result.getByLabel("Grams (estimate)")).toHaveCount(3);
+  await expect(result.getByLabel("Grams (estimate)").first()).toHaveValue("180");
   const diary = page.getByRole("region", { name: "Food", exact: true });
   await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible(); // nothing yet
 
-  await result.getByLabel("Grams (estimate — check it)").first().fill("200");
-  await result.getByRole("button", { name: "Type in values for pasta" }).click();
+  await result.getByLabel("Grams (estimate)").first().fill("200");
+  await result.getByRole("button", { name: "Type in values for Pasta" }).click();
   const form = page.getByRole("region", { name: "Add food" }).getByRole("form", { name: "Type in a food" });
-  await expect(form.getByLabel("Food", { exact: true })).toHaveValue("pasta");
+  await expect(form.getByLabel("Food", { exact: true })).toHaveValue("Pasta");
   await expect(form.getByLabel("Grams eaten")).toHaveValue("200");
   await form.getByLabel("Calories (kcal)").fill("310");
   await form.getByRole("button", { name: /^Add to / }).click();
 
-  await expect(diary.getByRole("listitem").filter({ hasText: "pasta" })).toContainText("200 g · 310 kcal");
-  await expect(diary.getByRole("listitem").filter({ hasText: "tomato sauce" })).toHaveCount(0);
+  await expect(diary.getByRole("listitem").filter({ hasText: "Pasta" }).last()).toContainText("200 g · 310 kcal");
+  await expect(diary.getByRole("button", { name: "Edit Tomato sauce" })).toHaveCount(0);
+});
+
+test("photo, grams confirmed, all added, corrected, an earlier day, eaten against the target", async ({ page }) => {
+  await newAthlete(page, "food-flow");
+  await page.goto("/food");
+  const diary = page.getByRole("region", { name: "Food", exact: true });
+  await page.getByLabel("Recognise food from a photo").setInputFiles({
+    name: "meal.jpg",
+    mimeType: "image/jpeg",
+    buffer: await generatedJpeg(page),
+  });
+  await page.getByRole("button", { name: "Allow" }).click();
+
+  // The estimate follows the grams: pasta 141 kcal, tomato sauce 30, parmesan 456 per 100 g.
+  const panel = page.getByRole("region", { name: "Pasta with tomato sauce" });
+  await expect(panel.getByText(/^About 254 kcal/)).toBeVisible();
+  await panel.getByLabel("Grams (estimate)").first().fill("200");
+  await expect(panel.getByText(/^About 282 kcal/)).toBeVisible();
+  await expect(panel.getByText(/^All of it: about 380 kcal/)).toBeVisible();
+  await expect(diary.getByRole("button", { name: /^Edit / })).toHaveCount(0); // nothing logged yet
+  await panel.getByLabel("Meal").selectOption("dinner");
+  await panel.getByRole("button", { name: "Add all 3 to dinner" }).click();
+  await expect(panel.getByText("✓ Added")).toHaveCount(3);
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(diary.getByText(/^380 of [\d,]+ kcal$/)).toBeAttached();
+
+  // Corrected: the server works the values out again.
+  await diary.getByRole("button", { name: "Edit Pasta" }).click();
+  const form = diary.getByRole("form", { name: "Edit Pasta" });
+  await form.getByLabel("Grams eaten").fill("100");
+  await form.getByLabel("Meal").selectOption("lunch");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(diary.getByRole("button", { name: "Edit Pasta" })).toBeFocused();
+  await expect(diary.getByRole("heading", { name: "Lunch" })).toBeVisible();
+  await expect(diary.getByText(/^239 of [\d,]+ kcal$/)).toBeAttached();
+
+  // Yesterday: a common food found in the built-in table, whatever Open Food Facts answers.
+  await page.route("https://world.openfoodfacts.org/**", (route) => route.abort());
+  await diary.getByRole("button", { name: "Previous day" }).click();
+  const add = page.getByRole("region", { name: /^Add food on / });
+  await add.getByLabel("Search food").fill("banana");
+  await add.getByRole("button", { name: "Search", exact: true }).click();
+  await add.getByRole("button", { name: "Choose Banana" }).click();
+  await add.getByLabel("Grams eaten").fill("150");
+  await add.getByRole("button", { name: /^Add to / }).click();
+  await expect(diary.getByText(/^138 of [\d,]+ kcal$/)).toBeAttached();
+
+  // Both days on Progress, today's against the target on the overview.
+  await page.goto("/progress");
+  await expect(page.getByText(/^2 days logged/)).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Today's food targets" }).getByText(/^239 of [\d,]+ kcal$/)).toBeAttached();
+});
+
+test("the day's totals fit a 320 px screen in Macedonian", async ({ page }) => {
+  await logIn(page, DEMO.email, DEMO.password);
+  await page.evaluate(() => localStorage.setItem("buddy-locale", "mk"));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/food");
+  await expect(page.getByText("Јаглехидрати", { exact: true })).toBeVisible();
+  const cut = await page.locator(".totals div").evaluateAll(
+    (tiles) => tiles.filter((tile) => tile.scrollWidth > tile.clientWidth).map((tile) => tile.textContent),
+  );
+  expect(cut).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

@@ -7,6 +7,7 @@ export * from "./targets";
 export * from "./chart";
 export * from "./weight";
 export * from "./foods";
+export * from "./foodTable";
 export * from "./progress";
 export * from "./connections";
 export * from "./format";
