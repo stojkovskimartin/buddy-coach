@@ -74,7 +74,7 @@ describe("matchFood", () => {
       "", "  ", "cooked", "chicken curry", "fried rice", "raw chicken breast", "dry pasta", "roasted potatoes",
       "baked beans", "tomato salad", "rice and beans", "cheese", "ајвар", "constructor", "ham", "шунка",
       // Another cut or preparation than the row's
-      "whole chicken", "roast chicken", "Roasted chicken", "whole roast chicken", "sliced baked chicken", "печено пилешко",
+      "whole chicken", "roast chicken", "Roasted chicken", "whole roast chicken", "sliced baked chicken", "печено пилешко", "roast duck", "печена патка", "печено месо од патка",
       "grilled chicken wings", "baked chicken nuggets", "fresh sardines", "roasted fish fingers", "grilled smoked tuna",
       // Names of more than one thing
       "wrap", "tortilla wrap", "chili", "cream", "fresh cream", "павлака", "свежо сирење", "печени тиквички",

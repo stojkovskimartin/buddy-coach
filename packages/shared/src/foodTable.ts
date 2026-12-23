@@ -252,8 +252,8 @@ const NEUTRAL = new Set(
 const DRY_HEAT = new Set(
   "grilled roasted roast baked broiled seared печен печена печено печени на скара".split(" "),
 );
-/** Roasted, these are whole birds with the skin, not the skinless breast they stand for alone. */
-const WITH_SKIN = new Set(["chicken", "пилешко", "пилешко месо"]);
+/** Roasted, these are whole birds with the skin, not the skinless meat they stand for alone. */
+const WITH_SKIN = new Set(["chicken", "пилешко", "пилешко месо", "duck", "патка", "месо од патка"]);
 /** "2 % milk", "yoghurt 0%", "cola 0": a variant the table does not know. */
 const VARIANT = /%|(^|[^\d.,])0([.,]0+)?(?![\d.,])/;
 
