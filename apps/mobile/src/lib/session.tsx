@@ -101,6 +101,7 @@ export interface CoachApi {
   updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
   chat(message: string, id?: string): Promise<ChatReply>;
   coachConversation(page?: { limit?: number; before?: string }): Promise<Conversation>;
+  clearCoachConversation(): Promise<void>;
   releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;

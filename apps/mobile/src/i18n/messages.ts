@@ -486,6 +486,7 @@ const en = {
   },
   /** Settings: language, consents, security, data download, account deletion. */
   settings: {
+    clearCoach: "Delete the conversation with the coach",
     title: "Settings",
     open: "Settings",
     back: "Back",
@@ -603,7 +604,13 @@ const en = {
     released: "The coach continues.",
     unreachable: "Could not reach your coach",
     notLoaded: "Your earlier conversation could not be loaded.",
-    degraded: "Short answer: the AI coach was unavailable.",
+    loadEarlier: "Load earlier messages",
+    today: "Today",
+    yesterday: "Yesterday",
+    unanswered: "The coach has not answered this message.",
+    clear: "Delete the conversation",
+    clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
+    cleared: "The conversation is deleted.",
     consentTitle: "Allow the AI coach?",
     consentText: (recipient: string) =>
       `To answer, your coach sends your message, the last few messages of your conversation and the data ` +
@@ -612,7 +619,7 @@ const en = {
       `training load, food totals, weight trend and health notes for supplement advice (e.g. ` +
       `pregnancy, medication), to: ${recipient}. The app adds no name, e-mail or food names; what you ` +
       `type is sent as written. The conversation is stored encrypted for at most 90 days; you can delete it ` +
-      `in the web app at any time.`,
+      `at any time.`,
     recipientUnknown: "the AI provider this server uses",
     allow: "Allow",
     notNow: "Not now",
@@ -1203,6 +1210,7 @@ const mk: Messages = {
     stillOff: "Препознавањето храна останува исклучено додека не го дозволиш.",
   },
   settings: {
+    clearCoach: "Избриши го разговорот со тренерот",
     title: "Поставки",
     open: "Поставки",
     back: "Назад",
@@ -1327,7 +1335,13 @@ const mk: Messages = {
     released: "Тренерот продолжува.",
     unreachable: "Тренерот не е достапен",
     notLoaded: "Претходниот разговор не може да се вчита.",
-    degraded: "Краток одговор: AI-тренерот не беше достапен.",
+    loadEarlier: "Вчитај постари пораки",
+    today: "Денес",
+    yesterday: "Вчера",
+    unanswered: "Тренерот не одговори на оваа порака.",
+    clear: "Избриши го разговорот",
+    clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",
+    cleared: "Разговорот е избришан.",
     consentTitle: "Да го вклучиш AI-тренерот?",
     consentText: (recipient) =>
       `За да одговори, тренерот ја испраќа твојата порака, последните неколку пораки од разговорот и ` +
@@ -1337,7 +1351,7 @@ const mk: Messages = {
       `тежината и здравствени напомени за совети за додатоци (на пр. бременост, лекови), до: ` +
       `${recipient}. Апликацијата не додава име, е-пошта или имиња на храна; она што ќе го напишеш се ` +
       `испраќа онака како што е напишано. Разговорот се чува шифриран најмногу 90 дена; можеш да го ` +
-      `избришеш во веб-апликацијата во секое време.`,
+      `избришеш во секое време.`,
     recipientUnknown: "давателот на AI што го користи овој сервер",
     allow: "Дозволи",
     notNow: "Не сега",

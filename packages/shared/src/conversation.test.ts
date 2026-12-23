@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { daySeparator, newestOnly, withStoredTurns, type ChatTurn } from "./conversation";
+import { daySeparator, flagNumbers, newestOnly, withStoredTurns, type ChatTurn } from "./conversation";
 import { formatDate } from "./format";
+import { SHARED_TEXT } from "./i18n";
 
 const stored = (id: string, answered = true) => ({
   id,
@@ -55,4 +56,20 @@ it("ignores an answer older than the one shown", () => {
   expect(show.mock.calls).toEqual([["new"]]);
   request()("newer");
   expect(show).toHaveBeenLastCalledWith("newer");
+});
+
+describe("the numbers to call", () => {
+  it("name every number once, in the language's order", () => {
+    const numbers = (text: string) => text.match(/\d+/g);
+    expect(numbers(SHARED_TEXT.en.allNumbers)).toEqual(["144", "112", "143"]);
+    expect(numbers(SHARED_TEXT.mk.allNumbers)).toEqual(["112", "194", "144", "143"]);
+  });
+
+  it("are one line for a red flag, whatever the message named", () => {
+    expect(flagNumbers({ safety_category: "emergency" })).toBe("emergencyNumbers");
+    expect(flagNumbers({ safety_category: "mental_health", also: [] })).toBe("crisisNumbers");
+    expect(flagNumbers({ safety_category: "mental_health", also: ["emergency"] })).toBe("allNumbers");
+    expect(flagNumbers({ safety_category: "emergency", also: ["mental_health"] })).toBe("allNumbers");
+    expect(flagNumbers({ safety_category: "injury", also: ["eating_disorder"] })).toBeNull();
+  });
 });

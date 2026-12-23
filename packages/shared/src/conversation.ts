@@ -63,6 +63,23 @@ export function daySeparator(
   return formatDate(day, locale, "long");
 }
 
+/** Whom to call, on the coach's screen at all times: a message that never reaches the server gets no
+ * reply. Also in a red flag's bar when a message named an emergency and a crisis. */
+export const ALL_NUMBERS =
+  "In an emergency: 144 (Switzerland) or 112 (Europe). To talk at any time: 143 (Switzerland).";
+
+/** Which numbers a red flag's bar shows: one line, also when a message named an emergency and a
+ * crisis. The crisis line and the combined one hold every number, so nothing has to repeat them. */
+export function flagNumbers(flag: {
+  safety_category: string;
+  also?: readonly string[];
+}): "allNumbers" | "crisisNumbers" | "emergencyNumbers" | null {
+  const inForce = [flag.safety_category, ...(flag.also ?? [])];
+  const emergency = inForce.includes("emergency");
+  if (inForce.includes("mental_health")) return emergency ? "allNumbers" : "crisisNumbers";
+  return emergency ? "emergencyNumbers" : null;
+}
+
 /** For a value that several requests bring: call it before a request, and the function it returns
  * shows the answer unless a later request was answered first. */
 export function newestOnly<T>(show: (value: T) => void): () => (value: T) => void {

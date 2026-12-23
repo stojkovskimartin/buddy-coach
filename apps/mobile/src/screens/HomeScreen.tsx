@@ -36,11 +36,14 @@ import { TrainingScreen } from "./TrainingScreen";
 export function HomeScreen({
   onOpenCoach,
   onLogMeal = () => undefined,
+  onConversationCleared,
   active = true,
 }: {
   onOpenCoach: () => void;
   /** Open the Food tab ready for a photo, a search or a barcode scan. */
   onLogMeal?: (action: MealAction) => void;
+  /** After Settings deleted the conversation with the coach. */
+  onConversationCleared?: () => void;
   active?: boolean;
 }) {
   const { api, logout } = useSession();
@@ -224,7 +227,13 @@ export function HomeScreen({
           onChanged={() => setWorkoutChanges((n) => n + 1)}
         />
       )}
-      {settings && <SettingsScreen onClose={closeSettings} onProfileSaved={setProfile} />}
+      {settings && (
+        <SettingsScreen
+          onClose={closeSettings}
+          onProfileSaved={setProfile}
+          onConversationCleared={onConversationCleared}
+        />
+      )}
       {/* Today stays mounted under the training and settings screens, so it keeps its place and
           its cards. */}
       <ScrollView

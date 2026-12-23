@@ -246,6 +246,7 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     chat: jest.fn().mockResolvedValue(reply()),
     releaseRedFlag: jest.fn().mockResolvedValue(null),
     coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag: null }),
+    clearCoachConversation: jest.fn().mockResolvedValue(undefined),
     getTodayCheckin: jest.fn().mockResolvedValue(null),
     getTodayTargets: jest.fn().mockResolvedValue(null),
     logWeight: jest.fn(async (w: WeightIn) => weight(w.weight_kg)),

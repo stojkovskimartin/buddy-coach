@@ -27,6 +27,7 @@ import {
   type SyncRunSummary,
   type UnavailableSource,
 } from "./connections";
+import { ALL_NUMBERS } from "./conversation";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
 import { formatDate, formatNumber } from "./format";
 import {
@@ -122,6 +123,8 @@ export interface SharedText {
   trendChangeText: (trend: readonly { day: string; weight_kg: number }[]) => string | null;
   weightSourceLabel: Record<WeightSource, string>;
   offAttribution: string;
+  /** The numbers to call, always on the coach's screen. */
+  allNumbers: string;
   mealLabel: Record<Meal, string>;
   rangeLabel: Record<RangeDays, string>;
   foodSummary: (
@@ -159,6 +162,7 @@ const en: SharedText = {
   trendChangeText,
   weightSourceLabel: WEIGHT_SOURCE_LABEL,
   offAttribution: OFF_ATTRIBUTION,
+  allNumbers: ALL_NUMBERS,
   mealLabel: MEAL_LABEL,
   rangeLabel: { 28: "4 weeks", 90: "3 months", 365: "1 year" },
   foodSummary,
@@ -311,6 +315,9 @@ const mk: SharedText = {
     withings: "Withings",
   },
   offAttribution: "Податоци за храна од Open Food Facts (ODbL).",
+  allNumbers:
+    "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). " +
+    "За разговор во секое време: 143 (Швајцарија).",
   mealLabel: { breakfast: "Појадок", lunch: "Ручек", dinner: "Вечера", snack: "Ужина" },
   rangeLabel: { 28: "4 недели", 90: "3 месеци", 365: "1 година" },
   foodSummary: (days, target) => {

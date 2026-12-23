@@ -1,4 +1,5 @@
 import type { RedFlag } from "@buddy/api-client";
+import { flagNumbers } from "@buddy/shared";
 import { useState } from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
@@ -19,8 +20,7 @@ export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pa
 }
 
 /** Says that the coach pauses because of a red flag, with the button to go on, like the web's.
- * An emergency and a crisis always show the numbers to call, both when a message named both; each
- * is released on its own, and an emergency's button asks once more. */
+ * An emergency and a crisis always show the numbers to call, in one line; each is released on its own, and an emergency's button asks once more. */
 export function RedFlagBar({
   flag,
   release,
@@ -30,13 +30,13 @@ export function RedFlagBar({
   release: () => Promise<void>;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { t } = useI18n();
+  const { t, s } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const emergency = flag.safety_category === "emergency";
   const crisis = flag.safety_category === "mental_health";
-  const inForce = [flag.safety_category, ...(flag.also ?? [])];
+  const numbers = flagNumbers(flag);
 
   async function go() {
     setBusy(true);
@@ -55,8 +55,9 @@ export function RedFlagBar({
       <Text accessibilityLiveRegion="polite" style={styles.text}>
         {confirming ? t.coach.releaseConfirm : t.coach[pausedText(flag)]}
       </Text>
-      {inForce.includes("emergency") && <Text style={styles.numbers}>{t.coach.emergencyNumbers}</Text>}
-      {inForce.includes("mental_health") && <Text style={styles.numbers}>{t.coach.crisisNumbers}</Text>}
+      {numbers && (
+        <Text style={styles.numbers}>{numbers === "allNumbers" ? s.allNumbers : t.coach[numbers]}</Text>
+      )}
       <ErrorBanner message={error} />
       {confirming ? (
         <>
