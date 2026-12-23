@@ -195,6 +195,26 @@ test("photo, grams confirmed, all added, corrected, an earlier day, eaten agains
   await expect(page.getByRole("region", { name: "Today's food targets" }).getByText(/^239 of [\d,]+ kcal$/)).toBeAttached();
 });
 
+test("on a phone, a food added at the end of the page is confirmed where the user is", async ({ page }) => {
+  await newAthlete(page, "food-phone");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://world.openfoodfacts.org/**", (route) => route.abort());
+  await page.goto("/food");
+  const add = page.getByRole("region", { name: "Add food" });
+  for (const count of [1, 2]) {
+    await add.getByLabel("Search food").fill("banana");
+    await add.getByRole("button", { name: "Search", exact: true }).click();
+    await add.getByRole("button", { name: "Choose Banana" }).click();
+    await expect(add.getByLabel("Grams eaten")).toBeFocused();
+    await add.getByRole("button", { name: /^Add to / }).click();
+    await expect(page.getByRole("button", { name: "Edit Banana" })).toHaveCount(count);
+    const said = page.getByText("1 food added.", { exact: true });
+    await expect(said).toHaveCount(1);
+    await expect(said).toBeInViewport();
+    await expect(add.getByRole("heading", { name: "Add food" })).toBeFocused();
+  }
+});
+
 test("the day's totals fit a 320 px screen in Macedonian", async ({ page }) => {
   await logIn(page, DEMO.email, DEMO.password);
   await page.evaluate(() => localStorage.setItem("buddy-locale", "mk"));
@@ -205,5 +225,8 @@ test("the day's totals fit a 320 px screen in Macedonian", async ({ page }) => {
     (tiles) => tiles.filter((tile) => tile.scrollWidth > tile.clientWidth).map((tile) => tile.textContent),
   );
   expect(cut).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("button", { name: "Претходен ден" }).click(); // now with the "Today" button
+  await expect(page.getByRole("button", { name: "Денес" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

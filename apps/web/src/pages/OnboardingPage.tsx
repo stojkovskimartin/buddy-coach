@@ -1,9 +1,10 @@
 import type { ProfileIn } from "@buddy/api-client";
-import { PROFILE_LIMITS as L, maxBirthYear } from "@buddy/shared";
+import { PROFILE_LIMITS as L, editableNumber, maxBirthYear, parseOptionalNumber } from "@buddy/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { failure, useI18n, useMessage } from "../i18n";
+import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
+import type { Messages } from "../i18n/messages";
 import { useSession } from "../lib/session";
 
 /** Form state keeps text, so body data starts empty instead of with made-up numbers. */
@@ -18,12 +19,12 @@ interface FormState {
   minutes_per_session: string;
 }
 
-function toForm(profile: ProfileIn | null | undefined): FormState {
+function toForm(profile: ProfileIn | null | undefined, locale: Locale): FormState {
   return {
     birth_year: profile ? String(profile.birth_year) : "",
     sex: profile?.sex ?? "",
-    height_cm: profile ? String(profile.height_cm) : "",
-    weight_kg: profile ? String(profile.weight_kg) : "",
+    height_cm: profile ? editableNumber(profile.height_cm, locale) : "",
+    weight_kg: profile ? editableNumber(profile.weight_kg, locale) : "",
     experience: profile?.experience ?? "beginner",
     coach_style: profile?.coach_style ?? "friendly",
     available_days_per_week: profile ? String(profile.available_days_per_week) : "3",
@@ -31,18 +32,43 @@ function toForm(profile: ProfileIn | null | undefined): FormState {
   };
 }
 
+type NumberField = "birth_year" | "height_cm" | "weight_kg" | "available_days_per_week" | "minutes_per_session";
+
+/** The number fields as numbers, or what is wrong with the first that is none or out of range. A
+ * decimal point or comma is read; whole numbers have neither. */
+function readNumbers(form: FormState): Record<NumberField, number> | TextPick {
+  const rules: [NumberField, (p: Messages["profile"]) => string, { min: number; max: number }, "whole" | "decimal"][] = [
+    ["birth_year", (p) => p.birthYear, { min: L.birthYear.min, max: maxBirthYear() }, "whole"],
+    ["height_cm", (p) => p.height, L.heightCm, "decimal"],
+    ["weight_kg", (p) => p.weight, L.weightKg, "decimal"],
+    ["available_days_per_week", (p) => p.days, L.daysPerWeek, "whole"],
+    ["minutes_per_session", (p) => p.minutes, L.minutesPerSession, "whole"],
+  ];
+  const numbers = {} as Record<NumberField, number>;
+  for (const [field, label, range, kind] of rules) {
+    const value = parseOptionalNumber(form[field], range);
+    if (value == null || (kind === "whole" && !Number.isInteger(value))) {
+      if (field === "birth_year") return ({ t }) => t.profile.adultsOnly(range.min, range.max);
+      return ({ t }) => t.numberRange(label(t.profile), String(range.min), String(range.max));
+    }
+    numbers[field] = value;
+  }
+  return numbers;
+}
+
 /** A new profile takes the language the app is shown in (the coach answers in it); an existing
  * one keeps its own, which the language switcher changes. */
-function toProfile(form: FormState, previous: ProfileIn | null | undefined, locale: string): ProfileIn {
+function toProfile(
+  form: FormState,
+  numbers: Record<NumberField, number>,
+  previous: ProfileIn | null | undefined,
+  locale: string,
+): ProfileIn {
   return {
-    birth_year: Number(form.birth_year),
+    ...numbers,
     sex: form.sex as ProfileIn["sex"],
-    height_cm: Number(form.height_cm),
-    weight_kg: Number(form.weight_kg),
     experience: form.experience,
     coach_style: form.coach_style,
-    available_days_per_week: Number(form.available_days_per_week),
-    minutes_per_session: Number(form.minutes_per_session),
     timezone:
       previous?.timezone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Zurich"),
     locale: previous?.locale ?? locale,
@@ -54,7 +80,7 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
   const { t, locale } = useI18n();
   const { api } = useSession();
   const navigate = useNavigate();
-  const [form, setForm] = useState<FormState>(() => toForm(initial));
+  const [form, setForm] = useState<FormState>(() => toForm(initial, locale));
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
@@ -64,10 +90,12 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const numbers = readNumbers(form);
+    if (typeof numbers === "function") return setError(numbers);
     setError(null);
     setBusy(true);
     try {
-      await api.saveProfile(toProfile(form, initial, locale));
+      await api.saveProfile(toProfile(form, numbers, initial, locale));
       navigate("/");
     } catch (e) {
       setError(failure(e));
@@ -91,9 +119,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
             <label>
               {t.profile.birthYear}
               <input
-                type="number"
-                min={L.birthYear.min}
-                max={maxBirthYear()}
+                inputMode="numeric"
+                maxLength={6}
                 required
                 value={form.birth_year}
                 onChange={(e) => set("birth_year", e.target.value)}
@@ -116,9 +143,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
             <label>
               {t.profile.height}
               <input
-                type="number"
-                min={L.heightCm.min}
-                max={L.heightCm.max}
+                inputMode="decimal"
+                maxLength={6}
                 required
                 value={form.height_cm}
                 onChange={(e) => set("height_cm", e.target.value)}
@@ -127,10 +153,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
             <label>
               {t.profile.weight}
               <input
-                type="number"
-                min={L.weightKg.min}
-                max={L.weightKg.max}
-                step={0.1}
+                inputMode="decimal"
+                maxLength={6}
                 required
                 value={form.weight_kg}
                 onChange={(e) => set("weight_kg", e.target.value)}
@@ -165,9 +189,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
             <label>
               {t.profile.days}
               <input
-                type="number"
-                min={L.daysPerWeek.min}
-                max={L.daysPerWeek.max}
+                inputMode="numeric"
+                maxLength={6}
                 required
                 value={form.available_days_per_week}
                 onChange={(e) => set("available_days_per_week", e.target.value)}
@@ -176,9 +199,8 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
             <label>
               {t.profile.minutes}
               <input
-                type="number"
-                min={L.minutesPerSession.min}
-                max={L.minutesPerSession.max}
+                inputMode="numeric"
+                maxLength={6}
                 required
                 value={form.minutes_per_session}
                 onChange={(e) => set("minutes_per_session", e.target.value)}

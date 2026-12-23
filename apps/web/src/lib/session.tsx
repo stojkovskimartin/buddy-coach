@@ -51,7 +51,7 @@ import {
   type WorkoutIn,
   watchHealthConsent,
 } from "@buddy/api-client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { errorText } from "../i18n";
 
@@ -160,7 +160,7 @@ export function clearAppStorage(storage: Storage = window.localStorage): void {
 }
 
 /** Shown on the login page after the session ended for a reason the user should know. */
-export type SessionNotice = "accountDeleted" | "mfaChanged";
+export type SessionNotice = "accountDeleted" | "mfaChanged" | "sessionExpired";
 
 interface SessionValue {
   api: CoachApi;
@@ -178,6 +178,9 @@ interface SessionValue {
   /** Delete the account; on success the session ends and the device is cleared. */
   deleteAccount(password: string): Promise<void>;
   notice: SessionNotice | null;
+  /** The user ended the session (here or in another tab), so the next login starts afresh
+   * instead of going back to the page that was open. */
+  leaving: boolean;
   /** The silent refresh on load could not reach the server (offline, a server error), so whether
    * a session exists is not known: "failed", or "retrying" while `retrySession` asks again. Only a
    * rejected session (401) means logged out. */
@@ -225,24 +228,51 @@ export function createDefaultApi(onSessionExpired: () => void): CoachApi {
 
 export function SessionProvider({
   children,
+  fallback = null,
   api,
   initiallyLoggedIn,
 }: {
   children: ReactNode;
+  /** Shown until it is known whether there is a session. */
+  fallback?: ReactNode;
   api?: CoachApi;
   initiallyLoggedIn?: boolean;
 }) {
   /** null until the silent refresh on load has answered. */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(initiallyLoggedIn ?? null);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState<"failed" | "retrying" | null>(null);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
   const [consentEpoch, setConsentEpoch] = useState(0);
+  const signedIn = useRef(false);
+  /** The server ended the session. A late answer after a logout is not that. */
+  const expired = useCallback(() => {
+    if (!signedIn.current) return;
+    signedIn.current = false;
+    setNotice("sessionExpired");
+    setLoggedIn(false);
+  }, []);
   const client = useMemo(
-    () => watchHealthConsent(api ?? createDefaultApi(() => setLoggedIn(false)), () => setHealthConsent(false)),
-    [api],
+    () => watchHealthConsent(api ?? createDefaultApi(expired), () => setHealthConsent(false)),
+    [api, expired],
   );
+  useEffect(() => {
+    signedIn.current = loggedIn === true;
+  }, [loggedIn]);
+  /** The user's own end of the session. */
+  const leave = useCallback((reason: SessionNotice | null) => {
+    signedIn.current = false;
+    setLeaving(true);
+    setNotice(reason);
+    setLoggedIn(false);
+  }, []);
+  const enter = useCallback(() => {
+    setNotice(null);
+    setLeaving(false);
+    setLoggedIn(true);
+  }, []);
   useEffect(() => {
     if (!loggedIn) setHealthConsent(null); // never carry a decision to another account
   }, [loggedIn]);
@@ -282,29 +312,26 @@ export function SessionProvider({
     channel.onmessage = (event) => {
       if (event.data !== "logout") return;
       client.forgetAccessToken();
-      setLoggedIn(false);
+      if (signedIn.current) leave(null); // else this tab's own logout, heard here too: its notice stays
+      else setLoggedIn(false);
     };
     return () => channel.close();
-  }, [client]);
+  }, [client, leave]);
 
   const login = useCallback(
     async (email: string, password: string) => {
       const step = await client.login(email, password);
-      if (step.status === "ok") {
-        setNotice(null);
-        setLoggedIn(true);
-      }
+      if (step.status === "ok") enter();
       return step;
     },
-    [client],
+    [client, enter],
   );
   const completeMfa = useCallback(
     async (mfaToken: string, method: MfaMethod, code: string) => {
       await client.completeMfa(mfaToken, method, code);
-      setNotice(null);
-      setLoggedIn(true);
+      enter();
     },
-    [client],
+    [client, enter],
   );
   const register = useCallback(
     async (email: string, password: string, healthDataConsent: boolean, locale: MailLocale) => {
@@ -315,24 +342,23 @@ export function SessionProvider({
   const verify = useCallback(
     async (email: string, code: string, password: string) => {
       await client.verify(email, code, password);
-      setNotice(null);
-      setLoggedIn(true);
+      enter();
     },
-    [client],
+    [client, enter],
   );
   const logout = useCallback(
     async (reason?: SessionNotice) => {
+      signedIn.current = false; // what fails from here on is no expired session
       try {
         await client.logout();
       } catch {
         // The access token is already forgotten; a failed server-side revoke must not keep the user in.
       } finally {
         announceLogout();
-        setNotice(reason ?? null);
-        setLoggedIn(false);
+        leave(reason ?? null);
       }
     },
-    [client],
+    [client, leave],
   );
 
   const deleteAccount = useCallback(
@@ -340,10 +366,9 @@ export function SessionProvider({
       await client.deleteAccount(password);
       clearAppStorage();
       announceLogout();
-      setNotice("accountDeleted");
-      setLoggedIn(false);
+      leave("accountDeleted");
     },
-    [client],
+    [client, leave],
   );
 
   const value = useMemo(
@@ -357,6 +382,7 @@ export function SessionProvider({
       logout,
       deleteAccount,
       notice,
+      leaving,
       restoreFailed: loggedIn === null ? restoreFailed : null,
       retrySession,
       healthConsent,
@@ -373,6 +399,7 @@ export function SessionProvider({
       logout,
       deleteAccount,
       notice,
+      leaving,
       restoreFailed,
       retrySession,
       healthConsent,
@@ -380,9 +407,9 @@ export function SessionProvider({
       healthConsentChanged,
     ],
   );
-  // Nothing is shown until the session is known, so a signed-in reload never flashes the login
+  // No page is shown until the session is known, so a signed-in reload never flashes the login
   // page; when the server could not be reached, the app shows that instead (`restoreFailed`).
-  if (loggedIn === null && restoreFailed === null) return null;
+  if (loggedIn === null && restoreFailed === null) return <>{fallback}</>;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

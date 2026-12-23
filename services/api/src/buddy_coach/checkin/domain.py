@@ -42,9 +42,14 @@ class CheckinValues:
 def validate_day(day: date, today: date) -> None:
     """A check-in is for today or a recent day, never for the future."""
     if day > today:
-        raise ValidationFailedError("A check-in cannot be for a future day.")
+        raise ValidationFailedError(
+            "A check-in cannot be for a future day.", reason="checkin_in_future"
+        )
     if day < today - timedelta(days=MAX_LATE_DAYS):
-        raise ValidationFailedError(f"A check-in can be entered at most {MAX_LATE_DAYS} days late.")
+        raise ValidationFailedError(
+            f"A check-in can be entered at most {MAX_LATE_DAYS} days late.",
+            reason="checkin_too_late",
+        )
 
 
 def validate_range(start: date, end: date) -> None:

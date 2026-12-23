@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 
 /** Deletes the conversation with the coach after a confirmation: on the coach page, and in
@@ -24,7 +25,7 @@ export function ClearConversation({
 
   useEffect(() => {
     if (step === "confirm") cancel.current?.focus();
-    if (step === "idle" && reopened.current) open.current?.focus();
+    if (step === "idle" && reopened.current) keepFocus(open.current);
     reopened.current = step !== "idle";
   }, [step]);
 

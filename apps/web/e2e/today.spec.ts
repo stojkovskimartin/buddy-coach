@@ -22,7 +22,7 @@ test("quick actions lead to each flow and the dashboard shows what was done", as
   const today = session.getByRole("list", { name: "Workouts logged today" });
   await expect(today.getByRole("listitem")).toHaveCount(1);
   await expect(today).toContainText(/Running 40 min · load \d+/);
-  await expect(session).toContainText(/This week's load is [1-9]\d*,/);
+  await expect(session).toContainText(/This week's load is [1-9]\d*\. There is no load last week/);
 
   // Weight: the action moves the focus to the field and goes away once today's weight is saved.
   await actions.getByRole("button", { name: "Log weight" }).click();

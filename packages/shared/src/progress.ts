@@ -101,9 +101,18 @@ export type RampVerdict = "ok" | "too_steep";
 export const NO_LOAD_TEXT = "No training load this week yet.";
 
 /** This week's load against the safe step up from last week. */
-export const RAMP_TEXT: Record<RampVerdict, (load: number, max: number) => string> = {
+export const RAMP_TEXT: Record<RampVerdict | "first_ok" | "first_too_steep", (load: number, max: number) => string> = {
   ok: (load, max) =>
     `This week's load is ${amount(load)}, within a safe step up from last week (up to ${amount(max)}).`,
   too_steep: (load, max) =>
     `This week's load is ${amount(load)}, rising faster than is safe (up to ${amount(max)}). Plan an easier day.`,
+  first_ok: (load) => `This week's load is ${amount(load)}. There is no load last week to compare it with.`,
+  first_too_steep: (load, max) =>
+    `This week's load is ${amount(load)}, a lot after a week without any (up to ${amount(max)}). Plan an easier day.`,
 };
+
+/** The text for a ramp check; without a load last week (a new account, a break) nothing is
+ * compared with it. */
+export function rampKey(ramp: { verdict: RampVerdict; last_week_load: number }): keyof typeof RAMP_TEXT {
+  return ramp.last_week_load > 0 ? ramp.verdict : `first_${ramp.verdict}`;
+}

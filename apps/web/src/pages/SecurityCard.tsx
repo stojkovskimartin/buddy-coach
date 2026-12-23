@@ -1,11 +1,11 @@
-import type { MfaStatus, TotpSetup } from "@buddy/api-client";
+import { ApiError, type MfaStatus, type TotpSetup } from "@buddy/api-client";
 import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { saveFile } from "../lib/saveFile";
 import { useSession } from "../lib/session";
-import { CodeField } from "./AuthParts";
+import { addressFailure, CodeField } from "./AuthParts";
 import { QrCode } from "./QrCode";
 
 type Step =
@@ -212,7 +212,14 @@ interface StepProps<T> {
   onDone: (result: T) => void;
 }
 
-function useSubmit(onError: (message: TextPick | null) => void) {
+/** A wrong code from the app is not one to "ask a new one" for, as the general text says. */
+const appCodeFailure = (e: unknown, text: TextPick) =>
+  e instanceof ApiError && e.code === "invalid_code" ? text : addressFailure(e);
+const wrongAppCode = (e: unknown) => appCodeFailure(e, ({ t }) => t.security.wrongAppCode);
+/** Where a recovery code is accepted too. */
+const wrongCode = (e: unknown) => appCodeFailure(e, ({ t }) => t.mfa.wrongCode);
+
+function useSubmit(onError: (message: TextPick | null) => void, describe: (error: unknown) => TextPick = failure) {
   const [busy, setBusy] = useState(false);
   const run = useCallback(
     async (task: () => Promise<void>) => {
@@ -221,12 +228,12 @@ function useSubmit(onError: (message: TextPick | null) => void) {
       try {
         await task();
       } catch (e) {
-        onError(failure(e));
+        onError(describe(e));
       } finally {
         setBusy(false);
       }
     },
-    [onError],
+    [onError, describe],
   );
   return [busy, run] as const;
 }
@@ -271,7 +278,7 @@ function ScanStep({ setup, onCancel, onError, onDone }: StepProps<string[]> & { 
   const { api } = useSession();
   const { t } = useI18n();
   const [code, setCode] = useState("");
-  const [busy, run] = useSubmit(onError);
+  const [busy, run] = useSubmit(onError, wrongAppCode);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -310,7 +317,7 @@ function ChangeStep({
   const { t } = useI18n();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [busy, run] = useSubmit(onError);
+  const [busy, run] = useSubmit(onError, wrongCode);
   const title = kind === "disable" ? t.security.disable : t.security.renew;
 
   function submit(event: FormEvent) {
@@ -496,7 +503,7 @@ function BackupStep({ needsCode, onCancel, onError, onDone }: StepProps<void> & 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [busy, run] = useSubmit(onError);
+  const [busy, run] = useSubmit(onError, wrongCode);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -567,7 +574,7 @@ function BackupRemoveStep({ needsCode, onCancel, onError, onDone }: StepProps<vo
   const { t } = useI18n();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [busy, run] = useSubmit(onError);
+  const [busy, run] = useSubmit(onError, wrongCode);
 
   function submit(event: FormEvent) {
     event.preventDefault();

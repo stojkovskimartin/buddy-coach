@@ -5,6 +5,7 @@ import { Link, useLocation } from "react-router-dom";
 import { failure, useI18n, useMessage } from "../i18n";
 import { saveInProfile } from "../i18n/LanguageSwitcher";
 import type { Messages } from "../i18n/messages";
+import { Loading } from "../lib/Loading";
 import { useSession } from "../lib/session";
 
 /** The server's fixed `ai_recipient` values, by catalog key; any other value is a host name. */
@@ -97,7 +98,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
         </button>
       </main>
     );
-  if (!consents) return null;
+  if (!consents) return <Loading />;
   if (healthConsent ?? findConsent(consents, "health_data")?.current) return page;
 
   async function agree() {

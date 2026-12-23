@@ -484,10 +484,14 @@ class IntegrationsService:
                 },
             )
         except jwt.PyJWTError as exc:
-            raise ValidationFailedError("The sign-in took too long or is invalid.") from exc
+            raise ValidationFailedError(
+                "The sign-in took too long or is invalid.", reason="connection_expired"
+            ) from exc
         if (
             claims["sub"] != str(user_id)
             or claims["provider"] != provider.value
             or int(claims["exp"]) < self._now().timestamp()
         ):
-            raise ValidationFailedError("The sign-in took too long or is invalid.")
+            raise ValidationFailedError(
+                "The sign-in took too long or is invalid.", reason="connection_expired"
+            )

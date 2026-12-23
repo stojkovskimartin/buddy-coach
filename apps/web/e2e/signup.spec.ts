@@ -98,7 +98,7 @@ test("onboarding refuses an athlete under 18", async ({ page }) => {
   await profile.getByLabel("Weight (kg)").fill("65");
   await profile.getByRole("button", { name: "Save and continue" }).click();
 
-  await expect(birthYear).toHaveJSProperty("validity.rangeOverflow", true);
+  await expect(profile.getByRole("alert")).toContainText("Buddy Coach is for people aged 18 and over.");
   await expect(page).toHaveURL(/\/onboarding$/);
   await page.goto("/");
   await expect(page).toHaveURL(/\/onboarding$/); // still no profile

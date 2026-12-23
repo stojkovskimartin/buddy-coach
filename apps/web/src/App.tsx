@@ -1,10 +1,14 @@
 import type { Profile } from "@buddy/api-client";
 import { useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { failure, I18nProvider, useI18n, useMessage, type Locale } from "./i18n";
+import { FieldMessages } from "./lib/FieldMessages";
+import { Loading } from "./lib/Loading";
 import { Navigation, PageChange } from "./lib/Navigation";
+import { Restoring } from "./lib/Restoring";
 import { SessionProvider, useSession, type CoachApi } from "./lib/session";
+import { afterLogin, ToLogin } from "./lib/ToLogin";
 import { CoachPage } from "./pages/CoachPage";
 import { ConsentGate } from "./pages/Consent";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
@@ -36,7 +40,7 @@ function RequireProfile({ children }: { children: ReactNode }) {
     };
   }, [api, loggedIn]);
 
-  if (!loggedIn) return <Navigate to="/login" replace />;
+  if (!loggedIn) return <ToLogin />;
   if (error)
     return (
       <p role="alert" className="error">
@@ -46,17 +50,6 @@ function RequireProfile({ children }: { children: ReactNode }) {
   if (profile === undefined) return <Loading />;
   if (profile === null) return <Navigate to="/onboarding" replace />;
   return <>{children}</>;
-}
-
-/** A busy indicator (an indeterminate progress bar to assistive technology). */
-function Loading() {
-  const { t } = useI18n();
-  return (
-    <div role="progressbar" aria-label={t.loading.replace("…", "")} className="loading">
-      <span className="skeleton" />
-      <span className="skeleton short" />
-    </div>
-  );
 }
 
 function ProfileEditor() {
@@ -76,7 +69,7 @@ function ProfileEditor() {
       active = false;
     };
   }, [api, loggedIn]);
-  if (!loggedIn) return <Navigate to="/login" replace />;
+  if (!loggedIn) return <ToLogin />;
   if (error)
     return (
       <p role="alert" className="error">
@@ -99,6 +92,7 @@ function ProfileEditor() {
 export function AppRoutes() {
   const { loggedIn, restoreFailed } = useSession();
   const { t } = useI18n();
+  const { state } = useLocation();
   if (restoreFailed) return <ServerUnavailable />;
   return (
     <div className={loggedIn ? "shell" : "shell guest"}>
@@ -110,7 +104,7 @@ export function AppRoutes() {
       <div id="content" className="content" tabIndex={-1}>
         <ConsentGate>
           <Routes>
-            <Route path="/login" element={loggedIn ? <Navigate to="/" replace /> : <LoginPage />} />
+            <Route path="/login" element={loggedIn ? <Navigate to={afterLogin(state)} replace /> : <LoginPage />} />
             <Route path="/onboarding" element={<ProfileEditor />} />
             <Route
               path="/"
@@ -182,8 +176,10 @@ export function App({
 }) {
   return (
     <I18nProvider {...(locale ? { locale } : {})}>
-      <SessionProvider {...(api ? { api } : {})} {...(initiallyLoggedIn !== undefined ? { initiallyLoggedIn } : {})}>
-        <BrowserRouter>
+      <FieldMessages />
+      <SessionProvider fallback={<Restoring />} {...(api ? { api } : {})} {...(initiallyLoggedIn !== undefined ? { initiallyLoggedIn } : {})}>
+        {/* Without transitions, so a date field bound to the address (FoodPage) keeps up with typing. */}
+        <BrowserRouter useTransitions={false}>
           <AppRoutes />
         </BrowserRouter>
       </SessionProvider>

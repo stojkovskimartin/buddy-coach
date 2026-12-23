@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from buddy_coach.meals.domain import MAX_GRAMS, MAX_KCAL, MIN_GRAMS, FoodSource, MealSlot
+from buddy_coach.meals.domain import MAX_GRAMS, MIN_GRAMS, FoodSource, MealSlot
 
 
 def _storable(name: str) -> str:
@@ -43,10 +43,10 @@ class MealEntryIn(BaseModel):
     meal: MealSlot
     name: FoodName
     grams: float = Field(ge=MIN_GRAMS, le=MAX_GRAMS)
-    kcal: float = Field(ge=0, le=MAX_KCAL)
-    protein_g: float = Field(ge=0, le=MAX_GRAMS)
-    carbs_g: float = Field(ge=0, le=MAX_GRAMS)
-    fat_g: float = Field(ge=0, le=MAX_GRAMS)
+    kcal: float = Field(ge=0, allow_inf_nan=False)
+    protein_g: float = Field(ge=0, allow_inf_nan=False)
+    carbs_g: float = Field(ge=0, allow_inf_nan=False)
+    fat_g: float = Field(ge=0, allow_inf_nan=False)
     source: FoodSource = FoodSource.MANUAL
     barcode: str | None = Field(default=None, pattern=r"^\d{6,32}$")
     eaten_at: Annotated[AwareDatetime, AfterValidator(_this_century)] | None = Field(
@@ -74,10 +74,10 @@ class MealEntryEdit(BaseModel):
     meal: MealSlot | None = None
     grams: float | None = Field(default=None, ge=MIN_GRAMS, le=MAX_GRAMS)
     name: FoodName | None = None
-    kcal: float | None = Field(default=None, ge=0, le=MAX_KCAL)
-    protein_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
-    carbs_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
-    fat_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
+    kcal: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    protein_g: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    carbs_g: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    fat_g: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _something_and_no_null(self) -> MealEntryEdit:

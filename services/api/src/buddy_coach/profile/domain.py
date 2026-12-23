@@ -106,7 +106,9 @@ def age_on(birth_year: int, today: date) -> int:
 def validate_adult(birth_year: int, today: date) -> None:
     """Reject users under the minimum age."""
     if age_on(birth_year, today) < MIN_AGE_YEARS:
-        raise ValidationFailedError(f"Buddy Coach is for people aged {MIN_AGE_YEARS} and over.")
+        raise ValidationFailedError(
+            f"Buddy Coach is for people aged {MIN_AGE_YEARS} and over.", reason="under_age"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,9 +137,13 @@ def validate_goal(
     reached can still be renamed."""
     if check_date and spec.target_date is not None:
         if spec.target_date <= today:
-            raise ValidationFailedError("The target date must be in the future.")
+            raise ValidationFailedError(
+                "The target date must be in the future.", reason="goal_date_past"
+            )
         if (spec.target_date - today).days > MAX_GOAL_HORIZON_DAYS:
-            raise ValidationFailedError("The target date must be within 3 years.")
+            raise ValidationFailedError(
+                "The target date must be within 3 years.", reason="goal_date_far"
+            )
 
     if spec.goal_type in WEIGHT_GOALS:
         _validate_weight_goal(spec, current_weight_kg if check_weight_direction else None)

@@ -289,15 +289,36 @@ export function matchFood(text: string): TableFood | null {
   return meat !== undefined && ROWS[meat]![10] === "dry" ? FOOD_TABLE[meat]! : null;
 }
 
-/** Up to 5 foods with a name whose words start with the words searched for, shortest first. */
-export function searchFoodTable(query: string): TableFood[] {
+/** "1,5 %": what is sold as semi-skimmed milk; the table's row for it has 2 %. */
+const LOW_FAT = /(^|[^\d.,])[12]([.,]\d+)?\s*%/;
+const SEMI_SKIMMED_MILK = 119;
+
+/** How well a name fits the words searched for, best first; null when it does not. The name shown
+ * counts before the food's other names, which the user does not see. */
+function rank(name: readonly string[], wanted: readonly string[], isShown: boolean): number | null {
+  if (name.join(" ") === wanted.join(" ")) return 0;
+  if (!wanted.every((w) => name.some((word) => word.startsWith(w)))) return null;
+  const whole = wanted.every((w) => name.includes(w));
+  return (isShown ? 1 : 3) + (whole ? 0 : 1);
+}
+
+/** Up to 5 foods with a name whose words start with the words searched for. First a food called
+ * exactly that, then whole words in the name shown in `locale`, then beginnings of its words, then
+ * the food's other names; the shortest name first among equals. */
+export function searchFoodTable(query: string, locale: Locale): TableFood[] {
   const wanted = words(query);
   if (wanted.length === 0) return [];
-  return KEYS.flatMap((names, index) => {
-    const hits = names.filter((name) => wanted.every((w) => name.some((word) => word.startsWith(w))));
-    return hits.length > 0 ? [{ index, length: Math.min(...hits.map((h) => h.length)) }] : [];
+  return FOOD_TABLE.flatMap((food, index) => {
+    const shown = words(food.name[locale]).join(" ");
+    const hits = KEYS[index]!.flatMap((name) => {
+      const tier = rank(name, wanted, name.join(" ") === shown);
+      return tier === null ? [] : [{ tier, length: name.length }];
+    }).sort((a, b) => a.tier - b.tier || a.length - b.length);
+    if (!hits[0]) return [];
+    const tier = food.id === SEMI_SKIMMED_MILK && LOW_FAT.test(query) ? -1 : hits[0].tier;
+    return [{ index, tier, length: hits[0].length }];
   })
-    .sort((a, b) => a.length - b.length || a.index - b.index)
+    .sort((a, b) => a.tier - b.tier || a.length - b.length || a.index - b.index)
     .slice(0, 5)
     .map(({ index }) => FOOD_TABLE[index]!);
 }

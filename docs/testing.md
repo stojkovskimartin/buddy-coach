@@ -27,7 +27,8 @@ See [running.md](running.md#3-run-the-tests).
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
 health-data consent, the e-mailed code (a wrong one refused, a new one asked for, login before
 confirming) and onboarding (also in Macedonian, and refused under 18), login, the web session
-(a reload keeps you signed in, logout and a reload sign you out, the httpOnly cookie and no token
+(a reload keeps you signed in, a loading state while the session is restored, logout and a reload
+sign you out, an ended session and a link opened while logged out lead back to the page after the login, the httpOnly cookie and no token
 visible to the page's scripts or in web storage), a forgotten
 password (reset with the e-mailed code, old password refused, unknown address answered alike, wrong
 code refused), two-step login (set up in Settings with the QR code and the key, recovery codes
@@ -35,7 +36,7 @@ downloaded, a login that needs the app's code, a recovery code that works once, 
 asks for the app's code once it is 8 days old (`e2e/age_second_factor.py`); `totp()` in
 `e2e/support.ts` computes the codes, and a step is never used twice), daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
-reactivated), typed-in food, food on an earlier day, meal photos, food recognition on a meal photo (consent,
+reactivated, a distance with a decimal comma), typed-in food, a food added on a phone (confirmed in view), food on an earlier day, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in; all added after changing the grams, an
 entry corrected, eaten against the target, the totals on a 320 px screen in Macedonian), weight, training (log a workout,
 feedback, delete), the day's targets (a logged workout changes the number and its reason on the

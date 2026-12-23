@@ -3,6 +3,7 @@ import { formatDate } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
@@ -110,11 +111,13 @@ export function PhotoStrip({
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photos, setPhotos] = useState<Photo[] | null>(null); // null until loaded
   const [open, setOpen] = useState<Photo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const request = useRef(0);
+  const group = useRef<HTMLDivElement>(null);
+  const openers = useRef(new Map<string, HTMLButtonElement>());
   const from = range?.from;
   const to = range?.to;
 
@@ -132,12 +135,29 @@ export function PhotoStrip({
     void load();
   }, [load, version]);
 
+  /** The buttons of the open photo go with it: focus goes back to its place in the list. Escape
+   * closes it from anywhere on the page, without taking the focus from there. */
+  const close = useCallback((photo: Photo) => {
+    setOpen(null);
+    keepFocus(openers.current.get(photo.id) ?? group.current, group.current);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close(open);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, close]);
+
   async function change(action: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
       await action();
       setOpen(null);
+      keepFocus(group.current, group.current?.querySelector("figure"));
       await load();
     } catch (e) {
       setError(failure(e));
@@ -147,19 +167,24 @@ export function PhotoStrip({
   }
 
   return (
-    <div className="photos" role="group" aria-label={title}>
+    <div className="photos" role="group" aria-label={title} ref={group} tabIndex={-1}>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      {photos.length > 0 && (
+      {!canAdd && photos?.length === 0 && <p className="muted">{t.photos.none}</p>}
+      {photos && photos.length > 0 && (
         <ul className="photo-grid">
           {photos.map((p, index) => (
             <li key={p.id}>
               <button
                 type="button"
                 className="photo"
+                ref={(button) => {
+                  if (button) openers.current.set(p.id, button);
+                  else openers.current.delete(p.id);
+                }}
                 aria-label={t.photos.open(title, formatDate(p.day, locale, "medium"))}
                 onClick={() => setOpen(p)}
               >
@@ -175,7 +200,7 @@ export function PhotoStrip({
           <PhotoImage photo={open} size="full" alt={t.photos.alt(title, formatDate(open.day, locale, "medium"))} />
           <figcaption>
             {formatDate(open.day, locale, "medium")}
-            <button type="button" className="link" onClick={() => setOpen(null)}>
+            <button type="button" className="link" onClick={() => close(open)}>
               {t.close}
             </button>
             <button
