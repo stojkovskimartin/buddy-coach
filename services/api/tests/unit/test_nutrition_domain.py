@@ -313,6 +313,15 @@ def test_the_sources_calories_are_used_net_of_rest(
     assert workout_kcal(_session(source=source, kcal=kcal), 79) == (pytest.approx(expected), False)
 
 
+def test_low_calories_of_an_unknown_activity_are_used() -> None:
+    """Our estimate for "other" is a guess, so it must not replace what the device measured."""
+    low = _session(activity=ActivityType.OTHER, source=WorkoutSource.WHOOP, kcal=185)
+    net = 185 - 60 * KCAL_PER_MET_MIN
+    assert workout_kcal(low, 79) == (pytest.approx(net), False)
+    below_rest = _session(activity=ActivityType.OTHER, source=WorkoutSource.WHOOP, kcal=50)
+    assert workout_kcal(below_rest, 79)[0] == pytest.approx(5 * 60 * KCAL_PER_MET_MIN)
+
+
 def test_implausible_calories_are_limited_and_said() -> None:
     own = 8.3 * 60 * KCAL_PER_MET_MIN
     wild = _session(source=WorkoutSource.APPLE_HEALTH, kcal=5000)

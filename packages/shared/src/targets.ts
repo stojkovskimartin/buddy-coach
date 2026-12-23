@@ -23,13 +23,13 @@ type ReasonText = (kcal: string, minutes: string) => string;
 export const TARGET_REASON_TEXT = {
   training_planned: (kcal: string, minutes: string) =>
     `No training logged today yet: the target includes about ${kcal} kcal for it, estimated from your available ` +
-    `time (${minutes} min a day on average). A workout you log replaces this estimate.`,
+    `time (${minutes} min a day on average). A logged workout with more energy replaces this estimate.`,
   training_plan_done: () =>
     "In the six days before today you already trained on as many days as you planned for a week, so nothing is " +
     "added for training today until you log a workout.",
   training_logged: (kcal: string, minutes: string) =>
-    `Includes about ${kcal} kcal for the ${minutes} min of training logged today. To be careful we count less than ` +
-    "a watch shows: its calories are only an estimate.",
+    `Includes about ${kcal} kcal for the ${minutes} min of training logged today. This is a careful estimate, so ` +
+    "it can differ from what your watch shows.",
   training_below_plan: (kcal: string, minutes: string) =>
     `${minutes} min of training logged today. That is less energy than the planned estimate, so the target keeps ` +
     `the estimate of about ${kcal} kcal for training.`,

@@ -47,6 +47,8 @@ training):
   1000 kcal a minute. The MET per activity is from the 2024 Adult Compendium; ski touring and "other" count
   like a planned session (6 MET). Alpine skiing (3 MET) is our own assumption, because the Compendium's value is
   for active time only and a recorded ski day is mostly lifts and breaks.
+  The quarter holds only for activities with a MET value of their own: for the others our estimate
+  is a guess, so the source's calories above rest are used however low they are.
 - At most twice our own estimate; more is implausible and is cut (the reason says so). The whole
   day's expenditure stops at 6,000 kcal, the range the engine already used for measured values.
 
@@ -65,6 +67,8 @@ training):
     counts when one of them says "other". Clearly different activities both count, even when they
     overlap: the typed-in time is the likelier mistake, and dropping a workout is worse.
   - One device entry stands for one typed-in entry, so a second typed-in run still counts.
+  - With a late typed-in time a workout can still count twice: one the watch split in two, or one it
+    calls "other". We accept that rather than losing a workout.
 - Of two such entries a clearly longer one (the other is under 75% of its length) is kept, so a
   fragment never replaces the whole workout. Otherwise a device's entry is kept over a typed-in
   one, one with calories over one without, then the longer one.

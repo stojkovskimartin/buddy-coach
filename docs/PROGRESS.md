@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-23, 07:49
+Last update: 2026-12-23, 08:30
 
 ## How to run it
 
@@ -126,7 +126,7 @@ pull request numbers.
 | #86 | Food diary: an entry can be corrected on the web and by API (`PATCH /meals/entries/{id}`: grams and meal, for a typed-in food also name and values; the server scales the nutrients with the grams, the rules of adding apply, other users' ids 404); food can be added, corrected and deleted on earlier days (`day` when adding, up to 365 days back and never later than today in the profile's time zone); recognised foods show estimated kcal, protein, carbs and fat that follow the grams, from a built-in table of 180 common foods (USDA, Nutritive Value of Foods, public domain; matched exactly by name, no match means no numbers, and the food assumed is named when another name was typed; English and Macedonian names), with "Add" per food and "Add all" to a chosen meal; the same table answers in the food search, also when Open Food Facts is down; "Recognise food from a photo" at the top of the Food page; recently used foods added again with one tap (`GET /meals/recent`); Food page and overview show eaten / target for calories and macros with a bar and a neutral line above the target. Also: a different food typed in after a hand-over to the search no longer marks the recognised one as added, and a connection lost while an answer is read is a `NetworkError`. No migration. The phone works unchanged; its part is in the backlog – ADR-0022 | +24, +37 frontend (shared 7, client 3, web 27), +2 e2e (frontend and e2e run with Node 22, CI has 24) |
 | #87 | The day's targets use the logged workouts: the training energy is the larger of today's workouts and the planned estimate, so a logged session never lowers the target, and the reason says which one counts; a rest day adds nothing once the six days before hold the planned number of training days. A workout's energy is its source's calories net of rest (unusable below a quarter of our own estimate, at most twice it), else MET by activity (2024 Adult Compendium); walks stay part of daily movement, a workout recorded twice counts once (two typed-in ones always both count), a day stops at 6,000 kcal, the safe minimum stays; an edit or deletion counts at once. The reasons are codes with numbers, worded in English and Macedonian for web and phone (`@buddy/shared`), and the coach gets the same numbers and codes. The phone's targets refresh after a workout. No migration – ADR-0023 | +61, +17 frontend (shared 15, web 1, mobile 1), +2 e2e (frontend and e2e run with Node 22, CI has 24) |
 
-Totals: backend 1667 tests, frontend 814 tests (shared 111, client 82, web 329, mobile 292), e2e 55; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 1668 tests, frontend 814 tests (shared 111, client 82, web 329, mobile 292), e2e 55; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

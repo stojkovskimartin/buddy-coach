@@ -156,7 +156,8 @@ def workout_kcal(session: TrainingSession, weight_kg: float) -> tuple[float, boo
 
     The source's calories (less rest, unless it reports active energy only) up to twice our own
     estimate from activity, minutes and weight; without calories, or with less than a quarter of
-    that estimate, the estimate."""
+    that estimate, the estimate. For an activity without a MET value of its own ("other") the
+    estimate is a guess, so any calories above rest are used."""
     met = ACTIVITY_MET.get(session.activity, TRAINING_MET)
     own = session.duration_min * _kcal_per_min(met - 1, weight_kg)
     if session.kcal is None:
@@ -167,7 +168,8 @@ def workout_kcal(session: TrainingSession, weight_kg: float) -> tuple[float, boo
         else session.duration_min * _kcal_per_min(1, weight_kg)
     )
     reported = session.kcal - rest
-    if reported < own * MIN_DEVICE_RATIO:
+    usable_from = own * MIN_DEVICE_RATIO if session.activity in ACTIVITY_MET else 0.0
+    if reported <= usable_from:
         return own, False
     ceiling = own * MAX_DEVICE_RATIO
     return min(reported, ceiling), reported > ceiling
