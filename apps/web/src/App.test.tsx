@@ -1645,6 +1645,10 @@ describe("web app", () => {
       expect(api.saveCheckin).not.toHaveBeenCalled();
       expect(await screen.findByRole("status")).toHaveTextContent("Readiness 81/100");
       expect(screen.getByText(/not medical advice/)).toBeInTheDocument();
+      // The form is gone, then the button that opens it again: the focus stays in the card.
+      expect(screen.getByRole("heading", { name: /^How/, level: 2 })).toHaveFocus();
+      await userEvent.click(screen.getByRole("button", { name: "Change today's answers" }));
+      expect(screen.getAllByRole("radio")[0]).toHaveFocus();
     });
 
     it("accepts a comma as decimal separator for sleep hours", async () => {
@@ -3595,7 +3599,8 @@ describe("web app", () => {
         .mockResolvedValueOnce([account({ status: "connected", connected: true })]);
       renderAt("/connections", fakeApi({ integrations }), true);
       await userEvent.click(await screen.findByRole("button", { name: "Disconnect Withings" }));
-      await waitFor(() => expect(document.activeElement).toHaveTextContent("WithingsNot connected"));
+      await waitFor(() => expect(document.activeElement).toHaveClass("account-head"));
+      expect(document.activeElement).toHaveTextContent("WithingsNot connected");
     });
 
     it("counts workouts after a WHOOP sync", async () => {
