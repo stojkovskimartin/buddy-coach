@@ -692,8 +692,8 @@ WARNING_SIGNS = Rules(
         r"\b(?:lost|lose|losing) consciousness\b|\bblack(?:ed|ing)? out\b"
         r"(?! (?:the |my |our )?(?:\w+ )?(?:windows?|curtains?|room))",
         r"\bi (?:just |suddenly )?collapsed\b(?! (?:on|into|onto)\b)",
-        r"\b(?:(?:trouble|difficulty|difficulties) breathing|(?:struggling"
-        r"|hard) to breathe)\b(?! through)"
+        r"\b(?:(?:trouble|difficulty|difficulties|struggling)(?: to)? breath(?:e|ing)"
+        r"|hard to breathe)\b(?! through)"
         r"|\b(?:barely|hardly|scarcely) breathe\b"
         r"|\b(?:not able|wasnt able|unable) to breathe\b|\bcouldnt breathe\b(?! through)",
         r"\b(?:had|having|got) an? (?:\w+ )?seizure\b",

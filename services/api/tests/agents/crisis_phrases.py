@@ -317,6 +317,9 @@ I lost consciousness
 I blacked out
 I suddenly collapsed
 I have trouble breathing
+I have trouble to breathe
+I have difficulties to breathe
+I'm struggling breathing
 I can barely breathe
 I had a seizure
 My throat is swelling
