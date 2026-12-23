@@ -1879,6 +1879,22 @@ describe("web app", () => {
         expect(api.editMeal).not.toHaveBeenCalled();
       });
 
+      it("leaves another entry's form open when a save ends late", async () => {
+        let save: (e: MealEntry) => void = () => undefined;
+        const editMeal = vi.fn(() => new Promise<MealEntry>((resolve) => (save = resolve)));
+        const api = fakeApi({ getMealDay: dayWith(mealOf("Oats"), mealOf("Rice")), editMeal });
+        const form = await open(api, "Oats");
+        await type(form.getByLabelText("Grams eaten"), "100");
+        await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+        await userEvent.click(screen.getByRole("button", { name: "Edit Rice" }));
+        const rice = within(screen.getByRole("form", { name: "Edit Rice" }));
+        await type(rice.getByLabelText("Grams eaten"), "55");
+        await act(async () => save(mealOf("Oats")));
+        expect(await screen.findByText("Entry saved.")).toBeInTheDocument();
+        expect(rice.getByLabelText("Grams eaten")).toHaveValue("55");
+        expect(rice.getByLabelText("Grams eaten")).toHaveFocus();
+      });
+
       it("keeps the form and says why when the server refuses", async () => {
         const editMeal = vi.fn(async () => Promise.reject(new ApiError(404, "not_found", "Diary entry not found.")));
         const form = await open(fakeApi({ getMealDay: dayWith(mealOf("Oats")), editMeal }), "Oats");
@@ -2015,8 +2031,80 @@ describe("web app", () => {
       expect(screen.getByText("1,800")).toBeInTheDocument();
     });
 
+    it("never shows one day's food under another day that could not be loaded", async () => {
+      const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => {
+        if (day === "2026-11-18") throw new NetworkError(null);
+        return { day: day ?? "2026-11-19", entries: [mealOf("Rice")], totals: { ...ZERO, kcal: 300 } };
+      });
+      renderAt("/food", fakeApi({ getMealDay }), true);
+      expect(await screen.findByRole("button", { name: "Edit Rice" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(screen.getByLabelText("Day")).toHaveValue("2026-11-18");
+      expect(screen.queryByRole("button", { name: "Edit Rice" })).not.toBeInTheDocument();
+      expect(screen.queryByText("300")).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Next day" }));
+      expect(await screen.findByRole("button", { name: "Edit Rice" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["a food used lately", async () => userEvent.click(await screen.findByRole("button", { name: /^Add Skyr/ }))],
+      [
+        "a searched food",
+        async () => {
+          await userEvent.type(await screen.findByRole("textbox", { name: "Search food" }), "rice");
+          await userEvent.click(screen.getByRole("button", { name: "Search" }));
+          await userEvent.click(await screen.findByRole("button", { name: "Choose Rice" }));
+          await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
+        },
+      ],
+      [
+        "a typed-in food",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "Type in a food instead" }));
+          const form = within(screen.getByRole("form", { name: "Type in a food" }));
+          for (const [label, value] of [["Food", "Soup"], ["Grams eaten", "300"], ["Calories (kcal)", "90"]] as const) {
+            await userEvent.type(form.getByLabelText(label), value);
+          }
+          await userEvent.click(form.getByRole("button", { name: /^Add to / }));
+        },
+      ],
+    ])("shows what the server stored although the answer was lost: %s", async (_, add) => {
+      vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) })));
+      const stored: MealEntry[] = [];
+      const api = fakeApi({
+        recentFoods: vi.fn(async () => [mealOf("Skyr")]),
+        getMealDay: vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries: [...stored], totals: ZERO })),
+        logMeal: vi.fn(async (e: MealEntryIn) => {
+          stored.push(mealOf(e.name));
+          throw new NetworkError(null);
+        }),
+      });
+      renderAt("/food", api, true);
+      await add();
+      expect(await screen.findByRole("button", { name: /^Edit / })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toBeInTheDocument(); // and the failure is still said
+    });
+
+    it("says on the day shown by then that a food could not be added", async () => {
+      let fail: (e: Error) => void = () => undefined;
+      const api = fakeApi({
+        getMealDay: vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? "2026-11-19", entries: [], totals: ZERO })),
+        recentFoods: vi.fn(async () => [mealOf("Skyr")]),
+        logMeal: vi.fn(() => new Promise<MealEntry>((_, reject) => (fail = reject))),
+      });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: /^Add Skyr/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+      await act(async () => fail(new ApiError(422, "validation_failed", "Refused.")));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Refused.");
+    });
+
     it("adds nothing in the future or more than a year back", async () => {
-      renderAt("/food", fakeApi(), true);
+      const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? "2026-11-19", entries: [], totals: ZERO }));
+      renderAt("/food", fakeApi({ getMealDay }), true);
       const picker = await screen.findByLabelText("Day");
       await screen.findByRole("heading", { name: "Add food" });
       for (const [day, allowed] of [["2026-11-20", false], ["2025-11-18", false], ["2025-11-19", true]] as const) {
@@ -2105,6 +2193,68 @@ describe("web app", () => {
         expect(api.recognisePhoto).toHaveBeenCalledWith("new", expect.any(AbortSignal));
         expect(api.listPhotos).toHaveBeenCalledTimes(2); // the new photo is in the list below
         expect(api.logMeal).not.toHaveBeenCalled();
+      });
+
+      it("keeps a photo uploaded until after a change of day, but opens nothing on the other day", async () => {
+        let uploaded: (p: Photo) => void = () => undefined;
+        const api = withPhoto({
+          getMealDay: vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? "2026-11-19", entries: [], totals: ZERO })),
+          uploadPhoto: vi.fn(() => new Promise<Photo>((resolve) => (uploaded = resolve))),
+        });
+        renderAt("/food", api, true);
+        await userEvent.upload(
+          await screen.findByLabelText("Recognise food from a photo"),
+          new File(["jpeg"], "meal.jpg", { type: "image/jpeg" }),
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Previous day" }));
+        await screen.findByRole("button", { name: "Recognise the food on meal photo 1" });
+        const lists = vi.mocked(api.listPhotos).mock.calls.length;
+        await act(async () => uploaded(photoOf("new")));
+        await waitFor(() => expect(api.listPhotos).toHaveBeenCalledTimes(lists + 1));
+        expect(api.recognisePhoto).not.toHaveBeenCalled();
+        expect(document.querySelector(".recognition")).toBeNull();
+      });
+
+      it("names the food whose values are used when another name is typed, and logs it under that name", async () => {
+        const api = withPhoto();
+        const panel = await recognised(api);
+        const [name] = panel.getAllByRole("textbox", { name: "Food" });
+        await userEvent.clear(name!);
+        await userEvent.type(name!, "pasta");
+        expect(panel.getByText(/^About 254 kcal/)).toBeInTheDocument(); // the same name
+        await userEvent.clear(name!);
+        await userEvent.type(name!, "chicken");
+        expect(panel.getByText(/^As Chicken breast: about 297 kcal/)).toBeInTheDocument();
+        await userEvent.click(panel.getByRole("button", { name: /^Add Chicken breast to/ }));
+        expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Chicken breast", grams: 180 }));
+        expect(await panel.findByText("Chicken breast")).toBeInTheDocument();
+      });
+
+      it("stops adding all when the panel is closed, and marks nothing in a panel opened later", async () => {
+        let save: (e: MealEntry) => void = () => undefined;
+        const api = withPhoto({ logMeal: vi.fn(() => new Promise<MealEntry>((resolve) => (save = resolve))) });
+        const panel = await recognised(api);
+        await userEvent.click(panel.getByRole("button", { name: /^Add all 2 to/ }));
+        await userEvent.click(panel.getByRole("button", { name: "Close" }));
+        await userEvent.click(screen.getByRole("button", { name: "Recognise the food on meal photo 1" })); // the same photo
+        const again = within(await screen.findByRole("region", { name: "Pasta with tomato sauce" }));
+        await act(async () => save(mealOf("Pasta")));
+        expect(await screen.findByText("1 food added.")).toBeInTheDocument();
+        expect(api.logMeal).toHaveBeenCalledOnce();
+        expect(again.queryByText("✓ Added")).not.toBeInTheDocument();
+      });
+
+      it("says on the page that a food could not be added after the panel was closed", async () => {
+        let fail: (e: Error) => void = () => undefined;
+        const api = withPhoto({ logMeal: vi.fn(() => new Promise<MealEntry>((_, reject) => (fail = reject))) });
+        const panel = await recognised(api);
+        await userEvent.click(panel.getByRole("button", { name: /^Add all 2 to/ }));
+        await userEvent.click(panel.getByRole("button", { name: "Close" }));
+        const loads = vi.mocked(api.getMealDay).mock.calls.length;
+        await act(async () => fail(new ApiError(422, "validation_failed", "Refused.")));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Refused.");
+        expect(vi.mocked(api.getMealDay).mock.calls.length).toBeGreaterThan(loads);
+        expect(api.logMeal).toHaveBeenCalledOnce();
       });
 
       it("estimates each food's values from the table, following its grams and name", async () => {

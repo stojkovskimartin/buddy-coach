@@ -102,10 +102,14 @@ async def test_entries_are_private_and_validated(client: httpx.AsyncClient) -> N
 
     for bad in [
         _food(name="   "),
+        _food(name="Oat\x00flakes"),
         _food(grams=0),
+        _food(grams=0.09, kcal=0, protein_g=0, carbs_g=0, fat_g=0),
         _food(barcode="12ab"),
         _food(kcal=1600, grams=100),  # kJ sent as kcal
         _food(eaten_at="2026-11-19T06:00:00+00:00"),  # in the future
+        _food(eaten_at="0001-01-01T00:00:00+14:00"),
+        _food(eaten_at="9999-12-31T23:59:59-12:00"),
     ]:
         assert (await client.post(URL, json=bad, headers=owner)).status_code == 422, bad
 
@@ -157,7 +161,9 @@ async def test_a_typed_in_foods_name_and_values_can_be_corrected(client: httpx.A
         {},
         {"grams": None},
         {"grams": 0},
+        {"grams": 0.09},
         {"grams": 5001},
+        {"name": "Oat\x00flakes"},
         {"name": "  "},
         {"meal": "brunch"},
         {"kcal": 1600},  # kJ as kcal for 80 g

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { newAthlete } from "./support";
+import { DEMO, logIn, newAthlete } from "./support";
 
 /** A small JPEG drawn by the browser itself. */
 async function generatedJpeg(page: Page): Promise<Buffer> {
@@ -193,4 +193,17 @@ test("photo, grams confirmed, all added, corrected, an earlier day, eaten agains
   await expect(page.getByText(/^2 days logged/)).toBeVisible();
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Today's food targets" }).getByText(/^239 of [\d,]+ kcal$/)).toBeAttached();
+});
+
+test("the day's totals fit a 320 px screen in Macedonian", async ({ page }) => {
+  await logIn(page, DEMO.email, DEMO.password);
+  await page.evaluate(() => localStorage.setItem("buddy-locale", "mk"));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/food");
+  await expect(page.getByText("Јаглехидрати", { exact: true })).toBeVisible();
+  const cut = await page.locator(".totals div").evaluateAll(
+    (tiles) => tiles.filter((tile) => tile.scrollWidth > tile.clientWidth).map((tile) => tile.textContent),
+  );
+  expect(cut).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

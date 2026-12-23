@@ -13,7 +13,7 @@ recognised food had to be searched in Open Food Facts or typed in, one by one, a
 
 ## Decision
 
-- **Source:** 181 common foods from Table 9 of *Nutritive Value of Foods*, USDA Home and Garden
+- **Source:** 180 common foods from Table 9 of *Nutritive Value of Foods*, USDA Home and Garden
   Bulletin 72, October 2002: a work of the United States government, so not under copyright there;
   USDA asks to be named (`THIRD-PARTY.md`). Each row keeps the bulletin's item number, portion
   weight and printed values, and values per 100 g are computed from them, so each can be looked up.
@@ -21,11 +21,15 @@ recognised food had to be searched in Open Food Facts or typed in, one by one, a
 - **Where:** `packages/shared/src/foodTable.ts`. The estimate follows every keystroke in the name
   and grams, works for search too, and needs no endpoint or table in the database. The server
   checks the result like any entry and marks it `source: food_table`.
-- **Matching is exact, never "similar":** the name in English or Macedonian, singular or plural,
-  without neutral words ("cooked", "sliced"; "grilled" for meat and fish only). A preparation that
-  changes the values ("fried rice", "raw chicken") or a mixed dish has no match, and the user
-  searches or types the values. The food matched is shown by its own name ("chicken" becomes
-  "Chicken breast"), so the assumption can be seen and corrected.
+- **Matching is exact, never "similar":** the name in English or Macedonian without neutral words
+  ("cooked", "sliced", "варен", "сечкан"; "grilled" and "печен" for meat and fish only). English
+  plurals follow a rule, Macedonian ones are listed in the table. Better no estimate than a
+  misleading one, so these have no match and the user searches or types the values: a preparation
+  that changes the values ("fried rice", "raw chicken", "roast chicken" with its skin), fried or
+  tinned foods prepared another way ("grilled chicken wings", "fresh sardines"), names of several
+  things ("wrap", "chili", "cream", "cheese"), a variant ("2 % milk", "cola 0") and mixed dishes.
+- **The food assumed is named** when another name was typed ("As Chicken breast: about …"), and the
+  entry is logged under it in the user's language, so the diary says whose values it has.
 - **Shown as an estimate**, with the source; nothing is logged until the user presses "Add" or
   "Add all". Open Food Facts stays for the values of a product.
 - **Names** in both languages are ours. The vision request is unchanged: no identifiers, no user text.

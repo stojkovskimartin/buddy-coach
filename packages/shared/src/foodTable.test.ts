@@ -49,12 +49,37 @@ describe("matchFood", () => {
     expect(name("roasted salmon")).toBe("Salmon");
     expect(name("Домати")).toBe("Tomato");
     expect(name("shrimp")).toBe("Prawns");
+    expect(name("brownies")).toBe("Brownie");
+    expect(name("seared tuna")).toBe("Tuna steak");
+    expect(name("canned tuna")).toBe("Tuna (in water)");
+    expect(name("heavy cream")).toBe("Whipping cream");
+    expect(name("grilled chicken")).toBe("Chicken breast");
+  });
+
+  it("knows Macedonian spellings, gender forms and simple plurals", () => {
+    for (const text of ["фстаци", "ф'стаци", "Ф’стаци"]) expect(name(text), text).toBe("Pistachios");
+    expect(name("Рибни стапчиња")).toBe("Fish fingers");
+    expect(name("елда")).toBe("Buckwheat");
+    expect(name("варени тестенини")).toBe("Pasta");
+    expect(name("варена брокула")).toBe("Broccoli");
+    expect(name("печена пастрмка")).toBe("Trout");
+    expect(name("лосос на скара")).toBe("Salmon");
+    expect(name("свежи јагоди")).toBe("Strawberries");
+    expect(name("печурка")).toBe("Mushrooms");
+    expect(name("слатка павлака")).toBe("Whipping cream");
   });
 
   it("never guesses: another preparation, an unknown or a mixed dish has no values", () => {
     for (const text of [
       "", "  ", "cooked", "chicken curry", "fried rice", "raw chicken breast", "dry pasta", "roasted potatoes",
-      "baked beans", "tomato salad", "rice and beans", "cheese", "ајвар", "constructor",
+      "baked beans", "tomato salad", "rice and beans", "cheese", "ајвар", "constructor", "ham", "шунка",
+      // Another cut or preparation than the row's
+      "whole chicken", "roast chicken", "Roasted chicken", "whole roast chicken", "sliced baked chicken", "печено пилешко",
+      "grilled chicken wings", "baked chicken nuggets", "fresh sardines", "roasted fish fingers", "grilled smoked tuna",
+      // Names of more than one thing
+      "wrap", "tortilla wrap", "chili", "cream", "fresh cream", "павлака", "свежо сирење", "печени тиквички",
+      // A variant with less of something
+      "milk 2%", "Јогурт 0,1 %", "0% yoghurt", "cola 0", "Cola 0.0", "0 cola",
     ]) {
       expect(name(text), text).toBeNull();
     }

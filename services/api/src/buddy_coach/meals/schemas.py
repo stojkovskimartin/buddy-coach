@@ -4,10 +4,35 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
-from buddy_coach.meals.domain import MAX_GRAMS, MAX_KCAL, FoodSource, MealSlot
+from buddy_coach.meals.domain import MAX_GRAMS, MAX_KCAL, MIN_GRAMS, FoodSource, MealSlot
+
+
+def _storable(name: str) -> str:
+    """PostgreSQL text cannot hold a NUL character."""
+    if "\x00" in name:
+        raise ValueError("The name contains a character that cannot be stored.")
+    return name
+
+
+def _this_century(at: datetime) -> datetime:
+    """The first and last years cannot be converted between time zones."""
+    if not 2000 <= at.year < 2100:
+        raise ValueError("The year is not plausible.")
+    return at
+
+
+FoodName = Annotated[str, Field(min_length=1, max_length=120), AfterValidator(_storable)]
 
 
 class MealEntryIn(BaseModel):
@@ -16,15 +41,15 @@ class MealEntryIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     meal: MealSlot
-    name: str = Field(min_length=1, max_length=120)
-    grams: float = Field(gt=0, le=MAX_GRAMS)
+    name: FoodName
+    grams: float = Field(ge=MIN_GRAMS, le=MAX_GRAMS)
     kcal: float = Field(ge=0, le=MAX_KCAL)
     protein_g: float = Field(ge=0, le=MAX_GRAMS)
     carbs_g: float = Field(ge=0, le=MAX_GRAMS)
     fat_g: float = Field(ge=0, le=MAX_GRAMS)
     source: FoodSource = FoodSource.MANUAL
     barcode: str | None = Field(default=None, pattern=r"^\d{6,32}$")
-    eaten_at: AwareDatetime | None = Field(
+    eaten_at: Annotated[AwareDatetime, AfterValidator(_this_century)] | None = Field(
         default=None, description="When it was eaten, with its UTC offset; default now"
     )
     day: date | None = Field(
@@ -47,8 +72,8 @@ class MealEntryEdit(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     meal: MealSlot | None = None
-    grams: float | None = Field(default=None, gt=0, le=MAX_GRAMS)
-    name: str | None = Field(default=None, min_length=1, max_length=120)
+    grams: float | None = Field(default=None, ge=MIN_GRAMS, le=MAX_GRAMS)
+    name: FoodName | None = None
     kcal: float | None = Field(default=None, ge=0, le=MAX_KCAL)
     protein_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)
     carbs_g: float | None = Field(default=None, ge=0, le=MAX_GRAMS)

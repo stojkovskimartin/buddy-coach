@@ -63,12 +63,17 @@ export function FoodPage() {
   const request = useRef(0);
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
-  const [recognising, setRecognising] = useState<string | null>(null);
-  const openPhoto = useRef<string | null>(null); // a food saved late marks no row of another photo
+  /** The photo whose food is shown; `run` changes each time a panel opens. */
+  const [recognising, setRecognising] = useState<{ photo: string; run: number } | null>(null);
+  const runs = useRef(0); // a food saved late marks no row of a panel opened later
+  /** Counts the changes of the day, so what ends late knows whether its day is still shown. */
+  const [visit, setVisit] = useState(0);
+  const visits = useRef(0);
   const [photoVersion, setPhotoVersion] = useState(0);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [addedRows, setAddedRows] = useState<readonly number[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
+  const formOpen = useRef<string | null>(null); // `editing` for a save that ends later
   const focusEdit = useRef<string | null>(null); // the entry whose Edit button gets focus back
   const title = useRef<HTMLHeadingElement>(null);
   const handOver = (mode: Prefill["mode"]) => (row: number, name: string, query: string, grams: string) =>
@@ -104,22 +109,31 @@ export function FoodPage() {
 
   /** Another day: what was open belongs to the day left. */
   function show(next: string) {
+    visits.current += 1;
+    setVisit(visits.current);
     setPicked(next === today ? "" : next);
     recognise(null);
-    setEditing(null);
+    edit(null);
     setDone(null);
+    setError(null);
   }
 
-  function recognise(photoId: string | null) {
-    openPhoto.current = photoId;
-    setRecognising(photoId);
+  function edit(entryId: string | null) {
+    formOpen.current = entryId;
+    setEditing(entryId);
+  }
+
+  function recognise(photo: string | null) {
+    runs.current += 1;
+    setRecognising(photo === null ? null : { photo, run: runs.current });
     setAddedRows([]);
     setPrefill(null);
   }
 
   async function uploaded(photo: Photo) {
     setPhotoVersion((v) => v + 1);
-    recognise(photo.id);
+    // On another day by now: the photo is kept, but its food must not go to that day.
+    if (visits.current === visit) recognise(photo.id);
   }
 
   async function remove(entry: MealEntry) {
@@ -135,18 +149,31 @@ export function FoodPage() {
   }
 
   function closeEdit(entry: MealEntry) {
+    if (formOpen.current !== entry.id) return; // saved late: another entry's form is open by now
     focusEdit.current = entry.id;
-    setEditing(null);
+    edit(null);
   }
 
   const isToday = !picked || picked === today;
-  const current = picked || day?.day || "";
+  const current = picked || today || "";
+  /** The day asked for once it is loaded, never another day's food under its date. */
+  const shown = day !== null && day.day === current ? day : null;
   const oldest = today && daysBefore(today, DAYS_BACK);
   const canAdd = isToday || (today !== null && oldest !== null && picked >= oldest && picked < today);
   const canRecognise = canAdd && status?.enabled === true;
 
-  /** Logs a food on the day shown. */
-  const log = (entry: NewEntry) => api.logMeal(isToday ? entry : { ...entry, day: picked });
+  /** Logs a food on the day shown. After a failure the diary is loaded again, because the server
+   * may have stored the food before the connection was lost; the caller shows the error, or the
+   * page does when the athlete has gone to another day. */
+  async function log(entry: NewEntry) {
+    try {
+      return await api.logMeal(isToday ? entry : { ...entry, day: picked });
+    } catch (e) {
+      const reloaded = reload();
+      if (visits.current !== visit) void reloaded.then(() => setError(failure(e)));
+      throw e;
+    }
+  }
 
   return (
     <main className="stack">
@@ -194,11 +221,11 @@ export function FoodPage() {
             {error}
           </p>
         )}
-        {!day ? (
+        {!shown ? (
           !error && <p className="muted">{t.loading}</p>
         ) : (
           <>
-            <DayTotals eaten={day.totals} targets={targets} />
+            <DayTotals eaten={shown.totals} targets={targets} />
             {!isToday && targets && <p className="muted small">{t.food.todaysTargets}</p>}
             {isToday && canRecognise && (
               <div className="photo-start">
@@ -214,19 +241,20 @@ export function FoodPage() {
             )}
             {recognising && canRecognise && (
               <PhotoRecognition
-                key={recognising}
-                photoId={recognising}
+                key={recognising.run}
+                photoId={recognising.photo}
                 recipient={status.provider_label}
                 meal={meal}
                 onMeal={setMeal}
                 addedRows={addedRows}
                 onAdd={async (row, entry) => {
                   await log(entry);
-                  setAddedRows((rows) => (openPhoto.current === recognising ? [...rows, row] : rows));
+                  setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
                 }}
-                onAdded={(count) => {
-                  setDone(({ t }) => t.food.entriesAdded(count));
-                  return reload();
+                onAdded={async (count, unseen) => {
+                  if (count > 0) setDone(({ t }) => t.food.entriesAdded(count));
+                  await reload();
+                  if (unseen) setError(unseen);
                 }}
                 onFind={handOver("search")}
                 onType={handOver("manual")}
@@ -237,7 +265,7 @@ export function FoodPage() {
               {done}
             </p>
             {MEALS.map((slot) => {
-              const entries = day.entries.filter((e) => e.meal === slot);
+              const entries = shown.entries.filter((e) => e.meal === slot);
               if (entries.length === 0) return null;
               return (
                 <div key={slot}>
@@ -278,7 +306,7 @@ export function FoodPage() {
                               }}
                               onClick={() => {
                                 setDone(null);
-                                setEditing(e.id);
+                                edit(e.id);
                               }}
                             >
                               {t.food.edit}
@@ -299,13 +327,13 @@ export function FoodPage() {
                 </div>
               );
             })}
-            {day.entries.length === 0 && <p className="muted">{t.food.nothing}</p>}
+            {shown.entries.length === 0 && <p className="muted">{t.food.nothing}</p>}
             {!canAdd && <p className="muted">{t.food.outOfRange}</p>}
             <h2>{t.food.mealPhotos}</h2>
             <PhotoStrip
               kind="meal"
               title={t.food.mealPhotos}
-              range={{ from: day.day, to: day.day }}
+              range={{ from: shown.day, to: shown.day }}
               canAdd={isToday}
               version={photoVersion}
               action={
@@ -317,7 +345,7 @@ export function FoodPage() {
                         aria-label={t.recognition.recogniseEntry(n)}
                         onClick={() => {
                           // Its panel is open already: keep it as it is.
-                          if (photo.id !== recognising) recognise(photo.id);
+                          if (photo.id !== recognising?.photo) recognise(photo.id);
                         }}
                       >
                         {t.recognition.recognise}

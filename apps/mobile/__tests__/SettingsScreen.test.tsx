@@ -73,7 +73,7 @@ describe("Settings: open and close", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByLabelText("Quick actions")).toBeTruthy();
     expect(screen.queryByRole("header", { name: "Settings" })).toBeNull();
-  });
+  }, 20_000); // the first render of the whole app takes over 5 s on a busy machine
 
   it("closes with Android's back button", async () => {
     const add = jest.spyOn(BackHandler, "addEventListener");

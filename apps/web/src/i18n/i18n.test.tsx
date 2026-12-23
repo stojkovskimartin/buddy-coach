@@ -193,6 +193,13 @@ describe("Macedonian", () => {
     expect(screen.getByLabelText("Храна")).toHaveValue("Тестенини"); // the table's name, not the model's
     expect(screen.getByText("Околу 254 ккал · протеини 9 г · јаглехидрати 51,5 г · масти 1,3 г")).toBeInTheDocument();
     expect(screen.queryByText(/pasta/i)).not.toBeInTheDocument();
+    // Another name typed: the food assumed is named, and logged, in Macedonian.
+    const name = screen.getByLabelText("Храна");
+    await userEvent.clear(name);
+    await userEvent.type(name, "spaghetti");
+    expect(screen.getByText(/^Како Тестенини: околу 254 ккал/)).toBeInTheDocument();
+    await userEvent.clear(name);
+    await userEvent.type(name, "Тестенини");
     const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) }));
     vi.stubGlobal("fetch", fetchMock);
     await userEvent.click(screen.getByRole("button", { name: "Најди Тестенини во Open Food Facts" }));

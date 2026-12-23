@@ -352,6 +352,7 @@ const en = {
       "Foods and grams are recognised from the photo, and the values are averages for common foods: all of " +
       "it is an estimate. Correct what is wrong. Nothing is added until you add it.",
     estimate: (values: string) => `About ${values}`,
+    estimateAs: (food: string, values: string) => `As ${food}: about ${values}`,
     noValues: "No average values for this food. Find it in Open Food Facts or type in the values.",
     total: "All of it",
     addItem: "Add",
@@ -1158,6 +1159,7 @@ const mk: Messages = {
       "Храната и грамовите се препознаени од фотографијата, а вредностите се просечни за вообичаена храна: " +
       "сè е проценка. Поправи го она што не е точно. Ништо не се внесува додека не го додадеш.",
     estimate: (values) => `Околу ${values}`,
+    estimateAs: (food, values) => `Како ${food}: околу ${values}`,
     noValues: "Нема просечни вредности за оваа храна. Најди ја во Open Food Facts или внеси ги вредностите рачно.",
     total: "Вкупно",
     addItem: "Додади",

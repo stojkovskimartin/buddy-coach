@@ -1991,8 +1991,8 @@
           "grams": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 5000.0,
+                "minimum": 0.1,
                 "type": "number"
               },
               {
@@ -2108,8 +2108,8 @@
             "type": "number"
           },
           "grams": {
-            "exclusiveMinimum": 0.0,
             "maximum": 5000.0,
+            "minimum": 0.1,
             "title": "Grams",
             "type": "number"
           },

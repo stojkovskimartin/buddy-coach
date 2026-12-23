@@ -9,6 +9,7 @@ from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.science.nutrition import KCAL_PER_G_FAT
 
 MAX_RANGE_DAYS = 366
+MIN_GRAMS = 0.1
 MAX_GRAMS = 5000.0
 MAX_KCAL = 10_000.0
 MAX_DAYS_BACK = 365

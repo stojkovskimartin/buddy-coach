@@ -5,10 +5,10 @@ import {
   type Recognition,
   type RecognitionStatus,
 } from "@buddy/api-client";
-import { MEAL_LABEL, matchFood, parseGrams, portion, type Per100g } from "@buddy/shared";
+import { MEAL_LABEL, matchFood, parseGrams, portion, type Per100g, type TableFood } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { failure, useI18n, useMessage } from "../i18n";
+import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { ConsentCard, findConsent, recipientLabel, useConsents } from "./Consent";
 
@@ -74,8 +74,8 @@ export function PhotoRecognition({
   onMeal: (meal: Meal) => void;
   /** Logs one food of the list and marks it as added. */
   onAdd: (row: number, entry: Omit<MealEntryIn, "day" | "eaten_at">) => Promise<void>;
-  /** After one or more foods were logged. */
-  onAdded: (count: number) => Promise<void>;
+  /** After foods were logged, or tried; `unseen` is an error that came after the panel closed. */
+  onAdded: (count: number, unseen: TextPick | null) => Promise<void>;
   onFind: (row: number, name: string, query: string, grams: string) => void;
   onType: (row: number, name: string, query: string, grams: string) => void;
   onClose: () => void;
@@ -154,30 +154,37 @@ export function PhotoRecognition({
     panel.current?.focus({ preventScroll: true });
   }, []);
 
-  /** A row's food with the values for its grams, or null when it cannot be added like this. */
-  function valued(row: Row): { grams: number; values: Per100g } | null {
+  /** A row's food in the table with the values for its grams, or null when it cannot be added
+   * like this. */
+  function valued(row: Row): { food: TableFood; grams: number; values: Per100g } | null {
     const food = matchFood(row.name);
     const grams = parseGrams(row.grams);
-    return food && grams !== null ? { grams, values: portion(food.per100g, grams) } : null;
+    return food && grams !== null ? { food, grams, values: portion(food.per100g, grams) } : null;
   }
 
   async function add(rows: readonly { index: number; row: Row }[]) {
     setAdding(true);
     setAddError(null);
     let count = 0;
+    let error: TextPick | null = null;
     try {
       for (const { index, row } of rows) {
-        const food = valued(row);
-        if (!food) continue;
-        await onAdd(index, { meal, name: row.name.trim(), grams: food.grams, ...food.values, source: "food_table" });
+        if (closed.current) break; // "Close" stops with the food being saved
+        const item = valued(row);
+        if (!item) continue;
+        // Under the name of the food whose values these are, not another name typed for it.
+        const name = item.food.name[locale];
+        await onAdd(index, { meal, name, grams: item.grams, ...item.values, source: "food_table" });
+        edit(index, { name });
         count += 1;
       }
     } catch (e) {
-      setAddError(failure(e)); // those before it are marked as added; the rest can be tried again
+      error = failure(e);
+      setAddError(error); // those before it are marked as added; the rest can be tried again
     } finally {
       setAdding(false);
     }
-    if (count > 0) await onAdded(count);
+    await onAdded(count, closed.current ? error : null);
   }
 
   const text = (v: Per100g) => t.food.preview(Math.round(v.kcal), v.protein_g, v.carbs_g, v.fat_g);
@@ -269,8 +276,9 @@ export function PhotoRecognition({
                   </li>
                 );
               }
-              const food = valued(row);
+              const item = valued(row);
               const known = matchFood(row.name);
+              const assumed = known?.name[locale] ?? name;
               const query = (locale !== "en" && known?.name.en) || name; // English finds more products
               return (
                 <li key={index}>
@@ -283,15 +291,19 @@ export function PhotoRecognition({
                     <input inputMode="decimal" maxLength={8} value={row.grams} onChange={(e) => edit(index, { grams: e.target.value })} />
                   </label>
                   <p className="muted small estimate" aria-live="polite">
-                    {food ? r.estimate(text(food.values)) : known ? t.food.gramsError : r.noValues}
+                    {item
+                      ? assumed.toLowerCase() === name.toLowerCase()
+                        ? r.estimate(text(item.values))
+                        : r.estimateAs(assumed, text(item.values))
+                      : known ? t.food.gramsError : r.noValues}
                   </p>
                   <div className="actions">
                     {known && (
                       <button
                         type="button"
                         className="small-button"
-                        disabled={adding || !food}
-                        aria-label={r.addItemTo(name, s.mealLabel[meal])}
+                        disabled={adding || !item}
+                        aria-label={r.addItemTo(assumed, s.mealLabel[meal])}
                         onClick={() => void add([{ index, row }])}
                       >
                         {r.addItem}

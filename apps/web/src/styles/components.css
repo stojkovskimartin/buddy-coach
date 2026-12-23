@@ -326,6 +326,12 @@ form.inline label {
     white-space: nowrap;
   }
 }
+/* "Јаглехидрати" and its numbers need more than a third of a very narrow screen. */
+@media (max-width: 359px) {
+  .totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .totals div:first-child dd {
   font-size: var(--text-md);
 }
