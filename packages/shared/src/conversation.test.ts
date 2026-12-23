@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { daySeparator, newestOnly, withStoredTurns, type ChatTurn } from "./conversation";
+import { formatDate } from "./format";
+
+const stored = (id: string, answered = true) => ({
+  id,
+  message: `question ${id}`,
+  language: "en",
+  asked_at: "2026-12-21T18:00:00Z",
+  reply: answered ? { text: `answer ${id}`, agent: "nutrition", language: "en", escalated: false } : null,
+});
+
+describe("the conversation with the coach", () => {
+  it("puts a page of stored exchanges above the ones shown", () => {
+    const shown = withStoredTurns([], [stored("3")]);
+    const all = withStoredTurns(shown, [stored("1", false), stored("2")]);
+    expect(all.map((turn) => [turn.id, turn.state])).toEqual([
+      ["1", "unanswered"],
+      ["2", "answered"],
+      ["3", "answered"],
+    ]);
+    expect(all[1]!.reply?.text).toBe("answer 2");
+  });
+
+  it("keeps an exchange sent while the page was loading as it is, once", () => {
+    const sent: ChatTurn = { id: "2", message: "hello", askedAt: new Date(), state: "sending", live: true };
+    const all = withStoredTurns([sent], [stored("1"), stored("2", false)]);
+    expect(all.map((turn) => turn.id)).toEqual(["1", "2"]);
+    expect(all[1]).toBe(sent);
+  });
+
+  it("names the day where it changes", () => {
+    const at = (daysAgo: number, hour: number) => {
+      const date = new Date();
+      date.setHours(hour, 0, 0, 0);
+      date.setDate(date.getDate() - daysAgo);
+      return { askedAt: date };
+    };
+    const names = { today: "Today", yesterday: "Yesterday" };
+    expect(daySeparator(at(40, 12), undefined, "en", names)).toBe(formatDate(at(40, 12).askedAt, "en", "long"));
+    expect(daySeparator(at(1, 1), at(40, 12), "en", names)).toBe("Yesterday");
+    expect(daySeparator(at(1, 23), at(1, 1), "en", names)).toBeNull();
+    expect(daySeparator(at(0, 0), at(1, 23), "en", names)).toBe("Today");
+  });
+});
+
+it("ignores an answer older than the one shown", () => {
+  const show = vi.fn();
+  const request = newestOnly<string>(show);
+  const first = request();
+  const second = request();
+  second("new");
+  first("old");
+  expect(show.mock.calls).toEqual([["new"]]);
+  request()("newer");
+  expect(show).toHaveBeenLastCalledWith("newer");
+});

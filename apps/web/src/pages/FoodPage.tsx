@@ -1,19 +1,21 @@
 import type { MealDay, MealEntry, MealEntryIn, NutritionTargets, Photo } from "@buddy/api-client";
 import {
   MEAL_LABEL,
+  commonFoods,
   daysBefore,
+  diaryDay,
   foodByBarcode,
   formatDate,
   formatNumber,
   isBarcode,
   mealForHour,
-  parseAmount,
   parseGrams,
   parseWorkoutDay,
   portion,
-  searchFoodTable,
+  portionEntry,
   searchFoods,
-  type Food,
+  typedEntry,
+  type FoodChoice,
 } from "@buddy/shared";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -30,13 +32,9 @@ import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
 
 type Meal = MealEntry["meal"];
 const MEALS = Object.keys(MEAL_LABEL) as Meal[];
-/** How far back food can be added (the server's rule). */
-const DAYS_BACK = 365;
 
 /** A food to add; the page puts the day it shows on it. */
 type NewEntry = Omit<MealEntryIn, "day" | "eaten_at">;
-/** A food picked in the search: a product, or one of the built-in table (no barcode). */
-type Choice = Omit<Food, "barcode"> & { barcode: string | null };
 
 /** A recognised food handed to "Add food": searched in Open Food Facts or typed in. */
 interface Prefill {
@@ -188,12 +186,9 @@ export function FoodPage() {
     edit(null);
   }
 
-  const isToday = !picked || picked === today;
-  const current = picked || today || "";
+  const { current, oldest, isToday, canAdd } = diaryDay(picked, today);
   /** The day asked for once it is loaded, never another day's food under its date. */
   const shown = day !== null && day.day === current ? day : null;
-  const oldest = today && daysBefore(today, DAYS_BACK);
-  const canAdd = isToday || (today !== null && oldest !== null && picked >= oldest && picked < today);
   const canRecognise = canAdd && status?.enabled === true;
 
   /** Logs a food on the day shown, also today: the server's day may be the next one by now, on a page
@@ -458,8 +453,8 @@ function AddFood({
   };
   const [query, setQuery] = useState("");
   const [barcode, setBarcode] = useState("");
-  const [results, setResults] = useState<Choice[] | null>(null);
-  const [food, setFood] = useState<Choice | null>(null);
+  const [results, setResults] = useState<FoodChoice[] | null>(null);
+  const [food, setFood] = useState<FoodChoice | null>(null);
   const [grams, setGrams] = useState("100");
   /** The typed-in form is open, empty or with a recognised food's name and grams. */
   const [manual, setManual] = useState<{ name: string; grams: string } | "empty" | null>(null);
@@ -500,12 +495,7 @@ function AddFood({
     setFood(null);
     setError(null);
     setSearching(true);
-    const common: Choice[] = searchFoodTable(text, locale).map((f) => ({
-      name: f.name[locale],
-      brand: null,
-      barcode: null,
-      per100g: f.per100g,
-    }));
+    const common = commonFoods(text, locale);
     // At once: Open Food Facts can be slow or down, and one of these can be picked meanwhile.
     setResults(common.length > 0 ? common : null);
     try {
@@ -571,15 +561,7 @@ function AddFood({
     const g = parseGrams(grams);
     if (!food || g === null) return setError(({ t }) => t.food.gramsError);
     void run(async () => {
-      await log({
-        meal,
-        name: food.name,
-        grams: g,
-        ...portion(food.per100g, g),
-        ...(food.barcode === null
-          ? { source: "food_table" as const }
-          : { source: "open_food_facts" as const, barcode: food.barcode }),
-      });
+      await log({ meal, ...portionEntry(food, g) });
       setFood(null);
       setResults(null);
       setQuery("");
@@ -784,26 +766,13 @@ function ManualFood({
   async function submit(event: FormEvent) {
     event.preventDefault();
     const form = event.currentTarget;
-    const grams = parseGrams(fields.grams);
-    const values = {
-      kcal: parseAmount(fields.kcal),
-      protein_g: parseAmount(fields.protein_g || "0"),
-      carbs_g: parseAmount(fields.carbs_g || "0"),
-      fat_g: parseAmount(fields.fat_g || "0"),
-    };
-    if (!fields.name.trim() || grams === null || Object.values(values).some((v) => v === null)) {
-      return setError(({ t }) => t.food.manualError);
-    }
+    const entry = typedEntry(fields);
+    if (!entry) return setError(({ t }) => t.food.manualError);
     setBusy(true);
     setError(null);
     try {
-      await log({
-        meal,
-        name: fields.name.trim(),
-        grams,
-        ...(values as Record<keyof typeof values, number>),
-      });
-      await onDone(fields.name.trim(), form);
+      await log({ meal, ...entry });
+      await onDone(entry.name, form);
     } catch (e) {
       setError(failure(e));
     } finally {

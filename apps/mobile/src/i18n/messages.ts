@@ -4,25 +4,7 @@
  * English shape, so a missing Macedonian text fails the typecheck.
  */
 import type { ChatReply, Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { mkCount, mkPlural } from "@buddy/shared";
-
-/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
- * "42 seconds", "14 minutes", "23 hours". */
-function enWait(seconds: number): string {
-  if (seconds < 60) return seconds === 1 ? "1 second" : `${seconds} seconds`;
-  if (seconds < 3600) {
-    const minutes = Math.ceil(seconds / 60);
-    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  }
-  const hours = Math.ceil(seconds / 3600);
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}
-
-function mkWait(seconds: number): string {
-  if (seconds < 60) return mkCount(seconds, "секунда", "секунди");
-  if (seconds < 3600) return mkCount(Math.ceil(seconds / 60), "минута", "минути");
-  return mkCount(Math.ceil(seconds / 3600), "час", "часа");
-}
+import { mkCount, mkPlural, waitText } from "@buddy/shared";
 
 const en = {
   loading: "Loading…",
@@ -73,9 +55,9 @@ const en = {
     code: "Code from the e-mail",
     confirm: "Confirm",
     resend: "Send a new code",
-    resendIn: (seconds: number) => `Send a new code in ${enWait(seconds)}`,
+    resendIn: (seconds: number) => `Send a new code in ${waitText(seconds, "en")}`,
     resent: "If the address still needs confirming, a new code is on its way.",
-    retryIn: (seconds: number) => `Try again in ${enWait(seconds)}`,
+    retryIn: (seconds: number) => `Try again in ${waitText(seconds, "en")}`,
     back: "Back to log in",
   },
   reset: {
@@ -740,9 +722,9 @@ const mk: Messages = {
     code: "Код од пораката",
     confirm: "Потврди",
     resend: "Испрати нов код",
-    resendIn: (seconds) => `Испрати нов код за ${mkWait(seconds)}`,
+    resendIn: (seconds) => `Испрати нов код за ${waitText(seconds, "mk")}`,
     resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
-    retryIn: (seconds) => `Обиди се повторно за ${mkWait(seconds)}`,
+    retryIn: (seconds) => `Обиди се повторно за ${waitText(seconds, "mk")}`,
     back: "Назад кон најава",
   },
   reset: {

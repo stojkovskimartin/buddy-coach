@@ -81,6 +81,16 @@ export function mkCount(n: number, one: string, other: string): string {
   return `${n} ${mkPlural(n) === "one" ? one : other}`;
 }
 
+/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
+ * "42 seconds", "14 minutes", "23 hours" / "42 секунди", "14 минути", "23 часа". */
+export function waitText(seconds: number, locale: Locale): string {
+  const count = (n: number, en: string, mkOne: string, mkOther: string) =>
+    locale === "mk" ? mkCount(n, mkOne, mkOther) : n === 1 ? `1 ${en}` : `${n} ${en}s`;
+  if (seconds < 60) return count(seconds, "second", "секунда", "секунди");
+  if (seconds < 3600) return count(Math.ceil(seconds / 60), "minute", "минута", "минути");
+  return count(Math.ceil(seconds / 3600), "hour", "час", "часа");
+}
+
 export type Meal = keyof typeof MEAL_LABEL;
 export type WeightSource = keyof typeof WEIGHT_SOURCE_LABEL;
 export type RangeDays = 28 | 90 | 365;

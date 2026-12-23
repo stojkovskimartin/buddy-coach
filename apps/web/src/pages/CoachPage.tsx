@@ -1,5 +1,5 @@
-import { ApiError, newMessageId, type ChatReply, type CoachTurn, type RedFlag } from "@buddy/api-client";
-import { daysBefore, formatDate, localToday } from "@buddy/shared";
+import { ApiError, newMessageId, type ChatReply, type RedFlag } from "@buddy/api-client";
+import { daySeparator, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
 import {
   Fragment,
   useCallback,
@@ -21,31 +21,7 @@ const PAGE = 20;
 /** Closer to the end than this counts as reading the newest message. */
 const NEAR_END_PX = 80;
 
-/** One exchange on the page: a stored one, or one just sent. */
-interface Turn {
-  /** Also the id the server stores it under, so sending it again never adds it twice. */
-  id: string;
-  message: string;
-  language?: string;
-  askedAt: Date;
-  /** `unanswered`: stored, but the coach could not answer. `failed`: the request failed (`error`). */
-  state: "sending" | "answered" | "unanswered" | "failed";
-  reply?: { text: string; agent: ChatReply["agent"]; language?: string; escalated: boolean };
-  error?: unknown;
-  /** Sent on this page: its answer is announced; a stored one is not. */
-  live?: boolean;
-}
-
-function stored(turn: CoachTurn): Turn {
-  const { id, message, language, reply } = turn;
-  return {
-    id,
-    message,
-    language,
-    askedAt: new Date(turn.asked_at),
-    ...(reply ? { state: "answered", reply } : { state: "unanswered" }),
-  };
-}
+type Turn = ChatTurn<ChatReply["agent"]>;
 
 export function CoachPage() {
   const { api } = useSession();
@@ -75,16 +51,8 @@ export function CoachPage() {
 
   /** The red flag that pauses the coach, from the newest answer of the server. */
   const [flag, setFlag] = useState<RedFlag | null>(null);
-  const requests = useRef({ sent: 0, shown: 0 });
   /** Call before a request; the function it returns ignores an answer older than the one shown. */
-  const flagRequest = useCallback(() => {
-    const number = ++requests.current.sent;
-    return (next: RedFlag | null) => {
-      if (number < requests.current.shown) return;
-      requests.current.shown = number;
-      setFlag(next);
-    };
-  }, []);
+  const [flagRequest] = useState(() => newestOnly(setFlag));
 
   const load = useCallback(async () => {
     const showFlag = flagRequest();
@@ -97,10 +65,7 @@ export function CoachPage() {
       setHasMore(page.has_more);
       showFlag(page.flag);
       heightBefore.current = before ? (list.current?.scrollHeight ?? null) : null;
-      setTurns((shown) => {
-        const known = new Set(shown.map((turn) => turn.id)); // sent while the page was loading
-        return [...page.turns.filter((turn) => !known.has(turn.id)).map(stored), ...shown];
-      });
+      setTurns((shown) => withStoredTurns(shown, page.turns));
       if (before && !page.has_more) keepFocus(list.current); // the button goes
     } catch (error) {
       setLoadError({ error });
@@ -293,21 +258,13 @@ export function CoachPage() {
   );
 
   function exchange(turn: Turn, index: number) {
-    const day = localToday(turn.askedAt);
-    const previous = turns[index - 1];
+    const day = daySeparator(turn, turns[index - 1], locale, t.coach);
     return (
       <Fragment key={turn.id}>
-        {(!previous || localToday(previous.askedAt) !== day) && <h2 className="chat-day">{dayLabel(day)}</h2>}
+        {day && <h2 className="chat-day">{day}</h2>}
         <Exchange turn={turn} retry={busy || !allowed ? null : () => void send(turn.message, turn)} />
       </Fragment>
     );
-  }
-
-  function dayLabel(day: string): string {
-    const today = localToday();
-    if (day === today) return t.coach.today;
-    if (day === daysBefore(today, 1)) return t.coach.yesterday;
-    return formatDate(day, locale, "long");
   }
 }
 
