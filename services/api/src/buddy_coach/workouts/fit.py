@@ -20,6 +20,12 @@ EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 """A start before this is an unset watch clock (FIT time 0 is 1989)."""
 
 
+UNREADABLE = (
+    "This file cannot be read: it is not a FIT file or it is damaged. "
+    "Export it again from your watch or its app."
+)
+
+
 class FitUnreadableError(ValidationFailedError):
     """The upload is not a FIT file, or a damaged one."""
 
@@ -85,11 +91,11 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
     stream = Stream.from_bytes_io(io.BytesIO(data))
     decoder = Decoder(stream)
     if not decoder.is_fit():
-        raise FitUnreadableError("This is not a FIT file.")
+        raise FitUnreadableError(UNREADABLE)
     # Only sessions are used: skip the work that expands per-second records.
     messages, errors = decoder.read(expand_components=False, merge_heart_rates=False)
     if errors:
-        raise FitUnreadableError("The FIT file is damaged.")
+        raise FitUnreadableError(UNREADABLE)
     sessions = messages.get("session_mesgs", [])
     if len(sessions) > MAX_IMPORT_BATCH:
         raise ValidationFailedError(

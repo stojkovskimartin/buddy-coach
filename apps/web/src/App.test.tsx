@@ -1915,6 +1915,97 @@ describe("web app", () => {
     });
   });
 
+  describe("food targets after a change on the page", () => {
+    const TARGETS: NutritionTargets = {
+      day: "2026-11-19",
+      goal: "maintain",
+      kcal: 2900,
+      protein_g: 130,
+      carbs_g: 380,
+      fat_g: 80,
+      maintenance_kcal: 2900,
+      floor_applied: false,
+      training_kcal_estimated: false,
+      reasons: [],
+    };
+    const AFTER = { ...TARGETS, goal: "lose" as const, kcal: 2400 };
+    const ACHIEVED: Goal = { ...GOAL, id: "done", title: "First 10 km", priority: "secondary", status: "achieved" };
+    const card = () => screen.findByRole("region", { name: "Today's food targets" });
+
+    const changes: [string, () => Promise<void>][] = [
+      [
+        "a goal added",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "New goal" }));
+          await userEvent.type(screen.getByLabelText("Title"), "Feel fit");
+          await userEvent.click(screen.getByRole("button", { name: "Add goal" }));
+        },
+      ],
+      [
+        "a goal edited",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "Edit Half Ironman" }));
+          await userEvent.type(screen.getByLabelText("Title"), " 2027");
+          await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        },
+      ],
+      ["a goal achieved", async () => userEvent.click(await screen.findByRole("button", { name: /^Mark Half Ironman/ }))],
+      ["a goal abandoned", async () => userEvent.click(await screen.findByRole("button", { name: "Abandon Half Ironman" }))],
+      [
+        "a goal reactivated",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+          await userEvent.click(await screen.findByRole("button", { name: "Reactivate First 10 km" }));
+        },
+      ],
+      [
+        "a weight saved",
+        async () => {
+          await userEvent.type(await screen.findByLabelText("Weight now (kg)"), "77");
+          await userEvent.click(screen.getByRole("button", { name: "Save weight" }));
+        },
+      ],
+      ["a weight deleted", async () => userEvent.click(await screen.findByRole("button", { name: /^Delete 80/ }))],
+    ];
+
+    it.each(changes)("shows the new targets after %s", async (_, change) => {
+      const getTodayTargets = vi.fn().mockResolvedValueOnce(TARGETS).mockResolvedValue(AFTER);
+      const api = fakeApi({
+        getTodayTargets,
+        listGoals: vi.fn(async () => [GOAL, ACHIEVED]),
+        listWeights: vi.fn(async () => ({ weights: [weightOf(80)], trend: [] })),
+      });
+      renderAt("/", api, true);
+      await within(await card()).findAllByText(/2,900/);
+      await change();
+      await within(await card()).findAllByText(/2,400/);
+      expect(getTodayTargets).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not let a late older answer replace the newer one", async () => {
+      let answerFirst: (targets: NutritionTargets) => void = () => undefined;
+      const getTodayTargets = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+        .mockResolvedValue(AFTER);
+      renderAt("/", fakeApi({ getTodayTargets, listGoals: vi.fn(async () => [GOAL]) }), true);
+      await userEvent.click(await screen.findByRole("button", { name: "Abandon Half Ironman" }));
+      await within(await card()).findAllByText(/2,400/);
+      await act(async () => answerFirst(TARGETS));
+      expect(within(await card()).getAllByText(/2,400/)).not.toHaveLength(0);
+      expect(within(await card()).queryByText(/2,900/)).not.toBeInTheDocument();
+    });
+
+    it("keeps the targets as they are when the change was refused", async () => {
+      const getTodayTargets = vi.fn(async () => TARGETS);
+      const updateGoalStatus = vi.fn(async () => Promise.reject(new ApiError(500, "internal_error", "No.")));
+      renderAt("/", fakeApi({ getTodayTargets, updateGoalStatus, listGoals: vi.fn(async () => [GOAL]) }), true);
+      await userEvent.click(await screen.findByRole("button", { name: "Abandon Half Ironman" }));
+      expect(await screen.findByText("No.")).toBeInTheDocument();
+      expect(getTodayTargets).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("weight", () => {
     const HISTORY: WeightHistory = {
       weights: [
@@ -3203,6 +3294,19 @@ describe("web app", () => {
       await userEvent.type(distance, limit);
       await userEvent.click(form.getByRole("button", { name: "Save changes" }));
       expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { event_distance_km: 10000 });
+    });
+
+    it("clears an error of the form as soon as something is changed", async () => {
+      renderAt("/", fakeApi(), true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Half Ironman" }));
+      const form = within(within(card).getByRole("form", { name: "Edit Half Ironman" }));
+      await userEvent.clear(form.getByLabelText("Distance (km)"));
+      await userEvent.type(form.getByLabelText("Distance (km)"), "99999");
+      await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+      expect(form.getByRole("alert")).toHaveTextContent("Distance (km)");
+      fireEvent.change(form.getByLabelText(/^Target date/), { target: { value: "" } });
+      expect(form.queryByRole("alert")).not.toBeInTheDocument();
     });
 
     it("leaves the focus with someone typing elsewhere while an edit is saved", async () => {
