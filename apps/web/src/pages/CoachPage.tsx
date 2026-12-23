@@ -14,7 +14,7 @@ import { errorText, useI18n } from "../i18n";
 import { useSession } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { AiConsentCard, findConsent, useConsents } from "./Consent";
-import { needsDoctor, RedFlagBar } from "./RedFlagBar";
+import { pausedText, RedFlagBar } from "./RedFlagBar";
 
 const PAGE = 20;
 /** Closer to the end than this counts as reading the newest message. */
@@ -67,7 +67,7 @@ export function CoachPage() {
   /** Set when the server refused for want of consent after the page thought it was given. */
   const [refused, setRefused] = useState(false);
   /** What a button that is gone now did, for screen readers. */
-  const [done, setDone] = useState<"cleared" | "released" | "pausedDoctor" | "pausedOther" | null>(null);
+  const [done, setDone] = useState<"cleared" | "released" | ReturnType<typeof pausedText> | null>(null);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed = !refused && (consents === null || findConsent(consents, "ai_coach")?.current === true);
 
@@ -259,13 +259,13 @@ export function CoachPage() {
       </p>
       {allowed && flag && !busy && (
         <RedFlagBar
-          key={flag.turn_id}
+          key={flag.turn_id + flag.safety_category}
           flag={flag}
           release={async () => {
             const showFlag = flagRequest();
             const next = await api.releaseRedFlag(flag);
             showFlag(next);
-            setDone(!next ? "released" : needsDoctor(next) ? "pausedDoctor" : "pausedOther");
+            setDone(next ? pausedText(next) : "released");
             input.current?.focus();
           }}
         />

@@ -64,6 +64,7 @@ ignore = ["B008"]  # FastAPI uses function calls in default args (Depends)
 "tests/agents/test_conversation.py" = ["RUF001"]
 "tests/agents/test_chest_pain.py" = ["RUF001"]
 "tests/agents/test_crisis.py" = ["RUF001"]
+"tests/agents/crisis_phrases.py" = ["RUF001"]
 "tests/integration/test_coach_conversation_api.py" = ["RUF001"]
 
 [tool.mypy]

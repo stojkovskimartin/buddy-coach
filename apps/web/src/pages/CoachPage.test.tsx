@@ -315,8 +315,29 @@ describe("the coach page", () => {
     expect(
       await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "This is sorted – continue" }));
+    expect(screen.queryByText(/^In an emergency call/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "I am safe now – continue" }));
     expect(releaseRedFlag).toHaveBeenCalledWith(flag);
+  });
+
+  it("releases a crisis and an emergency of the same message one by one, with both sets of numbers", async () => {
+    const crisis = { turn_id: "turn-1", safety_category: "mental_health" as const, also: ["emergency" as const] };
+    const releaseRedFlag = vi.fn().mockResolvedValueOnce(EMERGENCY).mockResolvedValue(null);
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag: crisis }));
+    show(fakeApi([], { coachConversation, releaseRedFlag }));
+    expect(await screen.findByText(/^In an emergency call 144/)).toBeInTheDocument();
+    expect(screen.getByText(/^In immediate danger call 144/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "I am safe now – continue" }));
+    expect(releaseRedFlag).toHaveBeenLastCalledWith(crisis);
+    const doctor = await screen.findByRole("button", { name: RELEASE });
+    expect(doctor).toBeEnabled();
+    expect(screen.getByText(/^In an emergency call 144/)).toBeInTheDocument();
+    await userEvent.click(doctor);
+    expect(releaseRedFlag).toHaveBeenCalledTimes(1); // asks first
+    await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    expect(releaseRedFlag).toHaveBeenLastCalledWith(EMERGENCY);
+    await waitFor(() => expect(screen.queryByText(/^In an emergency call/)).not.toBeInTheDocument());
   });
 
   it("shows the button once a message raises a flag, and the next flag after a release", async () => {

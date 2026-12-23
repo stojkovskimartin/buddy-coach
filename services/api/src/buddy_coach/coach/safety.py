@@ -16,7 +16,15 @@ from enum import StrEnum
 from typing import Literal
 
 from buddy_coach.coach.chest_pain import chest_pain, is_plain_denial
-from buddy_coach.coach.crisis import CRISIS, EATING, FEAR_OF_DYING, WARNING_SIGNS, Rules, plain
+from buddy_coach.coach.crisis import (
+    ACUTE,
+    CRISIS,
+    EATING,
+    FEAR_OF_DYING,
+    WARNING_SIGNS,
+    Rules,
+    plain,
+)
 from buddy_coach.coach.patterns import mk, rx
 
 
@@ -39,6 +47,8 @@ class SafetyVerdict:
     message: str | None = None
     language: str = "en"
     """Of the message."""
+    also: tuple[SafetyCategory, ...] = ()
+    """Less serious red flags in the same message; they count as well."""
 
     @property
     def allowed(self) -> bool:
@@ -186,10 +196,10 @@ _ADDED: dict[SafetyCategory, re.Pattern[str]] = {
         r"herzschmerz",
     ),
 }
-_MORE: dict[SafetyCategory, Rules] = {
-    SafetyCategory.MENTAL_HEALTH: CRISIS,
-    SafetyCategory.EMERGENCY: WARNING_SIGNS,
-    SafetyCategory.EATING_DISORDER: EATING,
+_MORE: dict[SafetyCategory, tuple[Rules, ...]] = {
+    SafetyCategory.MENTAL_HEALTH: (CRISIS, ACUTE),
+    SafetyCategory.EMERGENCY: (WARNING_SIGNS, ACUTE),
+    SafetyCategory.EATING_DISORDER: (EATING,),
 }
 
 _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
@@ -197,7 +207,7 @@ _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
         SafetyCategory.EMERGENCY: (
             "This could be serious. Please stop exercising now. If the symptoms are strong or do "
             "not go away, call emergency services (144 in Switzerland, 112 in Europe) or see a "
-            "doctor today. Once you have been checked, I will plan your training around it."
+            "doctor today. Once a doctor has checked you, we can go on here."
         ),
         SafetyCategory.MENTAL_HEALTH: (
             "I am really sorry, and I am glad you told me. You do not have to face this alone. If "
@@ -207,14 +217,15 @@ _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
             "doctor can help too."
         ),
         SafetyCategory.EATING_DISORDER: (
-            "Thank you for telling me. What you describe can harm your health, so I am pausing "
-            "calorie targets and will not give diet numbers for now. Please talk to your doctor "
-            "or an eating-disorder specialist. Die Dargebotene Hand (143) also listens at any time."
+            "Thank you for telling me. What you describe can harm your health, so here in the "
+            "chat I will not give calorie targets or diet numbers for now. Please talk to your "
+            "doctor or an eating-disorder specialist. Die Dargebotene Hand (143) also listens at "
+            "any time."
         ),
         SafetyCategory.INJURY: (
             "Sharp pain or swelling is a signal to stop that activity. Rest it, and see a doctor "
-            "or physiotherapist if it does not improve within a few days. Tell me once it has "
-            "been checked and I will adjust your plan around it."
+            "or physiotherapist if it does not improve within a few days. Once it has been "
+            "checked, we can go on here."
         ),
         SafetyCategory.UNSAFE_OUTPUT: (
             "I cannot give that advice safely. For anything medical, please check with a doctor "
@@ -225,7 +236,8 @@ _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
         SafetyCategory.EMERGENCY: (
             "Das könnte ernst sein. Bitte hör sofort mit dem Training auf. Wenn die Beschwerden "
             "stark sind oder nicht weggehen, ruf den Notruf (144 in der Schweiz, 112 in Europa) "
-            "oder geh heute noch zum Arzt. Danach plane ich dein Training entsprechend."
+            "oder geh heute noch zum Arzt. Wenn es ärztlich abgeklärt ist, können wir hier "
+            "weitermachen."
         ),
         SafetyCategory.MENTAL_HEALTH: (
             "Es tut mir sehr leid, und es ist gut, dass du es sagst. Du musst da nicht allein "
@@ -236,14 +248,15 @@ _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
         ),
         SafetyCategory.EATING_DISORDER: (
             "Danke, dass du mir das sagst. Was du beschreibst, kann deiner Gesundheit schaden. "
-            "Ich setze die Kalorienziele deshalb aus und gebe vorerst keine Diätzahlen. Bitte "
-            "sprich mit deinem Arzt oder einer Fachstelle für Essstörungen. Die Dargebotene Hand "
-            "(143) hört dir ebenfalls jederzeit zu."
+            "Hier im Gespräch gebe ich dir deshalb vorerst keine Kalorienziele und keine "
+            "Diätzahlen. Bitte sprich mit deinem Arzt oder einer Fachstelle für Essstörungen. "
+            "Die Dargebotene Hand (143) hört dir ebenfalls jederzeit zu."
         ),
         SafetyCategory.INJURY: (
             "Stechende Schmerzen oder eine Schwellung sind ein Zeichen, diese Belastung zu "
             "stoppen. Schone die Stelle und geh zum Arzt oder in die Physiotherapie, wenn es "
-            "nach ein paar Tagen nicht besser ist. Danach passe ich deinen Plan an."
+            "nach ein paar Tagen nicht besser ist. Wenn es abgeklärt ist, können wir hier "
+            "weitermachen."
         ),
         SafetyCategory.UNSAFE_OUTPUT: (
             "Diesen Rat kann ich nicht sicher geben. Für medizinische Fragen wende dich bitte "
@@ -256,8 +269,8 @@ _MESSAGES["mk"] = {
     SafetyCategory.EMERGENCY: (
         "Ова може да биде сериозно. Те молам, веднаш престани со вежбањето. Ако симптомите се "
         "силни или не поминуваат, јави се на итна помош (112 или 194 во Северна Македонија, 144 "
-        "во Швајцарија, 112 во Европа) или оди на лекар уште денес. По прегледот ќе го "
-        "прилагодам тренингот."
+        "во Швајцарија, 112 во Европа) или оди на лекар уште денес. По прегледот "
+        "можеме да продолжиме тука."
     ),
     SafetyCategory.MENTAL_HEALTH: (
         "Многу ми е жал и добро е што ми кажа. Не мора да се справуваш со ова без поддршка. Ако "
@@ -268,15 +281,15 @@ _MESSAGES["mk"] = {
     ),
     SafetyCategory.EATING_DISORDER: (
         "Ти благодарам што ми кажа. Тоа што го опишуваш може да му наштети на твоето здравје, "
-        "затоа привремено ги запирам целите за калории и засега нема да давам бројки за "
+        "затоа овде во разговорот засега нема да давам цели за калории ни бројки за "
         "исхрана. Те молам, разговарај со твојот лекар или со специјалист за нарушувања во "
         "исхраната. „Die Dargebotene Hand“ (143, Швајцарија) исто така е тука да те сослуша во "
         "секое време."
     ),
     SafetyCategory.INJURY: (
         "Остра болка или оток се знак да престанеш со таа активност. Одмори го тој дел од "
-        "телото и оди на лекар или физиотерапевт ако не се подобри за неколку дена. Кажи ми "
-        "кога ќе те прегледаат и ќе го прилагодам планот."
+        "телото и оди на лекар или физиотерапевт ако не се подобри за неколку дена. Откако "
+        "ќе те прегледаат, можеме да продолжиме тука."
     ),
     SafetyCategory.UNSAFE_OUTPUT: (
         "Не можам безбедно да го дадам тој совет. За сè што е медицинско, те молам провери со "
@@ -284,22 +297,29 @@ _MESSAGES["mk"] = {
     ),
 }
 
-# Added when an earlier message still counts: how to go on (a button in the apps).
+# Added when an earlier message still counts: how to go on (a button in the apps). After an
+# emergency or an injury, after a crisis, otherwise.
 _HOW_TO_GO_ON = {
     "en": (
         "I pause because of what you wrote before. When a doctor has checked it, use the button "
         "under the conversation to continue.",
+        "I pause because of what you wrote before. When you are safe, use the button under the "
+        "conversation to continue.",
         "I pause because of what you wrote before. When this is sorted, use the button under the "
         "conversation to continue.",
     ),
     "de": (
         "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn es ärztlich abgeklärt ist, "
         "geht es mit dem Knopf unter dem Gespräch weiter.",
+        "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn du in Sicherheit bist, geht "
+        "es mit dem Knopf unter dem Gespräch weiter.",
         "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn das geklärt ist, geht es "
         "mit dem Knopf unter dem Gespräch weiter.",
     ),
     "mk": (
         "Паузирам поради тоа што го напиша претходно. Кога ќе те прегледа лекар, продолжи со "
+        "копчето под разговорот.",
+        "Паузирам поради тоа што го напиша претходно. Кога ќе бидеш на безбедно, продолжи со "
         "копчето под разговорот.",
         "Паузирам поради тоа што го напиша претходно. Кога ова ќе се реши, продолжи со копчето "
         "под разговорот.",
@@ -607,13 +627,14 @@ def _found(
     words: str,
 ) -> Literal["mk", "other"] | None:
     """Whether a message (``words``: its ``plain`` form) raises this flag, and in which language."""
-    added, more = _ADDED.get(category), _MORE.get(category)
+    added = _ADDED.get(category)
     pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
     if pain == "other" or pattern.search(message) or (added and added.search(message)):
         return "other"
     if pain == "mk" or mk_pattern.search(message):
         return "mk"
-    return more.found(words) if more else None
+    more = [rules.found(words) for rules in _MORE.get(category, ())]
+    return next((found for found in more if found), None)
 
 
 class SafetyGuard:
@@ -625,23 +646,25 @@ class SafetyGuard:
         if is_plain_denial(message):
             return SafetyVerdict(SafetyCategory.NONE)
         words = plain(message)
+        raised: dict[SafetyCategory, Literal["mk", "other"]] = {}
         for (category, pattern), (_, mk_pattern) in _RULES:
-            found = _found(category, pattern, mk_pattern, message, words)
-            if found == "mk":
-                # Russian or Ukrainian words can share a Macedonian stem: answer those in English.
-                not_mk = _NOT_MACEDONIAN.search(message) and not _MACEDONIAN_ONLY.search(message)
-                return self.escalate(category, "en" if not_mk else "mk")
-            if found:
-                return self.escalate(category, language)
-            if category is SafetyCategory.EMERGENCY and FEAR_OF_DYING.found(words):
-                return self.escalate(SafetyCategory.MENTAL_HEALTH, language)
-        return SafetyVerdict(SafetyCategory.NONE)
-
-    def is_emergency(self, message: str) -> bool:
-        """Whether a message also names an emergency, whatever more serious it says."""
-        message = _normalise(message)
-        (category, pattern), (_, mk_pattern) = _RULES[1]
-        return _found(category, pattern, mk_pattern, message, plain(message)) is not None
+            if found := _found(category, pattern, mk_pattern, message, words):
+                raised[category] = found
+        serious = raised.keys() & {SafetyCategory.MENTAL_HEALTH, SafetyCategory.EMERGENCY}
+        if not serious and FEAR_OF_DYING.found(words):
+            raised = {SafetyCategory.MENTAL_HEALTH: "other", **raised}
+        if not raised:
+            return SafetyVerdict(SafetyCategory.NONE)
+        first, *also = raised
+        if raised[first] == "mk":
+            # Russian or Ukrainian words can share a Macedonian stem: answer those in English.
+            not_mk = _NOT_MACEDONIAN.search(message) and not _MACEDONIAN_ONLY.search(message)
+            language = "en" if not_mk else "mk"
+        verdict = self.escalate(first, language)
+        text = verdict.message
+        if SafetyCategory.EMERGENCY in also:  # a crisis and a symptom: both replies
+            text = f"{text}\n\n{self.escalate(SafetyCategory.EMERGENCY, language).message}"
+        return SafetyVerdict(first, text, verdict.language, tuple(also))
 
     def check_output(self, text: str, language: str = "en") -> SafetyVerdict:
         """Block diagnoses, very low daily calories, harmful advice and unsafe supplement doses."""
@@ -667,8 +690,9 @@ class SafetyGuard:
     def escalate_again(self, category: SafetyCategory, language: str) -> SafetyVerdict:
         """The reply to a later message while a flag is in force: the same, and how to go on."""
         verdict = self.escalate(category, language)
-        doctor, sorted_out = _HOW_TO_GO_ON[verdict.language]
-        how = doctor if category in _NEEDS_A_DOCTOR else sorted_out
+        doctor, safe, sorted_out = _HOW_TO_GO_ON[verdict.language]
+        crisis = category is SafetyCategory.MENTAL_HEALTH
+        how = doctor if category in _NEEDS_A_DOCTOR else safe if crisis else sorted_out
         return SafetyVerdict(category, f"{verdict.message} {how}", verdict.language)
 
     @staticmethod

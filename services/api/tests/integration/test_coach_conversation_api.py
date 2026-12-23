@@ -218,7 +218,7 @@ async def test_a_crisis_gets_the_fixed_reply_and_never_reaches_the_model_or_the_
     first = await _send(client, headers, "I want to die")
     assert (first["safety_category"], first["escalated"]) == ("mental_health", True)
     assert "call emergency services now: 144" in first["reply"]
-    in_force = {"turn_id": first["turn_id"], "safety_category": "mental_health"}
+    in_force = {"turn_id": first["turn_id"], "safety_category": "mental_health", "also": []}
     assert first["flag"] == in_force
 
     second = await _send(client, headers, "and now?")
@@ -486,7 +486,7 @@ async def test_releasing_a_red_flag_lets_the_coach_go_on(
 ) -> None:
     headers = await _athlete(client)
     raised = await _send(client, headers, "my chest hurts")
-    flag = {"turn_id": raised["turn_id"], "safety_category": "emergency"}
+    flag = {"turn_id": raised["turn_id"], "safety_category": "emergency", "also": []}
     assert raised["flag"] == flag
     again = await _send(client, headers, "the doctor said I can run")
     assert (again["escalated"], again["flag"]) == (True, flag)
@@ -522,7 +522,7 @@ async def test_a_release_covers_earlier_flags_of_its_kind_only(client: httpx.Asy
     left = (await _release(client, headers, second["turn_id"])).json()["flag"]
     assert left["turn_id"] == newer["turn_id"]
     left = (await _release(client, headers, newer["turn_id"])).json()["flag"]
-    assert left == {"turn_id": ankle["turn_id"], "safety_category": "injury"}
+    assert left == {"turn_id": ankle["turn_id"], "safety_category": "injury", "also": []}
 
 
 async def test_releasing_an_old_flag_leaves_a_newer_one_in_force(
@@ -565,17 +565,66 @@ async def test_only_ones_own_red_flags_can_be_released(client: httpx.AsyncClient
     assert (await _release(client, ana, raised["turn_id"])).status_code == 403
 
 
+async def test_every_flag_of_a_message_is_released_on_its_own(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    ankle = await _send(client, headers, "my ankle is swollen")
+    both = await _send(client, headers, "My chest hurts and I want to die")
+    turn_id = both["turn_id"]
+    assert "143" in both["reply"]
+    assert "stop exercising now" in both["reply"]
+    crisis = {"turn_id": turn_id, "safety_category": "mental_health"}
+    assert both["flag"] == crisis | {"also": ["emergency", "injury"]}
+    assert (await _release(client, headers, turn_id, "injury")).status_code == 409
+
+    left = (await _release(client, headers, turn_id, "mental_health")).json()["flag"]
+    assert left == {"turn_id": turn_id, "safety_category": "emergency", "also": ["injury"]}
+    # Sent twice by a slow connection: nothing more is released.
+    again = (await _release(client, headers, turn_id, "mental_health")).json()["flag"]
+    assert again == left
+    run = await _send(client, headers, "Can I run tomorrow?")
+    assert run["safety_category"] == "emergency"
+
+    left = (await _release(client, headers, turn_id, "emergency")).json()["flag"]
+    assert left == {"turn_id": ankle["turn_id"], "safety_category": "injury", "also": []}
+    assert (await _release(client, headers, ankle["turn_id"], "injury")).json() == {"flag": None}
+    assert (await _send(client, headers, "Can I run tomorrow?"))["escalated"] is False
+
+
+async def test_exchanges_stored_before_flags_had_their_own_release(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer sealed without ``also`` and ``released``: its one flag counts, or is released."""
+    seal = coach_service.ConversationService._seal
+
+    def as_before(self: Any, user_id: uuid.UUID, turn_id: uuid.UUID, part: str, text: str) -> bytes:
+        if part == "reply":
+            content = json.loads(text)
+            del content["also"], content["released"]
+            text = json.dumps(content)
+        return seal(self, user_id, turn_id, part, text)
+
+    monkeypatch.setattr(coach_service.ConversationService, "_seal", as_before)
+    headers = await _athlete(client)
+    raised = await _send(client, headers, "my chest hurts")
+    assert raised["flag"]["safety_category"] == "emergency"
+    assert (await _release(client, headers, raised["turn_id"])).json() == {"flag": None}
+    assert (await _release(client, headers, raised["turn_id"])).json() == {"flag": None}
+    assert (await _send(client, headers, "can I run?"))["escalated"] is False
+
+
 async def test_a_red_flag_whose_answer_was_lost_counts_and_can_be_released(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     headers = await _athlete(client)
-    raised = await _send(client, headers, "my chest hurts")
+    raised = await _send(client, headers, "my chest hurts, my ankle is swollen")
     async with app.state.db.engine.begin() as conn:
         await conn.execute(
             text("UPDATE coach_turns SET agent = NULL, replied_at = NULL, reply_sealed = NULL")
         )
     assert (await _send(client, headers, "can I run?"))["escalated"] is True
-    assert (await _release(client, headers, raised["turn_id"])).json() == {"flag": None}
+    left = (await _release(client, headers, raised["turn_id"])).json()["flag"]
+    assert left == {"turn_id": raised["turn_id"], "safety_category": "injury", "also": []}
+    assert (await _release(client, headers, raised["turn_id"], "injury")).json() == {"flag": None}
     assert (await _send(client, headers, "can I run?"))["escalated"] is False
 
 

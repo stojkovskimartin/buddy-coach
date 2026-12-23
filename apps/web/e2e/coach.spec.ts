@@ -99,11 +99,35 @@ test("a crisis gets help instead of coaching, also after a reload", async ({ pag
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText("You do not have to face this alone");
 
-  await page.getByRole("button", { name: "This is sorted – continue" }).click();
+  await page.getByRole("button", { name: "I am safe now – continue" }).click();
   await expect(numbers).toHaveCount(0);
   await message.fill("How much protein do I need?");
   await message.press("Enter");
   await expect(answers.last()).toContainText("(development coach)");
+});
+
+test("a crisis with a symptom is released step by step", async ({ page }) => {
+  await newAthlete(page, "coach-both");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  await message.fill("My chest hurts and I want to die");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("listens on 143");
+  await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
+  await expect(page.getByText(/^In immediate danger call 144/)).toBeVisible();
+  await expect(page.getByText(/^In an emergency call 144/)).toBeVisible();
+
+  await page.getByRole("button", { name: "I am safe now – continue" }).click();
+  await message.fill("can I run tomorrow?");
+  await message.press("Enter");
+  await expect(page.getByTestId("turn-coach").last()).toContainText("Please stop exercising now");
+  await page.getByRole("button", { name: "A doctor has checked this – continue" }).click();
+  await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
+  await expect(page.getByText(/^In an emergency call 144/)).toHaveCount(0);
+  await message.fill("can I run on Sunday?");
+  await message.press("Enter");
+  await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
 });
 
 test("on a phone nothing hides behind the tab bar, also on low screens", async ({ page }) => {

@@ -58,6 +58,8 @@ class CoachReply:
     degraded: bool = False
     raised_flag: bool = False
     """The message raised a red flag that counts for the messages after it."""
+    also: tuple[SafetyCategory, ...] = ()
+    """Less serious red flags it raised besides ``safety_category``."""
     language: str = "en"
 
     @property
@@ -108,6 +110,7 @@ class HeadCoach:
             agent=AgentName.HEAD_COACH,
             safety_category=verdict.category,
             raised_flag=raised,
+            also=verdict.also,
             language=verdict.language,
         )
 

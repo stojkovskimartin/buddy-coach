@@ -31,6 +31,10 @@ class RedFlagOut(BaseModel):
         description="The exchange that raised it, for POST /coach/turns/{id}/release"
     )
     safety_category: SafetyCategory
+    also: list[SafetyCategory] = Field(
+        default=[],
+        description="Less serious ones in force besides it, each released on its own afterwards",
+    )
 
 
 class ReleaseRequest(BaseModel):
@@ -45,9 +49,12 @@ class FlagState(BaseModel):
     flag: RedFlagOut | None = Field(description="The most serious one in force, if any")
 
     @staticmethod
-    def flag_of(flag: tuple[SafetyCategory, Turn] | None) -> RedFlagOut | None:
-        """The public form of a flag in force."""
-        return RedFlagOut(turn_id=flag[1].id, safety_category=flag[0]) if flag else None
+    def flag_of(flags: list[tuple[SafetyCategory, Turn]]) -> RedFlagOut | None:
+        """The public form of the flags in force, the most serious first."""
+        if not flags:
+            return None
+        (first, turn), *others = flags
+        return RedFlagOut(turn_id=turn.id, safety_category=first, also=[c for c, _ in others])
 
 
 class ChatReply(FlagState):

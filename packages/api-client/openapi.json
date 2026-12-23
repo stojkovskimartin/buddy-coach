@@ -3029,6 +3029,15 @@
       "RedFlagOut": {
         "description": "A red flag in force: the coach pauses until it is released or a day old.",
         "properties": {
+          "also": {
+            "default": [],
+            "description": "Less serious ones in force besides it, each released on its own afterwards",
+            "items": {
+              "$ref": "#/components/schemas/SafetyCategory"
+            },
+            "title": "Also",
+            "type": "array"
+          },
           "safety_category": {
             "$ref": "#/components/schemas/SafetyCategory"
           },
@@ -6107,7 +6116,7 @@
     },
     "/api/v1/coach/turns/{turn_id}/release": {
       "post": {
-        "description": "The user says that a red flag is dealt with (a doctor has checked it), so it no longer\ncounts for new messages; earlier flags of the same kind go with it, later ones do not.\nOnly the time is recorded. Repeating it changes nothing. Answers the next flag still in\nforce, if any.",
+        "description": "The user says that a red flag is dealt with (a doctor has checked it), so it no longer\ncounts for new messages; earlier flags of the same kind go with it, later ones and other kinds\nin the same message do not.\nOnly the time is recorded. Repeating it changes nothing. Answers the next flag still in\nforce, if any.",
         "operationId": "release_flag_api_v1_coach_turns__turn_id__release_post",
         "parameters": [
           {

@@ -4,13 +4,20 @@ import { useEffect, useId, useRef, useState } from "react";
 import { failure, useI18n, useMessage } from "../i18n";
 
 /** Emergencies and injuries go on after a doctor's check, the others once they are sorted. */
-export function needsDoctor(flag: RedFlag): boolean {
+function needsDoctor(flag: RedFlag): boolean {
   return flag.safety_category === "emergency" || flag.safety_category === "injury";
+}
+
+/** The text that says why the coach pauses. */
+export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pausedOther" {
+  if (needsDoctor(flag)) return "pausedDoctor";
+  return flag.safety_category === "mental_health" ? "pausedCrisis" : "pausedOther";
 }
 
 /** Says that the coach pauses because of a red flag, with the button to go on: the only way to
  * release it (besides a day's wait or deleting the conversation). An emergency and a crisis always
- * show the numbers to call, and an emergency's button asks once more. */
+ * show the numbers to call, both when a message named both; each is released on its own, and an
+ * emergency's button asks once more. */
 export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Promise<void> }) {
   const { t } = useI18n();
   const [step, setStep] = useState<"idle" | "confirm" | "busy">("idle");
@@ -18,7 +25,9 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   const question = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const emergency = flag.safety_category === "emergency";
-  const doctor = needsDoctor(flag);
+  const crisis = flag.safety_category === "mental_health";
+  const inForce = [flag.safety_category, ...(flag.also ?? [])];
+  const paused = t.coach[pausedText(flag)];
 
   useEffect(() => {
     if (step === "confirm") cancel.current?.focus();
@@ -36,13 +45,13 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   }
 
   return (
-    <section className="red-flag" aria-label={doctor ? t.coach.pausedDoctor : t.coach.pausedOther}>
+    <section className="red-flag" aria-label={paused}>
       <div>
         <p id={question}>
-          {step === "confirm" ? t.coach.releaseConfirm : doctor ? t.coach.pausedDoctor : t.coach.pausedOther}
+          {step === "confirm" ? t.coach.releaseConfirm : paused}
         </p>
-        {emergency && <p className="numbers">{t.coach.emergencyNumbers}</p>}
-        {flag.safety_category === "mental_health" && <p className="numbers">{t.coach.crisisNumbers}</p>}
+        {inForce.includes("emergency") && <p className="numbers">{t.coach.emergencyNumbers}</p>}
+        {inForce.includes("mental_health") && <p className="numbers">{t.coach.crisisNumbers}</p>}
       </div>
       {error && (
         <p role="alert" className="error">
@@ -72,7 +81,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
             disabled={step === "busy"}
             onClick={() => (emergency ? setStep("confirm") : void go())}
           >
-            {doctor ? t.coach.releaseDoctor : t.coach.releaseOther}
+            {needsDoctor(flag) ? t.coach.releaseDoctor : crisis ? t.coach.releaseCrisis : t.coach.releaseOther}
           </button>
         )}
       </div>

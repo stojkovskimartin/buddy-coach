@@ -192,13 +192,33 @@ describe("CoachScreen", () => {
     expect(announce).toHaveBeenCalledWith("The coach continues.");
   });
 
+  it("releases a crisis and an emergency of the same message one by one", async () => {
+    const crisis = { turn_id: "turn-1", safety_category: "mental_health", also: ["emergency"] };
+    const emergency = { turn_id: "turn-1", safety_category: "emergency", also: [] };
+    const releaseRedFlag = jest.fn().mockResolvedValueOnce(emergency).mockResolvedValue(null);
+    await openCoach(
+      fakeApi({
+        releaseRedFlag,
+        coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag: crisis }),
+      }),
+    );
+    expect(await screen.findByText(/^In an emergency call 144/)).toBeTruthy();
+    expect(screen.getByText(/^In immediate danger call 144/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "I am safe now – continue" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
+    expect(releaseRedFlag).toHaveBeenCalledTimes(1); // asks first
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    expect(releaseRedFlag).toHaveBeenLastCalledWith(emergency);
+    await waitFor(() => expect(screen.queryByText(/^In an emergency call/)).toBeNull());
+  });
+
   it("shows the numbers to call after a crisis", async () => {
     const flag = { turn_id: "turn-1", safety_category: "mental_health" };
     await openCoach(
       fakeApi({ coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag }) }),
     );
     expect(await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "This is sorted – continue" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
   });
 
   it("shows the button after a message that raises a flag", async () => {

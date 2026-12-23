@@ -575,8 +575,10 @@ const en = {
     important: "Important",
     pausedDoctor: "The coach pauses until a doctor has checked this.",
     pausedOther: "The coach pauses some topics until this is sorted.",
+    pausedCrisis: "The coach is pausing while you look after yourself.",
     releaseDoctor: "A doctor has checked this – continue",
     releaseOther: "This is sorted – continue",
+    releaseCrisis: "I am safe now – continue",
     releaseConfirm:
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
@@ -1260,8 +1262,10 @@ const mk: Messages = {
     important: "Важно",
     pausedDoctor: "Тренерот паузира додека лекар не го провери ова.",
     pausedOther: "Тренерот паузира некои теми додека ова не се реши.",
+    pausedCrisis: "Тренерот паузира додека се грижиш за себе.",
     releaseDoctor: "Лекар го провери ова – продолжи",
     releaseOther: "Ова е решено – продолжи",
+    releaseCrisis: "Сега сум на безбедно – продолжи",
     releaseConfirm:
       "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и " +
       "повикај помош.",

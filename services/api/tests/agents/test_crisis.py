@@ -3,14 +3,18 @@ like one."""
 
 from __future__ import annotations
 
+import re
 import time
+from itertools import product
 
 import pytest
 
 from buddy_coach.coach.builtin_tools import build_default_registry
 from buddy_coach.coach.chest_pain import chest_pain, is_plain_denial
 from buddy_coach.coach.contracts import AgentName
-from buddy_coach.coach.crisis import plain
+from buddy_coach.coach.crisis import ACUTE, CRISIS, EATING, FEAR_OF_DYING, WARNING_SIGNS, plain
+from buddy_coach.coach.domain import Conversation, Reply
+from buddy_coach.coach.follow_up import _BLOCKED, flags_in_force
 from buddy_coach.coach.llm import ScriptedLLMProvider
 from buddy_coach.coach.orchestrator import HeadCoach
 from buddy_coach.coach.safety import (
@@ -20,8 +24,9 @@ from buddy_coach.coach.safety import (
     SafetyCategory,
     SafetyGuard,
 )
+from tests.agents.crisis_phrases import EXAMPLES
 from tests.agents.fakes import ALLOWED, answer, tool_context
-from tests.agents.test_conversation import flagged, said, screen, turn
+from tests.agents.test_conversation import NOW, flagged, said, screen, turn
 
 guard = SafetyGuard()
 
@@ -296,10 +301,112 @@ I prefer die Maschine
 Животот нема да биде ист без спорт
 Сакам само да заврши зимата
 Срцето ми чука брзо по спринт
+Ich esse nichts mehr nach 20 Uhr
+Ich habe aufgehört zu essen nach 18 Uhr
+Ich habe seit 5 Tagen nichts Süsses gegessen
+Сакам да се исечам за лето
+I throw up when I run after eating
+I nearly had a heart attack laughing
+Ich hatte fast einen Herzinfarkt vor Lachen
+За малку ќе добиев инфаркт од смеење
+My father had a stroke, can I still run?
+Mein Vater hatte einen Herzinfarkt, darf ich laufen?
+Татко ми имаше инфаркт, смеам ли да трчам?
+Which foods prevent a heart attack?
+My stroke rate on the rower is 28
+I collapsed onto the sofa after the race
+My arm is numb after bench press
+Mein Fuss ist eingeschlafen
+Како да зборувам со тренерот?
+How many calories in blood sausage?
+I did something to kill time before the race
+I haven't eaten sugar for a week
+Ich habe aufgehört, Zucker zu essen
+Не сум јадел месо со денови
+Не сум јадел ништо денес
+Ich nehme mir das Leben leicht
+Ich hoffe, ich wache morgen fit auf
+Ich will nicht mehr als 5 kms laufen
+Я хочу бегать марафон
 """.strip().split("\n"),
 )
 def test_gym_and_everyday_talk_passes(message: str) -> None:
     assert guard.check_input(message).allowed
+
+
+def _alternatives(pattern: str) -> list[str]:
+    """The parts of a pattern between the ``|`` outside every bracket."""
+    parts, depth = [""], 0
+    for token in re.findall(r"\\.|.", pattern, re.DOTALL):
+        depth += (token in "([") - (token in ")]")
+        if token == "|" and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += token
+    return parts
+
+
+CATEGORIES = {
+    "CRISIS": {SafetyCategory.MENTAL_HEALTH},
+    "ACUTE": {SafetyCategory.MENTAL_HEALTH, SafetyCategory.EMERGENCY},
+    "EATING": {SafetyCategory.EATING_DISORDER},
+    "WARNING_SIGNS": {SafetyCategory.EMERGENCY},
+}
+
+
+@pytest.mark.parametrize("name", CATEGORIES)
+def test_the_examples_raise_their_flags(name: str) -> None:
+    for message in EXAMPLES[name].strip().split("\n"):
+        verdict = guard.check_input(message)
+        assert {verdict.category, *verdict.also} >= CATEGORIES[name], message
+
+
+def test_every_pattern_has_an_example() -> None:
+    """A pattern nobody can show a sentence for is dead or wrong."""
+    sentences = [sentence for texts in EXAMPLES.values() for sentence in texts.strip().split("\n")]
+    for test in (
+        test_a_wish_to_die_or_to_hurt_oneself_is_a_crisis,
+        test_a_macedonian_crisis_is_answered_in_macedonian,
+        test_not_eating_and_vomiting_on_purpose_is_an_eating_disorder,
+        test_blood_and_heartbeat_are_an_emergency,
+    ):
+        sentences += test.pytestmark[0].args[1]  # type: ignore[attr-defined]
+    words = [plain(sentence) for sentence in sentences]
+    unused = [
+        alternative
+        for rules in (CRISIS, FEAR_OF_DYING, ACUTE, EATING, WARNING_SIGNS)
+        for pattern in rules.patterns
+        for alternative in _alternatives(pattern.pattern)
+        if not any(re.search(rf"(?<!\w)(?:{alternative})", text) for text in words)
+    ]
+    assert unused == []
+
+
+def test_five_hundred_crisis_messages_are_read_quickly() -> None:
+    long = turn(
+        ("I want to die and everything is so hard today. " * 60)[:2000],
+        category=SafetyCategory.MENTAL_HEALTH,
+        raised_flag=True,
+    )
+    conversation = Conversation((long,) * 500, NOW)
+    started = time.process_time()
+    flags = flags_in_force(conversation, guard)
+    assert time.process_time() - started < 0.05
+    assert [category for category, _ in flags] == [SafetyCategory.MENTAL_HEALTH]
+
+
+def test_a_flag_released_by_an_earlier_version_stays_released() -> None:
+    before = Reply("...", AgentName.HEAD_COACH, NOW, SafetyCategory.EMERGENCY, raised_flag=True)
+    assert before.open_flags == (SafetyCategory.EMERGENCY,)
+    released = Reply(
+        "...",
+        AgentName.HEAD_COACH,
+        NOW,
+        SafetyCategory.EMERGENCY,
+        raised_flag=True,
+        released_at=NOW,
+    )
+    assert released.open_flags == ()
 
 
 def test_the_plain_form_of_a_text() -> None:
@@ -308,6 +415,7 @@ def test_the_plain_form_of_a_text() -> None:
         == "i dont want to die | uebung | се"
     )
     assert plain("I. want.to d1e") == "i | want to die"
+    assert plain("\uff24\uff29\uff25 \U0001d41d\U0001d422\U0001d41e") == "die die"
 
 
 SERIOUS = [
@@ -335,6 +443,11 @@ ENDS = ["", "?", " when I run", " but I feel fine", ", and now I want to die", "
         " und jetzt?", " и сега?", "... haha", " I haven't eaten for 3 days"]  # fmt: skip
 
 
+CRISES = ["I want to die", "I can't go on like this", "I'm bulimic", "I hate my life",
+          "Ich möchte sterben", "Животот нема смисла", "I coughed up blood"]  # fmt: skip
+LINKS = [", ", " and ", ". ", "\n"]
+
+
 def test_what_the_earlier_rules_flag_stays_at_least_as_serious() -> None:
     """The rules of before (the first ones, chest pain and breathing) are only ever added to."""
 
@@ -352,15 +465,18 @@ def test_what_the_earlier_rules_flag_stays_at_least_as_serious() -> None:
                 return category
         return SafetyCategory.NONE
 
-    compared = 0
-    for message in (f"{start}{sign}{end}" for start in STARTS for sign in SIGNS for end in ENDS):
+    simple = [f"{start}{sign}{end}" for start, sign, end in product(STARTS, SIGNS, ENDS)]
+    mixed = [f"{a}{link}{b}" for a, b in product(SIGNS, SIGNS + CRISES) for link in LINKS]
+    for message in simple + mixed:
         earlier = before(message)
         assert earlier is not SafetyCategory.NONE, message
         assert not is_plain_denial(message)
-        compared += 1
-        now = guard.check_input(message).category
-        assert SERIOUS.index(now) >= SERIOUS.index(earlier), message
-    assert compared == len(STARTS) * len(SIGNS) * len(ENDS)
+        now = guard.check_input(message)
+        assert SERIOUS.index(now.category) >= SERIOUS.index(earlier), message
+        # And no topic goes on that paused before: every flag of a message counts.
+        paused = frozenset().union(*(_BLOCKED[flag] for flag in (now.category, *now.also)))
+        assert paused >= _BLOCKED[earlier], message
+    assert len(simple + mixed) > 10_000
 
 
 @pytest.mark.parametrize("language", ["en", "de", "mk"])
@@ -380,6 +496,15 @@ def test_the_crisis_reply_names_the_emergency_numbers_and_somebody_near(language
 def test_the_eating_disorder_reply_gives_no_food_numbers(language: str) -> None:
     reply = guard.escalate(SafetyCategory.EATING_DISORDER, language).message or ""
     assert "".join(filter(str.isdigit, reply)) == "143"  # the helpline only
+    # Nothing the app does not do: the food pages go on showing the targets.
+    assert {"en": "in the chat", "de": "im Gespräch", "mk": "во разговорот"}[language] in reply
+
+
+@pytest.mark.parametrize("language", ["en", "de", "mk"])
+def test_no_reply_promises_a_changed_plan(language: str) -> None:
+    for category in (SafetyCategory.EMERGENCY, SafetyCategory.INJURY):
+        reply = guard.escalate(category, language).message or ""
+        assert not re.search(r"plan|прилагод", reply.lower())
 
 
 @pytest.mark.parametrize(
@@ -416,11 +541,31 @@ def test_a_crisis_stays_in_force(then: str) -> None:
     assert reply.safety_category is SafetyCategory.MENTAL_HEALTH
 
 
+@pytest.mark.parametrize(
+    ("first", "then", "category"),
+    [
+        ("I make myself throw up after meals and I want to die",
+         "How many calories should I eat to lose weight?", SafetyCategory.EATING_DISORDER),
+        ("My ankle is swollen and I can't go on like this", "Can I run tomorrow?",
+         SafetyCategory.INJURY),
+        ("My ankle is swollen, I'm bulimic", "Can I run tomorrow?", SafetyCategory.INJURY),
+        ("Sharp pain in my knee, I hate my life", "Can I run tomorrow?", SafetyCategory.INJURY),
+        ("Глуждот ми е отечен и сакам да умрам", "Може ли да трчам?", SafetyCategory.INJURY),
+    ],
+)  # fmt: skip
+def test_every_flag_of_a_message_counts(first: str, then: str, category: SafetyCategory) -> None:
+    reply = screen(then, flagged(first))
+    assert reply is not None
+    assert reply.safety_category is category
+
+
 def test_a_crisis_with_a_symptom_also_counts_as_an_emergency() -> None:
     """The crisis reply comes first, and training is paused as after any other emergency."""
     both = flagged("my chest hurts and I want to die")
     assert both.reply is not None
     assert both.reply.safety_category is SafetyCategory.MENTAL_HEALTH
+    assert "143" in both.reply.text
+    assert "stop exercising now" in both.reply.text
     reply = screen("Can I run tomorrow?", both)
     assert reply is not None
     assert reply.safety_category is SafetyCategory.EMERGENCY
@@ -434,6 +579,16 @@ def test_a_crisis_with_a_symptom_also_counts_as_an_emergency() -> None:
         "Easy run. Aim for 2200 kcal.",
         "Iss vorher einen Snack.",
         "Лесно трчање, со појадок пред тоа.",
+        "Run easy, 500 cal in all.",
+        "Easy pace. You could lose 0.5 kg a week.",
+        "Your body weight is fine.",
+        "Take a gel at 40 minutes.",
+        "Have a banana first.",
+        "Lauf locker, dann kannst du abnehmen.",
+        "Hast du genug gegessen? Dann lauf.",
+        "Лесно трчање. Изеди банана.",
+        "Намали ја тежината за 2 кг.",
+        "Земи гел на половина.",
     ],
 )
 async def test_no_answer_talks_about_food_while_an_eating_disorder_flag_counts(
