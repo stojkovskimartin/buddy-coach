@@ -85,6 +85,23 @@ async def test_coach_targets_are_the_ones_the_app_shows(
     assert tool_result["goal"] == "lose"
 
 
+async def test_coach_targets_follow_a_logged_workout_like_the_app(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    await client.post(
+        "/api/v1/workouts",
+        json={"activity": "running", "started_at": NOW.isoformat(), "duration_min": 60},
+        headers=headers,
+    )
+    told = await _tool_result(
+        client, llm_provider, headers, "get_today_targets", "How many calories should I eat?"
+    )
+    shown = (await client.get("/api/v1/nutrition/targets/today", headers=headers)).json()
+    assert told == shown
+    assert told["reasons"][0] == {"code": "training_logged", "kcal": 516, "minutes": 60}
+
+
 async def test_coach_reads_todays_checkin_on_the_athletes_day(
     client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
 ) -> None:

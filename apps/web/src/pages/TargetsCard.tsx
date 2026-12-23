@@ -65,7 +65,7 @@ export function TargetsCard() {
         <p className="muted">{s.energyGoalText[targets.goal]}</p>
         {targets.reasons.length > 0 && (
           <ul className="muted small">
-            {targets.reasons.map((r) => (
+            {s.targetReasons(targets.reasons).map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>

@@ -3332,6 +3332,60 @@
         "title": "SyncTrigger",
         "type": "string"
       },
+      "TargetNote": {
+        "description": "Why the targets are what they are, as codes; the apps hold the wording.",
+        "enum": [
+          "measured_maintenance",
+          "maintenance_capped",
+          "rate_capped",
+          "safe_minimum"
+        ],
+        "title": "TargetNote",
+        "type": "string"
+      },
+      "TargetReason": {
+        "description": "One reason behind the targets as a code with its numbers; the apps hold the wording.\n\n``kcal`` is the training energy the target includes, after the 75% and the daily maximum.\n``minutes`` are the planned minutes a day on average, or the minutes logged today.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingNote"
+              },
+              {
+                "$ref": "#/components/schemas/TargetNote"
+              }
+            ],
+            "title": "Code"
+          },
+          "kcal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kcal"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "TargetReason",
+        "type": "object"
+      },
       "TargetsOut": {
         "description": "Today's energy and macro targets and why they are what they are.",
         "properties": {
@@ -3369,7 +3423,7 @@
           },
           "reasons": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/TargetReason"
             },
             "title": "Reasons",
             "type": "array"
@@ -3458,6 +3512,20 @@
         ],
         "title": "TotpSetupOut",
         "type": "object"
+      },
+      "TrainingNote": {
+        "description": "Where the training energy in the targets comes from, as codes with numbers.",
+        "enum": [
+          "training_planned",
+          "training_plan_done",
+          "training_logged",
+          "training_below_plan",
+          "walking_included",
+          "same_workout",
+          "workout_kcal_capped"
+        ],
+        "title": "TrainingNote",
+        "type": "string"
       },
       "TrendPoint": {
         "description": "The smoothed weight of one day with a measurement.",
@@ -7078,7 +7146,7 @@
     },
     "/api/v1/nutrition/targets/today": {
       "get": {
-        "description": "Today's calories and macros from the athlete's profile and main goal.",
+        "description": "Today's calories and macros from the athlete's profile, main goal and workouts.",
         "operationId": "targets_today_api_v1_nutrition_targets_today_get",
         "responses": {
           "200": {

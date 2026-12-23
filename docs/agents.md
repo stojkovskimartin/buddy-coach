@@ -55,7 +55,8 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 - The coach never sees photos: it imports neither `media` nor `recognition` (an architecture
   test). Food recognition on meal photos is a separate module with its own consent (ADR-0012).
 - Data sent to the model: age, sex, height, weight, experience, availability, structured goal
-  fields, today's check-in answers and readiness, today's targets, the training load, food-diary
+  fields, today's check-in answers and readiness, today's targets (with the minutes trained today),
+  the training load, food-diary
   totals and the weight trend. Never names, emails, ids or user-written free text (food names
   included), except what the user typed to the coach: the message and the earlier exchanges
   chosen above.
@@ -68,7 +69,7 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 | --- | --- | --- |
 | `get_profile_summary` | profile service | body data, experience, primary goal |
 | `list_goals` | profile service | active goals with days to target |
-| `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and reasons, as the app shows them |
+| `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and the reasons as codes with numbers, the same as the app's |
 | `get_food_today` | meals service | today's calories and macros, per meal (no food names: they can be user-written text) |
 | `get_food_last_days` | meals service | calories and macros per day over the last 7 days |
 | `get_weight_trend` | body service | latest weight and the 7-day trend over 4 weeks |

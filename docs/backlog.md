@@ -12,7 +12,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Mobile: check `EXPO_PUBLIC_API_BASE_URL` is https at build time (app.config.ts or CI), so a wrong value never crashes a release app on launch | #13 re-review | Before app store builds |
 | Mobile: verify keyboard layout on a real Android device (edge-to-edge) | #13 re-review | Before beta |
 | Branch protection on `main` requiring the CI checks (needs repository admin settings) | docs review | Before beta |
-| Nutrition targets: training energy comes from available time (capped 180 min/day); replace with logged workouts and adaptive maintenance | #20 review | With workout logging |
+| Nutrition targets: adaptive maintenance (the engine has it, the targets do not use it yet) | #20 review | With the target engine's next change |
 | Workout import: skip invalid workouts and return `rejected` instead of failing the whole batch; store `rpe_source` (athlete or device) | #21 review | With phone sync |
 | Workouts: resting HR from the check-in baseline; database checks for HR, distance, kcal | #21 review | Next workouts PR |
 | Walking, alpine skiing and yoga are left out of the training-load summary – product owner to confirm | #21 review | Product decision |
@@ -25,7 +25,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Direct accounts: webhooks and background sync, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
 | Photos: S3-compatible storage with pre-signed URLs, one avatar per user enforced in the database (the per-user quota is done: #65) | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
-| Macedonian: the reasons under today's food targets come from the server in English; send codes and translate them in the apps. Product names from Open Food Facts stay as the database has them | #55 | With the target engine's next change |
+| Macedonian: texts that still reach the apps in English: the coach's "I could not finish thinking this through…" (`LIMIT_FALLBACK`) on web and phone, "I cannot reach my coaching brain…" (`UNAVAILABLE_MESSAGE`) on the phone, the development coach's notice and data list (development only), and the names a vision model gives to recognised foods. Product names from Open Food Facts stay as the database has them | #55, #87 | Next coach PR |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
@@ -70,7 +70,13 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Food diary: "Loading…" between two days is not announced to screen readers, and the page is shorter for a moment | #86 review | With the accessibility pass |
 | Coach: "I can't catch my breath after sprints" counts as a red flag; whether breathlessness right after hard effort should is the owner's decision | #85 review | Product decision |
 | Coach: false alarms of the chest and breathing patterns: "air in my bike tyre", "weight on my chest" in a training question, and the arm and jaw pattern reaching over commas and full stops into another sentence | #85 review | Next coach PR |
-| Food diary: an earlier day is compared with today's targets (said on the page); store each day's targets to compare with its own | #86 | With the target engine's next change |
+| Food diary and progress: earlier days are compared with today's targets (said on the page), which depend on today's training; store each day's targets to compare with its own | #86, #87 | With the target engine's next change |
+| Training load: a workout recorded by two sources counts twice, while the targets count it once (`same_workout` in `nutrition/domain.py`); use one rule for both | #87 (ADR-0023) | Next workouts PR |
+| Targets: walks, alpine skiing at 3 MET, rest days without training energy and device calories below a quarter of our estimate as unusable – product owner and nutritionist to confirm | #87 (ADR-0023) | Product decision |
+| Targets: a recording left running overnight swallows a matching workout typed in today (the card says that nothing is logged and that two entries look the same) | #87 review | When it bites |
+| Targets: a session with less energy than the plan counts as the plan (a 5 × 60 min strength week: about 1,110 kcal in the targets, 778 trained) – product owner and nutritionist to confirm | #87 review | Product decision |
+| Targets: days without training keep the estimate until the planned training days are done, so a week with 4 of 5 planned runs holds about 2,734 kcal of training where 2,065 were trained – product owner and nutritionist to confirm | #87 review | Product decision |
+| Web and phone: an error boundary, so an error while drawing a page shows a message with "Reload" instead of an empty screen (e.g. an old tab after an update of the API) | #87 review | Next web task |
 | Web: the tip on a chart covers much of the chart at 320 px in Macedonian | #84 review | When it bites |
 | Coach: a crisis in words no pattern knows (`crisis.py`): hints ("I'm at the end of my rope", "nothing will ever get better"), irony, other languages, most Swiss German, words written letter by letter or with look-alike letters of another alphabet; in rounds of new phrasings the patterns had not seen, about half of the indirect ones were missed before they were added. The AI classifier above is the real answer, with a list of phrases from a crisis service | #88 | Before beta |
 | Coach: statements that only name a method, or medicines taken in excess, raise no crisis; recognise them in the patterns (never in a reply), reviewed by a professional | #88 | Before beta |
