@@ -55,7 +55,8 @@ buddy_coach/<module>/
 
 Modules never read each other's tables. A module that needs another one's data depends on a
 small `Protocol` and gets a plain value back (e.g. `ProfileService.athlete_snapshot` returns an
-`AthleteSnapshot`). "Today" always comes from the injected clock (`core.deps.get_clock`) and the
+`AthleteSnapshot`, and `WorkoutService.sessions` returns `TrainingSession` values to `nutrition`
+for the day's targets, ADR-0023). "Today" always comes from the injected clock (`core.deps.get_clock`) and the
 athlete's time zone (`core.clock.local_date`).
 
 ## Device data flow
@@ -71,6 +72,7 @@ Athlete ──► manual log ──► POST /workouts                           
                  └──────────────► one load per workout (session RPE) ◄──────────────┘
                                                 │
               GET /training/load: fitness, fatigue, form, ramp (computed when read)
+              GET /nutrition/targets/today: the day's training energy (computed when read)
 ```
 
 A workout logged by hand can be corrected (`PATCH /workouts/{id}`); a synced one keeps its

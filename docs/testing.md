@@ -39,7 +39,9 @@ check-in, check-in history (a missed day filled in and edited), goals (new, achi
 reactivated, a distance with a decimal comma), typed-in food, a food added on a phone (confirmed in view), food on an earlier day, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in; all added after changing the grams, an
 entry corrected, eaten against the target, the totals on a 320 px screen in Macedonian), weight, training (log a workout,
-feedback, delete), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, deleting it, the development coach's
+feedback, delete), the day's targets (a logged workout changes the number and its reason on the
+overview, the food page and in the coach's answer; deleted, the estimate is back; two workouts typed in one after the
+other both count), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, deleting it, the development coach's
 answer, consent withdrawn in Settings), connections (fake Withings, WHOOP and Polar: connect,
 callback, what to import, sync, sync history, disconnect; Garmin, Strava and Oura listed as not available), settings (language, theme, download my data, delete account), the health-data consent (withdrawn
 in Settings, the consent screen, given again), the menu on a phone (bottom bar, More, a page starts at its top) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.

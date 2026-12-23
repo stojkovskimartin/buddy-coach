@@ -20,5 +20,5 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
 
 @router.get("/targets/today", response_model=TargetsOut, responses=_NOT_FOUND)
 async def targets_today(current: CurrentUserDep, service: NutritionServiceDep) -> TargetsOut:
-    """Today's calories and macros from the athlete's profile and main goal."""
+    """Today's calories and macros from the athlete's profile, main goal and workouts."""
     return await service.targets_today(current.id)

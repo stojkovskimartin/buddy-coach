@@ -71,7 +71,7 @@ export function TargetsCard({ reloadKey = 0 }: { reloadKey?: number }) {
             </View>
           ))}
         </View>
-        {targets.reasons.map((r) => (
+        {s.targetReasons(targets.reasons).map((r) => (
           <Text key={r} style={styles.muted}>
             {r}
           </Text>

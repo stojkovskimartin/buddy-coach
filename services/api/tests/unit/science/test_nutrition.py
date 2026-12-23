@@ -10,6 +10,7 @@ from buddy_coach.science.nutrition import (
     EnergyGoal,
     Lifestyle,
     Sex,
+    TargetNote,
     WeightEntry,
     adaptive_maintenance_kcal,
     bmr_mifflin_st_jeor,
@@ -64,6 +65,15 @@ def test_bad_training_energy_is_rejected(value: float) -> None:
         maintenance_kcal(MARTIN, Lifestyle.LIGHT, value)
 
 
+def test_maintenance_never_exceeds_the_plausible_range() -> None:
+    normal = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, training_kcal=4800)
+    assert normal.maintenance_kcal == round(1792.5 * 1.3 + 3600)
+    assert normal.reasons == ()
+    extreme = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, training_kcal=10_000)
+    assert extreme.kcal == extreme.maintenance_kcal == 6000
+    assert extreme.reasons == (TargetNote.MAINTENANCE_CAPPED,)
+
+
 def test_maintain_targets_sum_to_energy() -> None:
     targets = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, training_kcal=500)
     macro_kcal = targets.protein_g * 4 + targets.carbs_g * 4 + targets.fat_g * 9
@@ -84,7 +94,8 @@ def test_aggressive_loss_rate_is_capped() -> None:
     capped = daily_targets(MARTIN, Lifestyle.ACTIVE, EnergyGoal.LOSE, rate_pct_per_week=3)
     at_cap = daily_targets(MARTIN, Lifestyle.ACTIVE, EnergyGoal.LOSE, rate_pct_per_week=1)
     assert capped.kcal == at_cap.kcal
-    assert any("capped" in r for r in capped.reasons)
+    assert TargetNote.RATE_CAPPED in capped.reasons
+    assert TargetNote.RATE_CAPPED not in at_cap.reasons
 
 
 def test_gain_adds_surplus() -> None:
@@ -107,7 +118,7 @@ def test_measured_maintenance_overrides_formula() -> None:
         MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, maintenance_override_kcal=3100
     )
     assert targets.kcal == 3100
-    assert any("measured" in r for r in targets.reasons)
+    assert targets.reasons == (TargetNote.MEASURED_MAINTENANCE,)
 
 
 def test_non_positive_rate_is_rejected() -> None:

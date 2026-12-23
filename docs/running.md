@@ -252,7 +252,7 @@ and, for the web app, `pnpm install` in the repo root. With Docker:
 `docker compose -f infra/docker-compose.yml up --build` (the `--build` matters).
 
 If the app says "This needs a newer server", the API that runs is older than the app: do the
-steps above.
+steps above. Reload web pages that were open during the update: they still run the old app.
 
 ## 3. Run the tests
 

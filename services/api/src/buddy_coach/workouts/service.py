@@ -17,6 +17,7 @@ from buddy_coach.profile.domain import AthleteSnapshot, ExperienceLevel, age_on
 from buddy_coach.workouts.domain import (
     HISTORY_DAYS_FOR_FITNESS,
     LOW_INTENSITY_ACTIVITIES,
+    TrainingSession,
     WorkoutSource,
     load_summary,
     session_load,
@@ -200,6 +201,20 @@ class WorkoutService:
         """Workouts in a date range, newest first."""
         validate_range(start, end)
         return await self._repo.between(user_id, start, end)
+
+    async def sessions(self, user_id: uuid.UUID, start: date, end: date) -> list[TrainingSession]:
+        """The workouts of a date range as plain values, for other modules (nutrition targets)."""
+        return [
+            TrainingSession(
+                source=w.source,
+                activity=w.activity,
+                day=w.day,
+                started_at=w.started_at,
+                duration_min=w.duration_min,
+                kcal=w.kcal,
+            )
+            for w in await self.history(user_id, start, end)
+        ]
 
     async def sources(self, user_id: uuid.UUID) -> list[WorkoutSourceOut]:
         """Where the athlete's workouts come from, latest first (the connections overview)."""
