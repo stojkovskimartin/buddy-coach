@@ -1,11 +1,12 @@
 import type { NutritionTargets } from "@buddy/api-client";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
+import { Alert } from "react-native";
 
 import App from "../App";
-import { appProps, fakeApi } from "../test/fakeApi";
+import { appProps, fakeApi, goal, profile } from "../test/fakeApi";
 
 const TARGETS: NutritionTargets = {
   day: "2026-11-19",
@@ -50,6 +51,51 @@ describe("TargetsCard", () => {
     expect(await screen.findByText("Set up your profile")).toBeTruthy();
     expect(screen.queryByText("Today's food targets")).toBeNull();
     expect(api.getTodayTargets).not.toHaveBeenCalled();
+  });
+
+  describe("after a change on the same screen", () => {
+    const withProfile = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
+      fakeApi({ getProfile: jest.fn().mockResolvedValue(profile()), ...overrides });
+
+    it("follows a weight, and ignores an older answer that arrives late", async () => {
+      let late: (targets: NutritionTargets) => void = () => undefined;
+      const getTodayTargets = jest
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => (late = resolve)))
+        .mockResolvedValue({ ...TARGETS, kcal: 3050 });
+      await render(<App {...appProps(withProfile({ getTodayTargets }), true)} />);
+      await fireEvent.changeText(await screen.findByLabelText("Weight now (kg)"), "77,6");
+      await fireEvent.press(screen.getByRole("button", { name: "Save weight" }));
+      expect(await screen.findByText(/3,050/)).toBeTruthy();
+      await act(async () => late(TARGETS));
+      expect(screen.queryByText(/3,120/)).toBeNull();
+      expect(getTodayTargets).toHaveBeenCalledTimes(2);
+    });
+
+    it("stays when the weight was refused", async () => {
+      const api = withProfile({
+        getTodayTargets: jest.fn().mockResolvedValue(TARGETS),
+        logWeight: jest.fn().mockRejectedValue(new Error("Refused.")),
+      });
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.changeText(await screen.findByLabelText("Weight now (kg)"), "77,6");
+      await fireEvent.press(screen.getByRole("button", { name: "Save weight" }));
+      expect(await screen.findByText("Refused.")).toBeTruthy();
+      expect(api.getTodayTargets).toHaveBeenCalledTimes(1);
+    });
+
+    it("follows a goal that is achieved", async () => {
+      const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => buttons?.[1]?.onPress?.());
+      const api = withProfile({
+        getTodayTargets: jest.fn().mockResolvedValue(TARGETS),
+        listGoals: jest.fn().mockResolvedValue([goal()]),
+      });
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.press(await screen.findByRole("button", { name: /^Mark Zurich Marathon/ }));
+      await waitFor(() => expect(api.getTodayTargets).toHaveBeenCalledTimes(2));
+      expect(api.updateGoalStatus).toHaveBeenCalledWith("g1", "achieved");
+      alert.mockRestore();
+    });
   });
 
   it("shows the error when loading fails, and can try again", async () => {

@@ -60,6 +60,9 @@ export function HomeScreen({
   const [training, setTraining] = useState(false);
   const [settings, setSettings] = useState(false);
   const [workoutChanges, setWorkoutChanges] = useState(0);
+  /** Counts the changes on this screen that move the food targets: goals and weights. */
+  const [targetChanges, setTargetChanges] = useState(0);
+  const targetsChanged = useCallback(() => setTargetChanges((n) => n + 1), []);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef({ checkin: 0, weight: 0 });
   const checkinHeading = useRef<ComponentRef<typeof Text>>(null);
@@ -151,7 +154,13 @@ export function HomeScreen({
             setChanging({ id: goal.id, status });
             api
               .updateGoalStatus(goal.id, status)
-              .then(load, (e: unknown) => setError(errorMessage(e)))
+              .then(
+                () => {
+                  targetsChanged();
+                  return load();
+                },
+                (e: unknown) => setError(errorMessage(e)),
+              )
               .finally(() => setChanging(null));
           },
         },
@@ -250,9 +259,14 @@ export function HomeScreen({
           onLogWorkout={() => setTraining(true)}
           headingRef={sessionHeading}
         />
-        {profile && <TargetsCard reloadKey={reloads + workoutChanges} />}
+        {profile && <TargetsCard reloadKey={reloads + workoutChanges + targetChanges} />}
         <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
-          <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} headingRef={weightHeading} />
+          <WeightCard
+            reloadKey={reloads}
+            onLatestDay={setWeighedOn}
+            onChanged={targetsChanged}
+            headingRef={weightHeading}
+          />
         </View>
         <HealthSyncCard onSynced={reload} />
         {!loading && !error && !profile && (
@@ -295,6 +309,7 @@ export function HomeScreen({
             currentWeightKg={profile.weight_kg}
             onCreated={() => {
               setAddingGoal(false);
+              targetsChanged();
               void load();
             }}
           />
