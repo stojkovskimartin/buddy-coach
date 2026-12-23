@@ -35,8 +35,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import { I18nProvider } from "./i18n";
+import { AppBoundary } from "./lib/ErrorBoundary";
 import { skipCheckinOn } from "./lib/greeting";
+import { reloadPage } from "./lib/reload";
 import type { CoachApi } from "./lib/session";
+
+vi.mock("./lib/reload", () => ({ reloadPage: vi.fn() }));
 
 const PROFILE: Profile = {
   user_id: "00000000-0000-0000-0000-000000000001",
@@ -202,7 +207,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     disconnectIntegration: vi.fn(async () => undefined),
     saveTodayCheckin: vi.fn(async (c: CheckinIn) => checkinFor("2026-11-19", c)),
     saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
-    exportArchive: vi.fn(async () => new Blob(["PK"], { type: "application/zip" })),
+    exportDownload: vi.fn(async () => "http://localhost:8000/api/v1/privacy/export/download"),
     deleteAccount: vi.fn(async () => undefined),
     getConsents: vi.fn(async () => consents()),
     setConsent: vi.fn(async (purpose, granted) => ({
@@ -1087,6 +1092,77 @@ describe("web app", () => {
     it("shows no navigation before logging in", () => {
       renderAt("/login", fakeApi(), false);
       expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("a page that cannot be drawn", () => {
+    // An answer the page cannot read, as an old tab gets after an update of the API.
+    const unreadable = () => vi.fn(async () => ({ day: "2026-11-19", note: "my knee hurts" }) as unknown as MealDay);
+    beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => undefined)); // React's own report
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.mocked(reloadPage).mockClear();
+      window.localStorage.clear(); // the language chosen
+    });
+
+    it("shows a message with Reload in its place and keeps the navigation", async () => {
+      renderAt("/food", fakeApi({ getMealDay: unreadable() }), true);
+      const title = await screen.findByRole("heading", { level: 1, name: "This page could not be shown" });
+      const page = screen.getByRole("main");
+      expect(page).toContainElement(title);
+      expect(page).toHaveFocus();
+      expect(within(page).getByRole("alert")).toHaveTextContent(/Reload the page/);
+      expect(document.body).not.toHaveTextContent(/my knee|TypeError|undefined/);
+      expect(reloadPage).not.toHaveBeenCalled(); // never by itself
+      await userEvent.click(within(page).getByRole("button", { name: "Reload" }));
+      expect(reloadPage).toHaveBeenCalledTimes(1);
+
+      await userEvent.click(within(page).getByRole("link", { name: "To the overview" }));
+      expect(await screen.findByRole("region", { name: "Your goals" })).toBeInTheDocument();
+      expect(screen.queryByText("This page could not be shown")).not.toBeInTheDocument();
+    });
+
+    it("draws the page afresh when it is opened again", async () => {
+      const good = fakeApi().getMealDay;
+      const getMealDay = unreadable();
+      renderAt("/food", fakeApi({ getMealDay }), true);
+      await screen.findByText("This page could not be shown");
+      getMealDay.mockImplementation(good as never);
+      const nav = screen.getByRole("navigation", { name: "Main" });
+      await userEvent.click(within(nav).getByRole("link", { name: "Food" }));
+      expect(await screen.findByRole("heading", { name: "Add food" })).toBeInTheDocument();
+    });
+
+    it("still logs out, to the login page", async () => {
+      renderAt("/food", fakeApi({ getMealDay: unreadable() }), true);
+      await screen.findByText("This page could not be shown");
+      await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    });
+
+    it("follows a language switch", async () => {
+      renderAt("/food", fakeApi({ getMealDay: unreadable() }), true);
+      await screen.findByText("This page could not be shown");
+      await userEvent.click(screen.getAllByRole("radio", { name: "Македонски" })[0]!);
+      expect(screen.getByRole("heading", { level: 1, name: "Оваа страница не може да се прикаже" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Вчитај повторно" })).toBeInTheDocument();
+    });
+
+    it("shows the message on its own when the app around the pages fails", () => {
+      const Fails = () => {
+        throw new Error("my knee hurts");
+      };
+      render(
+        <I18nProvider locale="en">
+          <AppBoundary>
+            <Fails />
+          </AppBoundary>
+        </I18nProvider>,
+      );
+      expect(screen.getByRole("main")).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "To the overview" })).toHaveAttribute("href", "/");
+      expect(document.body).not.toHaveTextContent("my knee");
     });
   });
 
@@ -4187,20 +4263,18 @@ describe("web app", () => {
       expect(api.logout).not.toHaveBeenCalled();
     });
 
-    it("downloads the data as a ZIP file", async () => {
+    it("lets the browser download the ZIP file, with nothing secret in the address", async () => {
       const api = fakeApi();
-      const saved: string[] = [];
-      Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:export") });
-      Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+      const opened: { href: string; download: boolean }[] = [];
       vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-        saved.push(this.download);
+        opened.push({ href: this.href, download: this.hasAttribute("download") });
       });
       await openSettings(api);
       await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
 
-      await waitFor(() => expect(saved).toHaveLength(1));
-      expect(api.exportArchive).toHaveBeenCalledTimes(1);
-      expect(saved[0]).toMatch(/^buddy-coach-export-\d{4}-\d{2}-\d{2}\.zip$/);
+      expect(await screen.findByText(/^The download has started\./)).toHaveAttribute("aria-live", "polite");
+      expect(api.exportDownload).toHaveBeenCalledTimes(1);
+      expect(opened).toEqual([{ href: "http://localhost:8000/api/v1/privacy/export/download", download: true }]);
     });
 
     it("turns the AI coach off and on in the privacy section", async () => {
@@ -4244,18 +4318,19 @@ describe("web app", () => {
 
     it("shows why the download failed", async () => {
       const api = fakeApi({
-        exportArchive: vi.fn(async () => {
+        exportDownload: vi.fn(async () => {
           throw new ApiError(500, "internal_error", "Something went wrong on our side.");
         }),
       });
       await openSettings(api);
       await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+      expect(screen.queryByText(/^The download has started/)).not.toBeInTheDocument();
     });
 
     it("says to wait after three downloads in an hour", async () => {
       const api = fakeApi({
-        exportArchive: vi.fn(async () => {
+        exportDownload: vi.fn(async () => {
           throw new ApiError(429, "too_many_attempts", "Too many attempts. Please wait a few minutes and try again.");
         }),
       });

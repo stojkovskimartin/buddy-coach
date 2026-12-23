@@ -1,11 +1,11 @@
 import type { ConsentPurpose } from "@buddy/api-client";
-import { formatDate, localToday } from "@buddy/shared";
+import { formatDate } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
-import { saveFile } from "../lib/saveFile";
+import { startDownload } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
 import { ToLogin } from "../lib/ToLogin";
@@ -173,12 +173,15 @@ function ExportCard() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
+  const [started, setStarted] = useState(false);
 
   async function download() {
     setBusy(true);
     setError(null);
+    setStarted(false);
     try {
-      saveFile(await api.exportArchive(), `buddy-coach-export-${localToday()}.zip`);
+      startDownload(await api.exportDownload());
+      setStarted(true);
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -198,6 +201,9 @@ function ExportCard() {
       <button type="button" className="secondary" disabled={busy} onClick={() => void download()}>
         {busy ? t.settings.exporting : t.settings.exportButton}
       </button>
+      <p aria-live="polite" className="muted">
+        {started ? t.settings.exportStarted : ""}
+      </p>
     </section>
   );
 }
