@@ -29,6 +29,7 @@ import {
   type MailLocale,
   type MealDay,
   type MealEntry,
+  type MealEntryEdit,
   type MealEntryIn,
   type MfaMethod,
   type MfaStatus,
@@ -111,6 +112,8 @@ export interface CoachApi {
   importWeights(weights: ImportedWeight[]): Promise<WeightImportResult>;
   getMealDay(day?: string): Promise<MealDay>;
   logMeal(entry: MealEntryIn): Promise<MealEntry>;
+  editMeal(id: string, changes: MealEntryEdit): Promise<MealEntry>;
+  recentFoods(): Promise<MealEntry[]>;
   deleteMeal(id: string): Promise<void>;
   listDailyTotals(range?: { from?: string; to?: string }): Promise<DailyTotals[]>;
   getTrainingLoad(days?: number): Promise<TrainingLoad>;

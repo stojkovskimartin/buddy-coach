@@ -9,6 +9,8 @@ import {
   type Goal,
   type GoalIn,
   type IntegrationProvider,
+  type MealDay,
+  type MealEntry,
   type Profile,
   type ProfileIn,
   type Recognition,
@@ -166,6 +168,25 @@ export function recognition(overrides: Partial<Recognition> = {}): Recognition {
   };
 }
 
+/** A diary entry, typed in unless `source` says otherwise. */
+export function meal(name: string, changes: Partial<MealEntry> = {}): MealEntry {
+  return {
+    id: `m-${name}`,
+    meal: "breakfast",
+    name,
+    grams: 80,
+    kcal: 300,
+    protein_g: 10.4,
+    carbs_g: 47.2,
+    fat_g: 5.6,
+    day: "2026-11-19",
+    eaten_at: "2026-11-19T07:00:00Z",
+    source: "manual",
+    barcode: null,
+    ...changes,
+  };
+}
+
 /** The API calls the app uses (`CoachApi`). */
 type FakeKeys = keyof CoachApi;
 
@@ -233,12 +254,14 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     saveCheckin: jest.fn(async (day: string, c: CheckinIn) => checkin(day, c)),
     importWorkouts: jest.fn().mockResolvedValue({ created: 0, updated: 0 }),
     importWeights: jest.fn().mockResolvedValue({ created: 0, updated: 0, skipped: 0 }),
-    getMealDay: jest.fn().mockResolvedValue({
-      day: "2026-11-19",
+    getMealDay: jest.fn(async (day?: string): Promise<MealDay> => ({
+      day: day ?? "2026-11-19",
       entries: [],
       totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
-    }),
+    })),
     logMeal: jest.fn().mockResolvedValue({}),
+    editMeal: jest.fn().mockResolvedValue({}),
+    recentFoods: jest.fn().mockResolvedValue([]),
     deleteMeal: jest.fn().mockResolvedValue(undefined),
     listDailyTotals: jest.fn().mockResolvedValue([]),
     getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
