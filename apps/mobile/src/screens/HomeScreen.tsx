@@ -6,6 +6,7 @@ import {
   Alert,
   BackHandler,
   KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -201,7 +202,13 @@ export function HomeScreen({
   );
 
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
+    <KeyboardAvoidingView
+      // On an iPhone the training screen moves the field typed in above the keyboard itself.
+      enabled={!training || Platform.OS === "android"}
+      behavior="padding"
+      keyboardVerticalOffset={insets.top}
+      style={styles.fill}
+    >
       {training && (
         <TrainingScreen
           onClose={closeTraining}

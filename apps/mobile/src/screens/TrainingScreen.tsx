@@ -1,25 +1,21 @@
 import type { ActivityType, Workout, WorkoutFeedback, WorkoutIn } from "@buddy/api-client";
 import {
-  AVG_HR_RANGE,
-  DISTANCE_KM_RANGE,
   EFFORT_VALUES,
   SCALE_VALUES,
   feedbackChanges,
   formatDate,
   formatTime,
-  localStartedAt,
   localTime,
   localToday,
-  parseOptionalNumber,
-  parseWorkoutDay,
-  parseWorkoutMinutes,
-  parseWorkoutTime,
+  readWorkoutForm,
+  workoutChanges,
+  workoutForm,
+  type WorkoutForm,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
   Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,18 +26,14 @@ import {
 
 import { Button, Card, Choices, ErrorBanner, Field, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
+import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
-/** Android reads live regions by itself; iOS needs an explicit announcement. */
-function announce(text: string) {
-  if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
-}
-
 /**
- * Log a workout by hand and look back over the last 4 weeks: feedback and delete per workout,
- * like the web's Training page (the date starts on this phone's day, as the web's does).
- * `onChanged` runs after every save, feedback or delete.
+ * Log a workout by hand and look back over the last 4 weeks: feedback and delete per workout, and
+ * correcting one logged by hand, like the web's Training page (the date starts on this phone's day, as the web's does).
+ * `onChanged` runs after every save, edit, feedback or delete.
  */
 export function TrainingScreen({
   onClose,
@@ -57,6 +49,8 @@ export function TrainingScreen({
   const [version, setVersion] = useState(0);
   const request = useRef(0);
   const heading = useRef<ComponentRef<typeof Text>>(null);
+  const listHeading = useRef<ComponentRef<typeof Text>>(null);
+  const focusLater = useMoveFocus();
 
   // The screen replaces Today: the screen reader starts at its heading.
   useEffect(() => {
@@ -81,14 +75,18 @@ export function TrainingScreen({
   }, [onChanged]);
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={styles.screen}
+      automaticallyAdjustKeyboardInsets // iPhones; on Android Today's view around it makes room
+      keyboardShouldPersistTaps="handled"
+    >
       <Button variant="secondary" label={t.training.back} onPress={onClose} />
       <Text ref={heading} accessibilityRole="header" style={styles.title}>
         {t.training.title}
       </Text>
       <LogWorkoutForm onLogged={changed} />
       <Card>
-        <Text accessibilityRole="header" style={styles.heading}>
+        <Text ref={listHeading} accessibilityRole="header" style={styles.heading}>
           {t.training.recent}
         </Text>
         <ErrorBanner message={listError} />
@@ -99,6 +97,11 @@ export function TrainingScreen({
             key={w.id}
             workout={w}
             onChanged={changed}
+            onEdited={() => {
+              changed();
+              // The list loads again and the workout may move or leave it.
+              focusLater(() => listHeading.current);
+            }}
             onDeleted={() => {
               // Gone at once, even if the reload that follows fails.
               setWorkouts((list) => list?.filter((x) => x.id !== w.id) ?? null);
@@ -111,16 +114,83 @@ export function TrainingScreen({
   );
 }
 
+type WorkoutFormValue = WorkoutForm<ActivityType>;
+
+function emptyForm(): WorkoutFormValue {
+  return { activity: "running", minutes: "", day: localToday(), time: localTime(new Date()), distance: "", avgHr: "" };
+}
+
+/** Activity, minutes, date and time: logging and editing alike. */
+function WorkoutFields({ value, onChange }: { value: WorkoutFormValue; onChange: (value: WorkoutFormValue) => void }) {
+  const { t, s } = useI18n();
+  const activities = (Object.keys(s.activityLabel) as ActivityType[]).map((activity) => ({
+    value: activity,
+    label: s.activityLabel[activity],
+  }));
+  return (
+    <>
+      <Choices
+        label={t.training.activity}
+        options={activities}
+        value={value.activity}
+        onChange={(activity) => onChange({ ...value, activity })}
+      />
+      <Field
+        label={t.training.minutes}
+        keyboardType="decimal-pad"
+        value={value.minutes}
+        onChangeText={(minutes) => onChange({ ...value, minutes })}
+      />
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Field
+            label={t.training.date}
+            value={value.day}
+            onChangeText={(day) => onChange({ ...value, day })}
+            keyboardType="numbers-and-punctuation"
+            autoCorrect={false}
+          />
+        </View>
+        <View style={styles.half}>
+          <Field
+            label={t.training.time}
+            value={value.time}
+            onChangeText={(time) => onChange({ ...value, time })}
+            keyboardType="numbers-and-punctuation"
+            autoCorrect={false}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
+/** Distance and average heart rate. */
+function WorkoutNumbers({ value, onChange }: { value: WorkoutFormValue; onChange: (value: WorkoutFormValue) => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Field
+        label={t.training.distance}
+        keyboardType="decimal-pad"
+        value={value.distance}
+        onChangeText={(distance) => onChange({ ...value, distance })}
+      />
+      <Field
+        label={t.training.avgHr}
+        keyboardType="number-pad"
+        value={value.avgHr}
+        onChangeText={(avgHr) => onChange({ ...value, avgHr })}
+      />
+    </>
+  );
+}
+
 function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) {
   const { api } = useSession();
-  const { t, s } = useI18n();
-  const [activity, setActivity] = useState<ActivityType>("running");
-  const [minutes, setMinutes] = useState("");
+  const { t } = useI18n();
+  const [fields, setFields] = useState<WorkoutFormValue>(emptyForm);
   const [effort, setEffort] = useState<number | null>(null);
-  const [distance, setDistance] = useState("");
-  const [avgHr, setAvgHr] = useState("");
-  const [day, setDay] = useState(() => localToday());
-  const [time, setTime] = useState(() => localTime(new Date()));
   const [more, setMore] = useState(false);
   const [feeling, setFeeling] = useState<number | null>(null);
   const [pain, setPain] = useState(false);
@@ -128,6 +198,12 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const saving = useRef(false); // a second tap before the busy state shows sends nothing
+
+  /** What was wrong may be corrected now: the next check says. */
+  function change(next: WorkoutFormValue) {
+    setFields(next);
+    setError(null);
+  }
 
   function fail(message: string) {
     setError(message);
@@ -137,23 +213,10 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
   async function submit() {
     if (saving.current) return;
     setSaved(false);
-    const duration = parseWorkoutMinutes(minutes);
-    if (duration === null) return fail(t.training.minutesError);
-    const date = parseWorkoutDay(day);
-    if (date === null) return fail(t.training.dateError);
-    const clock = parseWorkoutTime(time);
-    if (clock === null) return fail(t.training.timeError);
-    const startedAt = localStartedAt(date, clock);
-    if (Date.parse(startedAt) > Date.now()) return fail(t.training.future);
-    const km = parseOptionalNumber(distance, DISTANCE_KM_RANGE);
-    if (km === null) return fail(t.training.distanceError);
-    const hr = parseOptionalNumber(avgHr, AVG_HR_RANGE);
-    if (hr === null) return fail(t.training.avgHrError);
-
-    const workout: WorkoutIn = { activity, started_at: startedAt, duration_min: duration };
+    const read = readWorkoutForm(fields);
+    if ("error" in read) return fail(t.training[read.error]);
+    const workout: WorkoutIn = { ...read.data };
     if (effort !== null) workout.rpe = effort;
-    if (km !== undefined) workout.distance_km = km;
-    if (hr !== undefined) workout.avg_hr = hr;
     if (feeling !== null) workout.feeling = feeling;
     if (pain) workout.pain = true;
     setError(null);
@@ -161,14 +224,10 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
     setBusy(true);
     try {
       const logged = await api.logWorkout(workout);
-      setMinutes("");
+      setFields((typed) => ({ ...emptyForm(), activity: typed.activity }));
       setEffort(null);
-      setDistance("");
-      setAvgHr("");
       setFeeling(null);
       setPain(false);
-      setDay(localToday());
-      setTime(localTime(new Date()));
       setSaved(true);
       announce(t.training.saved);
       onLogged(logged);
@@ -180,41 +239,14 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
     }
   }
 
-  const activities = (Object.keys(s.activityLabel) as ActivityType[]).map((value) => ({
-    value,
-    label: s.activityLabel[value],
-  }));
-
   return (
     <Card>
       <Text accessibilityRole="header" style={styles.heading}>
         {t.training.log}
       </Text>
-      <Choices label={t.training.activity} options={activities} value={activity} onChange={setActivity} />
-      <Field label={t.training.minutes} keyboardType="decimal-pad" value={minutes} onChangeText={setMinutes} />
-      <View style={styles.row}>
-        <View style={styles.half}>
-          <Field
-            label={t.training.date}
-            value={day}
-            onChangeText={setDay}
-            keyboardType="numbers-and-punctuation"
-            autoCorrect={false}
-          />
-        </View>
-        <View style={styles.half}>
-          <Field
-            label={t.training.time}
-            value={time}
-            onChangeText={setTime}
-            keyboardType="numbers-and-punctuation"
-            autoCorrect={false}
-          />
-        </View>
-      </View>
+      <WorkoutFields value={fields} onChange={change} />
       <EffortScale value={effort} onChange={setEffort} />
-      <Field label={t.training.distance} keyboardType="decimal-pad" value={distance} onChangeText={setDistance} />
-      <Field label={t.training.avgHr} keyboardType="number-pad" value={avgHr} onChangeText={setAvgHr} />
+      <WorkoutNumbers value={fields} onChange={change} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t.training.more}
@@ -350,15 +382,19 @@ function PainSwitch({ value, onChange }: { value: boolean; onChange: (value: boo
 function WorkoutItem({
   workout,
   onChanged,
+  onEdited,
   onDeleted,
 }: {
   workout: Workout;
   onChanged: () => void;
+  onEdited: () => void;
   onDeleted: () => void;
 }) {
   const { api } = useSession();
   const { t, s, locale, num } = useI18n();
-  const [feedback, setFeedback] = useState(false);
+  const [mode, setMode] = useState<"view" | "edit" | "feedback">("view");
+  const editButton = useRef<ComponentRef<typeof Pressable>>(null);
+  const focusLater = useMoveFocus();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = s.activityLabel[workout.activity];
@@ -404,18 +440,31 @@ function WorkoutItem({
         <Text style={styles.strong}>{name}</Text> · {day}, {time}
       </Text>
       <Text style={styles.muted}>{details.join(" · ")}</Text>
-      {!feedback && (
-        <View style={styles.row}>
-          <View style={styles.half}>
+      {mode === "view" && (
+        <View style={styles.actions}>
+          {workout.source === "manual" && (
+            // A synced workout keeps its device's values: the next sync would overwrite a change.
+            <View style={styles.action}>
+              <Button
+                ref={editButton}
+                variant="secondary"
+                label={t.training.edit}
+                accessibilityLabel={t.training.editFor(name, day)}
+                disabled={busy}
+                onPress={() => setMode("edit")}
+              />
+            </View>
+          )}
+          <View style={styles.action}>
             <Button
               variant="secondary"
               label={t.training.feedback}
               accessibilityLabel={t.training.feedbackFor(name, day)}
               disabled={busy}
-              onPress={() => setFeedback(true)}
+              onPress={() => setMode("feedback")}
             />
           </View>
-          <View style={styles.half}>
+          <View style={styles.action}>
             <Button
               variant="secondary"
               label={t.delete}
@@ -426,12 +475,23 @@ function WorkoutItem({
           </View>
         </View>
       )}
-      {feedback && (
+      {mode === "edit" && (
+        <EditWorkoutForm
+          workout={workout}
+          label={t.training.editFor(name, day)}
+          onDone={(saved) => {
+            setMode("view");
+            if (saved) onEdited();
+            else focusLater(() => editButton.current);
+          }}
+        />
+      )}
+      {mode === "feedback" && (
         <FeedbackForm
           workout={workout}
           label={t.training.feedbackFor(name, day)}
           onDone={(saved) => {
-            setFeedback(false);
+            setMode("view");
             if (saved) onChanged();
           }}
         />
@@ -505,6 +565,72 @@ function FeedbackForm({
   );
 }
 
+/** Correct a workout logged by hand; only the fields changed are sent (feedback stays). */
+function EditWorkoutForm({
+  workout,
+  label,
+  onDone,
+}: {
+  workout: Workout;
+  label: string;
+  onDone: (saved: boolean) => void;
+}) {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [fields, setFields] = useState<WorkoutFormValue>(() => workoutForm(workout, locale));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  const focusLater = useMoveFocus();
+  useAnnounced(error);
+  useEffect(() => focusLater(() => heading.current), [focusLater]);
+
+  function change(next: WorkoutFormValue) {
+    setFields(next);
+    setError(null);
+  }
+
+  async function submit() {
+    if (saving.current) return;
+    const read = readWorkoutForm(fields, { correcting: true });
+    if ("error" in read) return setError(t.training[read.error]);
+    const changes = workoutChanges(workout, read.data);
+    if (Object.keys(changes).length === 0) return onDone(false); // nothing changed: nothing to send
+    saving.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.editWorkout(workout.id, changes);
+      onDone(true);
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  return (
+    <View accessibilityLabel={label} style={styles.drawer}>
+      <Text ref={heading} accessibilityRole="header" style={styles.label}>
+        {label}
+      </Text>
+      <WorkoutFields value={fields} onChange={change} />
+      <WorkoutNumbers value={fields} onChange={change} />
+      <ErrorBanner message={error} />
+      <View style={styles.actions}>
+        <View style={styles.action}>
+          <Button label={t.training.saveChanges} busy={busy} onPress={() => void submit()} />
+        </View>
+        <View style={styles.action}>
+          <Button variant="secondary" label={t.cancel} onPress={() => onDone(false)} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
@@ -516,6 +642,8 @@ const styles = StyleSheet.create({
   link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
   row: { flexDirection: "row", gap: space.sm },
   half: { flex: 1 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  action: { flexGrow: 1 },
   question: { gap: space.xs },
   scale: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   option: {

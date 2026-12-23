@@ -50,6 +50,7 @@ import {
   type WeightIn,
   type WeightSourceSummary,
   type Workout,
+  type WorkoutEdit,
   type WorkoutFeedback,
   type WorkoutIn,
   type WorkoutSourceSummary,
@@ -119,6 +120,7 @@ export interface CoachApi {
   getTrainingLoad(days?: number): Promise<TrainingLoad>;
   listWorkouts(range?: { from?: string; to?: string }): Promise<Workout[]>;
   logWorkout(workout: WorkoutIn): Promise<Workout>;
+  editWorkout(id: string, changes: WorkoutEdit): Promise<Workout>;
   workoutFeedback(id: string, feedback: WorkoutFeedback): Promise<Workout>;
   deleteWorkout(id: string): Promise<void>;
   listCheckins(range?: { from?: string; to?: string }): Promise<Checkin[]>;

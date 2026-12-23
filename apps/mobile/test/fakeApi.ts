@@ -20,6 +20,7 @@ import {
   type Weight,
   type WeightIn,
   type Workout,
+  type WorkoutEdit,
   type WorkoutFeedback,
   type WorkoutIn,
 } from "@buddy/api-client";
@@ -282,6 +283,9 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
         load: 0,
         load_source: w.rpe ? "rpe" : "typical",
       }),
+    ),
+    editWorkout: jest.fn(async (id: string, changes: WorkoutEdit) =>
+      workout({ id, source: "manual", ...(changes as Partial<Workout>) }),
     ),
     workoutFeedback: jest.fn(async (id: string, f: WorkoutFeedback) => workout({ id, ...f, pain: f.pain ?? false })),
     deleteWorkout: jest.fn().mockResolvedValue(undefined),

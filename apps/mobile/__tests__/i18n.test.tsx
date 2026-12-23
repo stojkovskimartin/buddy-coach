@@ -145,6 +145,7 @@ describe("Macedonian", () => {
     expect(errorMessage(refused, "en")).toBe("Too much energy.");
     expect(errorMessage(new ApiError(500, "something_new", "Boom"), "mk")).toBe("Нешто тргна наопаку. Обиди се повторно.");
     expect(errorMessage(new ApiError(422, "invalid_request", "Bad"), "mk")).toMatch(/Некои податоци не се точни/);
+    expect(errorMessage(new ApiError(409, "workout_synced", "Only workouts logged by hand…"), "mk")).toMatch(/^Тренинг од часовник/);
     expect(errorMessage(new ApiError(409, "conflict", "Email already registered."), "en")).toBe("Email already registered.");
   });
 

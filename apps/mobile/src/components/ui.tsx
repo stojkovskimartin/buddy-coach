@@ -1,5 +1,5 @@
 /** Small shared building blocks so every screen uses the same sizes, colours and accessibility. */
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +13,7 @@ import {
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
 export function Button({
+  ref,
   label,
   accessibilityLabel,
   accessibilityHint,
@@ -21,6 +22,7 @@ export function Button({
   busy,
   variant = "primary",
 }: {
+  ref?: Ref<ComponentRef<typeof Pressable>>;
   label: string;
   /** Spoken name when the visible label needs context, e.g. "Abandon Zurich Marathon". */
   accessibilityLabel?: string;
@@ -35,6 +37,7 @@ export function Button({
   const inactive = disabled || busy;
   return (
     <Pressable
+      ref={ref ?? null}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
