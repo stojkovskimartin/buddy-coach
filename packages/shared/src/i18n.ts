@@ -41,7 +41,15 @@ import {
   type Activity,
   type RampVerdict,
 } from "./progress";
-import { ENERGY_GOAL_TEXT, NO_TARGETS_TEXT, type EnergyGoal } from "./targets";
+import {
+  ENERGY_GOAL_TEXT,
+  NO_TARGETS_TEXT,
+  TARGET_REASON_TEXT,
+  targetReasons,
+  type EnergyGoal,
+  type TargetReason,
+  type TargetReasonTexts,
+} from "./targets";
 import { WEIGHT_EMPTY_TEXT, WEIGHT_INPUT_ERROR, WEIGHT_SOURCE_LABEL, trendChangeText } from "./weight";
 
 export type Locale = "en" | "mk";
@@ -90,6 +98,7 @@ export interface SharedText {
   energyGoalText: Record<EnergyGoal, string>;
   macroLabels: Record<"protein_g" | "carbs_g" | "fat_g", string>;
   noTargets: string;
+  targetReasons: (reasons: readonly TargetReason[]) => string[];
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
     result: { synced: boolean; created: number; updated: number },
@@ -129,6 +138,7 @@ const en: SharedText = {
   energyGoalText: ENERGY_GOAL_TEXT,
   macroLabels: { protein_g: "Protein", carbs_g: "Carbs", fat_g: "Fat" },
   noTargets: NO_TARGETS_TEXT,
+  targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
   importText,
   syncText,
   dataKindLabel: DATA_KIND_LABEL,
@@ -163,6 +173,28 @@ const MK_FACTORS: Record<string, string> = {
 const mkNumber = (value: number, digits?: number) => formatNumber(value, "mk", digits);
 const mkShortDate = (day: string) => formatDate(day, "mk", "short");
 
+const MK_TARGET_REASON: TargetReasonTexts = {
+  training_planned: (kcal, minutes) =>
+    `Денес сè уште нема внесен тренинг: целта вклучува околу ${kcal} ккал за тренинг, проценети според времето ` +
+    `што го имаш (просечно ${minutes} мин дневно). Внесен тренинг со повеќе енергија ја заменува оваа проценка.`,
+  training_plan_done: () =>
+    "Во шесте дена пред денес веќе тренираше онолку денови колку што планираш за една недела, па денес не се " +
+    "додава ништо за тренинг додека не внесеш нов.",
+  training_logged: (kcal, minutes) =>
+    `Вклучува околу ${kcal} ккал за ${minutes} мин тренинг внесен денес. Ова е претпазлива проценка, па ` +
+    "може да се разликува од она што го покажува часовникот.",
+  training_below_plan: (kcal, minutes) =>
+    `Денес се внесени ${minutes} мин тренинг. Тоа е помалку енергија од планираната проценка, па целта ја ` +
+    `задржува проценката од околу ${kcal} ккал за тренинг.`,
+  walking_included: () => "Пешачењето е дел од секојдневното движење, кое целта веќе го вклучува.",
+  same_workout: () => "Два записа изгледаат како ист тренинг, па тој се смета само еднаш.",
+  workout_kcal_capped: () => "Калориите пријавени за еден тренинг се нереално високи, па затоа се ограничени.",
+  maintenance_capped: () => "Потрошените калории за денес се ограничени на највисоката реална вредност за еден ден.",
+  safe_minimum: () => "Целта се задржува на безбеден минимум и никогаш не паѓа под него.",
+  rate_capped: () => "Брзината на промена на тежината е ограничена заради безбедност.",
+  measured_maintenance: () => "Според измерениот внес и трендот на тежината.",
+};
+
 const mk: SharedText = {
   checkinQuestions: [
     { key: "sleep_quality", question: "Како спиеше?", low: "Многу лошо", high: "Одлично" },
@@ -189,6 +221,7 @@ const mk: SharedText = {
   energyGoalText: { lose: "Слабеење", maintain: "Одржување на тежината", gain: "Зголемување на тежината" },
   macroLabels: { protein_g: "Протеини", carbs_g: "Јаглехидрати", fat_g: "Масти" },
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
+  targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
   importText: (result) => {
     const added =
       mkPlural(result.created) === "one"

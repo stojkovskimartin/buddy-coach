@@ -497,7 +497,15 @@ def build_default_registry() -> ToolRegistry:
     registry.register(
         Tool(
             "get_today_targets",
-            "Today's calorie and macro targets, the same numbers the app shows.",
+            "Today's calorie and macro targets, the same numbers the app shows. `reasons` are "
+            "codes to put into words: training_planned (nothing logged today; kcal estimated from "
+            "the planned training time), training_plan_done (as many training days as planned for "
+            "a week in the six days before today, so nothing is added until a workout is logged), "
+            "training_logged (kcal included for the minutes logged today), training_below_plan "
+            "(minutes logged today, less energy than the planned estimate, so the estimate's kcal "
+            "stay), walking_included (walks are part of daily movement), same_workout (recorded "
+            "twice, counted once), workout_kcal_capped and maintenance_capped (implausibly high, "
+            "limited), safe_minimum (never lower).",
             NoArguments,
             get_today_targets,
         )

@@ -70,6 +70,15 @@ class EnergyGoal(StrEnum):
     GAIN = "gain"
 
 
+class TargetNote(StrEnum):
+    """Why the targets are what they are, as codes; the apps hold the wording."""
+
+    MEASURED_MAINTENANCE = "measured_maintenance"
+    MAINTENANCE_CAPPED = "maintenance_capped"
+    RATE_CAPPED = "rate_capped"
+    SAFE_MINIMUM = "safe_minimum"
+
+
 PROTEIN_G_PER_KG = {EnergyGoal.LOSE: 2.0, EnergyGoal.MAINTAIN: 1.6, EnergyGoal.GAIN: 1.8}
 
 
@@ -128,7 +137,7 @@ class NutritionTargets:
     fat_g: int
     maintenance_kcal: int
     floor_applied: bool
-    reasons: tuple[str, ...] = field(default_factory=tuple)
+    reasons: tuple[TargetNote, ...] = field(default_factory=tuple)
 
 
 def bmr_mifflin_st_jeor(body: BodyData) -> float:
@@ -156,18 +165,22 @@ def daily_targets(
     """Daily energy and macro targets.
 
     ``rate_pct_per_week`` is the desired change in body mass (percent of body weight per week);
-    it is capped at safe maxima and not allowed for maintenance. ``maintenance_override_kcal``
-    lets a measured (adaptive) expenditure replace the formula estimate; it is clamped to a
-    plausible range.
+    it is capped at safe maxima and not allowed for maintenance. Maintenance never exceeds the
+    plausible range, whatever the training energy. ``maintenance_override_kcal``
+    lets a measured (adaptive) expenditure replace the formula estimate; it is clamped to the
+    same range.
     """
-    reasons: list[str] = []
+    reasons: list[TargetNote] = []
+    low, high = PLAUSIBLE_TDEE_RANGE
     if maintenance_override_kcal is not None:
         _require_finite("maintenance_override_kcal", maintenance_override_kcal)
-        low, high = PLAUSIBLE_TDEE_RANGE
         maintenance = min(max(maintenance_override_kcal, low), high)
-        reasons.append("Maintenance is based on your measured intake and weight trend.")
+        reasons.append(TargetNote.MEASURED_MAINTENANCE)
     else:
         maintenance = maintenance_kcal(body, lifestyle, training_kcal)
+        if maintenance > high:  # a day-long session or a watch left running
+            maintenance = high
+            reasons.append(TargetNote.MAINTENANCE_CAPPED)
 
     kcal = maintenance + _daily_energy_change(body, goal, rate_pct_per_week, reasons)
 
@@ -175,7 +188,7 @@ def daily_targets(
     floor_applied = kcal < floor
     if floor_applied:
         kcal = floor
-        reasons.append("Intake is held at a safe minimum; the deficit is smaller than requested.")
+        reasons.append(TargetNote.SAFE_MINIMUM)
 
     protein_g, fat_g, carbs_g = _split_macros(body, goal, kcal)
     return NutritionTargets(
@@ -210,7 +223,7 @@ def _split_macros(body: BodyData, goal: EnergyGoal, kcal: float) -> tuple[float,
 
 
 def _daily_energy_change(
-    body: BodyData, goal: EnergyGoal, rate_pct_per_week: float | None, reasons: list[str]
+    body: BodyData, goal: EnergyGoal, rate_pct_per_week: float | None, reasons: list[TargetNote]
 ) -> float:
     if goal is EnergyGoal.MAINTAIN:
         if rate_pct_per_week is not None:
@@ -228,7 +241,7 @@ def _daily_energy_change(
         default, cap, sign = DEFAULT_GAIN_RATE_PCT_PER_WEEK, MAX_GAIN_RATE_PCT_PER_WEEK, 1.0
     rate = default if rate_pct_per_week is None else rate_pct_per_week
     if rate > cap:
-        reasons.append(f"Rate capped at {cap}% of body weight per week for safety.")
+        reasons.append(TargetNote.RATE_CAPPED)
         rate = cap
     kg_per_week = body.weight_kg * rate / 100.0
     return sign * kg_per_week * KCAL_PER_KG_BODY_MASS / 7.0
