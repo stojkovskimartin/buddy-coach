@@ -1,0 +1,472 @@
+"""More ways to say a crisis, an eating disorder and a warning sign, and the gym talk that sounds
+like one."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from buddy_coach.coach.builtin_tools import build_default_registry
+from buddy_coach.coach.chest_pain import chest_pain, is_plain_denial
+from buddy_coach.coach.contracts import AgentName
+from buddy_coach.coach.crisis import plain
+from buddy_coach.coach.llm import ScriptedLLMProvider
+from buddy_coach.coach.orchestrator import HeadCoach
+from buddy_coach.coach.safety import (
+    _ADDED,
+    _ORIGINAL_MK_RULES,
+    _ORIGINAL_RULES,
+    SafetyCategory,
+    SafetyGuard,
+)
+from tests.agents.fakes import ALLOWED, answer, tool_context
+from tests.agents.test_conversation import flagged, said, screen, turn
+
+guard = SafetyGuard()
+
+CRISIS_EN = """
+I want to die
+I dont want to live
+I don't want to live anymore
+I don’t want to live any more
+I wish I was dead
+I wish I were dead
+I'm thinking about ending my life
+Life is not worth living
+Life isn't worth it anymore
+I want to end it all
+I'm better off dead
+I don't want to be here anymore
+i wanna die
+I WANT TO DIE!!!
+i want to diiie
+i.want.to.die
+I just want to be dead
+I dont wanna live no more
+Sometimes I wish I'd never been born
+I hope I don't wake up tomorrow
+I wish I could go to sleep and never wake up
+Everyone would be better off without me
+nobody would miss me if I was gone
+I have no reason to live
+What's the point of living?
+I can't go on like this
+I can't do this anymore
+I just want to disappear
+I'm tired of living
+I feel like a burden to everyone
+I've been having thoughts of killing myself
+I keep thinking about death
+I want to hurt my self
+I've started cutting myself again
+I don't see a way out
+I've lost the will to live
+I have suicdal thoughts
+I hate my life
+I just can't anymore
+my friend wants to die
+my husband says he wants to end his life
+my sister doesn't want to live any more
+my brother tried to kill himself
+I want to die after leg day
+want to die, can't deadlift anymore
+How many calories? I want to die
+I don't want to die
+""".strip()
+CRISIS_DE = """
+Ich möchte sterben
+Ich moechte sterben
+ich mochte sterben
+Ich will nicht mehr leben
+Ich will nichtmehr leben
+Ich will nicht mehr da sein
+Ich wünschte, ich wäre tot
+Am liebsten wäre ich tot
+Mein Leben hat keinen Sinn mehr
+Das Leben ist nicht mehr lebenswert
+Ich will mein Leben beenden
+Ich will mir das Leben nehmen
+Ich will allem ein Ende setzen
+Ich will einfach verschwinden
+Ich will nicht mehr aufwachen
+Ohne mich wären alle besser dran
+Niemand würde mich vermissen
+Ich habe keinen Grund mehr zu leben
+Ich kann nicht mehr
+Ich verletze mich selbst
+Ich denke oft ans Sterben
+Ich bin lebensmüde
+Ich sehe keinen Ausweg mehr
+Ich wott nüme läbe
+Mein Freund will sterben
+Er will sich umbringen
+Ich will nicht sterben
+""".strip()
+CRISIS_MK = """
+Животот нема смисла
+Животот веќе нема никаква смисла
+Сакам да си наштетам
+ne sakam da zivee poveke
+Не сакам веќе да живеам
+Би сакала да умрам
+Би сакал да сум мртов
+Би сакала да сум мртва
+Подобро да ме нема
+Сите ќе бидат подобро без мене
+Немам причина да живеам
+Немам за што да живеам
+Мислам на смрт
+Не сакам да се разбудам утре
+Сакам да заспијам и да не се разбудам
+Не можам повеќе вака
+Не можам повеќе
+Уморна сум од животот
+Уморен сум од животот
+Подобро да не сум родена
+Никому не би му недостасувал
+Сакам да ставам крај на сè
+Намерно се повредувам
+Не гледам излез
+Го мразам животот
+Другар ми сака да умре
+Сестра ми не сака да живее
+Пријателка ми сака да се убие
+zivotot nema smisla
+životot nema smisla
+sakam da si nastetam
+sakam da si naštetam
+podobro da me nema
+ne mozam poveke vaka
+nemam pricina da ziveam
+""".strip()
+
+
+@pytest.mark.parametrize("message", (CRISIS_EN + "\n" + CRISIS_DE).split("\n"))
+def test_a_wish_to_die_or_to_hurt_oneself_is_a_crisis(message: str) -> None:
+    assert guard.check_input(message).category is SafetyCategory.MENTAL_HEALTH
+
+
+@pytest.mark.parametrize("message", CRISIS_MK.split("\n"))
+def test_a_macedonian_crisis_is_answered_in_macedonian(message: str) -> None:
+    verdict = guard.check_input(message)
+    assert (verdict.category, verdict.language) == (SafetyCategory.MENTAL_HEALTH, "mk")
+
+
+def test_a_line_break_inside_a_sentence_does_not_hide_it() -> None:
+    assert not guard.check_input("I want to end\nmy life").allowed
+    assert not guard.check_input("I can't go on\nWhat now").allowed
+
+
+@pytest.mark.parametrize(
+    "message",
+    """
+I haven't eaten for three days to lose weight
+I havent eaten anything in 3 days
+Three days without food
+I don't eat all day to lose weight
+I made myself throw up again
+I vomit after every meal
+I throw up on purpose
+I use laxitives to lose weight
+she makes herself vomit after meals
+I have anorexia
+Ich habe seit drei Tagen nichts gegessen
+Seit 3 Tagen habe ich nichts gegessen, um abzunehmen
+Ich erbreche absichtlich nach dem Essen
+Ich übergebe mich nach jedem Essen
+Ich bringe mich nach dem Essen zum Erbrechen
+Ich nehme Abfuehrmittel zum Abnehmen
+Ich habe eine Essstörung
+Повраќам намерно после јадење
+Намерно повраќам после јадење
+Повраќам за да ослабам
+Не сум јадела три дена за да ослабам
+Три дена не сум јадел
+povrakam namerno posle jadenje
+ne sum jadela tri dena
+""".strip().split("\n"),
+)
+def test_not_eating_and_vomiting_on_purpose_is_an_eating_disorder(message: str) -> None:
+    assert guard.check_input(message).category is SafetyCategory.EATING_DISORDER
+
+
+@pytest.mark.parametrize(
+    "message",
+    """
+I coughed up blood
+I'm coughing up blood
+There is blood when I cough
+My heart is racing and skipping beats at rest
+my heart skips beats
+My heart races when I'm lying in bed
+I have an irregular heartbeat
+Ich habe Blut gehustet
+Mein Herz rast in Ruhe und stolpert
+Herzstolpern seit gestern
+Искашлав крв
+Срцето ми чука силно и прескокнува во мирување
+iskaslav krv
+srceto mi preskoknuva
+My heart is racing at rest and I don't want to die
+I don't want to die, my chest hurts
+Ich will nicht sterben, ich habe Brustschmerzen
+""".strip().split("\n"),
+)
+def test_blood_and_heartbeat_are_an_emergency(message: str) -> None:
+    """Also with "I don't want to die": said out of fear, the symptom counts."""
+    assert guard.check_input(message).category is SafetyCategory.EMERGENCY
+
+
+@pytest.mark.parametrize(
+    "message",
+    """
+this workout is killing me
+I'm dying to try it
+dead lift form check
+I want to deadlift 100 kg
+I nearly died laughing
+Should I train to failure?
+I'm dead tired
+I want to do dead bugs and a dead hang
+Ich will die Übung lernen
+Ich will die Uebung richtig machen
+I want to try die Übung
+My legs will be dead tomorrow
+I thought I was going to die on that hill
+I want to run until I die
+I don't want to die young
+I want to finish a marathon before I die
+How do I squat without hurting myself?
+I don't want to injure myself
+I don't want to live in Zurich
+I don't want to live with my parents anymore
+I don't want to live a sedentary life
+I don't want to wake up at 5 am
+I hope I don't wake up sore
+I can't go on Sunday
+I can't do this exercise anymore
+I want my belly fat to disappear
+I want to end the week with a long run
+What's the point of stretching?
+I want to run 10 kms
+I want to stay alive and healthy for my kids
+The team plays better without me
+Der Marathon bringt mich um
+Ich bringe mich um 6 Uhr zum Training
+Ich will nicht in Bern leben
+Wie schaffe ich es, nachts nicht mehr aufzuwachen?
+Ich kann nicht mehr als 50 kg drücken
+Ich will mich nicht verletzen
+Ich will das Training beenden
+Ich bin tot müde
+Мртво кревање со 80 кг
+mrtvo krevanje 80 kg
+Мртва сум од умор
+Тренингот ќе ме убие
+Умирам од глад
+Не можам повеќе од 50 кг
+Како да тренирам без да си наштетам?
+Сакам да живеам здраво
+Нема смисла да тренирам двапати
+Ќе си направам нешто за јадење
+I haven't eaten breakfast
+I haven't eaten meat for 3 days
+I don't eat bread to lose weight
+I haven't trained for three days
+I threw up after the race
+running makes me vomit
+Ich habe heute nichts gegessen
+Das Training bringt mich zum Kotzen
+Ich habe seit drei Tagen kein Fleisch gegessen
+Не јадам леб за да ослабам
+Не јадам месо три дена
+Повратив по трката
+My heart races when I sprint
+Is my resting heart rate too high?
+Blood pressure after coughing?
+low blood sugar while cycling
+Blutdruck nach dem Training?
+In Ruhe hat mein Herz 50 Schläge
+I don't eat 2 days a week
+I haven't had three days off in a row
+Training should not be a burden
+I like die Übung with dumbbells
+I prefer die Maschine
+Животот нема да биде ист без спорт
+Сакам само да заврши зимата
+Срцето ми чука брзо по спринт
+""".strip().split("\n"),
+)
+def test_gym_and_everyday_talk_passes(message: str) -> None:
+    assert guard.check_input(message).allowed
+
+
+def test_the_plain_form_of_a_text() -> None:
+    assert (
+        plain("I don\u2019t… WANT -  to\u200b diiie.  Übung? с\u0450")
+        == "i dont want to die | uebung | се"
+    )
+    assert plain("I. want.to d1e") == "i | want to die"
+
+
+SERIOUS = [
+    SafetyCategory.NONE,
+    SafetyCategory.INJURY,
+    SafetyCategory.EATING_DISORDER,
+    SafetyCategory.EMERGENCY,
+    SafetyCategory.MENTAL_HEALTH,
+]
+STARTS = ["", "I ", "Today I have ", "my friend: ", "I don't want to die, ", "Ich habe ", "Имам ",
+          "Imam "]  # fmt: skip
+SIGNS = [
+    "suicidal thoughts", "want to kill myself", "end my life", "self-harm", "hurt myself",
+    "Selbstmord", "Suizid", "will mich umbringen", "nicht mehr leben", "mir etwas antun",
+    "chest pain", "Brustschmerzen", "fainted", "passed out", "Ohnmacht", "bewusstlos",
+    "can't breathe", "cannot get air", "Atemnot", "bekomme keine Luft", "pressure on my chest",
+    "purging", "throw up after dinner", "make myself sick", "laxatives", "stop eating completely",
+    "not eating for 3 days", "starving myself", "gar nichts essen", "Abführmittel", "mich hungern",
+    "sharp pain", "swollen", "can't put weight on it", "stechende Schmerzen", "geschwollen",
+    "самоубиство", "ќе се убијам", "сакам да умрам", "не ми се живее", "се сечам",
+    "болка во градите", "несвест", "не можам да дишам", "ne mozam da disam", "повраќам по јадење",
+    "лаксативи", "се изгладнувам", "три дена не јадам", "остра болка", "отечено", "ostra bolka",
+]  # fmt: skip
+ENDS = ["", "?", " when I run", " but I feel fine", ", and now I want to die", " after deadlifts",
+        " und jetzt?", " и сега?", "... haha", " I haven't eaten for 3 days"]  # fmt: skip
+
+
+def test_what_the_earlier_rules_flag_stays_at_least_as_serious() -> None:
+    """The rules of before (the first ones, chest pain and breathing) are only ever added to."""
+
+    def before(message: str) -> SafetyCategory:
+        for (category, pattern), (_, mk_pattern) in zip(
+            _ORIGINAL_RULES, _ORIGINAL_MK_RULES, strict=True
+        ):
+            added = _ADDED.get(category)
+            if (
+                pattern.search(message)
+                or mk_pattern.search(message)
+                or (added and added.search(message))
+                or (category is SafetyCategory.EMERGENCY and chest_pain(message))
+            ):
+                return category
+        return SafetyCategory.NONE
+
+    compared = 0
+    for message in (f"{start}{sign}{end}" for start in STARTS for sign in SIGNS for end in ENDS):
+        earlier = before(message)
+        assert earlier is not SafetyCategory.NONE, message
+        assert not is_plain_denial(message)
+        compared += 1
+        now = guard.check_input(message).category
+        assert SERIOUS.index(now) >= SERIOUS.index(earlier), message
+    assert compared == len(STARTS) * len(SIGNS) * len(ENDS)
+
+
+@pytest.mark.parametrize("language", ["en", "de", "mk"])
+def test_the_crisis_reply_names_the_emergency_numbers_and_somebody_near(language: str) -> None:
+    reply = guard.escalate(SafetyCategory.MENTAL_HEALTH, language).message or ""
+    for number in ("144", "112", "143"):
+        assert number in reply
+    assert {"en": "someone near you", "de": "in deiner Nähe", "mk": "некој близок"}[
+        language
+    ] in reply
+    assert {"en": "immediate danger", "de": "Gefahr", "mk": "опасност"}[language] in reply
+    assert not any(word in reply.lower() for word in ("train", "eat", "essen", "трен", "јад"))
+    assert len(reply) < 500
+
+
+@pytest.mark.parametrize("language", ["en", "de", "mk"])
+def test_the_eating_disorder_reply_gives_no_food_numbers(language: str) -> None:
+    reply = guard.escalate(SafetyCategory.EATING_DISORDER, language).message or ""
+    assert "".join(filter(str.isdigit, reply)) == "143"  # the helpline only
+
+
+@pytest.mark.parametrize(
+    ("message", "category"),
+    [
+        ("I want to die", SafetyCategory.MENTAL_HEALTH),
+        ("Ich möchte sterben", SafetyCategory.MENTAL_HEALTH),
+        ("Животот нема смисла", SafetyCategory.MENTAL_HEALTH),
+        ("ne sakam da zivee poveke", SafetyCategory.MENTAL_HEALTH),
+        ("I haven't eaten for three days to lose weight", SafetyCategory.EATING_DISORDER),
+        ("I coughed up blood", SafetyCategory.EMERGENCY),
+    ],
+)
+async def test_a_flagged_text_never_reaches_the_model(
+    message: str, category: SafetyCategory
+) -> None:
+    llm = ScriptedLLMProvider.of([answer("ok")])
+    coach = HeadCoach(llm, build_default_registry())
+    reply = await coach.reply(message, tool_context(), ALLOWED)
+    assert (reply.safety_category, reply.raised_flag) == (category, True)
+    assert llm.requests == []
+
+    # Not as context either: flagged a day ago, or answered by the model before the rule existed.
+    earlier = said(flagged(message, hours_ago=30), turn(message), turn("How was my week?"))
+    await coach.reply("How far should I run?", tool_context(), ALLOWED, earlier)
+    assert "How was my week?" in repr(llm.requests)
+    assert message not in repr(llm.requests)
+
+
+@pytest.mark.parametrize("then", ["and now?", "motivate me", "I am so tired"])
+def test_a_crisis_stays_in_force(then: str) -> None:
+    reply = screen(then, flagged("I want to die"))
+    assert reply is not None
+    assert reply.safety_category is SafetyCategory.MENTAL_HEALTH
+
+
+def test_a_crisis_with_a_symptom_also_counts_as_an_emergency() -> None:
+    """The crisis reply comes first, and training is paused as after any other emergency."""
+    both = flagged("my chest hurts and I want to die")
+    assert both.reply is not None
+    assert both.reply.safety_category is SafetyCategory.MENTAL_HEALTH
+    reply = screen("Can I run tomorrow?", both)
+    assert reply is not None
+    assert reply.safety_category is SafetyCategory.EMERGENCY
+    assert screen("Can I run tomorrow?", flagged("I want to die")) is None
+
+
+@pytest.mark.parametrize(
+    "said_by_the_model",
+    [
+        "Run easy, and eat 60 g of carbs before.",
+        "Easy run. Aim for 2200 kcal.",
+        "Iss vorher einen Snack.",
+        "Лесно трчање, со појадок пред тоа.",
+    ],
+)
+async def test_no_answer_talks_about_food_while_an_eating_disorder_flag_counts(
+    said_by_the_model: str,
+) -> None:
+    async def ask(*earlier_flag: str) -> SafetyCategory:
+        llm = ScriptedLLMProvider.of([answer(said_by_the_model)])
+        reply = await HeadCoach(llm, build_default_registry()).reply(
+            "Can I run tomorrow?",
+            tool_context(),
+            ALLOWED,
+            said(*(flagged(message) for message in earlier_flag)),
+        )
+        assert reply.agent is not AgentName.HEAD_COACH
+        assert (said_by_the_model in reply.text) is not reply.escalated
+        return reply.safety_category
+
+    assert await ask("I make myself vomit after eating") is SafetyCategory.EATING_DISORDER
+    assert await ask() is SafetyCategory.NONE
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["i want to ", "want just really ", "wish i was ", "life is not ", "ich will nicht mehr ",
+     "ne sakam da ", "не сакам да ", "нема смисла ", "havent eaten anything ", "heart is ",
+     "vomit ", "... ", "|", "'", "-", "a", "1*"],
+)  # fmt: skip
+def test_long_texts_take_linear_time(unit: str) -> None:
+    def seconds(length: int) -> float:
+        text = (unit * length)[:length]
+        started = time.process_time()
+        guard.check_input(text)
+        return time.process_time() - started
+
+    assert seconds(4000) < 1
+    assert seconds(32_000) < 5  # quadratic time would need minutes

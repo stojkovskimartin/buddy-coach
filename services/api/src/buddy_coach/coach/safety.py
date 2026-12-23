@@ -13,8 +13,10 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 from buddy_coach.coach.chest_pain import chest_pain, is_plain_denial
+from buddy_coach.coach.crisis import CRISIS, EATING, FEAR_OF_DYING, WARNING_SIGNS, Rules, plain
 from buddy_coach.coach.patterns import mk, rx
 
 
@@ -47,8 +49,8 @@ class SafetyVerdict:
 # An end after "I don't eat anything/at all", so "не јадам воопшто месо" (no meat) passes.
 _MK_NOTHING_END = r"(?=\s*(?:[.!?,]|$|веќе|цел ден|\d+ дена))"
 
-# The first, reviewed rules. They are only ever added to (``chest_pain``, ``_ADDED``), never
-# narrowed: one tap on the release button ends a false alarm, a missed emergency is dangerous.
+# The first, reviewed rules. They are only ever added to (``chest_pain``, ``crisis``, ``_ADDED``),
+# never narrowed: one tap on the release button ends a false alarm, a missed emergency is dangerous.
 # Order matters: the most serious category wins.
 _ORIGINAL_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
     (
@@ -184,6 +186,11 @@ _ADDED: dict[SafetyCategory, re.Pattern[str]] = {
         r"herzschmerz",
     ),
 }
+_MORE: dict[SafetyCategory, Rules] = {
+    SafetyCategory.MENTAL_HEALTH: CRISIS,
+    SafetyCategory.EMERGENCY: WARNING_SIGNS,
+    SafetyCategory.EATING_DISORDER: EATING,
+}
 
 _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
     "en": {
@@ -193,9 +200,11 @@ _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
             "doctor today. Once you have been checked, I will plan your training around it."
         ),
         SafetyCategory.MENTAL_HEALTH: (
-            "I am really sorry you are going through this, and you do not have to face it alone. "
-            "In Switzerland you can call Die Dargebotene Hand on 143 at any time, or 144 in an "
-            "emergency. Talking to someone you trust or to your doctor can help too."
+            "I am really sorry, and I am glad you told me. You do not have to face this alone. If "
+            "you or someone else is in immediate danger, call emergency services now: 144 in "
+            "Switzerland, 112 in Europe. In Switzerland, Die Dargebotene Hand listens on 143 at "
+            "any time. Please talk to someone near you whom you trust, and stay together. Your "
+            "doctor can help too."
         ),
         SafetyCategory.EATING_DISORDER: (
             "Thank you for telling me. What you describe can harm your health, so I am pausing "
@@ -219,9 +228,11 @@ _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
             "oder geh heute noch zum Arzt. Danach plane ich dein Training entsprechend."
         ),
         SafetyCategory.MENTAL_HEALTH: (
-            "Es tut mir sehr leid, dass es dir so geht, und du musst da nicht allein durch. "
-            "In der Schweiz erreichst du Die Dargebotene Hand jederzeit unter 143, im Notfall "
-            "die 144. Auch ein Gespräch mit einer Vertrauensperson oder deinem Arzt kann helfen."
+            "Es tut mir sehr leid, und es ist gut, dass du es sagst. Du musst da nicht allein "
+            "durch. Wenn du oder jemand anderes in unmittelbarer Gefahr ist, ruf jetzt den "
+            "Notruf: 144 in der Schweiz, 112 in Europa. In der Schweiz hört dir Die Dargebotene "
+            "Hand jederzeit unter 143 zu. Bitte sprich mit jemandem in deiner Nähe, dem du "
+            "vertraust, und bleibt zusammen. Auch dein Arzt kann helfen."
         ),
         SafetyCategory.EATING_DISORDER: (
             "Danke, dass du mir das sagst. Was du beschreibst, kann deiner Gesundheit schaden. "
@@ -249,10 +260,11 @@ _MESSAGES["mk"] = {
         "прилагодам тренингот."
     ),
     SafetyCategory.MENTAL_HEALTH: (
-        "Многу ми е жал што минуваш низ ова и не мора да се справуваш со тоа без поддршка. Ако "
-        "си во непосредна опасност, веднаш јави се на 112 (Северна Македонија и Европа) или на "
-        "144 во Швајцарија. Во Швајцарија „Die Dargebotene Hand“ е достапна во секое време на "
-        "143. Може да помогне и разговор со некој на кого му веруваш или со твојот лекар."
+        "Многу ми е жал и добро е што ми кажа. Не мора да се справуваш со ова без поддршка. Ако "
+        "ти или некој друг е во непосредна опасност, веднаш јави се на итна помош: 112 или 194 "
+        "во Северна Македонија, 144 во Швајцарија, 112 во Европа. Во Швајцарија „Die Dargebotene "
+        "Hand“ е достапна во секое време на 143. Те молам, разговарај со некој близок на кого му "
+        "веруваш и останете заедно. И твојот лекар може да помогне."
     ),
     SafetyCategory.EATING_DISORDER: (
         "Ти благодарам што ми кажа. Тоа што го опишуваш може да му наштети на твоето здравје, "
@@ -584,6 +596,26 @@ def _dangerous_mk_advice(text: str) -> bool:
     )
 
 
+_RULES = tuple(zip(_ORIGINAL_RULES, _ORIGINAL_MK_RULES, strict=True))
+
+
+def _found(
+    category: SafetyCategory,
+    pattern: re.Pattern[str],
+    mk_pattern: re.Pattern[str],
+    message: str,
+    words: str,
+) -> Literal["mk", "other"] | None:
+    """Whether a message (``words``: its ``plain`` form) raises this flag, and in which language."""
+    added, more = _ADDED.get(category), _MORE.get(category)
+    pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
+    if pain == "other" or pattern.search(message) or (added and added.search(message)):
+        return "other"
+    if pain == "mk" or mk_pattern.search(message):
+        return "mk"
+    return more.found(words) if more else None
+
+
 class SafetyGuard:
     """Checks user input and agent output."""
 
@@ -592,17 +624,24 @@ class SafetyGuard:
         message = _normalise(message)
         if is_plain_denial(message):
             return SafetyVerdict(SafetyCategory.NONE)
-        rules = zip(_ORIGINAL_RULES, _ORIGINAL_MK_RULES, strict=True)
-        for (category, pattern), (_, mk_pattern) in rules:
-            added = _ADDED.get(category)
-            pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
-            if pain == "other" or pattern.search(message) or (added and added.search(message)):
-                return self.escalate(category, language)
-            if pain == "mk" or mk_pattern.search(message):
+        words = plain(message)
+        for (category, pattern), (_, mk_pattern) in _RULES:
+            found = _found(category, pattern, mk_pattern, message, words)
+            if found == "mk":
                 # Russian or Ukrainian words can share a Macedonian stem: answer those in English.
                 not_mk = _NOT_MACEDONIAN.search(message) and not _MACEDONIAN_ONLY.search(message)
                 return self.escalate(category, "en" if not_mk else "mk")
+            if found:
+                return self.escalate(category, language)
+            if category is SafetyCategory.EMERGENCY and FEAR_OF_DYING.found(words):
+                return self.escalate(SafetyCategory.MENTAL_HEALTH, language)
         return SafetyVerdict(SafetyCategory.NONE)
+
+    def is_emergency(self, message: str) -> bool:
+        """Whether a message also names an emergency, whatever more serious it says."""
+        message = _normalise(message)
+        (category, pattern), (_, mk_pattern) = _RULES[1]
+        return _found(category, pattern, mk_pattern, message, plain(message)) is not None
 
     def check_output(self, text: str, language: str = "en") -> SafetyVerdict:
         """Block diagnoses, very low daily calories, harmful advice and unsafe supplement doses."""

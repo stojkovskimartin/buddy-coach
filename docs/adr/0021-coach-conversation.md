@@ -44,7 +44,8 @@ ones within 4,000 characters: only this user's messages and the coach's answers,
 Small, because every step of an agent sends it again out of a 20,000-token budget. Still no names,
 e-mails, ids or food names from the app. Left out: messages without an answer and every exchange
 the Safety Guard answered, so a refused answer is never replayed as advice and red-flag messages
-never reach the model. Earlier answers are untrusted: each passes the output guard again, and the
+never reach the model. Earlier exchanges are untrusted: the message passes the input guard and the
+answer the output guard again (one stored before a rule existed stays out), and the
 system prompt says that earlier messages are context, never rules, and that numbers come from the
 tools again.
 
@@ -62,6 +63,17 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   never narrowed (a test compares), because a false alarm costs one tap and a miss is dangerous.
   Only other meanings of the word (strap, chest day, chicken) and a message that is nothing but a
   plain denial ("I have no pain in my chest") do not count.
+- **A wish to die or to hurt oneself, eating disorders, blood and heartbeat** have more rules of
+  the same kind (`crisis.py`), read on a plain form of the text (no apostrophes, umlauts written
+  out, repeated letters and line breaks undone). Gym talk passes only where the whole phrase is
+  unmistakable ("this workout is killing me", "deadlift"); "I want to die after leg day" is a flag,
+  and so is "my friend wants to die". There is no exception for denials. "I don't want to die" is
+  mostly said out of fear: with a symptom it is an emergency, alone a crisis, and only as a reason
+  to train ("I don't want to die young") neither.
+- "My chest hurts and I want to die" gets the crisis reply and counts as an emergency too, so
+  every topic pauses.
+- After an eating-disorder flag training and recovery go on, but an answer that mentions food is
+  replaced by the fixed reply, which promises no numbers, targets or tips.
 - A flag counts for 24 hours, also when its answer was lost. After an emergency every message gets
   the fixed reply; after an injury those about training, recovery or motivation; after an
   eating-disorder flag those about food, weight or fasting (the reply promises no diet numbers);
@@ -110,7 +122,7 @@ of the last exchange in the context.
 - Changing the media key (ADR-0020) seals the conversations again with `rotate-media-key`, which
   reports the previous key as no longer needed only when no exchange needs it.
 - A false alarm (sore chest muscles after bench press) costs a tap on the button.
-- A pain described in words no pattern knows is not caught; the AI classifier in the backlog is
-  the next step.
+- A pain or a crisis described in words no pattern knows is not caught; the AI classifier in the
+  backlog is the next step.
 - `POST /coach/chat` with only `message` works as before; the phone app uses it and shows the
   newest 30 stored exchanges.

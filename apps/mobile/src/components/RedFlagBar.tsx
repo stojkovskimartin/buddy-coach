@@ -13,7 +13,8 @@ export function needsDoctor(flag: RedFlag): boolean {
 }
 
 /** Says that the coach pauses because of a red flag, with the button to go on, like the web's.
- * An emergency always shows the numbers to call, and its button asks once more. */
+ * An emergency and a crisis always show the numbers to call, and an emergency's button asks once
+ * more. */
 export function RedFlagBar({
   flag,
   release,
@@ -48,6 +49,7 @@ export function RedFlagBar({
         {confirming ? t.coach.releaseConfirm : doctor ? t.coach.pausedDoctor : t.coach.pausedOther}
       </Text>
       {emergency && <Text style={styles.numbers}>{t.coach.emergencyNumbers}</Text>}
+      {flag.safety_category === "mental_health" && <Text style={styles.numbers}>{t.coach.crisisNumbers}</Text>}
       <ErrorBanner message={error} />
       {confirming ? (
         <>

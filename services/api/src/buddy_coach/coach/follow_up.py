@@ -35,6 +35,15 @@ _WEIGHT_WORDS = re.compile(
     r"|пост(?:ам|и|ење\w*)|глад\w*|полесн\w*|слаб\w*|ослаб\w*|празен стомак|кила|килограм\w*|кг)\b",
     re.IGNORECASE,
 )
+# Whatever an answer says about eating, in the languages the coach answers in.
+_FOOD = re.compile(
+    r"\b(?:kcal|kj|calor\w*|eat(?:s|ing|en)?|ate|foods?|meals?|diet\w*|snack\w*|protein\w*|carb\w*"
+    r"|fuel\w*|nutrition\w*|breakfast|lunch|dinner|hungry|hunger|deficit|fast(?:ed|ing)"
+    r"|kalori\w*|essen|isst?|mahlzeit\w*|eiwei\w*|kohlenhydrat\w*|ernähr\w*|diät\w*|frühstück\w*"
+    r"|\w*defizit|ккал|калори\w*|јад\w*|хран\w*|исхран\w*|оброк\w*|диет\w*|ужин\w*|појадок\w*"
+    r"|ручек\w*|вечера|протеин\w*|јаглехидрат\w*|дефицит\w*)\b",
+    re.IGNORECASE,
+)
 # The whole message is about somebody else ("My mother fainted yesterday."): answered, but no
 # flag on this user. Anything more in the message ("..., can I run?") keeps the flag.
 _SOMEONE_ELSE = re.compile(
@@ -65,11 +74,16 @@ def flag_of(turn: Turn, guard: SafetyGuard) -> SafetyCategory:
 def flags_in_force(
     conversation: Conversation, guard: SafetyGuard
 ) -> list[tuple[SafetyCategory, Turn]]:
-    """The flags of the last day, the most serious first, each with its newest exchange."""
+    """The flags of the last day, the most serious first, each with its newest exchange. "My chest
+    hurts and I want to die" gets the crisis reply, but counts as an emergency too: that one pauses
+    every topic."""
     newest: dict[SafetyCategory, Turn] = {}
     for turn in conversation.turns:  # oldest first, so a later one replaces an earlier one
         if turn.asked_at > conversation.now - FLAG_AGE:
-            newest[flag_of(turn, guard)] = turn
+            category = flag_of(turn, guard)
+            newest[category] = turn
+            if category is SafetyCategory.MENTAL_HEALTH and guard.is_emergency(turn.message):
+                newest[SafetyCategory.EMERGENCY] = turn
     return [(category, newest[category]) for category in _BLOCKED if category in newest]
 
 
@@ -84,3 +98,12 @@ def blocking_flag(
         if topics & _BLOCKED[category]:
             return category
     return SafetyCategory.NONE
+
+
+def breaks_food_pause(answer: str, conversation: Conversation, guard: SafetyGuard) -> bool:
+    """Whether an answer talks about food while an eating-disorder flag is in force. Training and
+    recovery go on then, but the reply to the flag promised no targets, numbers or tips."""
+    return bool(_FOOD.search(answer)) and any(
+        category is SafetyCategory.EATING_DISORDER
+        for category, _ in flags_in_force(conversation, guard)
+    )

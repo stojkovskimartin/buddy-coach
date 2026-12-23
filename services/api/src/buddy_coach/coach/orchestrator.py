@@ -16,7 +16,7 @@ from buddy_coach.coach.domain import (
     Turn,
     context_turns,
 )
-from buddy_coach.coach.follow_up import blocking_flag, stays_in_force
+from buddy_coach.coach.follow_up import blocking_flag, breaks_food_pause, stays_in_force
 from buddy_coach.coach.llm import LLMError, LLMProvider, Message
 from buddy_coach.coach.routing import IntentRouter
 from buddy_coach.coach.safety import (
@@ -158,6 +158,8 @@ class HeadCoach:
 
         text = result.text[:MAX_REPLY_CHARS]
         output_verdict = self._guard.check_output(text, language)
+        if breaks_food_pause(text, earlier, self._guard):
+            output_verdict = self._guard.escalate_again(SafetyCategory.EATING_DISORDER, language)
         logger.info(
             "coach_reply",
             extra={
@@ -186,12 +188,14 @@ class HeadCoach:
         )
 
     def _replayable(self, earlier: Conversation, language: str) -> list[Turn]:
-        """The earlier exchanges the model may see. Stored answers are untrusted input: each one
-        passes the output guard again, so an answer stored before a rule existed stays out."""
+        """The earlier exchanges the model may see. Both sides pass the guard again, so a message
+        or an answer stored before a rule existed stays out."""
         return [
             turn
             for turn in context_turns(earlier)
-            if turn.reply and self._guard.check_output(turn.reply.text, language).allowed
+            if turn.reply
+            and self._guard.check_input(turn.message).allowed
+            and self._guard.check_output(turn.reply.text, language).allowed
         ]
 
 

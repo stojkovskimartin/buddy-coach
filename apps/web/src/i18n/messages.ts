@@ -469,6 +469,8 @@ const en = {
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
     emergencyNumbers: "In an emergency call 144 (Switzerland) or 112 (Europe).",
+    crisisNumbers:
+      "In immediate danger call 144 (Switzerland) or 112 (Europe). To talk to someone at any time: 143 (Switzerland).",
     released: "The coach continues.",
     clear: "Delete the conversation",
     clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
@@ -1283,6 +1285,9 @@ const mk: Messages = {
     releaseYes: "Да, ме прегледа лекар",
     emergencyNumbers:
       "Во итен случај јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија).",
+    crisisNumbers:
+      "Во непосредна опасност јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија). " +
+      "За разговор во секое време: 143 (Швајцарија).",
     released: "Тренерот продолжува.",
     clear: "Избриши го разговорот",
     clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",

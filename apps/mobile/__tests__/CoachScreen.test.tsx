@@ -192,6 +192,15 @@ describe("CoachScreen", () => {
     expect(announce).toHaveBeenCalledWith("The coach continues.");
   });
 
+  it("shows the numbers to call after a crisis", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "mental_health" };
+    await openCoach(
+      fakeApi({ coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag }) }),
+    );
+    expect(await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "This is sorted – continue" })).toBeTruthy();
+  });
+
   it("shows the button after a message that raises a flag", async () => {
     const flag = { turn_id: "turn-1", safety_category: "eating_disorder" as const };
     const api = await openCoach(

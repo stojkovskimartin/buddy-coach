@@ -9,8 +9,8 @@ export function needsDoctor(flag: RedFlag): boolean {
 }
 
 /** Says that the coach pauses because of a red flag, with the button to go on: the only way to
- * release it (besides a day's wait or deleting the conversation). An emergency always shows the
- * numbers to call, and its button asks once more. */
+ * release it (besides a day's wait or deleting the conversation). An emergency and a crisis always
+ * show the numbers to call, and an emergency's button asks once more. */
 export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Promise<void> }) {
   const { t } = useI18n();
   const [step, setStep] = useState<"idle" | "confirm" | "busy">("idle");
@@ -42,6 +42,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
           {step === "confirm" ? t.coach.releaseConfirm : doctor ? t.coach.pausedDoctor : t.coach.pausedOther}
         </p>
         {emergency && <p className="numbers">{t.coach.emergencyNumbers}</p>}
+        {flag.safety_category === "mental_health" && <p className="numbers">{t.coach.crisisNumbers}</p>}
       </div>
       {error && (
         <p role="alert" className="error">

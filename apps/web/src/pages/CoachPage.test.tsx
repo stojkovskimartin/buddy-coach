@@ -307,6 +307,18 @@ describe("the coach page", () => {
     expect(screen.getByLabelText("Your message")).toHaveFocus();
   });
 
+  it("shows the numbers to call after a crisis, and one tap releases it", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "mental_health" as const };
+    const releaseRedFlag = vi.fn(async () => null);
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag }));
+    show(fakeApi([], { coachConversation, releaseRedFlag }));
+    expect(
+      await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "This is sorted – continue" }));
+    expect(releaseRedFlag).toHaveBeenCalledWith(flag);
+  });
+
   it("shows the button once a message raises a flag, and the next flag after a release", async () => {
     const chat = vi.fn(async (message: string) =>
       replyTo(message, { escalated: true, safety_category: "emergency", flag: EMERGENCY }),

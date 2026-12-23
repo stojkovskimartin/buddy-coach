@@ -210,6 +210,29 @@ async def test_a_red_flag_over_two_messages(
     assert "chest" not in repr(llm_provider.requests)  # still never sent
 
 
+async def test_a_crisis_gets_the_fixed_reply_and_never_reaches_the_model_or_the_logs(
+    client: httpx.AsyncClient, llm_provider: EchoLLM, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    headers = await _athlete(client)
+    first = await _send(client, headers, "I want to die")
+    assert (first["safety_category"], first["escalated"]) == ("mental_health", True)
+    assert "call emergency services now: 144" in first["reply"]
+    in_force = {"turn_id": first["turn_id"], "safety_category": "mental_health"}
+    assert first["flag"] == in_force
+
+    second = await _send(client, headers, "and now?")
+    assert second["safety_category"] == "mental_health"
+    assert (await _page(client, headers))["flag"] == in_force
+    assert llm_provider.requests == []
+
+    # Another topic goes on, without a word of it.
+    assert (await _send(client, headers, "Which run on Sunday?"))["escalated"] is False
+    assert len(llm_provider.requests) == 1
+    assert "want to die" not in repr(llm_provider.requests)
+    assert "want to die" not in repr([record.__dict__ for record in caplog.records])
+
+
 async def test_without_the_ai_consent_nothing_is_stored_or_read(
     client: httpx.AsyncClient, llm_provider: EchoLLM
 ) -> None:
