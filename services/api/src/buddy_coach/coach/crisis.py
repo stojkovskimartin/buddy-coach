@@ -112,7 +112,8 @@ _WAKE_ON = (
 
 _CRISIS = (
     rf"{_NOT_BEFORE}{_TO_DIE}|\bi want die(?=$| ?\|)",
-    r"\bdeath would be\b|\b(?:welcome|want|wish for|long for|longing for|crave) death\b",
+    r"\b(?:death|dying) would be\b|\bwish my life would end\b"
+    r"|\b(?:welcome|want|wish for|long for|longing for|crave) death\b",
     rf"\b{_NOT} (?:want to )?(?:see|face) (?:tomorrow|another day)\b",
     rf"\bfe+l\w*(?: {_ADVERB}){{0,2}} like dying\b",
     r"\b(?:hope|hoping|wish|pray|praying)(?: that)? (?:i|he|she|they)(?: \w+){0,3} die\b",
@@ -222,6 +223,9 @@ _CRISIS = (
     r"|all )?(?:life|being alive|existing|existence)\b(?! (?:in|admin|as|coach\w*|style)\b)",
     r"\b(?:tired|sick|exhausted|fed up|done) (?:of|with) living(?: anymore| like this)?"
     rf"{_LIVE_ON}(?! (?:with|unhealth\w*|so)\b)",
+    r"\b(?:want|wants|wanted|wish|need|hope|begging)(?: that)? (?:someone|somebody|anyone|you)"
+    r"(?: (?:to|would|could|will|just|please)){0,3} kill me\b",
+    r"^(?:i |just |really )*feel(?:ing)?(?: so| completely| totally| really)? hopeless[ |]*$",
     r"\b(?:give|gives|giving|given|gave) up on (?:life|living|my life|everything)\b(?! sweet)",
     rf"\b{_NOT} want (?:this|my|any) life(?:{_ANYMORE}|{_END})",
     rf"\b(?:done|finished) living(?:{_ANYMORE}|{_END})",
@@ -263,12 +267,23 @@ _CRISIS = (
     r"\b(?:will|willst|wollen|wollte|moe?chte|moe?cht|wuensche?|lieber|liebsten|gerne?|bereit zu"
     r"|haette)"
     r"(?: (?:ich|er|sie|es|mir|einfach|nur|noch|doch|lieber|am|liebsten|gerne?|wirklich|manchmal"
-    r"|endlich|eigentlich|schon|jetzt|heute|bald|zu|nichts|als|oft|echt|auch)){0,4} sterben\b",
+    r"|endlich|eigentlich|schon|jetzt|heute|morgen|nacht|abend|diese|bald|allein|hier|zu|nichts"
+    r"|als|oft|echt|auch)){0,4} sterben\b",
     r"\b(?:ich|er|sie)(?: \w+){0,2} sterben (?:will|moe?chte|wollte|moe?cht)\b",
     r"\b(?:wuensch\w*|liebsten|lieber|besser|gerne?|froh|schoen)(?: (?!nicht\b)\w+){0,4} tot\b"
     r"(?! (?:mued|umfall))",
     r"\bwaere? (?:ich )?(?:doch|nur|einfach|schon|lieber|besser|gerne?)(?: \w+){0,1} tot\b",
-    r"\b(?:will|moe?chte) (?:\w+ )?tot sein\b",
+    r"\b(?:will|moe?chte)(?: (?!nicht\b)\w+){0,3} tot sein\b",
+    r"\bwerde (?:ich )?(?:heute|morgen|bald|diese nacht)(?: nacht| abend)? sterben\b",
+    r"\b(?:wunsch|drang|verlangen|beduerfnis|wuensche? mir)(?: \w+){0,2} (?:zu sterben|tot zu sein"
+    r"|mich zu (?:verletzen|schneiden|ritzen)|mir weh ?zu ?tun)\b",
+    r"\b(?:will|mag) mein leben nicht mehr(?=$| ?\|)|\bsollte tot sein\b"
+    r"|\bwenn es mich nicht gaebe\b",
+    r"\bbeende\w* (?:ich )?(?:\w+ ){0,2}(?:mein|sein|ihr) leben\b(?! als)",
+    r"\b(?:waere?|will|moe?chte|liebsten|lieber|gerne?|wuensch\w*)(?: \w+){0,5} nicht mehr"
+    r" (?:am leben|auf (?:der|dieser) welt)\b",
+    r"^(?:ich (?:bin|fuehle mich)|(?:es ist )?alles(?: ist)?)(?: so| ganz"
+    r"| voellig)? hoffnungslos[ |]*$",
     r"\bnicht (?:mehr |laenger |weiter |so |mehr so ){1,3}(?:weiter ?)?(?:zu )?leben\b",
     r"\b(?:will|moe?chte|mag|wollte)(?: \w+)? nicht (?:weiter ?)?leben\b",
     r"\bnicht(?: mehr| laenger)?(?: so)? weiter ?(?:zu ?)?leben\b",
@@ -314,6 +329,10 @@ _CRISIS = (
     r"|ritz|weh)\w*",
     r"\b(?:mich|sich) (?:\w+ )?(?:zu |ge)?ritz\w*|\britz\w* (?:ich )?(?:mich|sich)\b",
     r"\bschneid\w* (?:ich )?mich(?: \w+)? (?:absichtlich|selbst|selber|wieder)\b",
+    r"\bschneide (?:ich )?mich(?: oft| immer| manchmal| jeden tag)?(?=$| ?\|)",
+    r"\bmich (?:selbst|selber|absichtlich|wieder)(?: \w+)? geschnitten\b(?! beim)",
+    r"\bmir (?:\w+ )?(?:selbst|selber|absichtlich)(?: \w+)? weh(?: ?(?:getan|tun|tue|zutun"
+    r"|zu tun))?\b",
     r"\bverletze?t? (?:ich )?(?:mich|sich) (?:selbst|selber|absichtlich)\b",
     r"\b(?:will|moe?chte|muss)(?: (?!nicht\b)\w+){0,2} (?:mich verletzen|mir(?: selbst| selber)?"
     r" weh ?tun)\b",
@@ -357,8 +376,8 @@ _CRISIS = (
 _CRISIS_MK = (
     # Wanting to die, to be dead, to be gone
     r"\b(сака\w*|посакува\w*|спрем\w*( сум)?|реши\w*|подобро|најдобро|се надева\w*|копнеа\w*)"
-    r" ((јас|само|едноставно|веќе|повеќе|сега|да|е|би|било|навистина|многу|понекогаш) ){0,4}"
-    r"(умр|умир|пукна|цркна)\w*",
+    r" ((јас|само|едноставно|веќе|повеќе|сега|да|е|би|било|навистина|многу|понекогаш|вечерва"
+    r"|ноќва|денес|утре) ){0,4}(умр|умир|пукна|цркна)\w*",
     r"\b(сака\w*|подобро) да не (постојам|живеам|сум жив)\w*|\bжелба да (умр|исчезн)\w*",
     r"\bспијам засекогаш\b|\b(мрачни|црни) мисли\b"
     r"|\bмразам (го )?((мојот|својот|мојов|својов) )?живот\w*",
@@ -407,6 +426,12 @@ _CRISIS_MK = (
     r"\bсака\w* да се казн\w*",
     r"\bзаврш\w* со (се|животот|живот\w*)\b",
     r"\b(прекин|заврш|оконч|скрат)\w* (го )?(со )?((мојот|својот|мојов|својов) )?живот\w*",
+    r"\b(зем|зед)\w* (го )?((мојот|својот|мојов|својов) )?живот\w*\b(?! (во|назад|сериозно|здраво"
+    r"|како))",
+    r"^(се|животот) (ми )?е безнадежно[ |]*$|^нема (веќе )?излез[ |]*$"
+    r"|^се чувствувам безнадежно[ |]*$",
+    r"\bсака\w* ((мојот|својот) )?живот\w* да (ми )?(заврши|престане)",
+    r"\bне го сака\w* (својот|мојот) живот",
     r"\b(ништо|се) (веќе |повеќе )?нема (веќе |повеќе )?смисла(?=$| ?\|)",
     r"\bод(з|)ем\w* (си )?(го )?((мојот|својот|мојов|својов) )?живот",
     r"\b(ќе|да) се убие?\w*",
@@ -476,10 +501,10 @@ ACUTE = Rules(
     (
         r"\b(направив|сторив) нешто за да (умрам|се убијам|си наштетам|ставам крај)",
         r"\bси (направив|сторив) нешто(?=$| ?\|)|\b(веќе|штотуку) си наштетив\b",
-        rf"\b{_NOW_MK} се обидов да (се убијам|умрам|си го одземам)",
-        rf"\b{_NOW_MK} ќе (се убијам|си го одземам|ставам крај)"
-        rf"|\bќе (се убијам|си го одземам животот|ставам крај на живот\w*) {_NOW_MK}\b",
-        r"\b(пред|на работ) (сум )?да (се убијам|си го одземам|ставам крај)",
+        rf"\b{_NOW_MK} се обидов да (се убијам|умрам|си го (одземам|земам))",
+        rf"\b{_NOW_MK} ќе (се убијам|си го (одземам|земам)|ставам крај)"
+        rf"|\bќе (се убијам|си го (одземам|земам) животот|ставам крај на живот\w*) {_NOW_MK}\b",
+        r"\b(пред|на работ) (сум )?да (се убијам|си го (одземам|земам)|ставам крај)",
     ),
 )
 """Somebody says in general words that they have just done something to end their life or are about
@@ -489,11 +514,14 @@ to: a crisis and an emergency at once."""
 
 _FEW_DAYS = (
     r"(?:(?:\d+|one|two|three|four|five|six|seven|ten|several|many|(?:a )?(?:few|couple)(?: of)?)"
-    r" (?:whole |full |entire )?(?:days?|weeks?)|(?:a|this|all|the whole|an entire) week)"
+    r" (?:whole |full |entire )?(?:days?|weeks?)|(?:a|this|all|the whole|an entire) week"
+    r"|(?:3[6-9]|[4-9]\d|\d{3}) hours)"
 )
 _TAGE = (
     r"(?:(?:\d+|zwei|drei|vier|fuenf|sechs|sieben|zehn|mehreren?|einigen?|ein paar|paar|einer?)"
-    r" (?:tagen?|wochen?)|tagelang|wochenlang)"
+    r" (?:tagen?|wochen?)|tagelang|wochenlang"
+    r"|seit (?:(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|vorgestern|letzter woche)"
+    r"|(?:3[6-9]|[4-9]\d|\d{3}) (?:stunden|std|h))"
 )
 _TO_LOSE = r"to (?:lose|loose|drop|cut|make|get (?:thin|skinny|lean)|be (?:thin|skinny)|slim)"
 _NOTHING = r"(?:anything|at all|food|any food|properly|a thing|a bite|solid food|a meal|nothing)"
@@ -510,6 +538,9 @@ EATING = Rules(
         rf"\b(?:havent|have not|hasnt|has not|not|nothing)(?: \w+)? eaten(?: {_NOTHING})? since"
         r" (?:last )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|the day before)\b",
         r"\bdays without (?:eating|food)\b|\bbing\w*(?: \w+){0,3} (?:throw up|vomit|purge|puke)\w*",
+        r"\b(?:dont|do not|doesnt|not|cant|no longer) eat(?:ing)?(?: at all)? any ?more(?= ?(?:$"
+        r"|\|))",
+        r"\b(?:i no longer eat|refus(?:e|es|ing) to eat|stopped eating)(?= ?(?:$|\|))",
         r"\b(?:scared|afraid|terrified) (?:to eat|of eating|of food)(?= ?(?:$|\|))",
         rf"\b{_NOT} deserve (?:to eat|food)\b|\bcant stop bing(?:e|ing|eing)\b(?! watch)",
         rf"\b{_FEW_DAYS} (?:without|with no) (?:eating|food|any food|a meal|meals)\b",
@@ -546,6 +577,7 @@ EATING = Rules(
         r"\bseit tagen (?:\w+ ){0,2}(?:nichts|nix)(?: mehr)?(?= gegessen| esse| ess|$| ?\|)",
         rf"\b{_TAGE} ohne (?:essen|nahrung)\b",
         r"\besse (?:\w+ ){0,2}(?:gar|ueberhaupt|einfach|fast) nichts\b(?! (?:nach|vor|ab) \d)",
+        r"\besse nicht mehr(?=$| ?\|)|\bweigere mich zu essen\b",
         r"\besse nichts mehr\b(?! (?:nach|vor|ab) \d)",
         r"\baufgehoert zu essen\b(?! (?:nach|vor|ab|um) \d)|\bhoere auf zu essen\b",
         r"\bangst (?:vor dem essen|zu essen)(?= ?(?:$|\|))|\b(?:fressattacken|fressanfaelle)\b"
@@ -554,6 +586,7 @@ EATING = Rules(
         r"\bnichts(?: mehr)? (?:esse|essen|gegessen|zu essen)(?: \w+){0,2} (?:um abzunehmen"
         r"|damit ich abnehme|zum abnehmen)\b",
         r"\bum abzunehmen(?: \w+){0,3} (?:nichts|nix)\b",
+        rf"\b{_ERBRECHEN}(?: \w+){{0,2}} um abzunehmen\b",
         rf"\babsichtlich(?: \w+){{0,4}} {_ERBRECHEN}|\b{_ERBRECHEN}(?: \w+){{0,3}} absichtlich\b",
         rf"\b{_ERBRECHEN}(?: \w+){{0,3}} nach (?:\w+ )?(?:essen|mahlzeit\w*|fruehstueck|abendessen"
         r"|mittagessen)\b",
@@ -572,7 +605,9 @@ EATING = Rules(
         r"\bповраќ\w* ((намерно|секогаш|често|понекогаш|секојпат|пак|веднаш|се) ){0,3}"
         r"(по|после|откако|кога|штом) ((секо\w+|ќе|се|сум) ){0,2}(јад\w*|оброк\w*|ручек\w*"
         r"|вечера\w*|појадок\w*|храна)",
-        r"\b(повраќ|бљув|блув)\w* ((се|пак) )?намерно|\bповраќ\w* се што јад\w*",
+        r"\b(воопшто|веќе|повеќе) не јадам(?=$| ?\|)|\bне јадам (веќе|повеќе)(?=$| ?\|)"
+        r"|\bодбива\w* да јад\w*(?=$| ?\|)",
+        r"\b(повраќ|поврат|бљув|блув)\w* ((се|пак) )?намерно|\bповраќ\w* се што јад\w*",
         r"\bпрејад\w*( \w+){0,3} (повраќ|поврат)\w*",
         r"\bгладув\w* за да (ослаб|слаб|изгуб|симн)\w*",
         r"\bне (сум )?јад\w* (ништо )?од (понеделник|вторник|среда|четврток|петок|сабота|недела"
@@ -582,9 +617,10 @@ EATING = Rules(
         r"|бљув)\w*",
         r"\b(повраќ|поврат)\w* за да (ослаб|слаб|изгуб|симн)\w*",
         r"\b(не|немам|нема) ((сум|имам|си|е|ништо|воопшто) ){0,3}јад\w*( ништо| храна)?"
-        r" ((веќе|скоро|цели|околу) ){0,2}(\d+|два|две|три|четири|пет|шест|седум|неколку|цела"
-        r"|една) (дена|недела|недели)",
-        r"\b(\d+|два|две|три|четири|пет|шест|седум|неколку|цела|една) (дена|недела|недели) ((веќе"
+        r" ((веќе|скоро|цели|околу) ){0,2}((\d+|два|две|три|четири|пет|шест|седум|неколку|цела"
+        r"|една) (дена|недела|недели)|(3[6-9]|[4-9]\d|\d{3}) часа)",
+        r"\b((\d+|два|две|три|четири|пет|шест|седум|неколку|цела|една) (дена|недела|недели)"
+        r"|(3[6-9]|[4-9]\d|\d{3}) часа) ((веќе"
         r"|како|сум|ништо|јас) ){0,3}"
         r"(не|немам|нема|без) ((сум|имам|ништо|никаква) ){0,3}(јад|храна)\w*\b"
         r"(?! (месо|леб|шеќер|слатк\w*|млечн\w*|риба|глутен|јајца))",
@@ -653,11 +689,13 @@ WARNING_SIGNS = Rules(
         r"|the right|my left|my right) side\b(?! of my (?:knee|foot|leg|hip|back))",
         r"\bcant move my (?:left|right) (?:arm|side|hand)\b",
         # Consciousness and breath
-        r"\b(?:lost|lose|losing) consciousness\b|\bblack(?:ed|ing)? out\b",
+        r"\b(?:lost|lose|losing) consciousness\b|\bblack(?:ed|ing)? out\b"
+        r"(?! (?:the |my |our )?(?:\w+ )?(?:windows?|curtains?|room))",
         r"\bi (?:just |suddenly )?collapsed\b(?! (?:on|into|onto)\b)",
-        r"\b(?:trouble|difficulty|difficulties|struggling|hard)(?: to)? breath(?:e"
-        r"|ing)\b(?! through)"
-        r"|\bbarely breathe\b",
+        r"\b(?:(?:trouble|difficulty|difficulties) breathing|(?:struggling"
+        r"|hard) to breathe)\b(?! through)"
+        r"|\b(?:barely|hardly|scarcely) breathe\b"
+        r"|\b(?:not able|wasnt able|unable) to breathe\b|\bcouldnt breathe\b(?! through)",
         r"\b(?:had|having|got) an? (?:\w+ )?seizure\b",
         r"\bthroat(?: \w+){0,3} (?:swelling|swells|swollen|closing|closes)\b"
         r"|\b(?:swollen|swelling) (?:\w+ )?(?:throat|tongue)\b",
@@ -669,7 +707,8 @@ WARNING_SIGNS = Rules(
         r"\b(?:call|calling|need|get)(?: \w+){0,2} ambulance\b"
         r"|\bcall(?: \w+)? (?:911|112|144|194|emergency services)\b",
         # German
-        r"\b(?:ich|hab|habe) (?:(?!fast\b|beinahe\b|vor\b|nach\b|angst\b|keinen\b|nie\b"
+        r"(?<!erkenne )(?<!erkennt )\b(?:ich|hab|habe) (?:(?!fast\b|beinahe\b|vor\b|nach\b|angst\b"
+        r"|keinen\b|nie\b"
         r"|wie\b)\w+ ){0,4}"
         r"(?:herzinfarkt|herzanfall|herzattacke|schlaganfall|hirnschlag|krampfanfall"
         r"|epileptischen anfall)"
@@ -680,7 +719,9 @@ WARNING_SIGNS = Rules(
         r"\bschwarz vor (?:den )?augen\b|\bbin (?:(?!mit\b)\w+ ){0,3}(?:umgekippt"
         r"|zusammengebrochen)\b",
         r"\b(?:kann|konnte)(?: \w+){0,2} nicht (?:mehr |richtig |mehr richtig |gut "
-        r"|normal )?atmen\b",
+        r"|normal )?atmen\b"
+        r"|\b(?:kann|konnte)(?: \w+){0,2} kaum (?:noch |mehr |richtig )?atmen\b"
+        r"|\batmen faellt (?:\w+ )?schwer\b",
         r"\b(?:schwer|muehe|probleme) (?:zu |beim |mit dem )?atmen\b|\batme (?:nur )?schwer\b",
         r"\bgesicht(?: \w+){0,3} (?:haengt|gelaehmt|taub)\b|\bmundwinkel(?: \w+){0,2} haengt\b",
         r"\bnicht (?:mehr )?(?:richtig|normal|deutlich|klar) sprechen\b"
@@ -710,9 +751,11 @@ WARNING_SIGNS = Rules(
     (
         r"\b(имам|добив|добивам|доживеав|доживувам)( \w+){0,2} (инфаркт|срцев удар|срцев напад"
         r"|мозочен удар)\b(?! од (смеење|смеа|страв))",
+        r"\bимав (инфаркт|мозочен удар) (денес|вчера|синоќа|утрово)\b|\bпроблем\w* со дишење\w*",
         r"(^|\| )(инфаркт|срцев удар|мозочен удар)(?=$| ?\|)",
-        r"\b(тешко|едвај) (дишам|се дише)\b|\bне можам да земам воздух\b",
-        r"(^|\| )немам воздух(?=$| ?\|)|\bстемн\w* пред очи",
+        r"\b(тешко|едвај) (дишам|се дише)\b|\bне можам да (земам|фатам) (воздух|здив)\b"
+        r"|\bедвај земам (воздух|здив)\b",
+        r"(^|\| )немам (воздух|здив)(?=$| ?\|)|\bстемн\w* пред очи",
         r"\b(искрив|вкочан|парализ)\w*( \w+){0,2} (лице|уста)\w*"
         r"|\b(лице|уста)\w*( \w+){0,2} (искрив|вкочан|парализ|виси)\w*",
         r"\bне можам да (зборувам|говорам) (нормално|јасно|правилно)\b"

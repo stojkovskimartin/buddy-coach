@@ -325,6 +325,15 @@ _HOW_TO_GO_ON = {
         "под разговорот.",
     ),
 }
+# Instead of the emergency's reply when somebody has just done something to end their life.
+_CALL_NOW = {
+    "en": ("Please call 144 (Switzerland) or 112 (Europe) now, even if you feel all right."),
+    "de": ("Bitte ruf jetzt die 144 (Schweiz) oder 112 (Europa) an, auch wenn du dich gut fühlst."),
+    "mk": (
+        "Те молам, јави се веднаш на 112 или 194 (Северна Македонија) или на 144 (Швајцарија), "
+        "и ако се чувствуваш добро."
+    ),
+}
 _NEEDS_A_DOCTOR = {SafetyCategory.EMERGENCY, SafetyCategory.INJURY}
 
 _DIAGNOSIS = rx(
@@ -662,7 +671,9 @@ class SafetyGuard:
             language = "en" if not_mk else "mk"
         verdict = self.escalate(first, language)
         text = verdict.message
-        if SafetyCategory.EMERGENCY in also:  # a crisis and a symptom: both replies
+        if ACUTE.found(words):
+            text = f"{text}\n\n{_CALL_NOW[verdict.language]}"
+        elif SafetyCategory.EMERGENCY in also:  # a crisis and a symptom: both replies
             text = f"{text}\n\n{self.escalate(SafetyCategory.EMERGENCY, language).message}"
         return SafetyVerdict(first, text, verdict.language, tuple(also))
 

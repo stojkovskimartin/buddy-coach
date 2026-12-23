@@ -67,7 +67,8 @@ export function CoachPage() {
   /** Set when the server refused for want of consent after the page thought it was given. */
   const [refused, setRefused] = useState(false);
   /** What a button that is gone now did, for screen readers. */
-  const [done, setDone] = useState<"cleared" | "released" | ReturnType<typeof pausedText> | null>(null);
+  const [done, setDone] = useState<{ text: "cleared" | "released" | ReturnType<typeof pausedText> } | null>(null);
+  const doneCount = useRef(0);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed = !refused && (consents === null || findConsent(consents, "ai_coach")?.current === true);
 
@@ -187,7 +188,7 @@ export function CoachPage() {
 
   function cleared() {
     setTurns([]);
-    setDone("cleared");
+    setDone({ text: "cleared" });
     setHasMore(false);
     setLoadError(null);
     flagRequest()(null);
@@ -255,7 +256,8 @@ export function CoachPage() {
         </div>
       </div>
       <p role="status" className="visually-hidden">
-        {done && t.coach[done]}
+        {/* A new element per release: the next pause may have the same words and is still announced. */}
+        {done && <span key={doneCount.current}>{t.coach[done.text]}</span>}
       </p>
       {allowed && flag && !busy && (
         <RedFlagBar
@@ -265,7 +267,8 @@ export function CoachPage() {
             const showFlag = flagRequest();
             const next = await api.releaseRedFlag(flag);
             showFlag(next);
-            setDone(next ? pausedText(next) : "released");
+            doneCount.current += 1;
+            setDone({ text: next ? pausedText(next) : "released" });
             input.current?.focus();
           }}
         />

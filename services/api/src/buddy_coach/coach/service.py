@@ -138,7 +138,7 @@ class ConversationService:
                 raised_flag=True,
                 also=verdict.also,
             )
-        reply = replace(reply, released_at=now, released=(*reply.released, category))
+        reply = replace(reply, released_at=now, released=(*(reply.released or ()), category))
         await self._repo.rewrite_reply(
             user_id,
             turn.id,
@@ -313,12 +313,12 @@ class ConversationService:
                     text=content["text"],
                     agent=AgentName(row.agent),
                     replied_at=row.replied_at,
-                    safety_category=SafetyCategory(content["safety_category"]),
+                    safety_category=_category(content["safety_category"]),
                     language=content["language"],
                     raised_flag=content["raised_flag"],
-                    # Not in exchanges stored by earlier versions.
-                    also=tuple(SafetyCategory(c) for c in content.get("also", ())),
-                    released=tuple(SafetyCategory(c) for c in content.get("released", ())),
+                    # Neither is in exchanges stored by earlier versions.
+                    also=_also(content.get("also", [])),
+                    released=_released(content["released"]) if "released" in content else None,
                     released_at=datetime.fromisoformat(content["released_at"])
                     if content["released_at"]
                     else None,
@@ -327,6 +327,28 @@ class ConversationService:
             _log_unreadable(row)
             return None
         return Turn(row.id, message, row.language, row.asked_at, reply)
+
+
+def _category(value: str) -> SafetyCategory:
+    """A stored category. One this version does not know (stored by a later one) counts as an
+    emergency: that pauses everything and asks for a doctor before it goes on."""
+    try:
+        return SafetyCategory(value)
+    except ValueError:
+        return SafetyCategory.EMERGENCY
+
+
+def _also(value: object) -> tuple[SafetyCategory, ...]:
+    """The stored further flags; anything but a list counts as an emergency."""
+    if not isinstance(value, list):
+        return (SafetyCategory.EMERGENCY,)
+    return tuple(_category(item) for item in value)
+
+
+def _released(value: object) -> tuple[SafetyCategory, ...]:
+    """The stored releases. What this version cannot read releases nothing."""
+    known = value if isinstance(value, list) else []
+    return tuple(flag for flag in SafetyCategory if flag.value in known)
 
 
 def _log_unreadable(row: CoachTurn) -> None:

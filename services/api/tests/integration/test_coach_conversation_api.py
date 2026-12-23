@@ -590,6 +590,40 @@ async def test_every_flag_of_a_message_is_released_on_its_own(client: httpx.Asyn
     assert (await _send(client, headers, "Can I run tomorrow?"))["escalated"] is False
 
 
+@pytest.mark.parametrize(
+    ("stored", "category"),
+    [
+        ({"also": None}, "emergency"),
+        ({"also": "injury"}, "emergency"),
+        ({"also": ["something_new"]}, "emergency"),
+        ({"safety_category": "something_new"}, "emergency"),
+        # A release nobody can read releases nothing.
+        ({"released": ["something_new"], "released_at": NOW.isoformat()}, "injury"),
+        ({"released": None, "released_at": NOW.isoformat()}, "injury"),
+    ],
+)
+async def test_flags_a_later_version_stored_are_read_on_the_safe_side(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    stored: dict[str, Any],
+    category: str,
+) -> None:
+    seal = coach_service.ConversationService._seal
+
+    def as_later(self: Any, user_id: uuid.UUID, turn_id: uuid.UUID, part: str, text: str) -> bytes:
+        if part == "reply":
+            text = json.dumps(json.loads(text) | stored)
+        return seal(self, user_id, turn_id, part, text)
+
+    headers = await _athlete(client)
+    monkeypatch.setattr(coach_service.ConversationService, "_seal", as_later)
+    raised = await _send(client, headers, "my ankle is swollen")
+    assert raised["flag"]["safety_category"] == category
+    page = await _page(client, headers)
+    assert (page["flag"]["safety_category"], len(page["turns"])) == (category, 1)
+    assert (await _send(client, headers, "Can I run tomorrow?"))["escalated"] is True
+
+
 async def test_exchanges_stored_before_flags_had_their_own_release(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

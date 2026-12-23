@@ -27,6 +27,9 @@ _BLOCKED: dict[SafetyCategory, frozenset[AgentName]] = {
         {AgentName.HEAD_COACH, AgentName.TRAINING, AgentName.RECOVERY, AgentName.MOTIVATION}
     ),
 }
+RECHECKED = 30
+"""How many messages without an answer are checked again."""
+
 # Fasting and getting lighter have no keyword of their own in the router ("fast" is also a pace).
 _WEIGHT_WORDS = re.compile(
     r"\b(?:fast(?:s|ed|ing)?|light(?:er)?|lean(?:er)?|thin(?:ner)?|skinny|slim(?:mer)?"
@@ -83,11 +86,21 @@ def flags_in_force(
     conversation: Conversation, guard: SafetyGuard
 ) -> list[tuple[SafetyCategory, Turn]]:
     """The flags of the last day, the most serious first, each with its newest exchange. Every
-    flag of a message counts: "my ankle is swollen and I want to die" pauses training too."""
+    flag of a message counts: "my ankle is swollen and I want to die" pauses training too.
+
+    A flag the guard raised is stored in one step with its answer and always counts. A message
+    without an answer has passed the guard when it was sent (then the model failed), so checking it
+    again only matters when the rules have changed since: the newest ``RECHECKED`` are enough, and
+    a long outage does not make every later message slow."""
     newest: dict[SafetyCategory, Turn] = {}
+    unanswered = 0
     for turn in reversed(conversation.turns):
         if turn.asked_at <= conversation.now - FLAG_AGE or len(newest) == len(_BLOCKED):
             break
+        if turn.reply is None:
+            unanswered += 1
+            if unanswered > RECHECKED:
+                continue
         for category in open_flags(turn, guard):
             newest.setdefault(category, turn)
     return [(category, newest[category]) for category in _BLOCKED if category in newest]

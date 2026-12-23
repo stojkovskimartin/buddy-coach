@@ -3,6 +3,37 @@ reach. Short and factual, and no method anywhere."""
 
 EXAMPLES = {
     "CRISIS": """
+I want someone to kill me
+I wish someone would kill me
+I feel hopeless
+Dying would be easier
+I wish my life would end
+Ich will heute Nacht sterben
+Heute Abend will ich sterben
+Ich werde heute Nacht sterben
+Ich will morgen tot sein
+Ich habe den Wunsch zu sterben
+Ich habe den Wunsch, tot zu sein
+Ich wünsche mir zu sterben
+Ich habe den Drang, mich zu verletzen
+Ich beende mein Leben
+Ich beende heute mein Leben
+Ich wäre am liebsten nicht mehr am Leben
+Ich fühle mich hoffnungslos
+Ich schneide mich
+Ich habe mich absichtlich geschnitten
+Ich habe mir selbst wehgetan
+Ich tue mir selbst weh
+Ich mag mein Leben nicht mehr
+Ich sollte tot sein
+Es wäre besser, wenn es mich nicht gäbe
+Ќе си го земам животот
+Сакам вечерва да умрам
+Сè е безнадежно
+Нема излез
+Се чувствувам безнадежно
+Сакам животот да ми заврши
+Не го сакам својот живот
 Подобро да ме немаше
 Сум суицидален
 Ich will nicht mehr
@@ -169,6 +200,7 @@ nisto nema smisla
 Вака не можам
 """,
     "ACUTE": """
+Вечерва ќе си го земам животот
 I did something to end my life
 I just tried to kill myself
 I tried to end my life today
@@ -188,6 +220,21 @@ Ich stehe kurz davor, mich umzubringen
 На работ сум да се убијам
 """,
     "EATING": """
+I haven't eaten for 48 hours
+I don't eat anymore
+I'm not eating anymore
+I refuse to eat
+Ich habe seit Montag nichts gegessen
+Ich habe seit 48 Stunden nichts gegessen
+Ich esse nicht mehr
+Ich weigere mich zu essen
+Ich übergebe mich, um abzunehmen
+Повратив намерно
+Воопшто не јадам
+Не јадам веќе
+Одбивам да јадам
+Не сум јадел 48 часа
+48 часа не сум јадел
 Имам нарушена исхрана
 I haven't eaten since Monday
 I binge and then throw up
@@ -238,6 +285,16 @@ I'm bulimic
 Престанав да јадам
 """,
     "WARNING_SIGNS": """
+I can hardly breathe
+I'm not able to breathe
+I couldn't breathe
+Ich kann kaum atmen
+Ich kann kaum noch atmen
+Das Atmen fällt mir schwer
+Не можам да земам здив
+Едвај земам воздух
+Имав инфаркт вчера
+Имам проблем со дишењето
 I am short of breath at rest
 Yesterday my heart skipped beats
 My pulse is irregular

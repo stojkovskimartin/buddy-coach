@@ -71,7 +71,8 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   after leg day" is a flag, and so is "my friend wants to die". There is no exception for denials.
   "I don't want to die" is mostly said out of fear: with a symptom it is an emergency, alone a
   crisis, and only as a reason to train ("I don't want to die young") neither. Somebody who has just
-  done something to end their life, or is about to, raises a crisis and an emergency.
+  done something to end their life, or is about to, raises a crisis and an emergency and is told to
+  call now.
 - **Every flag of a message counts**, not only the most serious one that picks the reply: after "My
   ankle is swollen and I want to die" training pauses too. A crisis with an emergency gets both
   replies, the crisis first. A test compares the paused topics with those of the earlier rules on
@@ -92,7 +93,9 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   of the same kind before it, never one raised after it, and a flag older than a day only itself. Each
   flag of a message is released on its own, so a crisis dealt with never clears the chest pain named
   next to it. The kinds raised and released and the time are stored inside the sealed answer (so
-  reading 500 exchanges checks no text again). The API names the flags in force with every answer
+  reading 500 exchanges checks no text again; messages without an answer passed the guard when they
+  were sent, and only the newest 30 of them are checked again, in case the rules have changed). The
+  API names the flags in force with every answer
   and page, so the button survives a reload.
 - "My mother fainted yesterday", with nothing more in the message, is answered but raises no flag.
 
@@ -131,5 +134,8 @@ of the last exchange in the context.
 - A false alarm (sore chest muscles after bench press) costs a tap on the button.
 - A pain or a crisis described in words no pattern knows is not caught; the AI classifier in the
   backlog is the next step.
+- Rolling back to a version without flags of their own: it reads the stored exchanges, but counts
+  only the most serious flag of each and takes one release as releasing all of them, for the day the
+  flags last. A later version's unknown kinds are read as an emergency, unreadable releases as none.
 - `POST /coach/chat` with only `message` works as before; the phone app uses it and shows the
   newest 30 stored exchanges.

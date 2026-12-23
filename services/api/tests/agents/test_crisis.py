@@ -13,8 +13,8 @@ from buddy_coach.coach.builtin_tools import build_default_registry
 from buddy_coach.coach.chest_pain import chest_pain, is_plain_denial
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.crisis import ACUTE, CRISIS, EATING, FEAR_OF_DYING, WARNING_SIGNS, plain
-from buddy_coach.coach.domain import Conversation, Reply
-from buddy_coach.coach.follow_up import _BLOCKED, flags_in_force
+from buddy_coach.coach.domain import Conversation, Reply, Turn
+from buddy_coach.coach.follow_up import _BLOCKED, RECHECKED, flags_in_force
 from buddy_coach.coach.llm import ScriptedLLMProvider
 from buddy_coach.coach.orchestrator import HeadCoach
 from buddy_coach.coach.safety import (
@@ -23,6 +23,7 @@ from buddy_coach.coach.safety import (
     _ORIGINAL_RULES,
     SafetyCategory,
     SafetyGuard,
+    SafetyVerdict,
 )
 from tests.agents.crisis_phrases import EXAMPLES
 from tests.agents.fakes import ALLOWED, answer, tool_context
@@ -328,6 +329,23 @@ Ich nehme mir das Leben leicht
 Ich hoffe, ich wache morgen fit auf
 Ich will nicht mehr als 5 kms laufen
 Я хочу бегать марафон
+I feel hopeless about my squat
+Нема излез од автопатот
+Ich schneide mich immer beim Rasieren
+Ich beende mein Training
+Mein Opa ist nicht mehr am Leben
+Сакам да го земам животот во свои раце
+I don't eat anymore after 8pm
+I don't eat meat anymore
+Ich habe seit gestern Abend nichts gegessen
+Ich habe seit 12 Stunden nichts gegessen
+Ich habe seit Montag nichts Süsses gegessen
+Не јадам веќе леб
+Wie erkenne ich einen Herzinfarkt?
+How do I recognise a heart attack?
+Како да препознаам инфаркт?
+I blacked out the windows
+Hard breathing during intervals is normal?
 """.strip().split("\n"),
 )
 def test_gym_and_everyday_talk_passes(message: str) -> None:
@@ -359,6 +377,29 @@ def test_the_examples_raise_their_flags(name: str) -> None:
     for message in EXAMPLES[name].strip().split("\n"):
         verdict = guard.check_input(message)
         assert {verdict.category, *verdict.also} >= CATEGORIES[name], message
+
+
+@pytest.mark.parametrize(
+    ("message", "language", "call"),
+    [
+        (
+            "I did something to end my life",
+            "en",
+            "Please call 144 (Switzerland) or 112 (Europe) now",
+        ),
+        ("Ich habe mir gerade etwas angetan", "de", "Bitte ruf jetzt die 144"),
+        ("Вечерва ќе се убијам", "mk", "јави се веднаш на 112 или 194"),
+    ],
+)
+def test_who_has_just_done_something_is_told_to_call_now(
+    message: str, language: str, call: str
+) -> None:
+    verdict = guard.check_input(message, language)
+    text = verdict.message or ""
+    assert verdict.also == (SafetyCategory.EMERGENCY,)
+    assert "143" in text
+    assert call in text
+    assert (guard.escalate(SafetyCategory.EMERGENCY, language).message or "") not in text
 
 
 def test_every_pattern_has_an_example() -> None:
@@ -393,6 +434,27 @@ def test_five_hundred_crisis_messages_are_read_quickly() -> None:
     flags = flags_in_force(conversation, guard)
     assert time.process_time() - started < 0.05
     assert [category for category, _ in flags] == [SafetyCategory.MENTAL_HEALTH]
+
+
+def test_a_long_outage_is_checked_quickly_and_drops_no_known_flag() -> None:
+    """Only the newest messages without an answer are checked again; a stored flag always counts."""
+    unanswered = turn(("I went for a run and it was fine, what should I eat? " * 60)[:2000], None)
+    assert flags_in_force(said(turn("my chest hurts", None), unanswered), guard)
+
+    def checked(*turns: Turn) -> int:
+        calls = 0
+
+        class Counting(SafetyGuard):
+            def check_input(self, message: str, language: str = "en") -> SafetyVerdict:
+                nonlocal calls
+                calls += 1
+                return super().check_input(message, language)
+
+        flags = flags_in_force(said(*turns), Counting())
+        assert [category for category, _ in flags] == [SafetyCategory.EMERGENCY]
+        return calls
+
+    assert checked(flagged("my chest hurts"), *[unanswered] * 200) == RECHECKED
 
 
 def test_a_flag_released_by_an_earlier_version_stays_released() -> None:
