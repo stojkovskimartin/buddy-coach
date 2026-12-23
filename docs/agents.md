@@ -14,7 +14,13 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
    Macedonian or Serbian Cyrillic), then the profile's language. A raised flag
    counts for the next 24 hours ("my chest hurts", then "can I still run?"; `follow_up.py`) or
    until the user releases it with a button, never by what they write. Chest pain has its own
-   rules (`chest_pain.py`).
+   rules (`chest_pain.py`); so do a wish to die or to hurt oneself, eating disorders and warning
+   signs of the body such as a heart attack or a stroke (`crisis.py`; each pattern has an example in
+   `tests/agents/`). Every flag a message raises counts and is released on its own; the most serious
+   one picks the reply. The crisis reply names the emergency numbers first and asks to talk to
+   someone near; the bar above the message field keeps the numbers in view.
+   While an eating-disorder flag counts, answers with calories, body weight or most words about food
+   are replaced by the fixed reply.
 2. **Consent** – without the user's current `health_data` and `ai_coach` consents (checked in
    that order) the Head Coach raises `ConsentRequiredError` (403 `consent_required` with the
    missing `purpose`): no routing, no tool and no model call, for every provider including `dev`. It runs after the input guard, so red flags are always

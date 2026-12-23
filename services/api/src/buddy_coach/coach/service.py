@@ -7,14 +7,14 @@ import logging
 import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.domain import FLAG_AGE, MAX_TURNS, Conversation, Reply, Turn
-from buddy_coach.coach.follow_up import flag_of, flags_in_force
+from buddy_coach.coach.follow_up import flags_in_force, open_flags
 from buddy_coach.coach.models import CoachTurn
 from buddy_coach.coach.orchestrator import COACH_PURPOSES, CoachReply, ConsentCheck, HeadCoach
 from buddy_coach.coach.repository import CoachTurnRepository
@@ -88,37 +88,38 @@ class ConversationService:
         row = await self._repo.get(user_id, turn_id)
         return self._open(row) if row is not None else None
 
-    async def flag(self, user_id: uuid.UUID) -> tuple[SafetyCategory, Turn] | None:
-        """The most serious red flag in force and the exchange that raised it."""
-        flags = flags_in_force(await self._last_day(user_id), self._guard)
-        return flags[0] if flags else None
+    async def flags(self, user_id: uuid.UUID) -> list[tuple[SafetyCategory, Turn]]:
+        """The red flags in force, the most serious first, each with the exchange that raised it."""
+        return flags_in_force(await self._last_day(user_id), self._guard)
 
     async def release(self, user_id: uuid.UUID, turn_id: uuid.UUID, shown: SafetyCategory) -> None:
         """The user says the red flag they were ``shown`` on an exchange is dealt with. It and the
         flags of the same kind before it no longer count; one raised after it still does (the page
-        may have been open for long). A flag older than a day counts no more, so releasing it
-        touches nothing else. Records only the time. Released before: nothing changes."""
+        may have been open for long), and so does another kind in the same message: a crisis dealt
+        with says nothing about the chest pain next to it. A flag older than a day counts no more,
+        so releasing it touches nothing else. Records only the kind and the time.
+        Released before: nothing changes."""
         await self._repo.lock_user(user_id)
         row = await self._repo.get(user_id, turn_id)
         turn = self._open(row) if row is not None else None
         if row is None or turn is None:
             raise NotFoundError("This message was not found.")
-        category = flag_of(turn, self._guard)
-        if category is SafetyCategory.NONE:
+        still_open = open_flags(turn, self._guard)
+        if shown not in still_open:
             await self._session.rollback()
-            if turn.reply is not None and turn.reply.released_at is not None:
+            released = turn.reply.raised if turn.reply is not None else ()
+            if shown in released or (released and not still_open):
                 return
-            raise NotFoundError("This message has no red flag.")
-        if category is not shown:
-            await self._session.rollback()
+            if not still_open:
+                raise NotFoundError("This message has no red flag.")
             raise RedFlagChangedError("This warning has changed. Reload the conversation.")
         day = self._now() - FLAG_AGE
         if turn.asked_at > day:
             before = await self._repo.newest(user_id, day, MAX_TURNS, before=row.position)
             for earlier in self._open_all(before):
-                if flag_of(earlier, self._guard) is category:
-                    await self._mark_released(user_id, earlier, category)
-        await self._mark_released(user_id, turn, category)
+                if shown in open_flags(earlier, self._guard):
+                    await self._mark_released(user_id, earlier, shown)
+        await self._mark_released(user_id, turn, shown)
         await self._session.commit()
 
     async def _mark_released(
@@ -127,21 +128,23 @@ class ConversationService:
         now = self._now()
         reply = turn.reply
         if reply is None:  # the answer was never stored: store the guard's now
-            verdict = self._guard.escalate(category, turn.language)
+            verdict = self._guard.check_input(turn.message, turn.language)
             reply = Reply(
                 text=verdict.message or "",
                 agent=AgentName.HEAD_COACH,
                 replied_at=now,
-                safety_category=category,
+                safety_category=verdict.category,
                 language=verdict.language,
                 raised_flag=True,
+                also=verdict.also,
             )
+        reply = replace(reply, released_at=now, released=(*(reply.released or ()), category))
         await self._repo.rewrite_reply(
             user_id,
             turn.id,
             agent=reply.agent.value,
             replied_at=reply.replied_at,
-            reply_sealed=self._seal_reply(user_id, turn.id, replace(reply, released_at=now)),
+            reply_sealed=self._seal_reply(user_id, turn.id, reply),
         )
 
     async def _last_day(self, user_id: uuid.UUID) -> Conversation:
@@ -288,6 +291,8 @@ class ConversationService:
             "language": reply.language,
             "safety_category": reply.safety_category.value,
             "raised_flag": reply.raised_flag,
+            "also": reply.also,
+            "released": reply.released,
             "released_at": reply.released_at.isoformat() if reply.released_at else None,
         }
         return self._seal(user_id, turn_id, "reply", json.dumps(content))
@@ -308,9 +313,12 @@ class ConversationService:
                     text=content["text"],
                     agent=AgentName(row.agent),
                     replied_at=row.replied_at,
-                    safety_category=SafetyCategory(content["safety_category"]),
+                    safety_category=_category(content["safety_category"]),
                     language=content["language"],
                     raised_flag=content["raised_flag"],
+                    # Neither is in exchanges stored by earlier versions.
+                    also=_also(content.get("also", [])),
+                    released=_released(content["released"]) if "released" in content else None,
                     released_at=datetime.fromisoformat(content["released_at"])
                     if content["released_at"]
                     else None,
@@ -319,6 +327,28 @@ class ConversationService:
             _log_unreadable(row)
             return None
         return Turn(row.id, message, row.language, row.asked_at, reply)
+
+
+def _category(value: str) -> SafetyCategory:
+    """A stored category. One this version does not know (stored by a later one) counts as an
+    emergency: that pauses everything and asks for a doctor before it goes on."""
+    try:
+        return SafetyCategory(value)
+    except ValueError:
+        return SafetyCategory.EMERGENCY
+
+
+def _also(value: object) -> tuple[SafetyCategory, ...]:
+    """The stored further flags; anything but a list counts as an emergency."""
+    if not isinstance(value, list):
+        return (SafetyCategory.EMERGENCY,)
+    return tuple(_category(item) for item in value)
+
+
+def _released(value: object) -> tuple[SafetyCategory, ...]:
+    """The stored releases. What this version cannot read releases nothing."""
+    known = value if isinstance(value, list) else []
+    return tuple(flag for flag in SafetyCategory if flag.value in known)
 
 
 def _log_unreadable(row: CoachTurn) -> None:
@@ -335,11 +365,11 @@ def _owner(user_id: uuid.UUID, turn_id: uuid.UUID, part: str) -> bytes:
 @dataclass(frozen=True, slots=True)
 class Answer:
     """The coach's reply, the stored turn it belongs to (None when nothing is stored) and the red
-    flag now in force."""
+    flags now in force, the most serious first."""
 
     reply: CoachReply
     turn: Turn | None = None
-    flag: tuple[SafetyCategory, Turn] | None = None
+    flags: list[tuple[SafetyCategory, Turn]] = field(default_factory=list)
 
 
 class CoachChat:
@@ -383,9 +413,9 @@ class CoachChat:
                 # Never refused. A message that raises a flag is always stored, so that the flag
                 # counts; only the repeated replies are not stored any more.
                 if not escalation.raised_flag:
-                    return Answer(escalation, flag=await self._conversation.flag(user_id))
+                    return Answer(escalation, flags=await self._conversation.flags(user_id))
             turn = await self._conversation.begin(user_id, turn_id, message, language, escalation)
-            return Answer(escalation, turn, await self._conversation.flag(user_id))
+            return Answer(escalation, turn, await self._conversation.flags(user_id))
 
         await self._count_message(AttemptAction.COACH_MESSAGE)
         turn = await self._conversation.begin(user_id, turn_id, message, language)
@@ -399,10 +429,10 @@ class CoachChat:
             stored = await self._conversation.finish(user_id, turn_id, reply)
             if stored is not None and stored.reply and stored.reply.text != reply.text:
                 return await self._stored(user_id, stored, stored.reply)
-        return Answer(reply, stored, await self._conversation.flag(user_id))
+        return Answer(reply, stored, await self._conversation.flags(user_id))
 
     async def _stored(self, user_id: uuid.UUID, turn: Turn, reply: Reply) -> Answer:
-        return Answer(_as_coach_reply(reply), turn, await self._conversation.flag(user_id))
+        return Answer(_as_coach_reply(reply), turn, await self._conversation.flags(user_id))
 
     async def _consented(self, user_id: uuid.UUID) -> bool:
         for purpose in COACH_PURPOSES:
@@ -419,6 +449,7 @@ def _as_stored(reply: CoachReply, now: datetime) -> Reply:
         safety_category=reply.safety_category,
         language=reply.language,
         raised_flag=reply.raised_flag,
+        also=reply.also,
     )
 
 
@@ -428,5 +459,6 @@ def _as_coach_reply(reply: Reply) -> CoachReply:
         agent=reply.agent,
         safety_category=reply.safety_category,
         raised_flag=reply.raised_flag,
+        also=reply.also,
         language=reply.language,
     )

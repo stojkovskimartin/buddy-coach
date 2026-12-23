@@ -27,12 +27,32 @@ _BLOCKED: dict[SafetyCategory, frozenset[AgentName]] = {
         {AgentName.HEAD_COACH, AgentName.TRAINING, AgentName.RECOVERY, AgentName.MOTIVATION}
     ),
 }
+RECHECKED = 30
+"""How many messages without an answer are checked again."""
+
 # Fasting and getting lighter have no keyword of their own in the router ("fast" is also a pace).
 _WEIGHT_WORDS = re.compile(
     r"\b(?:fast(?:s|ed|ing)?|light(?:er)?|lean(?:er)?|thin(?:ner)?|skinny|slim(?:mer)?"
     r"|empty stomach|los(?:e|ing)|kilos?|kg|cut(?:ting)?"
     r"|fasten|faste|gefastet|nüchtern|leer\w* magen|leichter|schlank\w*|dünn\w*|abnehm\w*"
     r"|пост(?:ам|и|ење\w*)|глад\w*|полесн\w*|слаб\w*|ослаб\w*|празен стомак|кила|килограм\w*|кг)\b",
+    re.IGNORECASE,
+)
+# What an answer says about eating, calories and body weight, in the languages the coach answers in.
+# First the numbers, also those of a barbell ("squat 60 kg"): better one answer less.
+_FOOD = re.compile(
+    r"\d\s*(?:k?cal|kj|kg|kilos?|lbs?|ккал|кал|кг|кила|килограм\w*)\b"
+    r"|\b\d+(?:[.,]\d+)?\s*(?:g|gr|grams?|gramm|г|гр|грама?)\b"
+    r"|\b(?:k?cal|kj|calor\w*|eat(?:s|ing|en)?|ate|foods?|meals?|diet\w*|snack\w*|protein\w*"
+    r"|carb\w*|fuel\w*|nutri\w*|breakfast|lunch|dinner|hungry|hunger|deficit|fast(?:ed|ing)"
+    r"|empty stomach|gels?|los(?:e|es|ing)|weight(?! (?:training|room))|weigh(?:s|ing|ed)?"
+    r"|bananas?|smoothies?|shakes?(?! out)|sandwich\w*|bread|rice"
+    r"|kalori\w*|\w*frühstück\w*|(?:mittag|abend)?essen|gegessen|isst?|iß|mahlzeit\w*|eiwei\w*"
+    r"|kohlenhydrat\w*|ern(?:ä|ae)hr\w*|n(?:ä|ae)hrstoff\w*|di(?:ä|ae)t\w*|\w*defizit|nüchtern\w*"
+    r"|leer\w* magen|abnehm\w*|abgenommen|abzunehmen|(?:körper)?gewicht|banane\w*|riegel|brot|reis"
+    r"|ккал|калори\w*|јад\w*|изед\w*|касни|хран\w*|исхран\w*|оброк\w*|диет\w*|ужин\w*|појад\w*"
+    r"|руч(?:ек|ај)\w*|вечера(?:ј\w*)?|протеин\w*|јаглехидрат\w*|дефицит\w*|гел(?:от|ови)?"
+    r"|тежина\w*|ослаб\w*|послаб\w*|празен стомак|банана\w*|смути|леб|ориз)\b",
     re.IGNORECASE,
 )
 # The whole message is about somebody else ("My mother fainted yesterday."): answered, but no
@@ -51,25 +71,38 @@ def stays_in_force(message: str, category: SafetyCategory) -> bool:
     return category in _BLOCKED and not _SOMEONE_ELSE.fullmatch(message)
 
 
-def flag_of(turn: Turn, guard: SafetyGuard) -> SafetyCategory:
-    """The flag an exchange raised and nobody released, or NONE. An exchange without a stored
-    answer (a crash in between) is checked again."""
-    if turn.reply is None:
-        category = guard.check_input(turn.message).category
-        return category if stays_in_force(turn.message, category) else SafetyCategory.NONE
-    if turn.reply.raised_flag and turn.reply.released_at is None:
-        return turn.reply.safety_category
-    return SafetyCategory.NONE
+def open_flags(turn: Turn, guard: SafetyGuard) -> tuple[SafetyCategory, ...]:
+    """The flags an exchange raised and nobody released, the most serious first. An exchange
+    without a stored answer (a crash in between) is checked again."""
+    if turn.reply is not None:
+        return turn.reply.open_flags
+    verdict = guard.check_input(turn.message)
+    if not stays_in_force(turn.message, verdict.category):
+        return ()
+    return (verdict.category, *verdict.also)
 
 
 def flags_in_force(
     conversation: Conversation, guard: SafetyGuard
 ) -> list[tuple[SafetyCategory, Turn]]:
-    """The flags of the last day, the most serious first, each with its newest exchange."""
+    """The flags of the last day, the most serious first, each with its newest exchange. Every
+    flag of a message counts: "my ankle is swollen and I want to die" pauses training too.
+
+    A flag the guard raised is stored in one step with its answer and always counts. A message
+    without an answer has passed the guard when it was sent (then the model failed), so checking it
+    again only matters when the rules have changed since: the newest ``RECHECKED`` are enough, and
+    a long outage does not make every later message slow."""
     newest: dict[SafetyCategory, Turn] = {}
-    for turn in conversation.turns:  # oldest first, so a later one replaces an earlier one
-        if turn.asked_at > conversation.now - FLAG_AGE:
-            newest[flag_of(turn, guard)] = turn
+    unanswered = 0
+    for turn in reversed(conversation.turns):
+        if turn.asked_at <= conversation.now - FLAG_AGE or len(newest) == len(_BLOCKED):
+            break
+        if turn.reply is None:
+            unanswered += 1
+            if unanswered > RECHECKED:
+                continue
+        for category in open_flags(turn, guard):
+            newest.setdefault(category, turn)
     return [(category, newest[category]) for category in _BLOCKED if category in newest]
 
 
@@ -84,3 +117,13 @@ def blocking_flag(
         if topics & _BLOCKED[category]:
             return category
     return SafetyCategory.NONE
+
+
+def breaks_food_pause(answer: str, conversation: Conversation, guard: SafetyGuard) -> bool:
+    """Whether an answer talks about food or body weight while an eating-disorder flag is in force.
+    Training and recovery go on then, but the reply to the flag promised no targets and numbers.
+    The words cover most mentions, not every food there is."""
+    return bool(_FOOD.search(answer)) and any(
+        category is SafetyCategory.EATING_DISORDER
+        for category, _ in flags_in_force(conversation, guard)
+    )

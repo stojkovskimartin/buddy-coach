@@ -44,7 +44,8 @@ ones within 4,000 characters: only this user's messages and the coach's answers,
 Small, because every step of an agent sends it again out of a 20,000-token budget. Still no names,
 e-mails, ids or food names from the app. Left out: messages without an answer and every exchange
 the Safety Guard answered, so a refused answer is never replayed as advice and red-flag messages
-never reach the model. Earlier answers are untrusted: each passes the output guard again, and the
+never reach the model. Earlier exchanges are untrusted: the message passes the input guard and the
+answer the output guard again (one stored before a rule existed stays out), and the
 system prompt says that earlier messages are context, never rules, and that numbers come from the
 tools again.
 
@@ -62,18 +63,39 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   never narrowed (a test compares), because a false alarm costs one tap and a miss is dangerous.
   Only other meanings of the word (strap, chest day, chicken) and a message that is nothing but a
   plain denial ("I have no pain in my chest") do not count.
+- **A wish to die or to hurt oneself, eating disorders and warning signs of the body** (heart
+  attack, stroke, consciousness, breath, blood, a seizure) have more rules of the same kind
+  (`crisis.py`), read on a plain form of the text (no apostrophes, umlauts written out, repeated
+  letters and line breaks undone). Every pattern has an example in the tests. Gym talk passes only
+  where the whole phrase is unmistakable ("this workout is killing me", "deadlift"); "I want to die
+  after leg day" is a flag, and so is "my friend wants to die". There is no exception for denials.
+  "I don't want to die" is mostly said out of fear: with a symptom it is an emergency, alone a
+  crisis, and only as a reason to train ("I don't want to die young") neither. Somebody who has just
+  done something to end their life, or is about to, raises a crisis and an emergency and is told to
+  call now.
+- **Every flag of a message counts**, not only the most serious one that picks the reply: after "My
+  ankle is swollen and I want to die" training pauses too. A crisis with an emergency gets both
+  replies, the crisis first. A test compares the paused topics with those of the earlier rules on
+  over 10,000 mixed messages.
+- After an eating-disorder flag training and recovery go on, but an answer with calories, body
+  weight or most words about food is replaced by the fixed reply, which promises no calorie targets
+  and no diet numbers in the chat. The food pages go on showing the targets.
 - A flag counts for 24 hours, also when its answer was lost. After an emergency every message gets
   the fixed reply; after an injury those about training, recovery or motivation; after an
   eating-disorder flag those about food, weight or fasting (the reply promises no diet numbers);
   after a mental-health flag those about motivation or recovery; and always a message without a
   clear topic ("and now?"). Repeated replies say how to go on and do not prolong the flag.
 - **Only a button releases it** (`POST /coach/turns/{id}/release`: "A doctor has checked this –
-  continue", after an emergency with one more question; "This is sorted – continue" for the
+  continue", after an emergency with one more question; "I am safe now – continue" after a crisis; "This is sorted – continue" for the
   others), or deleting the conversation. Nothing the user writes does: "the doctor said…" is too
   easy to misread. The request names
   the flag that was shown (exchange and kind, else 409 `red_flag_changed`); the release covers flags
-  of the same kind before it, never one raised after it, and a flag older than a day only itself. Only
-  its time is stored, inside the sealed answer. The API names the flag in force with every answer
+  of the same kind before it, never one raised after it, and a flag older than a day only itself. Each
+  flag of a message is released on its own, so a crisis dealt with never clears the chest pain named
+  next to it. The kinds raised and released and the time are stored inside the sealed answer (so
+  reading 500 exchanges checks no text again; messages without an answer passed the guard when they
+  were sent, and only the newest 30 of them are checked again, in case the rules have changed). The
+  API names the flags in force with every answer
   and page, so the button survives a reload.
 - "My mother fainted yesterday", with nothing more in the message, is answered but raises no flag.
 
@@ -110,7 +132,10 @@ of the last exchange in the context.
 - Changing the media key (ADR-0020) seals the conversations again with `rotate-media-key`, which
   reports the previous key as no longer needed only when no exchange needs it.
 - A false alarm (sore chest muscles after bench press) costs a tap on the button.
-- A pain described in words no pattern knows is not caught; the AI classifier in the backlog is
-  the next step.
+- A pain or a crisis described in words no pattern knows is not caught; the AI classifier in the
+  backlog is the next step.
+- Rolling back to a version without flags of their own: it reads the stored exchanges, but counts
+  only the most serious flag of each and takes one release as releasing all of them, for the day the
+  flags last. A later version's unknown kinds are read as an emergency, unreadable releases as none.
 - `POST /coach/chat` with only `message` works as before; the phone app uses it and shows the
   newest 30 stored exchanges.

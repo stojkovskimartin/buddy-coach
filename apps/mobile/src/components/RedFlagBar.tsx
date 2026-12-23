@@ -8,12 +8,19 @@ import { colors, font, space } from "../theme";
 import { Button, ErrorBanner } from "./ui";
 
 /** Emergencies and injuries go on after a doctor's check, the others once they are sorted. */
-export function needsDoctor(flag: RedFlag): boolean {
+function needsDoctor(flag: RedFlag): boolean {
   return flag.safety_category === "emergency" || flag.safety_category === "injury";
 }
 
+/** The text that says why the coach pauses. */
+export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pausedOther" {
+  if (needsDoctor(flag)) return "pausedDoctor";
+  return flag.safety_category === "mental_health" ? "pausedCrisis" : "pausedOther";
+}
+
 /** Says that the coach pauses because of a red flag, with the button to go on, like the web's.
- * An emergency always shows the numbers to call, and its button asks once more. */
+ * An emergency and a crisis always show the numbers to call, both when a message named both; each
+ * is released on its own, and an emergency's button asks once more. */
 export function RedFlagBar({
   flag,
   release,
@@ -28,7 +35,8 @@ export function RedFlagBar({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const emergency = flag.safety_category === "emergency";
-  const doctor = needsDoctor(flag);
+  const crisis = flag.safety_category === "mental_health";
+  const inForce = [flag.safety_category, ...(flag.also ?? [])];
 
   async function go() {
     setBusy(true);
@@ -45,9 +53,10 @@ export function RedFlagBar({
   return (
     <View style={[styles.bar, style]}>
       <Text accessibilityLiveRegion="polite" style={styles.text}>
-        {confirming ? t.coach.releaseConfirm : doctor ? t.coach.pausedDoctor : t.coach.pausedOther}
+        {confirming ? t.coach.releaseConfirm : t.coach[pausedText(flag)]}
       </Text>
-      {emergency && <Text style={styles.numbers}>{t.coach.emergencyNumbers}</Text>}
+      {inForce.includes("emergency") && <Text style={styles.numbers}>{t.coach.emergencyNumbers}</Text>}
+      {inForce.includes("mental_health") && <Text style={styles.numbers}>{t.coach.crisisNumbers}</Text>}
       <ErrorBanner message={error} />
       {confirming ? (
         <>
@@ -68,7 +77,7 @@ export function RedFlagBar({
       ) : (
         <Button
           variant="secondary"
-          label={doctor ? t.coach.releaseDoctor : t.coach.releaseOther}
+          label={needsDoctor(flag) ? t.coach.releaseDoctor : crisis ? t.coach.releaseCrisis : t.coach.releaseOther}
           busy={busy}
           onPress={() => (emergency ? setConfirming(true) : void go())}
         />

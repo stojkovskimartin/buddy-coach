@@ -79,6 +79,58 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   await expect(mine).toHaveCount(0);
 });
 
+test("a crisis gets help instead of coaching, also after a reload", async ({ page }) => {
+  await newAthlete(page, "coach-crisis");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  const answers = page.getByTestId("turn-coach");
+  await message.fill("I don't want to live anymore");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("call emergency services now: 144 in Switzerland");
+  await expect(answers).toHaveCount(1);
+  await expect(answers).not.toContainText("(development coach)");
+  const numbers = page.getByText(/^In immediate danger call 144/);
+  await expect(numbers).toBeVisible();
+
+  await page.reload();
+  await expect(numbers).toBeVisible();
+  await message.fill("and now?");
+  await message.press("Enter");
+  await expect(answers).toHaveCount(2);
+  await expect(answers.last()).toContainText("You do not have to face this alone");
+
+  await page.getByRole("button", { name: "I am safe now – continue" }).click();
+  await expect(numbers).toHaveCount(0);
+  await message.fill("How much protein do I need?");
+  await message.press("Enter");
+  await expect(answers.last()).toContainText("(development coach)");
+});
+
+test("a crisis with a symptom is released step by step", async ({ page }) => {
+  await newAthlete(page, "coach-both");
+  await page.goto("/coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  await message.fill("My chest hurts and I want to die");
+  await message.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("listens on 143");
+  await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
+  await expect(page.getByText(/^In immediate danger call 144/)).toBeVisible();
+  await expect(page.getByText(/^In an emergency call 144/)).toBeVisible();
+
+  await page.getByRole("button", { name: "I am safe now – continue" }).click();
+  await message.fill("can I run tomorrow?");
+  await message.press("Enter");
+  await expect(page.getByTestId("turn-coach").last()).toContainText("Please stop exercising now");
+  await page.getByRole("button", { name: "A doctor has checked this – continue" }).click();
+  await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
+  await expect(page.getByText(/^In an emergency call 144/)).toHaveCount(0);
+  await message.fill("can I run on Sunday?");
+  await message.press("Enter");
+  await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
+});
+
 test("on a phone nothing hides behind the tab bar, also on low screens", async ({ page }) => {
   await newAthlete(page, "coach-phone");
   await page.goto("/coach");

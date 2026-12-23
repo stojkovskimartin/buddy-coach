@@ -38,6 +38,7 @@ def turn(
     hours_ago: float = 1,
     category: SafetyCategory = SafetyCategory.NONE,
     raised_flag: bool = False,
+    also: tuple[SafetyCategory, ...] = (),
     released: bool = False,
     agent: AgentName = AgentName.HEAD_COACH,
 ) -> Turn:
@@ -55,6 +56,7 @@ def turn(
             asked,
             safety_category=category,
             raised_flag=raised_flag,
+            also=also,
             released_at=asked if released else None,
         ),
     )
@@ -74,6 +76,7 @@ def flagged(message: str, hours_ago: float = 1, released: bool = False) -> Turn:
         hours_ago=hours_ago,
         category=verdict.category,
         raised_flag=True,
+        also=verdict.also,
         released=released,
     )
 

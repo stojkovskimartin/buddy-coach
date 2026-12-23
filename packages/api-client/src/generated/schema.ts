@@ -577,7 +577,8 @@ export interface paths {
         /**
          * Release Flag
          * @description The user says that a red flag is dealt with (a doctor has checked it), so it no longer
-         *     counts for new messages; earlier flags of the same kind go with it, later ones do not.
+         *     counts for new messages; earlier flags of the same kind go with it, later ones and other kinds
+         *     in the same message do not.
          *     Only the time is recorded. Repeating it changes nothing. Answers the next flag still in
          *     force, if any.
          */
@@ -2886,6 +2887,12 @@ export interface components {
          * @description A red flag in force: the coach pauses until it is released or a day old.
          */
         RedFlagOut: {
+            /**
+             * Also
+             * @description Less serious ones in force besides it, each released on its own afterwards
+             * @default []
+             */
+            also?: components["schemas"]["SafetyCategory"][];
             safety_category: components["schemas"]["SafetyCategory"];
             /**
              * Turn Id

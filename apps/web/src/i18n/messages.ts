@@ -481,12 +481,16 @@ const en = {
     unanswered: "The coach has not answered this message.",
     pausedDoctor: "The coach pauses until a doctor has checked this.",
     pausedOther: "The coach pauses some topics until this is sorted.",
+    pausedCrisis: "The coach pauses some topics while you look after yourself.",
     releaseDoctor: "A doctor has checked this – continue",
     releaseOther: "This is sorted – continue",
+    releaseCrisis: "I am safe now – continue",
     releaseConfirm:
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
     emergencyNumbers: "In an emergency call 144 (Switzerland) or 112 (Europe).",
+    crisisNumbers:
+      "In immediate danger call 144 (Switzerland) or 112 (Europe). To talk to someone at any time: 143 (Switzerland).",
     released: "The coach continues.",
     clear: "Delete the conversation",
     clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
@@ -1315,14 +1319,19 @@ const mk: Messages = {
     unanswered: "Тренерот не одговори на оваа порака.",
     pausedDoctor: "Тренерот паузира додека лекар не го провери ова.",
     pausedOther: "Тренерот паузира некои теми додека ова не се реши.",
+    pausedCrisis: "Тренерот паузира некои теми додека се грижиш за себе.",
     releaseDoctor: "Лекар го провери ова – продолжи",
     releaseOther: "Ова е решено – продолжи",
+    releaseCrisis: "Сега сум на безбедно – продолжи",
     releaseConfirm:
       "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и " +
       "повикај помош.",
     releaseYes: "Да, ме прегледа лекар",
     emergencyNumbers:
       "Во итен случај јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија).",
+    crisisNumbers:
+      "Во непосредна опасност јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија). " +
+      "За разговор во секое време: 143 (Швајцарија).",
     released: "Тренерот продолжува.",
     clear: "Избриши го разговорот",
     clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",

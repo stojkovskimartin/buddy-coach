@@ -36,8 +36,24 @@ class Reply:
     language: str = "en"
     raised_flag: bool = False
     """The message raised a red flag that counts for the messages after it (``follow_up``)."""
+    also: tuple[SafetyCategory, ...] = ()
+    """Less serious red flags the message raised besides ``safety_category``."""
     released_at: datetime | None = None
-    """When the user released that flag."""
+    """When the user last released one of its flags."""
+    released: tuple[SafetyCategory, ...] | None = None
+    """The flags released. None: stored by an earlier version, where ``released_at`` meant all."""
+
+    @property
+    def raised(self) -> tuple[SafetyCategory, ...]:
+        """Every red flag the message raised, the most serious first."""
+        return tuple(dict.fromkeys((self.safety_category, *self.also))) if self.raised_flag else ()
+
+    @property
+    def open_flags(self) -> tuple[SafetyCategory, ...]:
+        """The red flags raised and not released."""
+        if self.released is None:
+            return () if self.released_at else self.raised
+        return tuple(flag for flag in self.raised if flag not in self.released)
 
     @property
     def is_advice(self) -> bool:

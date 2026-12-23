@@ -49,7 +49,7 @@ async def chat(body: ChatRequest, coach: CoachChatDep, ctx: ToolContextDep) -> C
         degraded=reply.degraded,
         language=reply.language,
         turn_id=answer.turn.id if answer.turn else None,
-        flag=FlagState.flag_of(answer.flag),
+        flag=FlagState.flag_of(answer.flags),
     )
 
 
@@ -75,7 +75,7 @@ async def conversation(
     return ConversationOut(
         turns=[CoachTurnOut.of(turn) for turn in turns],
         has_more=has_more,
-        flag=FlagState.flag_of(await service.flag(current.id)),
+        flag=FlagState.flag_of(await service.flags(current.id)),
     )
 
 
@@ -98,11 +98,12 @@ async def release_flag(
     service: ConversationServiceDep,
 ) -> FlagState:
     """The user says that a red flag is dealt with (a doctor has checked it), so it no longer
-    counts for new messages; earlier flags of the same kind go with it, later ones do not.
+    counts for new messages; earlier flags of the same kind go with it, later ones and other kinds
+    in the same message do not.
     Only the time is recorded. Repeating it changes nothing. Answers the next flag still in
     force, if any."""
     await service.release(current.id, turn_id, body.safety_category)
-    return FlagState(flag=FlagState.flag_of(await service.flag(current.id)))
+    return FlagState(flag=FlagState.flag_of(await service.flags(current.id)))
 
 
 @router.delete("/conversation", status_code=status.HTTP_204_NO_CONTENT)
