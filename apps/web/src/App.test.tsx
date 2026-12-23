@@ -1648,7 +1648,7 @@ describe("web app", () => {
       // The form is gone, then the button that opens it again: the focus stays in the card.
       expect(screen.getByRole("heading", { name: /^How/, level: 2 })).toHaveFocus();
       await userEvent.click(screen.getByRole("button", { name: "Change today's answers" }));
-      expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+      expect(within(screen.getByRole("form", { name: "Daily check-in" })).getAllByRole("radio")[0]).toHaveFocus();
     });
 
     it("accepts a comma as decimal separator for sleep hours", async () => {
