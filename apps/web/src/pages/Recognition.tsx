@@ -9,6 +9,7 @@ import { MEAL_LABEL, matchFood, parseGrams, portion, type Per100g, type TableFoo
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { errorMessage, useSession } from "../lib/session";
 import { ConsentCard, findConsent, recipientLabel, useConsents } from "./Consent";
 
@@ -88,6 +89,7 @@ export function PhotoRecognition({
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useMessage();
   const panel = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const controller = useRef<AbortController | null>(null);
   /** Set once the user closed the panel (or left): no photo is sent after that. */
   const closed = useRef(false);
@@ -183,6 +185,8 @@ export function PhotoRecognition({
       setAddError(error); // those before it are marked as added; the rest can be tried again
     } finally {
       setAdding(false);
+      const place = rows.length === 1 ? list.current?.children[rows[0]!.index] : panel.current;
+      keepFocus(place as HTMLElement | undefined); // the button pressed is gone
     }
     await onAdded(count, closed.current ? error : null);
   }
@@ -235,6 +239,7 @@ export function PhotoRecognition({
           onAllow={async () => {
             await set("food_photos_ai", true);
             if (closed.current) return; // closed while the consent was saved
+            keepFocus(panel.current); // "Allow" is gone
             await run();
           }}
         />
@@ -254,7 +259,14 @@ export function PhotoRecognition({
           <p role="alert" className="error">
             {phase.message}
           </p>
-          <button type="button" className="secondary" onClick={() => void run()}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              panel.current?.focus({ preventScroll: true }); // the button is gone while it runs
+              void run();
+            }}
+          >
             {t.tryAgain}
           </button>
         </>
@@ -263,12 +275,12 @@ export function PhotoRecognition({
         <>
           {phase.result.provider === "dev" && <p className="muted small">{r.devNote}</p>}
           <p className="muted small">{r.intro}</p>
-          <ul className="recognised">
+          <ul className="recognised" ref={list}>
             {phase.rows.map((row, index) => {
               const name = row.name.trim();
               if (addedRows.includes(index)) {
                 return (
-                  <li key={index} className="added">
+                  <li key={index} className="added" tabIndex={-1}>
                     <span>
                       {name} <span className="muted">· {row.grams} {t.units.g}</span>
                     </span>
@@ -281,7 +293,7 @@ export function PhotoRecognition({
               const assumed = known?.name[locale] ?? name;
               const query = (locale !== "en" && known?.name.en) || name; // English finds more products
               return (
-                <li key={index}>
+                <li key={index} tabIndex={-1}>
                   <label>
                     {r.name}
                     <input maxLength={60} value={row.name} onChange={(e) => edit(index, { name: e.target.value })} />

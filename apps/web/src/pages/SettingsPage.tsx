@@ -1,13 +1,14 @@
 import type { ConsentPurpose } from "@buddy/api-client";
 import { formatDate, localToday } from "@buddy/shared";
 import { useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 import { saveFile } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
+import { ToLogin } from "../lib/ToLogin";
 import { ClearConversation } from "./ClearConversation";
 import { findConsent, recipientLabel, useConsents } from "./Consent";
 import { useRecognitionStatus } from "./Recognition";
@@ -19,7 +20,7 @@ export function SettingsPage() {
   const { loggedIn } = useSession();
   const { t } = useI18n();
 
-  if (!loggedIn) return <Navigate to="/login" replace />;
+  if (!loggedIn) return <ToLogin />;
 
   return (
     <main className="stack">

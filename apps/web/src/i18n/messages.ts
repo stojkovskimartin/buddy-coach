@@ -30,6 +30,20 @@ function mkWait(seconds: number): string {
 
 const en = {
   loading: "Loading…",
+  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${enWait(seconds)}.`,
+  numberRange: (label: string, min: string, max: string) => `${label}: enter ${min} to ${max}.`,
+  /** In place of the browser's own messages, which are in the browser's language. */
+  fields: {
+    missing: "Fill in this field.",
+    unchecked: "Tick this box to go on.",
+    unchosen: "Choose one.",
+    email: "Enter a full e-mail address, e.g. name@example.com.",
+    code: "Enter the 6 digits of the code.",
+    tooShort: (n: number) => `Enter at least ${n} characters.`,
+    dateMin: (day: string) => `Choose ${day} or later.`,
+    dateMax: (day: string) => `Choose ${day} or earlier.`,
+    other: "This is not valid.",
+  },
   tryAgain: "Try again",
   unavailable: {
     title: "Can't reach Buddy Coach",
@@ -237,6 +251,7 @@ const en = {
     entrySaved: "Entry saved.",
     entryDeleted: (name: string) => `${name} deleted.`,
     entriesAdded: (n: number) => (n === 1 ? "1 food added." : `${n} foods added.`),
+    entriesAddedOn: (n: number, day: string) => `${n === 1 ? "1 food" : `${n} foods`} added on ${day}.`,
     previousDay: "Previous day",
     nextDay: "Next day",
     today: "Today",
@@ -338,6 +353,7 @@ const en = {
     uploading: "Uploading…",
     chooseAvatar: "Choose a profile picture",
     add: "Add a photo",
+    none: "No photos from this day.",
   },
   recognition: {
     recognise: "Recognise",
@@ -449,6 +465,7 @@ const en = {
     ],
     important: "Important",
     unreachable: "Could not reach your coach",
+    limitReached: "Message limit reached",
     thinking: "Coach is thinking…",
     form: "Message the coach",
     message: "Your message",
@@ -526,6 +543,8 @@ const en = {
     busy: "One moment…",
     logIn: "Log in",
     createButton: "Create account",
+    sessionExpired: "Your session has ended. Log in again to go on where you were.",
+    wrong: "Email or password is incorrect.",
     accountDeleted: "Your account and all its data have been deleted.",
     consent:
       "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep and " +
@@ -611,6 +630,7 @@ const en = {
       "password manager or on paper): they are shown only this once.",
     download: "Download as .txt",
     saved: "I have saved my recovery codes",
+    wrongAppCode: "That code is not right. Check that your phone's clock is right and enter the code shown now.",
     done: "Done",
     disable: "Turn off two-step login",
     codeOrRecovery: "Code from the app or a recovery code",
@@ -701,6 +721,8 @@ const en = {
     body: "Body",
     training: "Training",
     birthYear: "Birth year",
+    adultsOnly: (min: number, max: number) =>
+      `Birth year: enter ${min} to ${max}. Buddy Coach is for people aged 18 and over.`,
     sex: "Sex",
     choose: "Choose…",
     male: "Male",
@@ -836,6 +858,19 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
+  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${mkWait(seconds)}.`,
+  numberRange: (label, min, max) => `${label}: внеси од ${min} до ${max}.`,
+  fields: {
+    missing: "Пополни го ова поле.",
+    unchecked: "Означи го ова поле за да продолжиш.",
+    unchosen: "Избери една можност.",
+    email: "Внеси целосна адреса за е-пошта, на пр. ime@example.com.",
+    code: "Внеси ги 6-те цифри од кодот.",
+    tooShort: (n) => `Внеси најмалку ${n} знаци.`,
+    dateMin: (day) => `Избери ${day} или подоцна.`,
+    dateMax: (day) => `Избери ${day} или порано.`,
+    other: "Ова не е важечко.",
+  },
   tryAgain: "Обиди се повторно",
   unavailable: {
     title: "Buddy Coach не е достапен",
@@ -1041,6 +1076,7 @@ const mk: Messages = {
     entrySaved: "Внесот е зачуван.",
     entryDeleted: (name) => `${name}: избришано.`,
     entriesAdded: (n) => `${mkCount(n, "намирница е додадена", "намирници се додадени")}.`,
+    entriesAddedOn: (n, day) => `${mkCount(n, "намирница е додадена", "намирници се додадени")} за ${day}.`,
     previousDay: "Претходен ден",
     nextDay: "Следен ден",
     today: "Денес",
@@ -1145,6 +1181,7 @@ const mk: Messages = {
     uploading: "Се прикачува…",
     chooseAvatar: "Избери профилна слика",
     add: "Додади фотографија",
+    none: "Нема фотографии од овој ден.",
   },
   recognition: {
     recognise: "Препознај",
@@ -1261,6 +1298,7 @@ const mk: Messages = {
     ],
     important: "Важно",
     unreachable: "Тренерот не е достапен",
+    limitReached: "Достигнато е ограничувањето за пораки",
     thinking: "Тренерот размислува…",
     form: "Порака до тренерот",
     message: "Твојата порака",
@@ -1340,6 +1378,8 @@ const mk: Messages = {
     busy: "Само момент…",
     logIn: "Најави се",
     createButton: "Направи сметка",
+    sessionExpired: "Најавата истече. Најави се повторно за да продолжиш таму каде што беше.",
+    wrong: "Е-поштата или лозинката не се точни.",
     accountDeleted: "Твојата сметка и сите нејзини податоци се избришани.",
     consent:
       "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
@@ -1430,6 +1470,7 @@ const mk: Messages = {
       "(менаџер за лозинки или на хартија): се прикажуваат само овој пат.",
     download: "Преземи како .txt",
     saved: "Ги зачував кодовите за обнова",
+    wrongAppCode: "Кодот не е точен. Провери дали часовникот на телефонот е точен и внеси го кодот што се прикажува сега.",
     done: "Готово",
     disable: "Исклучи најава во два чекора",
     codeOrRecovery: "Код од апликацијата или код за обнова",
@@ -1524,6 +1565,8 @@ const mk: Messages = {
     body: "Тело",
     training: "Тренинг",
     birthYear: "Година на раѓање",
+    adultsOnly: (min, max) =>
+      `Година на раѓање: внеси од ${min} до ${max}. Buddy Coach е само за полнолетни лица (18+).`,
     sex: "Пол",
     choose: "Избери…",
     male: "Машки",
@@ -1628,7 +1671,7 @@ const mk: Messages = {
     back: "Назад",
   },
   errors: {
-    unauthenticated: "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
+    unauthenticated: "Најавата истече. Најави се повторно.",
     conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
     red_flag_changed: "Ова предупредување е променето. Отвори го разговорот повторно.",
     validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",

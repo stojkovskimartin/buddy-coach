@@ -9,6 +9,11 @@ import { CheckinForm } from "./CheckinCard";
 /** Days shown before "Show more": two weeks. */
 const FIRST_DAYS = 14;
 
+/** The button that opened the form is gone: focus goes on in the form. */
+function focusFirstAnswer(form: HTMLElement | null) {
+  (form?.querySelector<HTMLElement>("input:checked") ?? form?.querySelector("input"))?.focus();
+}
+
 type Row = { day: string; checkin: Checkin | null };
 
 /**
@@ -26,6 +31,7 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
   const [error, setError] = useMessage();
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const focusEdit = useRef<string | null>(null); // the day whose button gets focus back
   const firstMore = useRef<HTMLLIElement>(null);
   const request = useRef(0);
 
@@ -92,7 +98,8 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
     rows.sort((a, b) => b.day.localeCompare(a.day));
   }
 
-  function saved() {
+  function saved(day: string) {
+    focusEdit.current = day;
     setEditing(null);
     void load(); // a late check-in can change the readiness of the days after it
     onSaved?.();
@@ -146,12 +153,12 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
                   </div>
                 )}
                 {editing === iso ? (
-                  <div className="drawer">
+                  <div className="drawer" ref={focusFirstAnswer}>
                     <CheckinForm
                       initial={c}
                       day={iso}
                       onSaving={() => setError(null)}
-                      onSaved={saved}
+                      onSaved={() => saved(iso)}
                       onError={setError}
                     />
                   </div>
@@ -160,6 +167,12 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
                     <button
                       type="button"
                       className="link"
+                      ref={(button) => {
+                        if (button && focusEdit.current === iso) {
+                          focusEdit.current = null;
+                          button.focus();
+                        }
+                      }}
                       aria-label={c ? t.progress.editDay(day) : t.progress.addDay(day)}
                       onClick={() => setEditing(iso)}
                     >

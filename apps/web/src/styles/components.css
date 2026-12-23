@@ -746,6 +746,16 @@ button.danger:hover:not(:disabled) {
   align-items: stretch;
   gap: var(--space-1);
 }
+.restoring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 100vh;
+}
+.restoring p {
+  margin: 0;
+}
 .recognition-wait {
   display: flex;
   align-items: center;

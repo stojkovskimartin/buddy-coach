@@ -1,8 +1,19 @@
 import type { Checkin, Goal, GoalIn, GoalUpdate } from "@buddy/api-client";
-import { GOAL_LIMITS, daysBefore, daysUntil, formatDate, goalDateBounds, weighedToday } from "@buddy/shared";
+import {
+  GOAL_LIMITS,
+  daysBefore,
+  daysUntil,
+  editableNumber,
+  formatDate,
+  formatNumber,
+  goalDateBounds,
+  parseOptionalNumber,
+  weighedToday,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { failure, useI18n, useMessage } from "../i18n";
+import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
+import type { Messages } from "../i18n/messages";
 import { dayPart } from "../lib/greeting";
 import { useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
@@ -353,15 +364,15 @@ function GoalForm({
   hasPrimary: boolean;
 }) {
   const { api } = useSession();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [goalType, setGoalType] = useState<GoalIn["goal_type"]>(goal?.goal_type ?? "general_fitness");
   const [title, setTitle] = useState(goal?.title ?? "");
   const [sport, setSport] = useState<NonNullable<GoalIn["sport"]>>(
     goal?.sport ?? (goal?.goal_type === "mountain_sport" ? "hiking" : "running"),
   );
   const [targetDate, setTargetDate] = useState(goal?.target_date ?? "");
-  const [targetWeight, setTargetWeight] = useState(numberText(goal?.target_weight_kg));
-  const [distance, setDistance] = useState(numberText(goal?.event_distance_km));
+  const [targetWeight, setTargetWeight] = useState(numberText(goal?.target_weight_kg, locale));
+  const [distance, setDistance] = useState(numberText(goal?.event_distance_km, locale));
   const [makeMain, setMakeMain] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
@@ -388,11 +399,15 @@ function GoalForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const km = isEndurance ? parseOptionalNumber(distance, GOAL_LIMITS.distanceKm) : undefined;
+    if (km === null) return setError(outside((t) => t.goalForm.distance, GOAL_LIMITS.distanceKm));
+    const kg = allowsWeight ? parseOptionalNumber(targetWeight, GOAL_LIMITS.targetWeightKg) : undefined;
+    if (kg === null) return setError(outside((t) => t.goalForm.targetWeight, GOAL_LIMITS.targetWeightKg));
     setError(null);
     setBusy(true);
     try {
       if (goal) {
-        const changes = goalChanges(goal);
+        const changes = goalChanges(goal, km, kg);
         if (Object.keys(changes).length > 0) await api.updateGoal(goal.id, changes);
         await onSaved();
         return;
@@ -400,8 +415,8 @@ function GoalForm({
       const created: GoalIn = { goal_type: goalType, title, priority: main ? "primary" : "secondary" };
       if (needsSport) created.sport = sport;
       if (targetDate) created.target_date = targetDate;
-      if (allowsWeight && targetWeight) created.target_weight_kg = Number(targetWeight);
-      if (isEndurance && distance) created.event_distance_km = Number(distance);
+      if (kg !== undefined) created.target_weight_kg = kg;
+      if (km !== undefined) created.event_distance_km = km;
       await api.createGoal(created);
       setTitle("");
       setTargetWeight("");
@@ -417,16 +432,14 @@ function GoalForm({
   }
 
   /** What the form changes in a stored goal; an emptied optional target is sent as null. */
-  function goalChanges(stored: Goal): GoalUpdate {
+  function goalChanges(stored: Goal, km: number | undefined, kg: number | undefined): GoalUpdate {
     const changes: GoalUpdate = {};
     if (title !== stored.title) changes.title = title;
     if (needsSport && sport !== stored.sport) changes.sport = sport;
     const date = targetDate || null;
     if (date !== (stored.target_date ?? null)) changes.target_date = date;
-    const weight = allowsWeight && targetWeight ? Number(targetWeight) : null;
-    if (weight !== (stored.target_weight_kg ?? null)) changes.target_weight_kg = weight;
-    const km = isEndurance && distance ? Number(distance) : null;
-    if (km !== (stored.event_distance_km ?? null)) changes.event_distance_km = km;
+    if ((kg ?? null) !== (stored.target_weight_kg ?? null)) changes.target_weight_kg = kg ?? null;
+    if ((km ?? null) !== (stored.event_distance_km ?? null)) changes.event_distance_km = km ?? null;
     return changes;
   }
 
@@ -487,10 +500,8 @@ function GoalForm({
           <label>
             {t.goalForm.distance}
             <input
-              type="number"
-              min={GOAL_LIMITS.distanceKm.min}
-              max={GOAL_LIMITS.distanceKm.max}
-              step="any" // 42.195 km or 72.25 kg are kept as they are
+              inputMode="decimal" // text, so a decimal comma reaches the check
+              maxLength={10}
               value={distance}
               onChange={(e) => setDistance(e.target.value)}
             />
@@ -501,10 +512,8 @@ function GoalForm({
             {t.goalForm.targetWeight}
             {needsWeight ? "" : t.goalForm.optional}
             <input
-              type="number"
-              min={GOAL_LIMITS.targetWeightKg.min}
-              max={GOAL_LIMITS.targetWeightKg.max}
-              step="any" // 42.195 km or 72.25 kg are kept as they are
+              inputMode="decimal"
+              maxLength={10}
               required={needsWeight}
               value={targetWeight}
               onChange={(e) => setTargetWeight(e.target.value)}
@@ -555,6 +564,11 @@ function GoalForm({
 }
 
 /** A stored number for a text field: "" when there is none. */
-function numberText(value: number | null | undefined): string {
-  return value === null || value === undefined ? "" : String(value);
+function numberText(value: number | null | undefined, locale: Locale): string {
+  return value === null || value === undefined ? "" : editableNumber(value, locale);
+}
+
+/** "Distance (km): enter 0.1 to 10,000." */
+function outside(label: (t: Messages) => string, { min, max }: { min: number; max: number }): TextPick {
+  return ({ t, locale }) => t.numberRange(label(t), formatNumber(min, locale), formatNumber(max, locale));
 }

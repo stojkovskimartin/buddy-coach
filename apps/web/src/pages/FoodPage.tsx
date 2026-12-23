@@ -9,14 +9,18 @@ import {
   mealForHour,
   parseAmount,
   parseGrams,
+  parseWorkoutDay,
   portion,
   searchFoodTable,
   searchFoods,
   type Food,
 } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { failure, LocalizedError, useI18n, useMessage } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
 import { DayTotals } from "./DayTotals";
@@ -53,13 +57,19 @@ interface Prefill {
 export function FoodPage() {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
-  const [picked, setPicked] = useState(""); // "" = today in the athlete's time zone
+  /** The day chosen is in the address, so a reload and Back keep it; "" (also for what is no date)
+   * = today in the athlete's time zone. */
+  const [params, setParams] = useSearchParams();
+  const picked = parseWorkoutDay(params.get("day") ?? "") ?? "";
   const [today, setToday] = useState<string | null>(null); // the athlete's today, from the server
+  const knownToday = useRef<string | null>(null); // `today` for `load`
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
   const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useMessage();
+  /** What was done, said once and where the user is: in the diary, or in "Add food" below it. */
   const [done, setDone] = useMessage();
+  const [added, setAdded] = useMessage();
   const request = useRef(0);
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
@@ -83,16 +93,18 @@ export function FoodPage() {
     const id = ++request.current; // only the newest request may update the page
     try {
       // Targets and recent foods are optional here: without them the diary still shows.
-      const [d, t, r] = await Promise.all([
+      const [d, t, r, now] = await Promise.all([
         api.getMealDay(picked || undefined),
         api.getTodayTargets().catch(() => null),
         api.recentFoods().catch(() => []),
+        picked && !knownToday.current ? api.getMealDay().then((d) => d.day) : knownToday.current,
       ]);
       if (id !== request.current) return;
       setDay(d);
       setTargets(t);
       setRecent(r);
-      if (!picked) setToday(d.day);
+      knownToday.current = picked ? now : d.day;
+      setToday(knownToday.current);
       setError(null);
     } catch (e) {
       if (id === request.current) setError(failure(e));
@@ -107,15 +119,32 @@ export function FoodPage() {
   }, [load]);
   const reload = () => latest.current();
 
-  /** Another day: what was open belongs to the day left. */
   function show(next: string) {
+    setParams(next && next !== today ? { day: next } : {}, { replace: true });
+  }
+
+  // Another day, also by the menu's link to this page: what was open belongs to the day left.
+  const shownDay = useRef(picked);
+  useLayoutEffect(() => {
+    if (shownDay.current === picked) return;
+    shownDay.current = picked;
     visits.current += 1;
     setVisit(visits.current);
-    setPicked(next === today ? "" : next);
     recognise(null);
     edit(null);
-    setDone(null);
+    nothingDone();
     setError(null);
+  }); // `picked` alone decides; the functions change every render
+
+  function nothingDone() {
+    setDone(null);
+    setAdded(null);
+  }
+
+  /** Says how many foods were added; on another day by now, also to which day. */
+  function sayAdded(count: number, where: typeof setDone) {
+    if (visits.current === visit) where(({ t }) => t.food.entriesAdded(count));
+    else setDone(({ t, locale }) => t.food.entriesAddedOn(count, formatDate(current, locale, "medium")));
   }
 
   function edit(entryId: string | null) {
@@ -137,7 +166,7 @@ export function FoodPage() {
   }
 
   async function remove(entry: MealEntry) {
-    setDone(null);
+    nothingDone();
     try {
       await api.deleteMeal(entry.id);
       setDone(({ t }) => t.food.entryDeleted(entry.name));
@@ -166,6 +195,7 @@ export function FoodPage() {
    * may have stored the food before the connection was lost; the caller shows the error, or the
    * page does when the athlete has gone to another day. */
   async function log(entry: NewEntry) {
+    nothingDone();
     try {
       return await api.logMeal(isToday ? entry : { ...entry, day: picked });
     } catch (e) {
@@ -221,9 +251,7 @@ export function FoodPage() {
             {error}
           </p>
         )}
-        {!shown ? (
-          !error && <p className="muted">{t.loading}</p>
-        ) : (
+        {shown && (
           <>
             <DayTotals eaten={shown.totals} targets={targets} />
             {!isToday && targets && <p className="muted small">{t.food.todaysTargets}</p>}
@@ -252,18 +280,26 @@ export function FoodPage() {
                   setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
                 }}
                 onAdded={async (count, unseen) => {
-                  if (count > 0) setDone(({ t }) => t.food.entriesAdded(count));
+                  if (count > 0) sayAdded(count, setDone);
                   await reload();
                   if (unseen) setError(unseen);
                 }}
                 onFind={handOver("search")}
                 onType={handOver("manual")}
-                onClose={() => recognise(null)}
+                onClose={() => {
+                  recognise(null);
+                  title.current?.focus(); // the panel and its buttons are gone
+                }}
               />
             )}
-            <p role="status" className={done ? "notice" : "visually-hidden"}>
-              {done}
-            </p>
+          </>
+        )}
+        {/* One place for both, there all the time, so that screen readers announce it. */}
+        <p role="status" className={!shown ? "muted" : done ? "notice" : "visually-hidden"}>
+          {shown ? done : !error && t.loading}
+        </p>
+        {shown && (
+          <>
             {MEALS.map((slot) => {
               const entries = shown.entries.filter((e) => e.meal === slot);
               if (entries.length === 0) return null;
@@ -305,7 +341,7 @@ export function FoodPage() {
                                 }
                               }}
                               onClick={() => {
-                                setDone(null);
+                                nothingDone();
                                 edit(e.id);
                               }}
                             >
@@ -366,8 +402,9 @@ export function FoodPage() {
           onMeal={setMeal}
           recent={recent}
           log={log}
+          added={added}
           onAdded={() => {
-            setDone(({ t }) => t.food.entriesAdded(1));
+            sayAdded(1, setAdded);
             return reload();
           }}
           prefill={prefill}
@@ -384,6 +421,7 @@ function AddFood({
   onMeal,
   recent,
   log,
+  added,
   onAdded,
   prefill,
   onPrefillAdded,
@@ -394,6 +432,8 @@ function AddFood({
   /** Foods used lately, to add again as they were. */
   recent: readonly MealEntry[];
   log: (entry: NewEntry) => Promise<unknown>;
+  /** What was just added here: shown at the top of this card, where the focus goes too. */
+  added: string | null;
   onAdded: () => Promise<void>;
   prefill: Prefill | null;
   /** The food logged after a hand-over is that recognised food (its `row`), unless the user
@@ -432,6 +472,12 @@ function AddFood({
   }
 
   const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const gramsInput = useRef<HTMLInputElement>(null);
+  const typeInstead = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (food) gramsInput.current?.focus(); // "Choose" is gone; the grams come next
+  }, [food]);
 
   const searches = useRef(0); // only the newest search may change the list
   const [searching, setSearching] = useState(false);
@@ -445,7 +491,7 @@ function AddFood({
     setFood(null);
     setError(null);
     setSearching(true);
-    const common: Choice[] = searchFoodTable(text).map((f) => ({
+    const common: Choice[] = searchFoodTable(text, locale).map((f) => ({
       name: f.name[locale],
       brand: null,
       barcode: null,
@@ -512,6 +558,7 @@ function AddFood({
 
   const add = (event: FormEvent) => {
     event.preventDefault();
+    const form = event.currentTarget;
     const g = parseGrams(grams);
     if (!food || g === null) return setError(({ t }) => t.food.gramsError);
     void run(async () => {
@@ -528,6 +575,7 @@ function AddFood({
       setResults(null);
       setQuery("");
       setBarcode("");
+      keepFocus(heading.current, form);
       await logged();
     });
   };
@@ -536,6 +584,7 @@ function AddFood({
     void run(async () => {
       const { name, grams, kcal, protein_g, carbs_g, fat_g, source, barcode } = entry;
       await log({ meal, name, grams, kcal, protein_g, carbs_g, fat_g, source, barcode });
+      keepFocus(heading.current);
       await onAdded();
     });
 
@@ -544,7 +593,12 @@ function AddFood({
 
   return (
     <section className="card" aria-labelledby="add-food-title" ref={section}>
-      <h2 id="add-food-title">{title}</h2>
+      <h2 id="add-food-title" ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
+      <p role="status" className={added ? "notice" : "visually-hidden"}>
+        {added}
+      </p>
       <label>
         {t.food.meal}
         <select value={meal} onChange={(e) => onMeal(e.target.value as Meal)}>
@@ -566,13 +620,15 @@ function AddFood({
           initial={manual === "empty" ? undefined : manual}
           meal={meal}
           log={log}
-          onDone={async (name) => {
+          onDone={async (name, form) => {
             setManual(null);
+            keepFocus(heading.current, form);
             await logged(name);
           }}
           onCancel={() => {
             waiting.current = null;
-            setManual(null);
+            flushSync(() => setManual(null));
+            typeInstead.current?.focus();
           }}
         />
       ) : (
@@ -655,7 +711,7 @@ function AddFood({
               </p>
               <label>
                 {t.food.gramsEaten}
-                <input inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} />
+                <input ref={gramsInput} inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} />
               </label>
               {preview && (
                 <p className="muted">
@@ -667,7 +723,13 @@ function AddFood({
               </button>
             </form>
           )}
-          <button type="button" className="link" onClick={() => setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty")}
+          <button
+            ref={typeInstead}
+            type="button"
+            className="link"
+            onClick={() =>
+              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty")
+            }
           >
             {t.food.typeInstead}
           </button>
@@ -691,7 +753,8 @@ function ManualFood({
   initial?: { name: string; grams: string } | undefined;
   meal: Meal;
   log: (entry: NewEntry) => Promise<unknown>;
-  onDone: (name: string) => Promise<void>;
+  /** `form` is the element that closes. */
+  onDone: (name: string, form: Element) => Promise<void>;
   onCancel: () => void;
 }) {
   const { t, s } = useI18n();
@@ -706,8 +769,12 @@ function ManualFood({
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const form = event.currentTarget;
     const grams = parseGrams(fields.grams);
     const values = {
       kcal: parseAmount(fields.kcal),
@@ -727,7 +794,7 @@ function ManualFood({
         grams,
         ...(values as Record<keyof typeof values, number>),
       });
-      await onDone(fields.name.trim());
+      await onDone(fields.name.trim(), form);
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -739,6 +806,7 @@ function ManualFood({
     <label>
       {label}
       <input
+        ref={key === "name" ? first : undefined}
         inputMode={key === "name" ? "text" : "decimal"}
         maxLength={key === "name" ? 120 : 8}
         value={fields[key]}

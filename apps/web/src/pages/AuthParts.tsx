@@ -2,7 +2,7 @@
 import { ApiError } from "@buddy/api-client";
 import { useCallback, useEffect, useId, useState } from "react";
 
-import { useI18n } from "../i18n";
+import { failure, useI18n, type TextPick } from "../i18n";
 
 /** Same rule as the API: 10 to 128 characters. */
 export const MIN_PASSWORD = 10;
@@ -35,6 +35,13 @@ export function useCountdown(initialSeconds = 0): [number, (seconds: number) => 
 export function retryAfter(error: unknown): number | null {
   if (!(error instanceof ApiError) || error.status !== 429) return null;
   return error.retryAfter ?? RESEND_WAIT_SECONDS;
+}
+
+/** The text of a failure of a form with an e-mail address. The server checks an address more
+ * closely than the browser ("ana@home" passes there); the other fields are checked before sending. */
+export function addressFailure(error: unknown): TextPick {
+  if (error instanceof ApiError && error.code === "invalid_request") return ({ t }) => t.fields.email;
+  return failure(error);
 }
 
 /** A 6-digit code (from the e-mail, or the authenticator app with its own `label`); anything but

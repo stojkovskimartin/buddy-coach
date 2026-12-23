@@ -1,12 +1,14 @@
 import { ApiError, type MfaRequired } from "@buddy/api-client";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
+import type { Messages } from "../i18n/messages";
 import { BrandMark } from "../lib/icons";
-import { useSession } from "../lib/session";
+import { useSession, type SessionNotice } from "../lib/session";
 import {
+  addressFailure,
   CodeField,
   PasswordField,
   RESEND_WAIT_SECONDS,
@@ -19,10 +21,16 @@ import { SecondFactor } from "./SecondFactor";
 
 type Mode = "login" | "register";
 
+const NOTICES: Record<SessionNotice, (t: Messages) => string> = {
+  accountDeleted: (t) => t.login.accountDeleted,
+  mfaChanged: (t) => t.security.loggedOut,
+  sessionExpired: (t) => t.login.sessionExpired,
+};
+
+/** Login and sign-up. Once logged in, the route leads on (`afterLogin`). */
 export function LoginPage() {
   const { login, completeMfa, register, notice } = useSession();
   const { t, locale } = useI18n();
-  const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,10 +67,11 @@ export function LoginPage() {
         setChallenge(step);
         return;
       }
-      navigate("/");
     } catch (e) {
-      if (e instanceof ApiError && e.code === "email_not_verified") setVerifying("unverified");
-      else setError(failure(e));
+      const code = e instanceof ApiError ? e.code : "";
+      if (code === "email_not_verified") setVerifying("unverified");
+      else if (code === "unauthenticated") setError(({ t }) => t.login.wrong);
+      else setError(addressFailure(e));
     } finally {
       setBusy(false);
     }
@@ -91,10 +100,7 @@ export function LoginPage() {
         <SecondFactor
           challenge={challenge}
           intro={t.mfa.text}
-          onSubmit={async (token, method, code) => {
-            await completeMfa(token, method, code);
-            navigate("/");
-          }}
+          onSubmit={completeMfa}
           onExpired={(message) => {
             setChallenge(null);
             setError(message);
@@ -133,7 +139,7 @@ export function LoginPage() {
       )}
       {notice && !passwordReset && (
         <p role="status" className="notice">
-          {notice === "accountDeleted" ? t.login.accountDeleted : t.security.loggedOut}
+          {NOTICES[notice](t)}
         </p>
       )}
       <div className="segmented auth-switch" role="group" aria-label={t.login.account}>
@@ -244,7 +250,6 @@ function VerifyEmail({
 }) {
   const { api, verify } = useSession();
   const { t, locale } = useI18n();
-  const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [error, setError] = useMessage();
   const [status, setStatus] = useMessage();
@@ -260,7 +265,6 @@ function VerifyEmail({
     setBusy(true);
     try {
       await verify(email, code, password);
-      navigate("/");
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);

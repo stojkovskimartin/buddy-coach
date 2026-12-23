@@ -1,5 +1,5 @@
 import type { MealEntry, MealEntryEdit } from "@buddy/api-client";
-import { MEAL_LABEL, parseAmount, parseGrams } from "@buddy/shared";
+import { MEAL_LABEL, editableNumber, parseAmount, parseGrams } from "@buddy/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -10,7 +10,7 @@ const MEALS = Object.keys(MEAL_LABEL) as Meal[];
 const NUTRIENTS = ["kcal", "protein_g", "carbs_g", "fat_g"] as const;
 type Nutrient = (typeof NUTRIENTS)[number];
 
-const shown = (value: number) => String(Math.round(value * 10) / 10);
+const rounded = (value: number) => Math.round(value * 10) / 10;
 
 /** Corrects a diary entry: meal and grams, and for a typed-in food its name and nutrients too.
  * The nutrients follow the grams (the server works them out) until the user types over one. */
@@ -24,10 +24,11 @@ export function EditEntry({
   onCancel: () => void;
 }) {
   const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   const [meal, setMeal] = useState(entry.meal);
   const [name, setName] = useState(entry.name);
-  const [gramsText, setGrams] = useState(shown(entry.grams));
+  const [untouched] = useState(() => editableNumber(rounded(entry.grams), locale));
+  const [gramsText, setGrams] = useState(untouched);
   const [typed, setTyped] = useState<Partial<Record<Nutrient, string>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
@@ -37,8 +38,9 @@ export function EditEntry({
   const manual = entry.source === "manual";
   const parsed = parseGrams(gramsText);
   // The text not touched stands for the stored grams, also when they are finer than shown.
-  const grams = gramsText === shown(entry.grams) ? entry.grams : parsed;
-  const scaled = (key: Nutrient) => shown((entry[key] * (grams ?? entry.grams)) / entry.grams);
+  const grams = gramsText === untouched ? entry.grams : parsed;
+  const follows = (key: Nutrient) => rounded((entry[key] * (grams ?? entry.grams)) / entry.grams);
+  const scaled = (key: Nutrient) => editableNumber(follows(key), locale);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -115,10 +117,10 @@ export function EditEntry({
       ) : (
         <p className="muted small span" aria-live="polite">
           {t.food.preview(
-            Math.round(Number(scaled("kcal"))),
-            Number(scaled("protein_g")),
-            Number(scaled("carbs_g")),
-            Number(scaled("fat_g")),
+            Math.round(follows("kcal")),
+            follows("protein_g"),
+            follows("carbs_g"),
+            follows("fat_g"),
           )}
         </p>
       )}

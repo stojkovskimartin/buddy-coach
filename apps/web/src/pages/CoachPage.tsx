@@ -307,6 +307,8 @@ export function CoachPage() {
   }
 }
 
+const limited = (error: unknown) => error instanceof ApiError && error.code === "too_many_attempts";
+
 /** The user's message and the coach's answer, or why there is none, with "Try again". */
 function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
   const { t, locale } = useI18n();
@@ -336,7 +338,7 @@ function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
           data-testid="turn-unanswered"
           {...(turn.live ? { role: "alert" } : {})}
         >
-          {turn.live && <span className="flag">{t.coach.unreachable}</span>}
+          {turn.live && <span className="flag">{limited(turn.error) ? t.coach.limitReached : t.coach.unreachable}</span>}
           <p>{turn.state === "failed" ? errorText(turn.error, locale) : t.coach.unanswered}</p>
           <button type="button" className="secondary small-button" disabled={!retry} onClick={() => retry?.()}>
             {t.tryAgain}

@@ -272,6 +272,53 @@ describe("Macedonian details", () => {
     );
   });
 
+  it("says which rule refused an entry, and how long a limit lasts", () => {
+    const refused = (reason?: string) =>
+      new ApiError(422, "validation_failed", "More energy than fits.", undefined, undefined, reason);
+    expect(errorText(refused("energy_over_portion"), "mk")).toMatch(/kJ наместо ккал/);
+    expect(errorText(refused("photo_format"), "mk")).toMatch(/^Фотографијата не може да се прочита/);
+    expect(errorText(refused("energy_over_portion"), "en")).toBe("More energy than fits.");
+    for (const reason of [undefined, "a_later_rule", "constructor"]) {
+      expect(errorText(refused(reason), "mk")).toBe("Некои податоци не се точни. Провери ги и обиди се повторно.");
+    }
+    const limited = new ApiError(429, "too_many_attempts", "Please wait a few minutes.", undefined, 3000);
+    expect(errorText(limited, "mk")).toBe("Премногу обиди. Обиди се повторно за 50 минути.");
+    expect(errorText(limited, "en")).toBe("Too many attempts. Try again in 50 minutes.");
+  });
+
+  it("shows numbers to edit with a decimal comma and reads them back", async () => {
+    const goal = {
+      id: "g1", goal_type: "endurance_event", title: "Трка", sport: "running", target_weight_kg: null,
+      event_distance_km: 1242.195, target_date: "2027-06-20", priority: "primary", status: "active",
+    };
+    const client = api({ listGoals: vi.fn(async () => [goal]) as never, updateGoal: vi.fn(async () => goal) as never });
+    renderIn("/", client, true, "mk");
+    await userEvent.click(await screen.findByRole("button", { name: "Измени ја целта „Трка“" }));
+    const distance = screen.getByLabelText("Растојание (км)");
+    expect(distance).toHaveValue("1242,195"); // no separator between thousands
+    await userEvent.click(screen.getByRole("button", { name: "Зачувај ги промените" }));
+    expect(client.updateGoal).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Измени ја целта „Трка“" }));
+    await userEvent.clear(screen.getByLabelText("Растојание (км)"));
+    await userEvent.type(screen.getByLabelText("Растојание (км)"), "21,1");
+    await userEvent.click(screen.getByRole("button", { name: "Зачувај ги промените" }));
+    expect(client.updateGoal).toHaveBeenCalledWith("g1", { event_distance_km: 21.1 });
+  });
+
+  it("shows a diary entry's grams with a decimal comma, and keeps finer ones that are not touched", async () => {
+    const entry = {
+      id: "e1", eaten_at: "2026-11-19T07:30:00Z", day: "2026-11-19", meal: "lunch", name: "Супа", grams: 200.52,
+      kcal: 100, protein_g: 1, carbs_g: 2, fat_g: 3, source: "manual", barcode: null,
+    };
+    const totals = { kcal: 100, protein_g: 1, carbs_g: 2, fat_g: 3 };
+    const client = api({ getMealDay: vi.fn(async () => ({ day: "2026-11-19", entries: [entry], totals })) as never });
+    renderIn("/food", client, true, "mk");
+    await userEvent.click(await screen.findByRole("button", { name: "Измени Супа" }));
+    expect(screen.getByLabelText("Изедени грамови", { selector: "form.edit-entry input" })).toHaveValue("200,5");
+    await userEvent.click(screen.getByRole("button", { name: "Зачувај ги промените" }));
+    expect(screen.getByRole("button", { name: "Измени Супа" })).toHaveFocus(); // unchanged: nothing to send
+  });
+
   it("says in Macedonian when a barcode is unknown", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

@@ -17,11 +17,16 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   const [error, setError] = useMessage();
   const question = useId();
   const cancel = useRef<HTMLButtonElement>(null);
+  const goOn = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
   const emergency = flag.safety_category === "emergency";
   const doctor = needsDoctor(flag);
 
   useEffect(() => {
+    // The button pressed gives way to others: focus goes to one of them, and back.
     if (step === "confirm") cancel.current?.focus();
+    else if (step === "idle" && asked.current) goOn.current?.focus();
+    asked.current = step !== "idle";
   }, [step]);
 
   async function go() {
@@ -66,6 +71,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
           </>
         ) : (
           <button
+            ref={goOn}
             type="button"
             className="secondary small-button"
             disabled={step === "busy"}
