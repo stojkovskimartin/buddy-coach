@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { checkinSkippedOn, dayPart, skipCheckinOn } from "../lib/greeting";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready" };
@@ -169,7 +170,7 @@ export function CheckinCard({
             request.current++; // a load started before the save must not undo it
             setToday(saved);
             setEditing(false);
-            heading.current?.focus({ preventScroll: true }); // the form is gone
+            keepFocus(heading.current, card.current?.querySelector("form")); // the form goes
             onSaved?.();
             onToday?.(saved);
           }}

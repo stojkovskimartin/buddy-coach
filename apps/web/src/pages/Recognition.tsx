@@ -56,6 +56,7 @@ type Phase =
  */
 export function PhotoRecognition({
   photoId,
+  takeFocus,
   recipient,
   meal,
   onMeal,
@@ -67,6 +68,8 @@ export function PhotoRecognition({
   onClose,
 }: {
   photoId: string;
+  /** Scrolls to the panel and moves the focus there when it opens. */
+  takeFocus: boolean;
   /** The status's `provider_label`. */
   recipient: string | null;
   /** The foods (by place in the list) already logged. */
@@ -152,6 +155,7 @@ export function PhotoRecognition({
 
   // The panel opens at the top of the page, maybe out of sight of the button that opened it.
   useEffect(() => {
+    if (!takeFocus) return; // someone is typing elsewhere: the page stays where it is, too
     panel.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
     panel.current?.focus({ preventScroll: true });
   }, []);

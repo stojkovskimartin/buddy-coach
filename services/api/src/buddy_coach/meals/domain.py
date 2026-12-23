@@ -66,10 +66,13 @@ def scale(value: float, old_grams: float, new_grams: float) -> float:
 def check_day(day: date, today: date) -> None:
     """Food is added to today or an earlier day, at most ``MAX_DAYS_BACK`` days ago."""
     if day > today:
-        raise ValidationFailedError("A meal cannot be eaten in the future.")
+        raise ValidationFailedError(
+            "A meal cannot be eaten in the future.", reason="food_in_future"
+        )
     if day < today - timedelta(days=MAX_DAYS_BACK):
         raise ValidationFailedError(
-            f"Food can be added up to {MAX_DAYS_BACK} days back, not on {day}."
+            f"Food can be added up to {MAX_DAYS_BACK} days back, not on {day}.",
+            reason="food_too_old",
         )
 
 

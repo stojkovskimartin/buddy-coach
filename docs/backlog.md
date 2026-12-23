@@ -74,3 +74,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Coach: false alarms of the chest and breathing patterns: "air in my bike tyre", "weight on my chest" in a training question, and the arm and jaw pattern reaching over commas and full stops into another sentence | #85 review | Next coach PR |
 | Food diary: an earlier day is compared with today's targets (said on the page); store each day's targets to compare with its own | #86 | With the target engine's next change |
 | Web: the tip on a chart covers much of the chart at 320 px in Macedonian | #84 review | When it bites |
+| Web: the address of the last page (never what was typed) stays in the browser's history after logging out, so Back and a full reload of the login page lead to it after the next login, also of another user | #89 review | When it bites |
+| Food search: "water" lists tuna in water and "ham" the hamburger; "tea", "чај" and "риба" find nothing in the built-in table; Macedonian in Latin letters ("jajce") is not matched | #89 review | With the new source of the values |

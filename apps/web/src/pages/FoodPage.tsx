@@ -19,8 +19,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 
-import { failure, LocalizedError, useI18n, useMessage } from "../i18n";
-import { keepFocus } from "../lib/focus";
+import { failure, LocalizedError, useI18n, useMessage, type TextPick } from "../i18n";
+import { keepFocus, losesFocus } from "../lib/focus";
 import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
 import { DayTotals } from "./DayTotals";
@@ -73,8 +73,8 @@ export function FoodPage() {
   const request = useRef(0);
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
-  /** The photo whose food is shown; `run` changes each time a panel opens. */
-  const [recognising, setRecognising] = useState<{ photo: string; run: number } | null>(null);
+  /** The photo whose food is shown; `run` changes each time a panel opens; `focus`: it takes the focus. */
+  const [recognising, setRecognising] = useState<{ photo: string; run: number; focus: boolean } | null>(null);
   const runs = useRef(0); // a food saved late marks no row of a panel opened later
   /** Counts the changes of the day, so what ends late knows whether its day is still shown. */
   const [visit, setVisit] = useState(0);
@@ -86,6 +86,7 @@ export function FoodPage() {
   const formOpen = useRef<string | null>(null); // `editing` for a save that ends later
   const focusEdit = useRef<string | null>(null); // the entry whose Edit button gets focus back
   const title = useRef<HTMLHeadingElement>(null);
+  const photoStart = useRef<HTMLDivElement>(null);
   const handOver = (mode: Prefill["mode"]) => (row: number, name: string, query: string, grams: string) =>
     setPrefill((p) => ({ mode, name, query, grams, row, id: (p?.id ?? 0) + 1 }));
 
@@ -143,8 +144,10 @@ export function FoodPage() {
 
   /** Says how many foods were added; on another day by now, also to which day. */
   function sayAdded(count: number, where: typeof setDone) {
-    if (visits.current === visit) where(({ t }) => t.food.entriesAdded(count));
-    else setDone(({ t, locale }) => t.food.entriesAddedOn(count, formatDate(current, locale, "medium")));
+    const dated: TextPick = ({ t, locale }) => t.food.entriesAddedOn(count, formatDate(current, locale, "medium"));
+    if (visits.current !== visit) return setDone(dated);
+    // Read when shown: past midnight, loading the diary again moves the page to the new day.
+    where((i18n) => (picked || knownToday.current === current ? i18n.t.food.entriesAdded(count) : dated(i18n)));
   }
 
   function edit(entryId: string | null) {
@@ -152,9 +155,9 @@ export function FoodPage() {
     setEditing(entryId);
   }
 
-  function recognise(photo: string | null) {
+  function recognise(photo: string | null, focus = true) {
     runs.current += 1;
-    setRecognising(photo === null ? null : { photo, run: runs.current });
+    setRecognising(photo === null ? null : { photo, run: runs.current, focus });
     setAddedRows([]);
     setPrefill(null);
   }
@@ -162,15 +165,15 @@ export function FoodPage() {
   async function uploaded(photo: Photo) {
     setPhotoVersion((v) => v + 1);
     // On another day by now: the photo is kept, but its food must not go to that day.
-    if (visits.current === visit) recognise(photo.id);
+    if (visits.current === visit) recognise(photo.id, losesFocus(photoStart.current));
   }
 
-  async function remove(entry: MealEntry) {
+  async function remove(entry: MealEntry, item: Element | null) {
     nothingDone();
     try {
       await api.deleteMeal(entry.id);
       setDone(({ t }) => t.food.entryDeleted(entry.name));
-      title.current?.focus(); // the entry and its button are gone
+      keepFocus(title.current, item); // the entry goes, and its button with it
       await reload();
     } catch (e) {
       setError(failure(e));
@@ -179,7 +182,7 @@ export function FoodPage() {
 
   function closeEdit(entry: MealEntry) {
     if (formOpen.current !== entry.id) return; // saved late: another entry's form is open by now
-    focusEdit.current = entry.id;
+    if (losesFocus(document.querySelector("form.edit-entry"))) focusEdit.current = entry.id;
     edit(null);
   }
 
@@ -191,13 +194,14 @@ export function FoodPage() {
   const canAdd = isToday || (today !== null && oldest !== null && picked >= oldest && picked < today);
   const canRecognise = canAdd && status?.enabled === true;
 
-  /** Logs a food on the day shown. After a failure the diary is loaded again, because the server
+  /** Logs a food on the day shown, also today: the server's day may be the next one by now, on a page
+   * left open over midnight. After a failure the diary is loaded again, because the server
    * may have stored the food before the connection was lost; the caller shows the error, or the
    * page does when the athlete has gone to another day. */
   async function log(entry: NewEntry) {
     nothingDone();
     try {
-      return await api.logMeal(isToday ? entry : { ...entry, day: picked });
+      return await api.logMeal(current ? { ...entry, day: current } : entry);
     } catch (e) {
       const reloaded = reload();
       if (visits.current !== visit) void reloaded.then(() => setError(failure(e)));
@@ -256,7 +260,7 @@ export function FoodPage() {
             <DayTotals eaten={shown.totals} targets={targets} />
             {!isToday && targets && <p className="muted small">{t.food.todaysTargets}</p>}
             {isToday && canRecognise && (
-              <div className="photo-start">
+              <div className="photo-start" ref={photoStart}>
                 <PhotoUpload
                   kind="meal"
                   label={t.recognition.start}
@@ -271,6 +275,7 @@ export function FoodPage() {
               <PhotoRecognition
                 key={recognising.run}
                 photoId={recognising.photo}
+                takeFocus={recognising.focus}
                 recipient={status.provider_label}
                 meal={meal}
                 onMeal={setMeal}
@@ -351,7 +356,7 @@ export function FoodPage() {
                               type="button"
                               className="link"
                               aria-label={t.food.deleteEntry(e.name)}
-                              onClick={() => void remove(e)}
+                              onClick={(event) => void remove(e, event.currentTarget.closest("li"))}
                             >
                               {t.delete}
                             </button>
@@ -364,7 +369,7 @@ export function FoodPage() {
               );
             })}
             {shown.entries.length === 0 && <p className="muted">{t.food.nothing}</p>}
-            {!canAdd && <p className="muted">{t.food.outOfRange}</p>}
+            {!canAdd && <p className="muted">{today && picked > today ? t.food.notYet : t.food.outOfRange}</p>}
             <h2>{t.food.mealPhotos}</h2>
             <PhotoStrip
               kind="meal"
@@ -476,7 +481,7 @@ function AddFood({
   const gramsInput = useRef<HTMLInputElement>(null);
   const typeInstead = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (food) gramsInput.current?.focus(); // "Choose" is gone; the grams come next
+    if (food) keepFocus(gramsInput.current); // "Choose" is gone; the grams come next
   }, [food]);
 
   const searches = useRef(0); // only the newest search may change the list

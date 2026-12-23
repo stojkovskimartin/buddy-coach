@@ -2,6 +2,7 @@ import type { RedFlag } from "@buddy/api-client";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
+import { keepFocus } from "../lib/focus";
 
 /** Emergencies and injuries go on after a doctor's check, the others once they are sorted. */
 export function needsDoctor(flag: RedFlag): boolean {
@@ -25,7 +26,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   useEffect(() => {
     // The button pressed gives way to others: focus goes to one of them, and back.
     if (step === "confirm") cancel.current?.focus();
-    else if (step === "idle" && asked.current) goOn.current?.focus();
+    else if (step === "idle" && asked.current) keepFocus(goOn.current);
     asked.current = step !== "idle";
   }, [step]);
 

@@ -24,7 +24,7 @@ test("keeps a distance typed with a decimal comma, and refuses an unclear one", 
   const distance = form.getByLabel("Растојание (км)");
   await distance.pressSequentially("21,1,5");
   await form.getByRole("button", { name: "Додади цел" }).click();
-  await expect(form.getByRole("alert")).toHaveText("Растојание (км): внеси од 0,1 до 10.000.");
+  await expect(form.getByRole("alert")).toHaveText("Растојание (км): внеси од 0,1 до 10000.");
   await distance.fill("");
   await distance.pressSequentially("21,1");
   await form.getByRole("button", { name: "Додади цел" }).click();

@@ -3,6 +3,7 @@ import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, checkinEditable, daysBefore, formatD
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
+import { losesFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { CheckinForm } from "./CheckinCard";
 
@@ -32,6 +33,9 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const focusEdit = useRef<string | null>(null); // the day whose button gets focus back
+  const open = useRef<string | null>(null); // `editing` for a save that ends later
+  open.current = editing;
+  const list = useRef<HTMLUListElement>(null);
   const firstMore = useRef<HTMLLIElement>(null);
   const request = useRef(0);
 
@@ -99,8 +103,11 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
   }
 
   function saved(day: string) {
-    focusEdit.current = day;
-    setEditing(null);
+    if (open.current === day) {
+      // Not when saved late: another day's form is open by then.
+      if (losesFocus(list.current?.querySelector("form"))) focusEdit.current = day;
+      setEditing(null);
+    }
     void load(); // a late check-in can change the readiness of the days after it
     onSaved?.();
   }
@@ -117,6 +124,7 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
       {checkins && rows.length === 0 && <p className="muted">{t.progress.historyEmpty}</p>}
       {from && to && rows.length > 0 && (
         <ul
+          ref={list}
           className="history"
           aria-label={t.progress.historyList(formatDate(from, locale, "weekday"), formatDate(to, locale, "weekday"))}
         >

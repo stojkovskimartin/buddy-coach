@@ -5,7 +5,6 @@ import {
   daysUntil,
   editableNumber,
   formatDate,
-  formatNumber,
   goalDateBounds,
   parseOptionalNumber,
   weighedToday,
@@ -15,6 +14,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { dayPart } from "../lib/greeting";
+import { keepFocus, losesFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
 import { TargetsCard } from "./TargetsCard";
@@ -85,6 +85,8 @@ export function DashboardPage() {
   );
 }
 
+const editId = (goal: Goal) => `edit-goal-${goal.id}`;
+
 type GoalTab = "active" | "done";
 
 /** Active goals with Edit / Achieved / Abandon; done goals with Reactivate (edited once active). */
@@ -102,8 +104,8 @@ function GoalsCard() {
   const focusEdit = useRef<string | null>(null); // the goal whose Edit button gets focus back
 
   function closeEdit(goal: Goal) {
-    focusEdit.current = goal.id;
-    setEditing(null);
+    if (losesFocus(document.getElementById(editId(goal)))) focusEdit.current = goal.id;
+    setEditing((open) => (open === goal.id ? null : open)); // saved late: another goal's form stays
   }
 
   const load = useCallback(async () => {
@@ -193,7 +195,7 @@ function GoalsCard() {
                 {goal.status === "active" && goal.target_date && t.dashboard.daysToGo(daysUntil(goal.target_date))}
               </span>
               {editing === goal.id ? (
-                <div className="drawer">
+                <div id={editId(goal)} className="drawer">
                   <GoalForm
                     goal={goal}
                     hasPrimary={hasPrimary}
@@ -287,7 +289,7 @@ function GoalsCard() {
               await load();
               setTab("active");
               setAdding(false);
-              toggle.current?.focus(); // the panel closes; focus stays on its button
+              keepFocus(toggle.current, document.getElementById("new-goal")); // the panel closes
             }}
           />
         </div>
@@ -568,7 +570,7 @@ function numberText(value: number | null | undefined, locale: Locale): string {
   return value === null || value === undefined ? "" : editableNumber(value, locale);
 }
 
-/** "Distance (km): enter 0.1 to 10,000." */
+/** "Distance (km): enter 0.1 to 10000.", without a separator: "10,000" typed back would be 10. */
 function outside(label: (t: Messages) => string, { min, max }: { min: number; max: number }): TextPick {
-  return ({ t, locale }) => t.numberRange(label(t), formatNumber(min, locale), formatNumber(max, locale));
+  return ({ t, locale }) => t.numberRange(label(t), editableNumber(min, locale), editableNumber(max, locale));
 }

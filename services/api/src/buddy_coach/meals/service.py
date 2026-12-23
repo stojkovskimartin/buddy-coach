@@ -66,7 +66,9 @@ class MealService:
         today = local_date(now, timezone)
         eaten_at = data.eaten_at or now
         if eaten_at > now + FUTURE_TOLERANCE:
-            raise ValidationFailedError("A meal cannot be eaten in the future.")
+            raise ValidationFailedError(
+                "A meal cannot be eaten in the future.", reason="food_in_future"
+            )
         # A clock running ahead shortly before midnight still means today.
         day = data.day or min(local_date(eaten_at, timezone), today)
         check_day(day, today)

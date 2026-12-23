@@ -3,6 +3,7 @@ import { formatDate } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
@@ -134,10 +135,11 @@ export function PhotoStrip({
     void load();
   }, [load, version]);
 
-  /** The buttons of the open photo go with it: focus goes back to its place in the list. */
+  /** The buttons of the open photo go with it: focus goes back to its place in the list. Escape
+   * closes it from anywhere on the page, without taking the focus from there. */
   const close = useCallback((photo: Photo) => {
     setOpen(null);
-    (openers.current.get(photo.id) ?? group.current)?.focus();
+    keepFocus(openers.current.get(photo.id) ?? group.current, group.current);
   }, []);
 
   useEffect(() => {
@@ -155,7 +157,7 @@ export function PhotoStrip({
     try {
       await action();
       setOpen(null);
-      group.current?.focus();
+      keepFocus(group.current, group.current?.querySelector("figure"));
       await load();
     } catch (e) {
       setError(failure(e));

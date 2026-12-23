@@ -10,6 +10,7 @@ import pytest
 
 from buddy_coach.checkin.domain import MAX_LATE_DAYS, validate_day
 from buddy_coach.core.errors import ValidationFailedError, problem_response
+from buddy_coach.meals.domain import MAX_DAYS_BACK, check_day
 from buddy_coach.media.domain import process_photo
 from buddy_coach.profile.domain import (
     MAX_GOAL_HORIZON_DAYS,
@@ -40,6 +41,8 @@ def _goal(days: int) -> None:
             lambda: validate_day(TODAY - timedelta(days=MAX_LATE_DAYS + 1), TODAY),
             "checkin_too_late",
         ),
+        (lambda: check_day(TODAY + timedelta(days=1), TODAY), "food_in_future"),
+        (lambda: check_day(TODAY - timedelta(days=MAX_DAYS_BACK + 1), TODAY), "food_too_old"),
         (lambda: process_photo(b"\xff\xd8\xff broken"), "photo_format"),
         (lambda: workouts_from_fit(fit_file(*[FIT_RUN] * 501)), "fit_too_many_sessions"),
         (

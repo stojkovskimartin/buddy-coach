@@ -102,6 +102,12 @@ describe("Goals on the phone", () => {
     expect(screen.queryByLabelText(/Target weight/)).toBeNull();
     expect(screen.getByRole("switch", { name: "Make this my main goal", checked: true })).toBeTruthy();
 
+    // The limit as it can be typed back: "10,000" would be read as 10.
+    await fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "99999");
+    await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/enter 0\.1 to 10000\./);
+    await fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "42,2");
+
     await fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/Target date: enter a date from .* \(YYYY-MM-DD\)/);
     await fireEvent.changeText(screen.getByLabelText("Target date"), "2020-01-01");

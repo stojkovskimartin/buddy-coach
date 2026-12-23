@@ -1611,6 +1611,22 @@ describe("web app", () => {
   });
 
   describe("morning check-in", () => {
+    it("leaves the focus with someone typing elsewhere while it is saved", async () => {
+      let saved: (c: Checkin) => void = () => undefined;
+      const saveTodayCheckin = vi.fn(() => new Promise<Checkin>((resolve) => (saved = resolve)));
+      renderAt("/", fakeApi({ saveTodayCheckin }), true);
+      const form = await screen.findByRole("form", { name: "Daily check-in" });
+      for (const group of within(form).getAllByRole("group")) {
+        await userEvent.click(within(group).getByRole("radio", { name: /^3 of 5/ }));
+      }
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      const weight = screen.getByLabelText("Weight now (kg)");
+      await userEvent.type(weight, "7");
+      await act(async () => saved(checkinFor("2026-11-19", { sleep_quality: 3, soreness: 3, mood: 3 })));
+      expect(await screen.findByText(/^Readiness/)).toBeInTheDocument();
+      expect(weight).toHaveFocus();
+    });
+
     async function answerAll(value: string) {
       const form = await screen.findByRole("form", { name: "Daily check-in" });
       for (const group of within(form).getAllByRole("group")) {
@@ -1993,7 +2009,7 @@ describe("web app", () => {
       await userEvent.selectOptions(await screen.findByLabelText("Meal"), "snack");
       await userEvent.click(screen.getByRole("button", { name: "Add Skyr, 150 g, to snacks" }));
       expect(api.logMeal).toHaveBeenCalledExactlyOnceWith({
-        meal: "snack",
+        day: "2026-11-19", meal: "snack",
         name: "Skyr",
         grams: 150,
         kcal: 300,
@@ -2035,6 +2051,46 @@ describe("web app", () => {
 
       await userEvent.click(add.getByRole("button", { name: /^Add Skyr/ }));
       await expectSaid();
+    });
+
+    it("deletes an entry without taking the focus from someone typing elsewhere", async () => {
+      let deleted: () => void = () => undefined;
+      const api = fakeApi({
+        getMealDay: vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries: [mealOf("Rice")], totals: ZERO })),
+        deleteMeal: vi.fn(() => new Promise<undefined>((resolve) => (deleted = () => resolve(undefined)))),
+      });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Delete Rice" }));
+      const search = screen.getByRole("textbox", { name: "Search food" });
+      await userEvent.type(search, "ri");
+      await act(async () => deleted());
+      expect(await screen.findByText("Rice deleted.")).toBeInTheDocument();
+      expect(search).toHaveFocus();
+    });
+
+    it.each(["/food", "/food?day=2026-11-18"])("logs on the day shown when %s is left open over midnight", async (path) => {
+      let serverDay = "2026-11-18";
+      const api = fakeApi({
+        getMealDay: vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? serverDay, entries: [], totals: ZERO })),
+        recentFoods: vi.fn(async () => [mealOf("Skyr")]),
+      });
+      renderAt(path, api, true);
+      await screen.findByRole("heading", { name: "Add food" });
+      await waitFor(() => expect(screen.getByLabelText("Day")).toHaveValue("2026-11-18"));
+      serverDay = "2026-11-19";
+      await userEvent.click(await screen.findByRole("button", { name: /^Add Skyr/ }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Skyr", day: "2026-11-18" }));
+      // Without a day in the address the page has moved on: it says where the food is.
+      const pinned = path.includes("day=");
+      expect(await screen.findByText(pinned ? "1 food added." : "1 food added on 18 Nov 2026.")).toBeInTheDocument();
+      expect(screen.getByLabelText("Day")).toHaveValue(pinned ? "2026-11-18" : "2026-11-19");
+    });
+
+    it("says of a day to come that it is, not that it is too long ago", async () => {
+      const getMealDay = vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? "2026-11-19", entries: [], totals: ZERO }));
+      renderAt("/food?day=2026-11-25", fakeApi({ getMealDay }), true);
+      expect(await screen.findByText(/^This day is still to come\./)).toBeInTheDocument();
+      expect(screen.queryByText(/up to a year back/)).not.toBeInTheDocument();
     });
 
     it("leaves the focus with someone who types on while a food is saved", async () => {
@@ -2120,7 +2176,7 @@ describe("web app", () => {
       await userEvent.click(screen.getByRole("button", { name: "Choose Rice" }));
       await userEvent.click(screen.getByRole("button", { name: "Add to lunch" }));
       expect(api.logMeal).toHaveBeenCalledWith({
-        meal: "lunch", name: "Rice", grams: 100, kcal: 130, protein_g: 2.5, carbs_g: 28.5, fat_g: 0, source: "food_table",
+        day: "2026-11-19", meal: "lunch", name: "Rice", grams: 100, kcal: 130, protein_g: 2.5, carbs_g: 28.5, fat_g: 0, source: "food_table",
       });
     });
 
@@ -2138,7 +2194,7 @@ describe("web app", () => {
       expect(screen.getByText(/300 kcal · protein 10.4 g/)).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Add to breakfast" }));
       expect(api.logMeal).toHaveBeenCalledWith({
-        meal: "breakfast",
+        day: "2026-11-19", meal: "breakfast",
         name: "Oat flakes",
         grams: 80,
         kcal: 300,
@@ -2293,12 +2349,18 @@ describe("web app", () => {
       renderAt("/food", fakeApi({ getMealDay }), true);
       const picker = await screen.findByLabelText("Day");
       await screen.findByRole("heading", { name: "Add food" });
-      for (const [day, allowed] of [["2026-11-20", false], ["2025-11-18", false], ["2025-11-19", true]] as const) {
+      for (const [day, refusal] of [
+        ["2026-11-20", "This day is still to come. Food can be added today and on earlier days."],
+        ["2025-11-18", "Food can be added on days up to a year back."],
+        ["2025-11-19", null],
+      ] as const) {
         fireEvent.change(picker, { target: { value: day } });
         await waitFor(() =>
-          expect(screen.queryAllByRole("heading", { name: /^Add food/ })).toHaveLength(allowed ? 1 : 0),
+          expect(screen.queryAllByRole("heading", { name: /^Add food/ })).toHaveLength(refusal ? 0 : 1),
         );
-        expect(screen.queryAllByText("Food can be added on days up to a year back.")).toHaveLength(allowed ? 0 : 1);
+        expect(screen.queryAllByText(/^(This day is still|Food can be added on days)/).map((p) => p.textContent)).toEqual(
+          refusal ? [refusal] : [],
+        );
       }
     });
 
@@ -2469,7 +2531,7 @@ describe("web app", () => {
         await userEvent.selectOptions(panel.getByLabelText("Meal"), "dinner");
         await userEvent.click(panel.getByRole("button", { name: "Add Tomato sauce to dinner" }));
         expect(api.logMeal).toHaveBeenCalledExactlyOnceWith({
-          meal: "dinner", name: "Tomato sauce", grams: 100, kcal: 30, protein_g: 1.2, carbs_g: 7.3, fat_g: 0, source: "food_table",
+          day: "2026-11-19", meal: "dinner", name: "Tomato sauce", grams: 100, kcal: 30, protein_g: 1.2, carbs_g: 7.3, fat_g: 0, source: "food_table",
         });
         expect(await panel.findByText("✓ Added")).toBeInTheDocument();
         await userEvent.click(panel.getByRole("button", { name: "Add 1 food to dinner" }));
@@ -2511,6 +2573,19 @@ describe("web app", () => {
         const grams = screen.getAllByLabelText("Grams (estimate)");
         expect(grams.map((g) => (g as HTMLInputElement).value)).toEqual(["180", "100"]);
         expect(api.logMeal).not.toHaveBeenCalled(); // nothing is logged until the user adds it
+      });
+
+      it("opens the panel after an upload without taking the focus from someone typing elsewhere", async () => {
+        let uploaded: (p: Photo) => void = () => undefined;
+        const api = withPhoto({ uploadPhoto: vi.fn(() => new Promise<Photo>((resolve) => (uploaded = resolve))) });
+        renderAt("/food", api, true);
+        const file = new File(["jpeg"], "meal.jpg", { type: "image/jpeg" });
+        await userEvent.upload(await screen.findByLabelText("Recognise food from a photo"), file);
+        const search = screen.getByRole("textbox", { name: "Search food" });
+        await userEvent.type(search, "ri");
+        await act(async () => uploaded(photoOf("new")));
+        expect(await screen.findByRole("region", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
+        expect(search).toHaveFocus();
       });
 
       it("keeps the focus near the button pressed: the food added, the panel, the page's title", async () => {
@@ -2988,13 +3063,44 @@ describe("web app", () => {
         await userEvent.clear(distance);
         await userEvent.type(distance, text);
         await userEvent.click(form.getByRole("button", { name: "Add goal" }));
-        expect(form.getByRole("alert"), text).toHaveTextContent("Distance (km): enter 0.1 to 10,000.");
+        expect(form.getByRole("alert"), text).toHaveTextContent("Distance (km): enter 0.1 to 10000.");
       }
       expect(api.createGoal).not.toHaveBeenCalled();
       await userEvent.clear(distance);
       await userEvent.type(distance, "21,1");
       await userEvent.click(form.getByRole("button", { name: "Add goal" }));
       expect(api.createGoal).toHaveBeenCalledWith(expect.objectContaining({ event_distance_km: 21.1 }));
+    });
+
+    it("means by a limit in its hint what typing it back means", async () => {
+      const api = fakeApi();
+      renderAt("/", api, true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Half Ironman" }));
+      const form = within(within(card).getByRole("form", { name: "Edit Half Ironman" }));
+      const distance = form.getByLabelText("Distance (km)");
+      await userEvent.clear(distance);
+      await userEvent.type(distance, "99999");
+      await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+      const limit = /to (.+)\.$/.exec(form.getByRole("alert").textContent ?? "")![1]!;
+      await userEvent.clear(distance);
+      await userEvent.type(distance, limit);
+      await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+      expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { event_distance_km: 10000 });
+    });
+
+    it("leaves the focus with someone typing elsewhere while an edit is saved", async () => {
+      let saved: (goal: Goal) => void = () => undefined;
+      const api = fakeApi({ updateGoal: vi.fn(() => new Promise<Goal>((resolve) => (saved = resolve))) });
+      renderAt("/", api, true);
+      const card = within(await screen.findByRole("region", { name: "Your goals" }));
+      await userEvent.click(await card.findByRole("button", { name: "Edit Half Ironman" }));
+      await userEvent.type(card.getByLabelText("Title"), "!{Enter}");
+      const weight = screen.getByLabelText("Weight now (kg)");
+      await userEvent.type(weight, "7");
+      await act(async () => saved(GOAL));
+      await waitFor(() => expect(card.queryByRole("form")).not.toBeInTheDocument());
+      expect(weight).toHaveFocus();
     });
 
     it("keeps the edit open with the server's refusal", async () => {
@@ -3422,6 +3528,30 @@ describe("web app", () => {
       expect(within(history).getByRole("button", { name: "Edit the check-in of Fri 13 Nov" })).toHaveFocus();
     });
 
+    it("leaves the focus, and another day's form, alone when a check-in is saved late", async () => {
+      let saved: (c: Checkin) => void = () => undefined;
+      const saveCheckin = vi.fn(() => new Promise<Checkin>((resolve) => (saved = resolve)));
+      renderAt("/progress", fakeApi({ listCheckins: vi.fn(async () => DAYS), saveCheckin }), true);
+      const history = within(await screen.findByRole("region", { name: "Check-in history" }));
+      const edit = async (day: string) =>
+        userEvent.click(await history.findByRole("button", { name: `Edit the check-in of ${day}` }));
+      await edit("Fri 13 Nov");
+      await userEvent.click(history.getByRole("button", { name: "Save check-in" }));
+      const older = history.getByRole("button", { name: "Older check-ins" });
+      older.focus();
+      await act(async () => saved(DAYS[1]!));
+      expect(history.queryByRole("form")).not.toBeInTheDocument();
+      expect(older).toHaveFocus();
+
+      await edit("Fri 13 Nov");
+      await userEvent.click(history.getByRole("button", { name: "Save check-in" }));
+      await edit("Fri 20 Nov");
+      const sleep = history.getByLabelText("Hours of sleep (optional)");
+      await userEvent.type(sleep, "5");
+      await act(async () => saved(DAYS[1]!));
+      expect(sleep).toHaveFocus();
+    });
+
     it("fills in a missed day within the last 8 days, not before", async () => {
       const api = fakeApi({ listCheckins: vi.fn(async () => DAYS) });
       renderAt("/progress", api, true);
@@ -3511,6 +3641,29 @@ describe("web app", () => {
       expect(api.photoImage).toHaveBeenCalledWith("p1", "full");
       await userEvent.click(within(strip).getByRole("button", { name: "Delete photo" }));
       expect(api.deletePhoto).toHaveBeenCalledWith("p1");
+    });
+
+    it("closes or deletes a photo without taking the focus from someone typing elsewhere", async () => {
+      let deleted: () => void = () => undefined;
+      const api = fakeApi({
+        listPhotos: vi.fn(async () => [photoOf("p1")]),
+        deletePhoto: vi.fn(() => new Promise<undefined>((resolve) => (deleted = () => resolve(undefined)))),
+      });
+      renderAt("/food", api, true);
+      const strip = within(await screen.findByRole("group", { name: "Meal photos" }));
+      const search = screen.getByRole("textbox", { name: "Search food" });
+      const thumb = await strip.findByRole("button", { name: /^Open meal photos/ });
+      await userEvent.click(thumb);
+      await userEvent.type(search, "ri{Escape}");
+      expect(strip.queryByRole("figure")).not.toBeInTheDocument();
+      expect(search).toHaveFocus();
+
+      await userEvent.click(thumb);
+      await userEvent.click(strip.getByRole("button", { name: "Delete photo" }));
+      await userEvent.type(search, "c");
+      await act(async () => deleted());
+      await waitFor(() => expect(strip.queryByRole("figure")).not.toBeInTheDocument());
+      expect(search).toHaveFocus();
     });
 
     it("closes an open photo with Escape or Close, back at its thumbnail", async () => {

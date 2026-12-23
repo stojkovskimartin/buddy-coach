@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { errorText, useI18n } from "../i18n";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { AiConsentCard, findConsent, useConsents } from "./Consent";
@@ -99,7 +100,7 @@ export function CoachPage() {
         const known = new Set(shown.map((turn) => turn.id)); // sent while the page was loading
         return [...page.turns.filter((turn) => !known.has(turn.id)).map(stored), ...shown];
       });
-      if (before && !page.has_more) list.current?.focus(); // the button is gone
+      if (before && !page.has_more) keepFocus(list.current); // the button goes
     } catch (error) {
       setLoadError({ error });
     } finally {
@@ -192,7 +193,7 @@ export function CoachPage() {
     setLoadError(null);
     flagRequest()(null);
     oldest.current = undefined;
-    input.current?.focus();
+    keepFocus(input.current);
   }
 
   const empty = turns.length === 0 && loading !== "first";
@@ -266,7 +267,7 @@ export function CoachPage() {
             const next = await api.releaseRedFlag(flag);
             showFlag(next);
             setDone(!next ? "released" : needsDoctor(next) ? "pausedDoctor" : "pausedOther");
-            input.current?.focus();
+            keepFocus(input.current);
           }}
         />
       )}

@@ -236,6 +236,7 @@ are in `packages/shared/src/refusals.ts`; English shows `detail`.
 | `reason` | Rule |
 | --- | --- |
 | `macros_over_portion`, `energy_over_portion`, `energy_over_limit` | A food's macros weigh more than the portion; more energy than pure fat (kJ typed as kcal?); more than 10,000 kcal |
+| `food_in_future`, `food_too_old` | Food for a later day, or more than 365 days back |
 | `under_age` | The birth year is under 18 |
 | `goal_date_past`, `goal_date_far` | A target date not in the future, or more than 3 years ahead |
 | `checkin_in_future`, `checkin_too_late` | A check-in for a later day, or more than 7 days late |

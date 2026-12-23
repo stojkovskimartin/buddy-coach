@@ -22,6 +22,7 @@ import { Link } from "react-router-dom";
 
 import { failure, type Locale, type TextPick, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { monthOf, monthRange, shiftMonth } from "../lib/training";
 
@@ -137,10 +138,10 @@ export function TrainingPage() {
                 key={w.id}
                 workout={w}
                 onChanged={changed}
-                onEdited={() => {
+                onEdited={(item) => {
                   changed();
                   // The list reloads and the workout may leave the month: focus stays on the list.
-                  listHeading.current?.focus();
+                  keepFocus(listHeading.current, item);
                 }}
               />
             ))}
@@ -462,13 +463,15 @@ function WorkoutItem({
 }: {
   workout: Workout;
   onChanged: () => void;
-  onEdited: () => void;
+  /** `item` is the workout's own element, which goes when the list reloads. */
+  onEdited: (item: Element | null) => void;
 }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [mode, setMode] = useState<Mode>("view");
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
+  const item = useRef<HTMLLIElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const name = s.activityLabel[workout.activity];
@@ -505,7 +508,7 @@ function WorkoutItem({
   }
 
   return (
-    <li className="workout">
+    <li className="workout" ref={item}>
       <div className="workout-row">
         <div>
           <strong>{name}</strong>{" "}
@@ -566,7 +569,7 @@ function WorkoutItem({
           label={t.training.editFor(name, day)}
           onDone={(saved) => {
             setMode("view");
-            if (saved) onEdited(); // the list reloads; this item may move or leave the month
+            if (saved) onEdited(item.current); // the list reloads; this item may move or leave the month
             else refocus.current = true;
           }}
         />
