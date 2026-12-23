@@ -373,6 +373,16 @@ describe("CoachScreen", () => {
     expect(second).toEqual(first);
   });
 
+  it("says when the message limit is reached and how long to wait, and keeps the message", async () => {
+    const limit = new ApiError(429, "too_many_attempts", "Please wait a few minutes.", undefined, 840);
+    await openCoach(fakeApi({ chat: jest.fn().mockRejectedValue(limit) }));
+    await ask("hello");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Message limit reached.*Too many attempts\. Try again in 14 minutes\./);
+    expect(alert).not.toHaveTextContent(/Could not reach/); // the coach is there
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
   it("keeps a stored message without an answer, with a retry that moves it to the end", async () => {
     const api = await openCoach(withTurns([stored(1, { reply: null }), stored(2)]));
     const open = await screen.findByTestId("turn-unanswered");

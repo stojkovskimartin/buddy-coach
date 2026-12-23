@@ -8,6 +8,7 @@ import { mkCount, mkPlural, waitText } from "@buddy/shared";
 
 const en = {
   loading: "Loading…",
+  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
   tryAgain: "Try again",
   delete: "Delete",
   cancel: "Cancel",
@@ -607,6 +608,7 @@ const en = {
     loadEarlier: "Load earlier messages",
     today: "Today",
     yesterday: "Yesterday",
+    limitReached: "Message limit reached",
     unanswered: "The coach has not answered this message.",
     clear: "Delete the conversation",
     clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
@@ -715,6 +717,7 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
+  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
   tryAgain: "Обиди се повторно",
   delete: "Избриши",
   cancel: "Откажи",
@@ -1338,6 +1341,7 @@ const mk: Messages = {
     loadEarlier: "Вчитај постари пораки",
     today: "Денес",
     yesterday: "Вчера",
+    limitReached: "Достигнато е ограничувањето за пораки",
     unanswered: "Тренерот не одговори на оваа порака.",
     clear: "Избриши го разговорот",
     clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",

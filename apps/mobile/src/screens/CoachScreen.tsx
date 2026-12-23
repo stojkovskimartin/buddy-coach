@@ -167,7 +167,7 @@ export function CoachScreen() {
         return;
       }
       settle({ state: "failed", error });
-      announce(`${t.coach.unreachable}. ${errorMessage(error)}`);
+      announce(`${limited(error) ? t.coach.limitReached : t.coach.unreachable}. ${errorMessage(error)}`);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -346,6 +346,8 @@ export function CoachScreen() {
   );
 }
 
+const limited = (error: unknown) => error instanceof ApiError && error.code === "too_many_attempts";
+
 /** The user's message and the coach's answer, or why there is none, with "Try again". Android reads
  * what is sent now through its live region; a stored message is not announced. */
 function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
@@ -379,7 +381,7 @@ function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
             accessibilityRole={turn.live ? "alert" : undefined}
             accessibilityLiveRegion={turn.live ? "assertive" : "none"}
           >
-            {turn.live && <Text style={styles.flag}>{t.coach.unreachable}</Text>}
+            {turn.live && <Text style={styles.flag}>{limited(turn.error) ? t.coach.limitReached : t.coach.unreachable}</Text>}
             <Text style={styles.coachText}>
               {turn.state === "failed" ? errorMessage(turn.error, locale) : t.coach.unanswered}
             </Text>

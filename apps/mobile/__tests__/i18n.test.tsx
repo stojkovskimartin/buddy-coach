@@ -149,6 +149,15 @@ describe("Macedonian", () => {
     expect(errorMessage(new ApiError(409, "conflict", "Email already registered."), "en")).toBe("Email already registered.");
   });
 
+  it("says how long a limit lasts, when the server says so", () => {
+    const limit = (seconds?: number) =>
+      new ApiError(429, "too_many_attempts", "Please wait a few minutes.", undefined, seconds);
+    expect(errorMessage(limit(3000), "en")).toBe("Too many attempts. Try again in 50 minutes.");
+    expect(errorMessage(limit(3000), "mk")).toBe("Премногу обиди. Обиди се повторно за 50 минути.");
+    expect(errorMessage(limit(), "en")).toBe("Please wait a few minutes.");
+    expect(errorMessage(limit(), "mk")).toBe("Премногу обиди. Почекај неколку минути и обиди се повторно.");
+  });
+
   it("explains a reached photo limit in both languages", () => {
     const limit = new ApiError(429, "photo_quota_exceeded", "At most 5 progress photos per day. Try again tomorrow.");
     expect(errorMessage(limit, "en")).toBe("At most 5 progress photos per day. Try again tomorrow.");

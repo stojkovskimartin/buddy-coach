@@ -386,13 +386,16 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
 
 /**
  * The text to show for a failure. English shows the server's own message. Other languages
- * translate by the problem's code and never show the English text.
+ * translate by the problem's code and never show the English text. A limit says how long to wait.
  */
 export function errorMessage(error: unknown, locale: Locale = currentLocale()): string {
   const errors = MESSAGES[locale].errors;
   if (error instanceof LocalizedError) return error.message;
   if (error instanceof NetworkError) return errors.network;
   if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
+  if (error instanceof ApiError && error.code === "too_many_attempts" && error.retryAfter) {
+    return MESSAGES[locale].tooManyAttempts(error.retryAfter);
+  }
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
     if (error.reason && Object.hasOwn(REFUSAL_MK, error.reason)) return REFUSAL_MK[error.reason]!;
