@@ -10,12 +10,13 @@ import uuid
 from datetime import date
 from enum import Enum as PyEnum
 
-from sqlalchemy import Date, Enum, Float, Index, Integer, String, Uuid, text
+from sqlalchemy import Boolean, Date, Enum, Float, Index, Integer, String, Uuid, false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from buddy_coach.core.db import Base, TimestampMixin
 from buddy_coach.profile.domain import (
     CoachStyle,
+    DailyMovement,
     ExperienceLevel,
     GoalPriority,
     GoalStatus,
@@ -54,6 +55,10 @@ class Profile(TimestampMixin, Base):
     minutes_per_session: Mapped[int] = mapped_column(Integer, nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     locale: Mapped[str] = mapped_column(String(16), nullable=False)
+    daily_movement: Mapped[DailyMovement | None] = mapped_column(
+        _enum(DailyMovement, "daily_movement"), nullable=True
+    )
+    setup_open: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
 
 
 class Goal(TimestampMixin, Base):

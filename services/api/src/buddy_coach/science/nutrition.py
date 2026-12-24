@@ -46,20 +46,25 @@ ABSOLUTE_KCAL_FLOOR = {Sex.MALE: 1500.0, Sex.FEMALE: 1200.0}
 
 
 class Lifestyle(StrEnum):
-    """Activity outside of training (job, commuting, daily movement)."""
+    """Movement outside of training (job, commuting, errands, walks)."""
 
-    SEDENTARY = "sedentary"
-    LIGHT = "light"
-    ACTIVE = "active"
-    VERY_ACTIVE = "very_active"
+    UNKNOWN = "unknown"
+    MOSTLY_SITTING = "mostly_sitting"
+    PARTLY_ON_FEET = "partly_on_feet"
+    MOSTLY_ON_FEET = "mostly_on_feet"
+    PHYSICAL_WORK = "physical_work"
 
 
 NON_EXERCISE_FACTOR = {
-    Lifestyle.SEDENTARY: 1.2,
-    Lifestyle.LIGHT: 1.3,
-    Lifestyle.ACTIVE: 1.4,
-    Lifestyle.VERY_ACTIVE: 1.55,
+    Lifestyle.UNKNOWN: 1.3,
+    Lifestyle.MOSTLY_SITTING: 1.4,
+    Lifestyle.PARTLY_ON_FEET: 1.6,
+    Lifestyle.MOSTLY_ON_FEET: 1.8,
+    Lifestyle.PHYSICAL_WORK: 2.0,
 }
+"""Multiples of resting energy. The four choices are the lower ends of the DGE's PAL ranges for
+these kinds of day, which leave sport out; 1.3 for an unknown day is our own assumption
+(ADR-0027)."""
 
 
 class EnergyGoal(StrEnum):

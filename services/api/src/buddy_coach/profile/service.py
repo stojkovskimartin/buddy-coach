@@ -30,6 +30,9 @@ from buddy_coach.profile.schemas import (
     ProfileOut,
 )
 
+KEPT_WHEN_LEFT_OUT = ("daily_movement", "setup_open")
+"""Profile fields an installed phone app does not send: saving there must not clear them."""
+
 
 class GoalNotActiveError(ConflictError):
     """Only active goals are corrected; an achieved or abandoned goal is reactivated first."""
@@ -85,6 +88,7 @@ class ProfileService:
             available_days_per_week=profile.available_days_per_week,
             minutes_per_session=profile.minutes_per_session,
             primary_goal=primary.goal_type if primary else None,
+            daily_movement=profile.daily_movement,
         )
 
     async def find_profile(self, user_id: uuid.UUID) -> Profile | None:
@@ -99,9 +103,10 @@ class ProfileService:
             profile.weight_kg = weight_kg
 
     async def upsert_profile(self, user_id: uuid.UUID, data: ProfileIn) -> Profile:
-        """Create or replace the profile."""
+        """Create or replace the profile; the fields of ``KEPT_WHEN_LEFT_OUT`` only when sent."""
         validate_adult(data.birth_year, self._today())
-        profile = await self._repo.upsert_profile(user_id, data.model_dump())
+        left_out = set(KEPT_WHEN_LEFT_OUT) - data.model_fields_set
+        profile = await self._repo.upsert_profile(user_id, data.model_dump(exclude=left_out))
         await self._session.commit()
         await self._events.publish(ProfileUpdated(user_id=user_id))
         return profile

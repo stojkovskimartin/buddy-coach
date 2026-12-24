@@ -58,6 +58,47 @@ async def test_put_creates_then_updates_profile(
     assert sum(isinstance(e, ProfileUpdated) for e in event_bus.published) == 2
 
 
+async def _put_profile(
+    client: httpx.AsyncClient, headers: dict[str, str], **fields: Any
+) -> httpx.Response:
+    return await client.put("/api/v1/profile", json={**VALID_PROFILE, **fields}, headers=headers)
+
+
+async def test_a_new_profile_has_no_daily_movement_and_no_open_setup(
+    client: httpx.AsyncClient,
+) -> None:
+    """As an installed phone app saves it: it does not know the two fields."""
+    headers = await _with_profile(client)
+    profile = (await client.get("/api/v1/profile", headers=headers)).json()
+    assert (profile["daily_movement"], profile["setup_open"]) == (None, False)
+
+
+async def test_daily_movement_and_setup_stay_when_left_out_and_change_when_sent(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await register_and_login(client)
+    first = await _put_profile(client, headers, daily_movement="partly_on_feet", setup_open=True)
+    assert first.status_code == 200, first.text
+
+    kept = (await _put_profile(client, headers, weight_kg=77)).json()
+    assert (kept["weight_kg"], kept["daily_movement"], kept["setup_open"]) == (
+        77,
+        "partly_on_feet",
+        True,
+    )
+    cleared = (await _put_profile(client, headers, daily_movement=None, setup_open=False)).json()
+    assert (cleared["daily_movement"], cleared["setup_open"]) == (None, False)
+
+
+@pytest.mark.parametrize("fields", [{"daily_movement": "lazy"}, {"setup_open": None}])
+async def test_an_unknown_daily_movement_or_setup_is_refused(
+    client: httpx.AsyncClient, fields: dict[str, Any]
+) -> None:
+    headers = await register_and_login(client)
+    assert (await _put_profile(client, headers, **fields)).status_code == 422
+    assert (await client.get("/api/v1/profile", headers=headers)).status_code == 404
+
+
 async def test_minors_are_rejected(client: httpx.AsyncClient) -> None:
     headers = await register_and_login(client)
     response = await client.put(

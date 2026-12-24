@@ -511,7 +511,10 @@ def build_default_registry() -> ToolRegistry:
             "a week in the six days before today, so nothing is added until a workout is logged), "
             "training_logged (kcal included for the minutes logged today), training_below_plan "
             "(minutes logged today, less energy than the planned estimate, so the estimate's kcal "
-            "stay), walking_included (walks are part of daily movement), same_workout (recorded "
+            "stay), walking_included (walks are part of daily movement), movement_mostly_sitting, "
+            "movement_partly_on_feet, movement_mostly_on_feet and movement_physical_work (the "
+            "daily movement outside training the user chose in the profile), movement_assumed "
+            "(not answered yet, little movement is assumed), same_workout (recorded "
             "twice, counted once), workout_kcal_capped and maintenance_capped (implausibly high, "
             "limited), safe_minimum (never lower).",
             NoArguments,

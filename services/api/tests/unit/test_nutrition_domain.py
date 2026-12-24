@@ -10,6 +10,7 @@ import pytest
 from buddy_coach.core.clock import local_date
 from buddy_coach.nutrition.domain import (
     ACTIVITY_MET,
+    MovementNote,
     TargetReason,
     TodayTargets,
     TrainingNote,
@@ -21,11 +22,19 @@ from buddy_coach.nutrition.domain import (
     workout_kcal,
 )
 from buddy_coach.nutrition.service import NutritionService
-from buddy_coach.profile.domain import AthleteSnapshot, ExperienceLevel, GoalType, Sex
+from buddy_coach.profile.domain import (
+    AthleteSnapshot,
+    DailyMovement,
+    ExperienceLevel,
+    GoalType,
+    Sex,
+)
 from buddy_coach.science.nutrition import WATCH_ENERGY_DISCOUNT, EnergyGoal, TargetNote
 from buddy_coach.workouts.domain import ActivityType, TrainingSession, WorkoutSource
 
 TODAY = date(2026, 11, 19)
+ASSUMED = TargetReason(MovementNote.ASSUMED)
+"""The last reason of an athlete who has not said how they move outside training."""
 
 
 def _athlete(goal: GoalType | None, **overrides: object) -> AthleteSnapshot:
@@ -73,7 +82,7 @@ def test_planned_training_raises_the_targets_and_is_explained() -> None:
     expected = estimated_training_kcal(79, 5, 60) * WATCH_ENERGY_DISCOUNT
     assert trained.kcal - rest.kcal == pytest.approx(expected, abs=2)
     assert result.training_estimated
-    assert result.reasons == (TargetReason(TrainingNote.PLANNED, kcal=222, minutes=43),)
+    assert result.reasons == (TargetReason(TrainingNote.PLANNED, kcal=222, minutes=43), ASSUMED)
 
 
 def test_losing_weight_eats_below_maintenance_and_keeps_protein_high() -> None:
@@ -186,7 +195,7 @@ def test_a_whole_session_replaces_the_planned_estimate() -> None:
     result = _today(_session(60))
     # (9.3 - 1) MET x 60 min, 75% of it; the 222 kcal of the plan are gone, not added to.
     counted = round(8.3 * 60 * KCAL_PER_MET_MIN * 0.75)
-    assert result.reasons == (TargetReason(TrainingNote.LOGGED, kcal=counted, minutes=60),)
+    assert result.reasons == (TargetReason(TrainingNote.LOGGED, kcal=counted, minutes=60), ASSUMED)
     assert not result.training_estimated
     no_training = _today(available_days_per_week=0).targets.kcal
     assert result.targets.kcal - no_training == pytest.approx(counted, abs=1)
@@ -203,6 +212,7 @@ def test_training_below_the_estimate_keeps_the_estimate(
     assert result.targets == _today().targets
     assert result.reasons == (
         TargetReason(TrainingNote.BELOW_PLAN, kcal=222, minutes=round(minutes)),
+        ASSUMED,
     )
 
 
@@ -243,14 +253,18 @@ def test_a_short_hard_session_counts_once_it_passes_the_estimate() -> None:
 def test_several_workouts_of_a_day_add_up() -> None:
     ride = _session(45, activity=ActivityType.CYCLING, hour=17)
     both = _today(_session(60), ride)
-    assert both.reasons == (TargetReason(TrainingNote.LOGGED, kcal=796, minutes=105),)
+    assert both.reasons == (TargetReason(TrainingNote.LOGGED, kcal=796, minutes=105), ASSUMED)
 
 
 def test_walks_are_daily_movement_and_never_added() -> None:
     walk = _session(180, activity=ActivityType.WALKING, kcal=900)
     alone = _today(walk)
     assert alone.targets == _today().targets
-    assert [r.code for r in alone.reasons] == [TrainingNote.PLANNED, TrainingNote.WALKING_INCLUDED]
+    assert [r.code for r in alone.reasons] == [
+        TrainingNote.PLANNED,
+        TrainingNote.WALKING_INCLUDED,
+        MovementNote.ASSUMED,
+    ]
     with_run = _today(walk, _session(60, hour=15))
     assert with_run.targets == _today(_session(60)).targets
 
@@ -258,7 +272,7 @@ def test_walks_are_daily_movement_and_never_added() -> None:
 def test_a_rest_day_after_the_planned_training_days_adds_nothing() -> None:
     week = [_session(60, days_ago=n) for n in range(1, 6)]
     result = _today(*week)
-    assert result.reasons == (TargetReason(TrainingNote.PLAN_DONE),)
+    assert result.reasons == (TargetReason(TrainingNote.PLAN_DONE), ASSUMED)
     assert result.training_estimated
     assert result.targets == _today(available_days_per_week=0).targets
     # A workout on top of the plan counts from its first minute.
@@ -436,3 +450,49 @@ def test_every_activity_has_a_plausible_intensity() -> None:
         ActivityType.SKI_TOURING,
     }
     assert all(1 < met <= 10 for met in ACTIVITY_MET.values())
+
+
+@pytest.mark.parametrize(
+    ("choice", "kcal", "note"),
+    [
+        (None, 2552, MovementNote.ASSUMED),
+        (DailyMovement.MOSTLY_SITTING, 2732, MovementNote.MOSTLY_SITTING),
+        (DailyMovement.PARTLY_ON_FEET, 3090, MovementNote.PARTLY_ON_FEET),
+        (DailyMovement.MOSTLY_ON_FEET, 3449, MovementNote.MOSTLY_ON_FEET),
+        (DailyMovement.PHYSICAL_WORK, 3807, MovementNote.PHYSICAL_WORK),
+    ],
+)
+def test_daily_movement_sets_the_target_and_is_named(
+    choice: DailyMovement | None, kcal: int, note: MovementNote
+) -> None:
+    # Resting 1,792.5 kcal x 1.3 / 1.4 / 1.6 / 1.8 / 2.0, plus 222 kcal of planned training.
+    result = _today(daily_movement=choice)
+    assert result.targets.kcal == pytest.approx(kcal, abs=1)
+    assert result.reasons[1:] == (TargetReason(note),)
+    # Training is the same on top of every choice, and a walk is never added to it.
+    walk = _session(180, activity=ActivityType.WALKING, kcal=900)
+    assert result.reasons[0] == _today().reasons[0]
+    assert _today(walk, daily_movement=choice).targets == result.targets
+
+
+def test_daily_movement_never_goes_under_the_safe_minimum() -> None:
+    small = _athlete(
+        GoalType.LOSE_WEIGHT,
+        sex=Sex.FEMALE,
+        weight_kg=35,
+        height_cm=150,
+        available_days_per_week=1,
+        minutes_per_session=10,
+        daily_movement=DailyMovement.MOSTLY_SITTING,
+    )
+    result = targets_for(small, TODAY)
+    assert result.targets.floor_applied
+    assert result.targets.kcal == 1200
+    assert result.reasons[-1] == TargetReason(TargetNote.SAFE_MINIMUM)
+
+
+def test_physical_work_alone_can_reach_the_maximum_and_leaves_no_room_for_training() -> None:
+    result = _today(_session(60), daily_movement=DailyMovement.PHYSICAL_WORK, weight_kg=300)
+    assert result.targets.maintenance_kcal == 6000
+    assert result.reasons[0].kcal == 0  # never negative
+    assert result.reasons[-1] == TargetReason(TargetNote.MAINTENANCE_CAPPED)

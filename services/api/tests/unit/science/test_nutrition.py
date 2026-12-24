@@ -53,29 +53,29 @@ def test_body_data_requires_sex_enum() -> None:
 
 
 def test_maintenance_discounts_watch_energy() -> None:
-    rest = maintenance_kcal(MARTIN, Lifestyle.SEDENTARY, 0)
-    with_training = maintenance_kcal(MARTIN, Lifestyle.SEDENTARY, 800)
-    assert rest == pytest.approx(1792.5 * 1.2)
+    rest = maintenance_kcal(MARTIN, Lifestyle.MOSTLY_SITTING, 0)
+    with_training = maintenance_kcal(MARTIN, Lifestyle.MOSTLY_SITTING, 800)
+    assert rest == pytest.approx(1792.5 * 1.4)
     assert with_training - rest == pytest.approx(600)
 
 
 @pytest.mark.parametrize("value", [-1, float("nan"), float("inf"), 20_000])
 def test_bad_training_energy_is_rejected(value: float) -> None:
     with pytest.raises(ValueError, match="training_kcal"):
-        maintenance_kcal(MARTIN, Lifestyle.LIGHT, value)
+        maintenance_kcal(MARTIN, Lifestyle.UNKNOWN, value)
 
 
 def test_maintenance_never_exceeds_the_plausible_range() -> None:
-    normal = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, training_kcal=4800)
+    normal = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, training_kcal=4800)
     assert normal.maintenance_kcal == round(1792.5 * 1.3 + 3600)
     assert normal.reasons == ()
-    extreme = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, training_kcal=10_000)
+    extreme = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, training_kcal=10_000)
     assert extreme.kcal == extreme.maintenance_kcal == 6000
     assert extreme.reasons == (TargetNote.MAINTENANCE_CAPPED,)
 
 
 def test_maintain_targets_sum_to_energy() -> None:
-    targets = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, training_kcal=500)
+    targets = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, training_kcal=500)
     macro_kcal = targets.protein_g * 4 + targets.carbs_g * 4 + targets.fat_g * 9
     assert abs(macro_kcal - targets.kcal) <= 10  # rounding
     assert targets.kcal == targets.maintenance_kcal
@@ -83,29 +83,31 @@ def test_maintain_targets_sum_to_energy() -> None:
 
 
 def test_default_loss_rate_is_half_percent_per_week() -> None:
-    maintain = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN)
-    lose = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.LOSE)
+    maintain = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN)
+    lose = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.LOSE)
     expected_deficit = 79 * 0.005 * 7700 / 7
     assert maintain.kcal - lose.kcal == pytest.approx(expected_deficit, abs=1)
     assert lose.protein_g == round(2.0 * 79)
 
 
 def test_aggressive_loss_rate_is_capped() -> None:
-    capped = daily_targets(MARTIN, Lifestyle.ACTIVE, EnergyGoal.LOSE, rate_pct_per_week=3)
-    at_cap = daily_targets(MARTIN, Lifestyle.ACTIVE, EnergyGoal.LOSE, rate_pct_per_week=1)
+    capped = daily_targets(MARTIN, Lifestyle.MOSTLY_SITTING, EnergyGoal.LOSE, rate_pct_per_week=3)
+    at_cap = daily_targets(MARTIN, Lifestyle.MOSTLY_SITTING, EnergyGoal.LOSE, rate_pct_per_week=1)
     assert capped.kcal == at_cap.kcal
     assert TargetNote.RATE_CAPPED in capped.reasons
     assert TargetNote.RATE_CAPPED not in at_cap.reasons
 
 
 def test_gain_adds_surplus() -> None:
-    maintain = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN)
-    gain = daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.GAIN, rate_pct_per_week=0.5)
+    maintain = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN)
+    gain = daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.GAIN, rate_pct_per_week=0.5)
     assert gain.kcal - maintain.kcal == pytest.approx(79 * 0.005 * 7700 / 7, abs=1)
 
 
 def test_floor_protects_small_sedentary_people() -> None:
-    targets = daily_targets(SMALL_WOMAN, Lifestyle.SEDENTARY, EnergyGoal.LOSE, rate_pct_per_week=1)
+    targets = daily_targets(
+        SMALL_WOMAN, Lifestyle.MOSTLY_SITTING, EnergyGoal.LOSE, rate_pct_per_week=1
+    )
     assert targets.floor_applied
     assert targets.kcal >= 1200
     assert targets.kcal >= round(bmr_mifflin_st_jeor(SMALL_WOMAN))
@@ -115,7 +117,7 @@ def test_floor_protects_small_sedentary_people() -> None:
 
 def test_measured_maintenance_overrides_formula() -> None:
     targets = daily_targets(
-        MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, maintenance_override_kcal=3100
+        MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, maintenance_override_kcal=3100
     )
     assert targets.kcal == 3100
     assert targets.reasons == (TargetNote.MEASURED_MAINTENANCE,)
@@ -123,7 +125,7 @@ def test_measured_maintenance_overrides_formula() -> None:
 
 def test_non_positive_rate_is_rejected() -> None:
     with pytest.raises(ValueError, match="positive"):
-        daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.LOSE, rate_pct_per_week=0)
+        daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.LOSE, rate_pct_per_week=0)
 
 
 def _days(n: int) -> list[date]:
@@ -180,7 +182,7 @@ def _macro_kcal(t: object) -> int:
 @pytest.mark.parametrize("goal", list(EnergyGoal))
 def test_macros_always_add_up_and_stay_non_negative(body: BodyData, goal: EnergyGoal) -> None:
     rate = None if goal is EnergyGoal.MAINTAIN else 1.0
-    t = daily_targets(body, Lifestyle.SEDENTARY, goal, rate_pct_per_week=rate)
+    t = daily_targets(body, Lifestyle.MOSTLY_SITTING, goal, rate_pct_per_week=rate)
     assert abs(_macro_kcal(t) - t.kcal) <= 10
     assert min(t.protein_g, t.carbs_g, t.fat_g) >= 0
     assert t.protein_g * 4 <= 0.35 * t.kcal + 4
@@ -188,7 +190,7 @@ def test_macros_always_add_up_and_stay_non_negative(body: BodyData, goal: Energy
 
 def test_heavy_person_gets_protein_from_reference_weight() -> None:
     heavy = BodyData(weight_kg=150, height_cm=180, age_years=40, sex=Sex.MALE)
-    t = daily_targets(heavy, Lifestyle.LIGHT, EnergyGoal.LOSE)
+    t = daily_targets(heavy, Lifestyle.UNKNOWN, EnergyGoal.LOSE)
     assert heavy.reference_weight_kg == pytest.approx(25 * 1.8 * 1.8)
     assert t.protein_g <= round(2.0 * heavy.reference_weight_kg)
     assert t.carbs_g > 0
@@ -197,23 +199,23 @@ def test_heavy_person_gets_protein_from_reference_weight() -> None:
 @pytest.mark.parametrize(("sex", "floor"), [(Sex.MALE, 1500), (Sex.FEMALE, 1200)])
 def test_sex_specific_floors(sex: Sex, floor: int) -> None:
     tiny = BodyData(weight_kg=40, height_cm=150, age_years=80, sex=sex)
-    t = daily_targets(tiny, Lifestyle.SEDENTARY, EnergyGoal.LOSE, rate_pct_per_week=1)
+    t = daily_targets(tiny, Lifestyle.MOSTLY_SITTING, EnergyGoal.LOSE, rate_pct_per_week=1)
     assert t.floor_applied
     assert t.kcal >= floor
 
 
 def test_rate_with_maintenance_is_rejected() -> None:
     with pytest.raises(ValueError, match="maintenance"):
-        daily_targets(MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, rate_pct_per_week=0.5)
+        daily_targets(MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, rate_pct_per_week=0.5)
 
 
 def test_non_finite_override_is_rejected_and_extreme_override_clamped() -> None:
     with pytest.raises(ValueError, match="finite"):
         daily_targets(
-            MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, maintenance_override_kcal=float("nan")
+            MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, maintenance_override_kcal=float("nan")
         )
     clamped = daily_targets(
-        MARTIN, Lifestyle.LIGHT, EnergyGoal.MAINTAIN, maintenance_override_kcal=50_000
+        MARTIN, Lifestyle.UNKNOWN, EnergyGoal.MAINTAIN, maintenance_override_kcal=50_000
     )
     assert clamped.maintenance_kcal == 6000
 
