@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 from fastapi import APIRouter, FastAPI
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from starlette.types import Message
 
 from buddy_coach.core.db import Database
 from buddy_coach.core.errors import ConflictError, NotFoundError
 from buddy_coach.main import create_app
-from tests.support import UNREACHABLE_DB_URL, make_settings, production_settings
+from tests.support import UNREACHABLE_DB_URL, asgi_request, make_settings, production_settings
 
 
 class Payload(BaseModel):
@@ -33,6 +36,14 @@ def _test_routes() -> APIRouter:
     @router.get("/crash")
     async def crash() -> None:
         raise RuntimeError("secret internal detail")
+
+    @router.get("/cut-off")
+    async def cut_off() -> StreamingResponse:
+        async def pieces() -> AsyncIterator[bytes]:
+            yield b"first piece"
+            raise RuntimeError("secret internal detail")
+
+        return StreamingResponse(pieces())
 
     @router.post("/validate")
     async def validate(body: Payload) -> Payload:
@@ -73,6 +84,29 @@ async def test_unhandled_error_does_not_leak_details(unit_client: httpx.AsyncCli
     assert response.status_code == 500
     assert "secret internal detail" not in response.text
     assert response.json()["code"] == "internal_error"
+
+
+async def test_an_answer_cut_off_by_an_error_never_looks_complete(
+    unit_client: httpx.AsyncClient,
+) -> None:
+    """Without its last message the server closes the connection, so a browser reports a failed
+    download instead of keeping half a file as a good one."""
+    transport = unit_client._transport
+    assert isinstance(transport, httpx.ASGITransport)
+    sent: list[Message] = []
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    async def receive() -> Message:
+        await asyncio.Event().wait()  # the browser stays
+        raise AssertionError
+
+    with pytest.raises(RuntimeError):
+        await transport.app(asgi_request("/_test/cut-off"), receive, send)  # type: ignore[arg-type]
+
+    assert [m.get("body") for m in sent[1:]] == [b"first piece"]
+    assert all(m["more_body"] for m in sent[1:])
 
 
 async def test_validation_error_lists_fields(unit_client: httpx.AsyncClient) -> None:

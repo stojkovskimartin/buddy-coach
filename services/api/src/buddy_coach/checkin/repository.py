@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import date
 
 from sqlalchemy import Boolean, delete, func, literal_column, select
@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.checkin.models import DailyCheckin
+from buddy_coach.core.db import stream_rows
 
 
 class CheckinRepository:
@@ -57,12 +58,12 @@ class CheckinRepository:
         )
         return result.scalars().all()
 
-    async def all_of(self, user_id: uuid.UUID) -> Sequence[DailyCheckin]:
+    def stream_of(self, user_id: uuid.UUID) -> AsyncIterator[DailyCheckin]:
         """Every check-in of a user, oldest first (for the data export)."""
-        result = await self._session.execute(
-            select(DailyCheckin).where(DailyCheckin.user_id == user_id).order_by(DailyCheckin.day)
+        return stream_rows(
+            self._session,
+            select(DailyCheckin).where(DailyCheckin.user_id == user_id).order_by(DailyCheckin.day),
         )
-        return result.scalars().all()
 
     async def erase(self, user_id: uuid.UUID) -> None:
         """Delete every check-in of a user."""

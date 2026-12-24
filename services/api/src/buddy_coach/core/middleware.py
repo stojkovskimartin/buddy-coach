@@ -7,9 +7,8 @@ import re
 import time
 import uuid
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.datastructures import Headers, MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from buddy_coach.core.logging import request_id_var
 
@@ -30,34 +29,47 @@ NO_STORE_PREFIX = "/api/"
 endpoint that sets its own ``Cache-Control`` keeps it."""
 
 
-class RequestContextMiddleware(BaseHTTPMiddleware):
-    """Assigns a request id, logs one line per request and adds security headers."""
+class RequestContextMiddleware:
+    """Assigns a request id, logs one line per request and adds security headers.
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    Plain ASGI, not Starlette's ``BaseHTTPMiddleware``: that one ends a streamed answer whose
+    source failed as if it were complete, so a cut-off export would look like a good file."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Process one request."""
-        incoming = request.headers.get("X-Request-ID", "")
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        incoming = Headers(scope=scope).get("X-Request-ID", "")
         # Accept a caller's id only if it is safe to put in logs and headers.
         request_id = incoming if _REQUEST_ID_PATTERN.match(incoming) else uuid.uuid4().hex
-        token = request_id_var.set(request_id)
         started = time.perf_counter()
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = request_id
+                for name, value in SECURITY_HEADERS.items():
+                    headers.setdefault(name, value)
+                if scope["path"].startswith(NO_STORE_PREFIX):
+                    headers.setdefault("Cache-Control", "no-store")
+                logger.info(
+                    "request",
+                    extra={
+                        "request_id": request_id,
+                        "method": scope["method"],
+                        "path": scope["path"],  # never the query: it can carry search terms
+                        "status": message["status"],
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                    },
+                )
+            await send(message)
+
+        token = request_id_var.set(request_id)
         try:
-            response = await call_next(request)
+            await self.app(scope, receive, send_with_headers)
         finally:
-            duration_ms = round((time.perf_counter() - started) * 1000, 2)
             request_id_var.reset(token)
-        response.headers["X-Request-ID"] = request_id
-        for name, value in SECURITY_HEADERS.items():
-            response.headers.setdefault(name, value)
-        if request.url.path.startswith(NO_STORE_PREFIX):
-            response.headers.setdefault("Cache-Control", "no-store")
-        logger.info(
-            "request",
-            extra={
-                "request_id": request_id,
-                "method": request.method,
-                "path": request.url.path,
-                "status": response.status_code,
-                "duration_ms": duration_ms,
-            },
-        )
-        return response

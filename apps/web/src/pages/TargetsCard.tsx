@@ -10,8 +10,9 @@ type Load =
   | { state: "failed"; error: TextPick }
   | { state: "ready"; targets: NutritionTargets | null; day: MealDay | null };
 
-/** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown again. */
-export function TargetsCard() {
+/** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown
+ * again and when `version` changes (something on the page moved the targets). */
+export function TargetsCard({ version }: { version: number }) {
   const { api } = useSession();
   const i18n = useI18n();
   const { t, s } = i18n;
@@ -33,6 +34,9 @@ export function TargetsCard() {
 
   useEffect(() => {
     void fetchTargets();
+  }, [fetchTargets, version]);
+
+  useEffect(() => {
     // A dashboard left open overnight shows the new day's targets when the tab is visible again.
     const onVisible = () => {
       if (document.visibilityState === "visible") void fetchTargets();

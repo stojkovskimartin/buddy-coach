@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import date, datetime
 
 from sqlalchemy import delete, func, select, text, tuple_
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.domain import WeightSource
 from buddy_coach.body.models import BodyWeight
+from buddy_coach.core.db import stream_rows
 
 
 class BodyWeightRepository:
@@ -85,14 +86,14 @@ class BodyWeightRepository:
         )
         return result.scalars().all()
 
-    async def all_of(self, user_id: uuid.UUID) -> Sequence[BodyWeight]:
+    def stream_of(self, user_id: uuid.UUID) -> AsyncIterator[BodyWeight]:
         """Every measurement of a user, oldest first (for the data export)."""
-        result = await self._session.execute(
+        return stream_rows(
+            self._session,
             select(BodyWeight)
             .where(BodyWeight.user_id == user_id)
-            .order_by(BodyWeight.measured_at, BodyWeight.id)
+            .order_by(BodyWeight.measured_at, BodyWeight.id),
         )
-        return result.scalars().all()
 
     async def erase(self, user_id: uuid.UUID) -> None:
         """Delete every measurement of a user."""

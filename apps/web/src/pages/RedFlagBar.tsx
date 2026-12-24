@@ -15,6 +15,14 @@ export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pa
   return flag.safety_category === "mental_health" ? "pausedCrisis" : "pausedOther";
 }
 
+/** The numbers a red flag shows: one line, also when a message named an emergency and a crisis. */
+export function flagNumbers(flag: RedFlag): "allNumbers" | "crisisNumbers" | "emergencyNumbers" | null {
+  const inForce = [flag.safety_category, ...(flag.also ?? [])];
+  const emergency = inForce.includes("emergency");
+  if (inForce.includes("mental_health")) return emergency ? "allNumbers" : "crisisNumbers";
+  return emergency ? "emergencyNumbers" : null;
+}
+
 /** Says that the coach pauses because of a red flag, with the button to go on: the only way to
  * release it (besides a day's wait or deleting the conversation). An emergency and a crisis always
  * show the numbers to call, both when a message named both; each is released on its own, and an
@@ -29,7 +37,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   const asked = useRef(false);
   const emergency = flag.safety_category === "emergency";
   const crisis = flag.safety_category === "mental_health";
-  const inForce = [flag.safety_category, ...(flag.also ?? [])];
+  const numbers = flagNumbers(flag);
   const paused = t.coach[pausedText(flag)];
 
   useEffect(() => {
@@ -56,8 +64,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
         <p id={question}>
           {step === "confirm" ? t.coach.releaseConfirm : paused}
         </p>
-        {inForce.includes("emergency") && <p className="numbers">{t.coach.emergencyNumbers}</p>}
-        {inForce.includes("mental_health") && <p className="numbers">{t.coach.crisisNumbers}</p>}
+        {numbers && <p className="numbers">{t.coach[numbers]}</p>}
       </div>
       {error && (
         <p role="alert" className="error">
