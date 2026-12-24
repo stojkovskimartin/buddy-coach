@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -12,8 +13,10 @@ from buddy_coach.checkin.domain import (
     readiness_for,
     validate_day,
     validate_range,
+    with_sources,
 )
 from buddy_coach.core.errors import ValidationFailedError
+from buddy_coach.recovery.domain import DeviceDay, HrvMethod, Reading, RecoverySource
 from buddy_coach.science.training import ReadinessLevel
 
 TODAY = date(2026, 11, 18)
@@ -100,3 +103,84 @@ def test_the_day_itself_and_later_days_are_not_part_of_the_baseline() -> None:
     normal = CheckinValues(5, 5, 5, resting_hr=50)
     later = [(TODAY + timedelta(days=n), normal) for n in range(1, 4)]
     assert readiness_for(TODAY, high_rhr, [(TODAY, normal), *later]).score == 100
+
+
+WHOOP, APPLE = RecoverySource.WHOOP, RecoverySource.APPLE_HEALTH
+RMSSD, SDNN = HrvMethod.RMSSD, HrvMethod.SDNN
+
+
+@pytest.mark.parametrize(
+    ("source", "method", "counts"),
+    [
+        (WHOOP, RMSSD, True),
+        (APPLE, SDNN, False),  # another method: never one baseline
+        (RecoverySource.POLAR, RMSSD, False),  # the same method on another device
+        (None, RMSSD, False),  # typed in
+    ],
+)
+def test_hrv_is_compared_only_with_the_same_source_and_method(
+    source: RecoverySource | None, method: HrvMethod, counts: bool
+) -> None:
+    low = CheckinValues(5, 5, 5, hrv_ms=35, hrv_source=WHOOP, hrv_method=RMSSD)
+    week = [
+        CheckinValues(5, 5, 5, hrv_ms=v, hrv_source=source, hrv_method=method)
+        for v in (68, 70, 72, 69, 71, 70, 73)
+    ]
+    assert ("hrv" in readiness_for(TODAY, low, _days(week)).limiting_factors) is counts
+
+
+def test_typed_values_of_two_methods_are_not_compared() -> None:
+    low = CheckinValues(5, 5, 5, hrv_ms=35, hrv_method=SDNN)
+    week = [CheckinValues(5, 5, 5, hrv_ms=v, hrv_method=RMSSD) for v in range(68, 75)]
+    assert readiness_for(TODAY, low, _days(week)).score == 100
+
+
+@pytest.mark.parametrize(("source", "counts"), [(WHOOP, True), (APPLE, False), (None, False)])
+def test_resting_hr_is_compared_only_with_the_same_source(
+    source: RecoverySource | None, counts: bool
+) -> None:
+    high = CheckinValues(5, 5, 5, resting_hr=70, resting_hr_source=WHOOP)
+    earlier = _days([CheckinValues(5, 5, 5, resting_hr=50, resting_hr_source=source)] * 3)
+    assert ("resting_hr" in readiness_for(TODAY, high, earlier).limiting_factors) is counts
+
+
+DEVICE = DeviceDay(Reading(7.3, WHOOP), Reading(48, APPLE), Reading(52, WHOOP))
+ALL = {"sleep_hours", "hrv_ms", "resting_hr"}
+
+
+def test_a_value_taken_over_names_its_device() -> None:
+    values = CheckinValues(3, 3, 3, sleep_hours=7.3, hrv_ms=48, resting_hr=52)
+    saved = with_sources(values, ALL, None, DEVICE)
+    assert (saved.sleep_hours_source, saved.resting_hr_source) == (WHOOP, WHOOP)
+    assert (saved.hrv_source, saved.hrv_method) == (APPLE, SDNN)
+
+
+def test_the_athletes_own_value_wins_and_is_theirs() -> None:
+    values = CheckinValues(3, 3, 3, sleep_hours=6, hrv_ms=50)
+    saved = with_sources(values, ALL, None, DEVICE)
+    assert (saved.sleep_hours, saved.sleep_hours_source) == (6, None)
+    # A correction of an Apple value stays on Apple's scale.
+    assert (saved.hrv_ms, saved.hrv_source, saved.hrv_method) == (50, None, SDNN)
+    assert (saved.resting_hr, saved.resting_hr_source) == (None, None)  # cleared, not refilled
+
+
+def test_an_unchanged_value_keeps_its_source_after_the_device_changed_its_mind() -> None:
+    stored = CheckinValues(
+        3, 3, 3, sleep_hours=8, hrv_ms=60, sleep_hours_source=WHOOP, hrv_source=WHOOP
+    )
+    saved = with_sources(replace(stored, mood=5), ALL, stored, DEVICE)
+    assert (saved.sleep_hours, saved.sleep_hours_source, saved.mood) == (8, WHOOP, 5)
+    assert (saved.hrv_source, saved.hrv_method) == (WHOOP, RMSSD)
+
+
+def test_a_client_without_the_fields_does_not_erase_them() -> None:
+    stored = CheckinValues(3, 3, 3, 8, 60, 50, False, WHOOP, WHOOP, RMSSD, WHOOP)
+    saved = with_sources(CheckinValues(4, 4, 4), {"mood"}, stored, DeviceDay())
+    assert (saved.hrv_ms, saved.hrv_source, saved.hrv_method) == (60, WHOOP, RMSSD)
+    assert (saved.resting_hr, saved.resting_hr_source) == (50, WHOOP)
+    assert saved.sleep_hours is None  # both apps leave out an emptied field
+
+
+def test_a_typed_hrv_without_a_device_is_rmssd() -> None:
+    saved = with_sources(CheckinValues(3, 3, 3, hrv_ms=60), ALL, None, DeviceDay())
+    assert (saved.hrv_source, saved.hrv_method) == (None, RMSSD)

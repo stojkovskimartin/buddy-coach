@@ -10,6 +10,7 @@ from buddy_coach.integrations import models as integrations_models
 from buddy_coach.meals import models as meals_models
 from buddy_coach.media import models as media_models
 from buddy_coach.profile import models as profile_models
+from buddy_coach.recovery import models as recovery_models
 from buddy_coach.workouts import models as workouts_models
 
 __all__ = [
@@ -23,5 +24,6 @@ __all__ = [
     "meals_models",
     "media_models",
     "profile_models",
+    "recovery_models",
     "workouts_models",
 ]

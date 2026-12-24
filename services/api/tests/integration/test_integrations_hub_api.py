@@ -237,7 +237,7 @@ async def test_switched_off_kinds_are_not_imported_and_resuming_continues_from_t
     paused = await client.put(f"{URL}/withings/imports", json={"imports": []}, headers=headers)
 
     assert paused.status_code == 200
-    assert (paused.json()["imports"], paused.json()["kinds"]) == ([], ["weights"])
+    assert (paused.json()["imports"], paused.json()["kinds"]) == ([], ["weights", "recovery"])
     pulls = withings.pulls
     clock.now += timedelta(minutes=11)
     nothing = (await client.post(f"{URL}/withings/sync", headers=headers)).json()

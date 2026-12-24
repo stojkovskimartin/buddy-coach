@@ -10,6 +10,7 @@ failed=0  # every job runs even if one fails; the unit fails at the end
 
 "${compose[@]}" exec -T api python -m buddy_coach.maintenance purge-photos || failed=1
 "${compose[@]}" exec -T api python -m buddy_coach.maintenance purge-coach || failed=1
+"${compose[@]}" exec -T api python -m buddy_coach.maintenance purge-recovery || failed=1
 "${compose[@]}" exec -T api python -m buddy_coach.maintenance sweep-photo-folders || failed=1
 "${compose[@]}" exec -T api python -m buddy_coach.maintenance sweep-orphans || failed=1
 "${compose[@]}" exec -T api python -m buddy_coach.maintenance purge-unverified || failed=1

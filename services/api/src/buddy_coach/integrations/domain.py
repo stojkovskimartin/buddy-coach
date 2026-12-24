@@ -14,6 +14,9 @@ SYNC_INTERVAL = timedelta(minutes=10)
 """Withings asks for at most one poll per user every 10 minutes; the same for every provider."""
 FIRST_SYNC = timedelta(days=365)
 """The first sync brings in the last year."""
+RECOVERY_WINDOW = timedelta(days=15)
+"""Sleep and recovery are read again for this long on every sync (no cursor): enough for the
+check-in's 7 late days, and the provider's corrections are followed."""
 REFRESH_MARGIN = timedelta(minutes=5)
 FUTURE_TOLERANCE = timedelta(hours=1)
 MAX_PAGES = 50
@@ -31,9 +34,9 @@ WITHINGS_AMBIGUOUS = 1
 class Provider(StrEnum):
     """Accounts that can be connected directly."""
 
-    WITHINGS = "withings"  # smart-scale weights
-    WHOOP = "whoop"  # workouts
-    POLAR = "polar"  # workouts
+    WITHINGS = "withings"  # smart-scale weights, sleep
+    WHOOP = "whoop"  # workouts, recovery
+    POLAR = "polar"  # workouts, recovery
 
 
 class DataKind(StrEnum):
@@ -41,13 +44,18 @@ class DataKind(StrEnum):
 
     WEIGHTS = "weights"
     WORKOUTS = "workouts"
+    RECOVERY = "recovery"
+    """Sleep and, where the provider offers them, HRV and resting heart rate (ADR-0026)."""
 
 
 PROVIDER_KINDS: dict[Provider, tuple[DataKind, ...]] = {
-    Provider.WITHINGS: (DataKind.WEIGHTS,),
-    Provider.WHOOP: (DataKind.WORKOUTS,),
-    Provider.POLAR: (DataKind.WORKOUTS,),
+    Provider.WITHINGS: (DataKind.WEIGHTS, DataKind.RECOVERY),
+    Provider.WHOOP: (DataKind.WORKOUTS, DataKind.RECOVERY),
+    Provider.POLAR: (DataKind.WORKOUTS, DataKind.RECOVERY),
 }
+
+OPT_IN_KINDS = frozenset({DataKind.RECOVERY})
+"""Off until the athlete chooses them; every other kind is on until switched off."""
 
 
 class ConnectionStatus(StrEnum):
@@ -93,15 +101,23 @@ def rereads_on_resume(before: list[DataKind], after: Sequence[DataKind]) -> bool
     """Whether switching kinds back on must read the provider's window again: only when a kind
     is switched on while another one stayed on, because then the cursor moved past the switched
     off kind's records. Otherwise the provider was not asked meanwhile, and reading again would
-    bring back records deleted in the app."""
+    bring back records deleted in the app. Recovery has no cursor and never counts."""
+    after = [kind for kind in after if kind is not DataKind.RECOVERY]
     switched_on = any(kind not in before for kind in after)
     stayed_on = any(kind in before for kind in after)
     return switched_on and stayed_on
 
 
-def chosen_kinds(provider: Provider, excluded: list[str] | None) -> list[DataKind]:
-    """The provider's kinds the athlete imports: all but those switched off."""
-    return [k for k in PROVIDER_KINDS[provider] if k.value not in (excluded or [])]
+def chosen_kinds(
+    provider: Provider, excluded: list[str] | None, opted_in: list[str] | None = None
+) -> list[DataKind]:
+    """The provider's kinds the athlete imports: all but those switched off, and of the
+    ``OPT_IN_KINDS`` only those switched on."""
+    return [
+        k
+        for k in PROVIDER_KINDS[provider]
+        if (k.value in (opted_in or []) if k in OPT_IN_KINDS else k.value not in (excluded or []))
+    ]
 
 
 class ProviderError(DomainError):
@@ -110,6 +126,11 @@ class ProviderError(DomainError):
     status_code = 502
     code = "provider_error"
     title = "The connected service did not answer as expected"
+
+
+class RecoveryNotAllowedError(ProviderError):
+    """The provider does not give sleep and recovery for this sign-in (the permission was not
+    asked for or not given). The rest of the connection works."""
 
 
 class ReconnectRequiredError(DomainError):

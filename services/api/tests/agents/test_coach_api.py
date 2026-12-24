@@ -294,3 +294,33 @@ async def test_without_the_health_data_consent_the_coach_refuses(
     assert response.json()["code"] == "consent_required"
     assert response.json()["purpose"] == "health_data"
     assert llm_provider.requests == []
+
+
+async def test_the_model_gets_the_readiness_but_no_raw_device_value(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    night = {
+        "ended_at": NOW.isoformat(),
+        "sleep_min": 420,
+        "hrv_ms": 45,
+        "hrv_method": "rmssd",
+        "resting_hr": 53,
+    }
+    imported = await client.post(
+        "/api/v1/recovery/import",
+        json={"source": "health_connect", "nights": [night]},
+        headers=headers,
+    )
+    assert imported.json()["created"] == 1
+    values = {"sleep_quality": 4, "soreness": 4, "mood": 4, "hrv_ms": 45, "resting_hr": 55}
+    await client.put("/api/v1/checkins/today", json=values, headers=headers)
+
+    result = await _tool_result(
+        client, llm_provider, headers, "get_today_readiness", "Am I recovered enough?"
+    )
+
+    assert result["hrv_ms"] is None  # taken from the device
+    assert result["resting_hr"] == 55  # typed in by the athlete, as before
+    assert result["readiness"]["score"] == 75
+    assert "health_connect" not in str(result)

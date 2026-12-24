@@ -7,6 +7,8 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   (nightly).
 - ``purge-coach`` removes messages to the coach and their answers past
   ``BUDDY_COACH_RETENTION_DAYS`` for every user (nightly).
+- ``purge-recovery`` removes sleep and recovery values of devices older than 30 days for every
+  user; saved check-ins stay (nightly).
 - ``sweep-photo-folders`` removes photo folders whose account no longer exists (a failed folder
   removal or an upload in flight while the account was deleted) (nightly).
 - ``sweep-orphans`` deletes rows of every table with a ``user_id`` column whose account no longer
@@ -58,12 +60,14 @@ from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
 from buddy_coach.models_registry import Base
 from buddy_coach.profile.service import ProfileService
+from buddy_coach.recovery.service import RecoveryService
 
 logger = logging.getLogger(__name__)
 
 COMMANDS = (
     "purge-photos",
     "purge-coach",
+    "purge-recovery",
     "sweep-photo-folders",
     "sweep-orphans",
     "purge-unverified",
@@ -104,6 +108,13 @@ async def purge_coach_messages(settings: Settings, database: Database, now: Cloc
     """Remove every user's exchanges with the coach past the retention period; returns how many."""
     async with database.session_factory() as session:
         return await ConversationService(session, settings, now=now).purge_expired()
+
+
+async def purge_recovery_days(database: Database, now: Clock) -> int:
+    """Remove every user's device sleep and recovery values past 30 days; returns how many."""
+    async with database.session_factory() as session:
+        profiles = ProfileService(session, InProcessEventBus())
+        return await RecoveryService(session, profiles, now=now).purge_expired()
 
 
 async def sweep_photo_folders(settings: Settings, database: Database, storage: PhotoStorage) -> int:
@@ -302,6 +313,9 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
     async def coach() -> str:
         return f"{await purge_coach_messages(settings, database, get_clock())} removed"
 
+    async def recovery() -> str:
+        return f"{await purge_recovery_days(database, get_clock())} removed"
+
     async def sweep() -> str:
         return f"{await sweep_photo_folders(settings, database, storage)} removed"
 
@@ -339,6 +353,7 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
     jobs: dict[str, Callable[[], Awaitable[str]]] = {
         "purge-photos": purge,
         "purge-coach": coach,
+        "purge-recovery": recovery,
         "sweep-photo-folders": sweep,
         "sweep-orphans": orphans,
         "purge-unverified": unverified,

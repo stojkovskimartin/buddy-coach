@@ -35,6 +35,7 @@ from buddy_coach.meals.schemas import MealEntryOut
 from buddy_coach.media.schemas import PhotoRecord
 from buddy_coach.privacy.schemas import ArchiveData, DataExport, ExportError
 from buddy_coach.profile.schemas import ProfileExport
+from buddy_coach.recovery.schemas import RecoveryDayOut
 from buddy_coach.workouts.schemas import WorkoutRecord
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ class PrivacyService:
         accounts: Accounts,
         profiles: Profiles,
         checkins: Records[CheckinRecord],
+        recovery: Records[RecoveryDayOut],
         workouts: Records[WorkoutRecord],
         weights: Records[WeightOut],
         meals: Records[MealEntryOut],
@@ -109,6 +111,7 @@ class PrivacyService:
         self._accounts = accounts
         self._profiles = profiles
         self._checkins = checkins
+        self._recovery = recovery
         self._workouts = workouts
         self._weights = weights
         self._meals = meals
@@ -126,6 +129,7 @@ class PrivacyService:
             profile=profile.profile,
             goals=profile.goals,
             checkins=await self._checkins.export_user(user_id),
+            recovery=await self._recovery.export_user(user_id),
             workouts=await self._workouts.export_user(user_id),
             weights=await self._weights.export_user(user_id),
             meals=await self._meals.export_user(user_id),
@@ -181,6 +185,7 @@ class PrivacyService:
         modules: list[Erasable] = [
             self._profiles,
             self._checkins,
+            self._recovery,
             self._workouts,
             self._weights,
             self._meals,

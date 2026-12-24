@@ -236,7 +236,8 @@ async def test_a_new_version_of_the_health_data_purpose_asks_again(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     headers = await _athlete(client)
-    monkeypatch.setitem(domain.CURRENT_VERSIONS, ConsentPurpose.HEALTH_DATA, 2)
+    newer = domain.CURRENT_VERSIONS[ConsentPurpose.HEALTH_DATA] + 1
+    monkeypatch.setitem(domain.CURRENT_VERSIONS, ConsentPurpose.HEALTH_DATA, newer)
     _refused(await client.get(f"{API}/meals/entries", headers=headers))
     await client.put(HEALTH, json=agree("health_data"), headers=headers)
     assert (await client.get(f"{API}/meals/entries", headers=headers)).status_code == 200

@@ -195,15 +195,23 @@ async def check_weekly_ramp_tool(ctx: ToolContext, args: RampInput) -> RampOutpu
 
 
 class TodayCheckin(CheckinIn):
-    """Today's check-in answers and the readiness the app computed from them (no date)."""
+    """Today's check-in answers and the readiness the app computed from them (no date). Values
+    taken from a device are null: only the readiness made with them goes to the model."""
 
     readiness: ReadinessOut
 
 
 async def get_today_readiness(ctx: ToolContext, _: NoArguments) -> TodayCheckin:
-    """Today's check-in and readiness exactly as the app shows them (check-in module)."""
+    """Today's check-in and readiness as the app shows them (check-in module), without raw
+    device values (ADR-0026)."""
     checkin = await ctx.checkins.get(ctx.user_id, ctx.today)
-    return TodayCheckin.model_validate(checkin.model_dump(exclude={"day"}))
+    sources = {
+        "sleep_hours": checkin.sleep_hours_source,
+        "hrv_ms": checkin.hrv_source,
+        "resting_hr": checkin.resting_hr_source,
+    }
+    hidden = {field for field, source in sources.items() if source is not None}
+    return TodayCheckin.model_validate(checkin.model_dump(exclude={"day", *hidden}))
 
 
 LOAD_DAYS = 42

@@ -1,11 +1,13 @@
-"""Polar AccessLink v3 client: OAuth 2 tokens and exercises (workouts).
+"""Polar AccessLink v3 client: OAuth 2 tokens, exercises (workouts), sleep and HRV.
 
 Polar tokens do not expire and come without a refresh token. After the sign-in the user is
 registered with our client (with a random member id, never ours); disconnecting deregisters
 them, which revokes the token, as Polar's API agreement asks. ``/v3/exercises`` lists the
 exercises uploaded in the last 30 days; the cursor keeps the newest upload time seen, so a
 sync passes on only what was uploaded since (imports stay idempotent by Polar's exercise id).
-Codes, tokens and responses are never logged.
+Sleep and Nightly Recharge list the last 28 days under the same scope as the exercises. The
+night's HRV is RMSSD; the average heart rate of the first hours of sleep is not a resting heart
+rate and is not read. Codes, tokens and responses are never logged.
 """
 
 from __future__ import annotations
@@ -19,13 +21,16 @@ from urllib.parse import urlencode
 import httpx
 from pydantic import ValidationError
 
-from buddy_coach.integrations.clients import Pulled, Tokens
+from buddy_coach.integrations.clients import Pulled, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
     FUTURE_TOLERANCE,
+    RECOVERY_WINDOW,
     ProviderError,
     ReconnectRequiredError,
+    RecoveryNotAllowedError,
 )
 from buddy_coach.integrations.http import request
+from buddy_coach.recovery.domain import Night
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
 from buddy_coach.workouts.schemas import ImportedWorkout
 
@@ -77,7 +82,9 @@ class PolarClient:
         self._client_id = client_id
         self._redirect_url = redirect_url
 
-    def authorize_url(self, state: str) -> str:
+    recovery_scopes: frozenset[str] = frozenset()  # accesslink.read_all covers everything
+
+    def authorize_url(self, state: str, *, recovery: bool = False) -> str:
         """Where the browser goes to let the athlete allow access to their exercises."""
         query = urlencode(
             {
@@ -159,6 +166,39 @@ class PolarClient:
             else:
                 workouts.append(workout)
         return Pulled(cursor=newest, skipped=skipped, workouts=workouts)
+
+    async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
+        """Polar's nights, each with the HRV of the Nightly Recharge of the same date."""
+        since = now - RECOVERY_WINDOW
+        sleeps = await self._list("/users/sleep", "nights", access_token)
+        recharges = await self._list("/users/nightly-recharge", "recharges", access_token)
+        hrv = {
+            r.get("date"): _within(r.get("heart_rate_variability_avg"), 0, 1000)
+            for r in recharges
+            if isinstance(r, dict)
+        }
+        nights: list[Night] = []
+        skipped = 0
+        for sleep in sleeps:
+            night = night_from_polar(sleep, hrv) if isinstance(sleep, dict) else None
+            if night is None:
+                skipped += 1
+            elif night.ended_at >= since:
+                nights.append(night)
+        return PulledNights(since=since, nights=nights, skipped=skipped)
+
+    async def _list(self, path: str, key: str, access_token: str) -> list[Any]:
+        response = await self._call("GET", path, access_token)
+        if response.status_code == httpx.codes.UNAUTHORIZED:
+            raise ReconnectRequiredError("Polar no longer accepts this connection.")
+        if response.status_code == httpx.codes.FORBIDDEN:
+            raise RecoveryNotAllowedError("Polar does not give sleep and recovery.")
+        if response.status_code == httpx.codes.NO_CONTENT:
+            return []
+        records = _json(response).get(key)
+        if not isinstance(records, list):
+            raise ProviderError("Polar did not answer as expected. Try again later.")
+        return records
 
     revoke_needs_token = True
 
@@ -250,6 +290,23 @@ def workout_from_polar(record: dict[str, Any], now: datetime) -> ImportedWorkout
         )
     except ValidationError:  # anything else implausible: leave the record out, never the sync
         return None
+
+
+def night_from_polar(record: dict[str, Any], hrv: dict[Any, float | None]) -> Night | None:
+    """A Polar night, or None when it cannot be used. Time asleep is every sleep stage, the
+    unrecognised one too; interruptions are not in it."""
+    try:
+        start = datetime.fromisoformat(str(record["sleep_start_time"]))
+        end = datetime.fromisoformat(str(record["sleep_end_time"]))
+        seconds = sum(int(record[stage]) for stage in ("light_sleep", "deep_sleep", "rem_sleep"))
+        seconds += int(record.get("unrecognized_sleep_stage") or 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if start.tzinfo is None or end.tzinfo is None:
+        return None
+    return Night(
+        ended_at=end, started_at=start, sleep_min=seconds / 60, hrv_ms=hrv.get(record.get("date"))
+    )
 
 
 def _within(value: Any, low: float, high: float) -> float | None:

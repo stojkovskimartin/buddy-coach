@@ -27,6 +27,9 @@ export type Conversation = Schemas["ConversationOut"];
 export type RedFlag = Schemas["RedFlagOut"];
 export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
+/** What the athlete's devices say about a day, to prefill the check-in. */
+export type DeviceValues = Schemas["DeviceValuesOut"];
+export type RecoverySource = Schemas["RecoverySource"];
 export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
 export type ImportedWorkout = Schemas["ImportedWorkout"];
@@ -251,7 +254,7 @@ export function newMessageId(): string {
  * `CURRENT_VERSIONS` in services/api/src/buddy_coach/consent/domain.py.
  */
 export const CONSENT_TEXT_VERSIONS: Record<ConsentPurpose, number> = {
-  health_data: 1,
+  health_data: 2,
   ai_coach: 2,
   food_photos_ai: 1,
 };
@@ -525,6 +528,12 @@ export class BuddyClient {
     const result = await this.raw.GET("/api/v1/checkins/today");
     if (result.response.status === 404) return null;
     return unwrap(result);
+  }
+
+  /** Sleep, HRV and resting heart rate the athlete's devices have for a day (default today). */
+  async deviceValues(day?: string): Promise<DeviceValues> {
+    const query = day === undefined ? {} : { day };
+    return unwrap(await this.raw.GET("/api/v1/checkins/device-values", { params: { query } }));
   }
 
   /** Create or replace today's check-in; the server picks the day in the athlete's time zone. */

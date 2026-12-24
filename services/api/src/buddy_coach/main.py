@@ -36,6 +36,7 @@ from buddy_coach.profile.router import router as profile_router
 from buddy_coach.recognition.deps import install_recognition
 from buddy_coach.recognition.providers import VisionProvider
 from buddy_coach.recognition.router import router as recognition_router
+from buddy_coach.recovery.router import router as recovery_router
 from buddy_coach.workouts.router import router as workouts_router
 
 API_PREFIX = "/api/v1"
@@ -112,6 +113,7 @@ def create_app(
     api.include_router(media_router, **health_data)
     api.include_router(recognition_router, **health_data)
     api.include_router(integrations_router, **health_data)
+    api.include_router(recovery_router, **health_data)
     api.include_router(coach_router)
     api.include_router(privacy_router)
     app.include_router(health_router)
