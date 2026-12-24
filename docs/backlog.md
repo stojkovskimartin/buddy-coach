@@ -4,7 +4,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 
 | Item | From | Target |
 | --- | --- | --- |
-| Scheduled cleanup of expired and revoked refresh tokens | PR #2 review | Milestone 2 |
 | CI workflow running every PR on a clean checkout | PR #1, #2 review | PR #6 |
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
 | Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
@@ -50,14 +49,17 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | PostgreSQL 17/18: the production database stays on 16; a major version needs a dump and restore of the `pgdata` volume (and the 18 image keeps its data in another folder), tried with `restore.sh` first | #75 | Own task before beta |
 | Phone: "Download my data" shares the JSON as text through the share menu, and an export over 400,000 characters points to the web app's Settings; save a real file with `expo-file-system` + `expo-sharing` (new native modules, so with the next native build), then the ZIP with the photos like the web (`GET /privacy/export.zip`, ADR-0019) | #77, #76 | With the next native build |
 | Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |
-| Web: the ZIP export is held in the browser's memory before saving (`fetch().blob()`); a short-lived single-use download link would let the browser stream it to disk, and a cap on concurrent exports would bound the server | #76 review | When accounts get large |
+| Data export as JSON (`GET /privacy/export`, the phone's "Download my data"): built in the server's memory and without a limit; stream it like `data.json` in the ZIP, or let the phone save the ZIP | #90 (ADR-0025) | With the phone's file download |
+| ZIP exports: the places and download tickets are in the memory of the one API process; a second worker needs them in one shared place | #90 (ADR-0025) | With a second API worker |
+| Coach: a second tab keeps showing a red flag that was released in another one, until it is used or loaded again | website check for #90 | When it bites |
+| Web: a page opened during the seconds of a deploy can name a script that is gone and stays empty until it is loaded again (nothing of the app runs yet) | #90 | When it bites |
+| Phone: an error while drawing a screen is written by React to the phone's own log with its text, which can hold what was entered (it is sent nowhere; the web writes only its type in production) | #90 | With the next native build |
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
 | Web: date and time fields (`<input type="date">`) show the browser's own language and order, not the app's (e.g. 12/22/2026 in an English-US browser); an own date field would change that | #84 | When it bites |
 | Macedonian: the short month and weekday names (`format.ts`: "сеп", "ное", "вто") are plain three-letter forms; a native speaker confirms them or prefers "септ.", "ноем." | #84 review | With the native review |
 | Coach: a native speaker reviews the Macedonian safety patterns and replies and the router keywords; keywords for Macedonian in Latin letters ("kolku proteini") | #54 review, #85 | Before beta |
 | Phone: the coach shows the newest 30 stored exchanges; "Load earlier", "Try again" under the same id, day separators and deleting the conversation are on the web only | #85 | Next phone task |
 | Coach: a message sent again from another tab while the first request still runs asks the model twice (one answer is stored); a reload during an answer shows "not answered" until the next load | #85 | When it bites |
-| Web: a failed food recognition keeps the language it was shown in (the other error and status messages follow a switch) | #79 | When it bites |
 | Coach: the message limits use fixed windows, so in a night over midnight up to twice the daily limit fits; with many new red flags on top, more than the 500 exchanges kept could push a flag in force out (it is a user's own flag, and each of those messages raises a new one) | #85 review | When it bites |
 | Coach: chest pain and breathlessness in words no pattern knows (the patterns cover the common ones, also "an elephant on my chest", "Ich bekomme keine Luft"); the AI classifier above is the real answer | #85 review | Milestone 3 |
 | Coach: "my daughter has chest pain" pauses the coach for the user too until the button is used (only "My mother fainted yesterday." with nothing more, in English, raises no flag) | #85 review | When it bites |
@@ -78,7 +80,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Targets: a recording left running overnight swallows a matching workout typed in today (the card says that nothing is logged and that two entries look the same) | #87 review | When it bites |
 | Targets: a session with less energy than the plan counts as the plan (a 5 × 60 min strength week: about 1,110 kcal in the targets, 778 trained) – product owner and nutritionist to confirm | #87 review | Product decision |
 | Targets: days without training keep the estimate until the planned training days are done, so a week with 4 of 5 planned runs holds about 2,734 kcal of training where 2,065 were trained – product owner and nutritionist to confirm | #87 review | Product decision |
-| Web and phone: an error boundary, so an error while drawing a page shows a message with "Reload" instead of an empty screen (e.g. an old tab after an update of the API) | #87 review | Next web task |
 | Web: the tip on a chart covers much of the chart at 320 px in Macedonian | #84 review | When it bites |
 | Coach: a crisis in words no pattern knows (`crisis.py`): hints ("I'm at the end of my rope", "nothing will ever get better", "Ich bin am Ende"), "I cut myself last night" (also an accident), irony, other languages, most Swiss German, words written letter by letter or with look-alike letters of another alphabet; in rounds of new phrasings the patterns had not seen, about half of the indirect ones were missed before they were added. The AI classifier above is the real answer, with a list of phrases from a crisis service | #88 | Before beta |
 | Coach: statements that only name a method, or medicines taken in excess, raise no crisis; recognise them in the patterns (never in a reply), reviewed by a professional | #88 | Before beta |
