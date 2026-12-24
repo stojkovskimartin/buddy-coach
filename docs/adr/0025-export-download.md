@@ -22,7 +22,8 @@ failed on the server after its first bytes also ended like a complete one, becau
 - **Places:** one ZIP export per user (429 `export_running`) and two on the server (503
   `export_unavailable`), held in the memory of the one API process like food recognition's. The
   place is freed when the response ends, however it ends. A receiver that takes nothing for two
-  minutes is cut off, so nobody can hold a place by not reading.
+  minutes, or needs more than an hour in all, is cut off. A refusal for want of a place does not
+  count towards the 3 exports an hour.
 - **An answer cut off never looks complete:** the request middleware is plain ASGI.
 - **Browser download:** `POST /privacy/export/ticket` (logged in, the export's attempt limit)
   answers 204 with the cookie `buddy_export`: a random 256-bit ticket, `HttpOnly`,
@@ -42,7 +43,9 @@ failed on the server after its first bytes also ended like a complete one, becau
 | Is a copy kept? | `Cache-Control: no-store`, as before; the ticket is never logged (tested). |
 
 What remains: for those seconds whoever controls the same browser profile could take the file, as
-they could with the open session. A logout does not stop a download already started.
+they could with the open session. A logout or a new password in those seconds does not take the
+ticket back, and does not stop a download already started. Two slow receivers can keep both places
+for up to an hour; the JSON export stays open meanwhile.
 
 ## Alternatives considered
 

@@ -53,6 +53,22 @@ def test_a_new_ticket_replaces_the_users_unused_one() -> None:
     assert gate.redeem(second, NOW) == ANN
 
 
+def test_asking_takes_no_place_and_keeps_the_users_ticket() -> None:
+    gate = ExportGate()
+    ticket = gate.issue(ANN, NOW)
+    for user in [ANN, BEN, CLEO]:
+        gate.check(user, NOW)
+    assert gate.redeem(ticket, NOW) == ANN
+
+
+def test_an_export_started_without_its_ticket_uses_the_ticket_up() -> None:
+    gate = ExportGate()
+    ticket = gate.issue(ANN, NOW)
+    gate.start(ANN, NOW)
+    with pytest.raises(ExportTicketError):
+        gate.redeem(ticket, NOW)
+
+
 def test_one_export_at_a_time_per_user() -> None:
     gate = ExportGate()
     gate.start(ANN, NOW)

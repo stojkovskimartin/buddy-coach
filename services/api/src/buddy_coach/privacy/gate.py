@@ -64,7 +64,7 @@ class ExportGate:
     def issue(self, user_id: uuid.UUID, now: datetime) -> str:
         """A new ticket for the user; it replaces an unused one. Raises ExportRunningError or
         ExportUnavailableError."""
-        self._make_room(user_id, now)
+        self.check(user_id, now)
         ticket = secrets.token_urlsafe(32)
         self._tickets[user_id] = (sha256_hex(ticket), now + TICKET_TTL)
         return ticket
@@ -83,17 +83,20 @@ class ExportGate:
     def start(self, user_id: uuid.UUID, now: datetime) -> None:
         """Start an export without a ticket; ``finish`` must follow. Raises ExportRunningError
         or ExportUnavailableError."""
-        self._make_room(user_id, now)
+        self.check(user_id, now)
+        self._tickets.pop(user_id, None)
         self._running.add(user_id)
 
     def finish(self, user_id: uuid.UUID) -> None:
         """The export ended, however it ended."""
         self._running.discard(user_id)
 
-    def _make_room(self, user_id: uuid.UUID, now: datetime) -> None:
+    def check(self, user_id: uuid.UUID, now: datetime) -> None:
+        """Whether an export could start now. Asked before the attempt limit too, so a busy
+        server uses up nobody's exports. Raises ExportRunningError or ExportUnavailableError."""
         if user_id in self._running:
             raise ExportRunningError
-        others = {u: t for u, t in self._tickets.items() if u != user_id and now < t[1]}
+        self._tickets = {u: t for u, t in self._tickets.items() if now < t[1]}
+        others = self._tickets.keys() - {user_id}
         if len(self._running) + len(others) >= MAX_EXPORTS:
             raise ExportUnavailableError
-        self._tickets = others

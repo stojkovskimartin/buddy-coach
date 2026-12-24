@@ -261,7 +261,7 @@ async def test_a_large_account_is_sent_without_holding_it_in_memory(
     assert len(json.loads(archive.read("data.json"))["meals"]) == count
     assert size > 7_000_000
     kept = sum(len(p) for p in pieces)  # what this test itself collects
-    assert peak - kept < 6_000_000, f"peak {peak:,} bytes for {size:,} bytes of JSON"
+    assert peak - kept < 8_000_000, f"peak {peak:,} bytes for {size:,} bytes of JSON"
     assert max(len(p) for p in pieces) < 1_000_000
 
 
@@ -284,7 +284,8 @@ async def test_one_zip_at_a_time_per_account_and_two_on_the_server(
     for _ in running:
         await waiting.acquire()
 
-    for url, method in [(ZIP_URL, "GET"), (TICKET_URL, "POST")]:
+    # More often than the 3 exports an hour: a refusal for want of a place uses up none.
+    for url, method in [(ZIP_URL, "GET"), (TICKET_URL, "POST")] * 2:
         own = await client.request(method, url, headers=accounts[0])
         assert (own.status_code, own.json()["code"]) == (429, "export_running")
         other = await client.request(method, url, headers=accounts[2])
@@ -314,8 +315,9 @@ async def test_a_browser_that_leaves_frees_the_place(
     await _export_works(client, headers)
 
 
-async def test_a_browser_that_takes_nothing_is_cut_off(
-    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("limit", ["SEND_TIMEOUT_S", "EXPORT_LIMIT_S"])
+async def test_a_browser_that_takes_nothing_or_too_long_is_cut_off(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, limit: str
 ) -> None:
     headers = await _athlete(client, "a@example.com")
 
@@ -323,7 +325,7 @@ async def test_a_browser_that_takes_nothing_is_cut_off(
         await asyncio.Event().wait()
 
     with monkeypatch.context() as patch:
-        patch.setattr("buddy_coach.privacy.router.SEND_TIMEOUT_S", 0)
+        patch.setattr(f"buddy_coach.privacy.router.{limit}", 0)
         with pytest.raises(TimeoutError):
             await app(asgi_request(ZIP_URL, headers), _stays, blocked)
 

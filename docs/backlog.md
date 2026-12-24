@@ -54,6 +54,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Coach: a second tab keeps showing a red flag that was released in another one, until it is used or loaded again | website check for #90 | When it bites |
 | Web: a page opened during the seconds of a deploy can name a script that is gone and stays empty until it is loaded again (nothing of the app runs yet) | #90 | When it bites |
 | Phone: an error while drawing a screen is written by React to the phone's own log with its text, which can hold what was entered (it is sent nowhere; the web writes only its type in production) | #90 | With the next native build |
+| API: the answer to an unexpected error (500) carries no `no-store`, `nosniff`, CORS or request-id header, and a cut-off export logs a whole traceback instead of one line | #90 review | With the next core change |
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
 | Web: date and time fields (`<input type="date">`) show the browser's own language and order, not the app's (e.g. 12/22/2026 in an English-US browser); an own date field would change that | #84 | When it bites |
 | Macedonian: the short month and weekday names (`format.ts`: "сеп", "ное", "вто") are plain three-letter forms; a native speaker confirms them or prefers "септ.", "ноем." | #84 review | With the native review |

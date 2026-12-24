@@ -46,11 +46,13 @@ EXPORT_COOKIE_PATH = "/api/v1/privacy/export/download"
 SEND_TIMEOUT_S = 120.0
 """A browser that takes no byte for this long has left; its export stops and frees its place.
 Long enough for a phone that asks the user first whether to download."""
+EXPORT_LIMIT_S = 3600.0
+"""One export in all, so a very slow receiver frees its place in the end."""
 
 
 class ArchiveResponse(StreamingResponse):
     """The ZIP sent in pieces; stops with an error (a failed download, never a file that looks
-    complete) when the receiver stalls."""
+    complete) when the receiver stalls or takes too long in all."""
 
     media_type = "application/zip"
 
@@ -61,7 +63,8 @@ class ArchiveResponse(StreamingResponse):
             with fail_after(SEND_TIMEOUT_S):
                 await send(message)
 
-        await super().__call__(scope, receive, send_in_time)
+        with fail_after(EXPORT_LIMIT_S):
+            await super().__call__(scope, receive, send_in_time)
 
 
 async def _archive_response(
@@ -123,8 +126,9 @@ async def export_archive(
     (ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that
     cannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour, one at
     a time."""
-    await limiter.check(AttemptAction.EXPORT_ARCHIVE, ip, str(current.id))
     now = clock()
+    gate.check(current.id, now)
+    await limiter.check(AttemptAction.EXPORT_ARCHIVE, ip, str(current.id))
     gate.start(current.id, now)
     run.user_id = current.id
     return await _archive_response(service, current.id, now)
@@ -142,11 +146,13 @@ async def export_ticket(
     """Let this browser download the ZIP export once, within 30 seconds, by opening
     ``/privacy/export/download``. The ticket comes only as an httpOnly cookie for that address.
     Counts towards the 3 exports an hour."""
+    now = clock()
+    gate.check(current.id, now)
     await limiter.check(AttemptAction.EXPORT_ARCHIVE, ip, str(current.id))
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.set_cookie(
         EXPORT_COOKIE,
-        gate.issue(current.id, clock()),
+        gate.issue(current.id, now),
         max_age=int(TICKET_TTL.total_seconds()),
         path=EXPORT_COOKIE_PATH,
         secure=settings.secure_cookies,

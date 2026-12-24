@@ -248,7 +248,7 @@ and ends that transaction before the response starts, then streams a ZIP: each p
 `zipfile` writes to a write-only buffer emptied after every piece, so memory stays at about one
 photo or one batch of rows and nothing decrypted touches the disk. `ExportGate` (`privacy/gate.py`,
 in the process) lets one export run per user and two in total; a dependency frees the place when
-the response ends, and a receiver that stalls for two minutes is cut off. The web app gets a
+the response ends, and a receiver that stalls for two minutes or needs over an hour is cut off. The web app gets a
 single-use ticket in an httpOnly cookie (`POST /privacy/export/ticket`) and opens
 `GET /privacy/export/download`, so the browser saves the file itself.
 
