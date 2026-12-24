@@ -5,7 +5,7 @@ import { AccessibilityInfo, Alert, BackHandler, Platform, ScrollView, TextInput 
 
 import App from "../App";
 import { appProps, consents, fakeApi, meal } from "../test/fakeApi";
-import { watchForeground } from "../test/foreground";
+import { setPhoneDate, watchForeground } from "../test/foreground";
 
 const TODAY = "2026-11-19";
 const ZERO = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
@@ -23,6 +23,7 @@ beforeEach(() => {
   globalThis.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) })) as unknown as typeof fetch;
 });
 afterEach(() => {
+  jest.useRealTimers();
   globalThis.fetch = realFetch;
   Platform.OS = realOS;
   jest.restoreAllMocks();
@@ -515,6 +516,101 @@ describe("Food diary: the app comes back the next day", () => {
     expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
     expect(screen.queryByText("Pasta with tomato sauce")).toBeNull();
     expect(screen.getByRole("radio", { name: "Breakfast", checked: true })).toBeTruthy();
+  });
+});
+
+describe("Food diary: the morning after", () => {
+  const evening = new Date(2026, 10, 18, 21, 0);
+  const morning = new Date(2026, 10, 19, 7, 30);
+  /** The server follows the phone's clock; it answers nothing while `offline`. */
+  function server(overrides: Parameters<typeof fakeApi>[0] = {}) {
+    const state = { offline: false };
+    const api = fakeApi({
+      getMealDay: jest.fn(async (day?: string): Promise<MealDay> => {
+        if (state.offline) throw new NetworkError(null);
+        const now = `2026-11-${new Date().getDate()}`;
+        return { day: day ?? now, entries: (day ?? now) === "2026-11-18" ? [meal("Rice")] : [], totals: ZERO };
+      }),
+      recognitionStatus: jest.fn().mockResolvedValue({ enabled: true, provider_label: null }),
+      listPhotos: jest.fn().mockResolvedValue([{ id: "p1", kind: "meal", day: "2026-11-18" }]),
+      getConsents: jest.fn().mockResolvedValue(consents(true, "x", true)),
+      ...overrides,
+    });
+    return { api, state };
+  }
+
+  it("does not show yesterday's food as today's when the diary cannot be loaded", async () => {
+    setPhoneDate(evening);
+    const back = watchForeground();
+    const { api, state } = server();
+    await openFood(api);
+    await screen.findByRole("button", { name: "Edit Rice" });
+    jest.setSystemTime(morning);
+    state.offline = true;
+    await back();
+    expect(screen.queryByRole("button", { name: "Edit Rice" })).toBeNull();
+    expect(screen.queryByText(/18 Nov 2026/)).toBeNull();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    state.offline = false;
+    await press("Try again");
+    expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
+  });
+
+  it("keeps what was typed for a food of yesterday's photo, says its day and adds it there", async () => {
+    setPhoneDate(evening);
+    const back = watchForeground();
+    const { api } = server();
+    await openFood(api);
+    await press("Recognise the food on meal photo 1");
+    await press("Type in values for Tomato sauce");
+    await type("Calories (kcal)", "60");
+    expect(screen.queryByText(/^Add food on/)).toBeNull(); // it is the day shown
+    jest.setSystemTime(morning);
+    await back();
+    expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
+    expect(screen.queryByText("Pasta with tomato sauce")).toBeNull();
+    expect(screen.getByLabelText("Calories (kcal)").props.value).toBe("60");
+    expect(screen.getByText("Add food on 18 Nov 2026")).toBeTruthy();
+    await press(/^Add to /);
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Tomato sauce", day: "2026-11-18" }));
+    expect(await screen.findByText("1 food added on 18 Nov 2026.")).toBeTruthy();
+  });
+
+  it("adds a food searched for from yesterday's photo to that day too, but not one of its own", async () => {
+    setPhoneDate(evening);
+    const back = watchForeground();
+    const { api } = server({ recentFoods: jest.fn().mockResolvedValue([SKYR]) });
+    await openFood(api);
+    await press("Recognise the food on meal photo 1");
+    await press("Find Tomato sauce in Open Food Facts");
+    await press("Choose Tomato sauce");
+    jest.setSystemTime(morning);
+    await back();
+    await screen.findByText("Today · 19 Nov 2026");
+    await press(/^Add Skyr/);
+    expect(api.logMeal).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Skyr", day: "2026-11-19" }));
+    await press(/^Add to /);
+    await waitFor(() =>
+      expect(api.logMeal).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Tomato sauce", day: "2026-11-18" })),
+    );
+  });
+
+  it("keeps a meal chosen before the new day has loaded", async () => {
+    setPhoneDate(evening);
+    const back = watchForeground();
+    const { api } = server();
+    await openFood(api);
+    await screen.findByText("Today · 18 Nov 2026");
+    jest.setSystemTime(morning);
+    let answer: () => void = () => undefined;
+    api.getMealDay.mockImplementationOnce(
+      () => new Promise((r) => (answer = () => r({ day: "2026-11-19", entries: [], totals: ZERO }))),
+    );
+    await back();
+    await fireEvent.press(screen.getByRole("radio", { name: "Snacks" }));
+    await act(async () => answer());
+    expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Snacks", checked: true })).toBeTruthy();
   });
 });
 

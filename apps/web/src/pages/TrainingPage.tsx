@@ -10,6 +10,7 @@ import {
   localToday,
   rampKey,
   readWorkoutForm,
+  sameWorkoutForm,
   workoutChanges,
   workoutForm,
   type WorkoutForm,
@@ -272,6 +273,21 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const [error, setError] = useMessage();
   const [saved, setSaved] = useState(false);
 
+  const given = useRef(fields); // the form as it was before the athlete touched it
+  useEffect(() => {
+    // Left open overnight, an untouched form would still have yesterday's date. A workout already
+    // begun here keeps its day.
+    const onVisible = () => {
+      const rated = effort !== null || feeling !== null || pain;
+      if (document.visibilityState !== "visible" || given.current.day === localToday()) return;
+      if (rated || !sameWorkoutForm(fields, given.current)) return;
+      given.current = { ...emptyFields(), activity: fields.activity };
+      setFields(given.current);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [fields, effort, feeling, pain]);
+
   /** What was wrong may be corrected now: the next check says. */
   function change(next: WorkoutFieldsValue) {
     setFields(next);
@@ -294,7 +310,8 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
     setBusy(true);
     try {
       const logged = await api.logWorkout(workout);
-      setFields((current) => ({ ...emptyFields(), activity: current.activity }));
+      given.current = { ...emptyFields(), activity: fields.activity };
+      setFields(given.current);
       setEffort(null);
       setFeeling(null);
       setPain(false);

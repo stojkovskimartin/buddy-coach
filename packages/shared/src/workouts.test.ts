@@ -11,6 +11,7 @@ import {
   parseWorkoutMinutes,
   parseWorkoutTime,
   readWorkoutForm,
+  sameWorkoutForm,
   workoutChanges,
   workoutForm,
 } from "./workouts";
@@ -157,6 +158,11 @@ describe("the workout form", () => {
     expect(readWorkoutForm(form)).toEqual({
       data: { activity: "running", started_at: localStartedAt("2026-11-18", "07:00"), duration_min: 40 },
     });
+  });
+
+  it("tells whether anything was changed", () => {
+    expect(sameWorkoutForm({ ...form }, form)).toBe(true);
+    for (const key of Object.keys(form)) expect(sameWorkoutForm({ ...form, [key]: "x" }, form)).toBe(false);
   });
 
   it("names the rule that is broken", () => {

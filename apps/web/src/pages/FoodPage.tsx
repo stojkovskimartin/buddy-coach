@@ -17,7 +17,7 @@ import {
   typedEntry,
   type FoodChoice,
 } from "@buddy/shared";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 
@@ -47,6 +47,8 @@ interface Prefill {
   id: number;
   /** Which recognised food it is; marked as added once it is logged. */
   row: number;
+  /** The day of its photo: the food goes there, also when another day is shown by now. */
+  day: string;
 }
 
 /** The food diary of one day, today or earlier: what was eaten against the targets, food from a
@@ -92,8 +94,8 @@ export function FoodPage() {
   const focusEdit = useRef<string | null>(null); // the entry whose Edit button gets focus back
   const title = useRef<HTMLHeadingElement>(null);
   const photoStart = useRef<HTMLDivElement>(null);
-  const handOver = (mode: Prefill["mode"]) => (row: number, name: string, query: string, grams: string) =>
-    setPrefill((p) => ({ mode, name, query, grams, row, id: (p?.id ?? 0) + 1 }));
+  const handOver = (mode: Prefill["mode"], photoDay: string) => (row: number, name: string, query: string, grams: string) =>
+    setPrefill((p) => ({ mode, name, query, grams, row, day: photoDay, id: (p?.id ?? 0) + 1 }));
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the page
@@ -310,8 +312,8 @@ export function FoodPage() {
                   await reload();
                   if (unseen) setError(unseen);
                 }}
-                onFind={handOver("search")}
-                onType={handOver("manual")}
+                onFind={handOver("search", recognising.day)}
+                onType={handOver("manual", recognising.day)}
                 onClose={() => {
                   recognise(null);
                   title.current?.focus(); // the panel and its buttons are gone
@@ -423,6 +425,7 @@ export function FoodPage() {
       {canAdd && (
         <AddFood
           key={picked}
+          day={current}
           title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
           meal={meal}
           onMeal={setMeal}
@@ -446,6 +449,7 @@ export function FoodPage() {
 
 function AddFood({
   title,
+  day,
   meal,
   onMeal,
   recent,
@@ -456,11 +460,13 @@ function AddFood({
   onPrefillAdded,
 }: {
   title: string;
+  /** The day shown ("" while unknown). */
+  day: string;
   meal: Meal;
   onMeal: (meal: Meal) => void;
   /** Foods used lately, to add again as they were. */
   recent: readonly MealEntry[];
-  log: (entry: NewEntry) => Promise<unknown>;
+  log: (entry: NewEntry, photoDay?: string) => Promise<unknown>;
   /** What was just added here: shown at the top of this card, where the focus goes too. */
   added: string | null;
   onAdded: () => Promise<void>;
@@ -536,6 +542,9 @@ function AddFood({
     }
   }
 
+  /** The photo's day while its food is handed over and not logged yet. */
+  const photoDay = () => (waiting.current !== null ? prefill?.day : undefined);
+
   const search = (event: FormEvent) => {
     event.preventDefault();
     if (!query.trim()) return;
@@ -604,7 +613,7 @@ function AddFood({
     if (!food || g === null) return setError(({ t }) => t.food.gramsError);
     void run(async () => {
       const end = saving();
-      await log({ meal, ...portionEntry(food, g) });
+      await log({ meal, ...portionEntry(food, g) }, photoDay());
       await end(() => {
         setFood(null);
         setResults(null);
@@ -624,6 +633,12 @@ function AddFood({
     });
 
   const g = parseGrams(grams);
+  const otherDay = photoDay() !== undefined && photoDay() !== day ? photoDay()! : null;
+  const note = otherDay && (
+    <p>
+      <strong>{t.food.addOn(formatDate(otherDay, locale, "medium"))}</strong>
+    </p>
+  );
   const preview = food && g !== null ? portion(food.per100g, g) : null;
 
   return (
@@ -654,9 +669,10 @@ function AddFood({
           key={prefill?.id ?? 0}
           initial={manual === "empty" ? undefined : manual}
           meal={meal}
+          note={note}
           log={async (entry) => {
             const end = saving();
-            await log(entry);
+            await log(entry, photoDay());
             return (form) =>
               end(() => {
                 setManual(null);
@@ -758,6 +774,7 @@ function AddFood({
                   {t.food.preview(Math.round(preview.kcal), preview.protein_g, preview.carbs_g, preview.fat_g)}
                 </p>
               )}
+              {note}
               <button type="submit" disabled={busy || !preview}>
                 {t.food.addTo(s.mealLabel[meal])}
               </button>
@@ -786,12 +803,15 @@ function AddFood({
 function ManualFood({
   initial,
   meal,
+  note,
   log,
   onCancel,
 }: {
   /** A recognised food's name and grams. */
   initial?: { name: string; grams: string } | undefined;
   meal: Meal;
+  /** To which day it goes, when that is not the one shown. */
+  note: ReactNode;
   /** Adds the food; the function it answers closes `form`. */
   log: (entry: NewEntry) => Promise<(form: Element) => Promise<void>>;
   onCancel: () => void;
@@ -855,6 +875,7 @@ function ManualFood({
       {field("protein_g", t.food.proteinField)}
       {field("carbs_g", t.food.carbsField)}
       {field("fat_g", t.food.fatField)}
+      {note}
       <button type="submit" disabled={busy}>
         {t.food.addTo(s.mealLabel[meal])}
       </button>

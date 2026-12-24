@@ -1,5 +1,5 @@
 import type { MealDay, MealEntry, NutritionTargets, Photo } from "@buddy/api-client";
-import { daysBefore, diaryDay, formatDate, mealForHour } from "@buddy/shared";
+import { dayMark, daysBefore, diaryDay, formatDate, mealForHour } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   Alert,
@@ -62,6 +62,11 @@ export function FoodScreen({
   const shownOnce = useRef(false);
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
+  const mealChosen = useRef(false); // by the user, since the app came back
+  const chooseMeal = (next: Meal) => {
+    mealChosen.current = true;
+    setMeal(next);
+  };
   /** The photo whose food is shown and the day it belongs to; `run` changes each time a panel
    * opens; `focus`: go there. */
   const [recognising, setRecognising] = useState<{
@@ -93,6 +98,9 @@ export function FoodScreen({
 
   /** The app was away: the server's today may be another one than the screen says. */
   const stale = useRef(false);
+  const [loaded] = useState(dayMark);
+  /** The app was away overnight: what is on the screen is not today's until it has loaded again. */
+  const [outdated, setOutdated] = useState(false);
   /** The day of the food logged last, for the message that says so. */
   const loggedOn = useRef("");
 
@@ -108,6 +116,8 @@ export function FoodScreen({
       ]);
       if (id !== request.current) return;
       stale.current = false;
+      loaded.set();
+      setOutdated(false);
       setDay(d);
       setTargets(t);
       setRecent(r);
@@ -119,7 +129,7 @@ export function FoodScreen({
       setError(errorMessage(e));
       setPending(null); // a quick action must not fire later, on a day the athlete did not ask for
     }
-  }, [api, picked]);
+  }, [api, picked, loaded]);
 
   // After something was saved: the day shown by then, which may be another than the one saved on.
   const latest = useRef(load);
@@ -133,12 +143,14 @@ export function FoodScreen({
   useForeground(() => {
     if (!shownOnce.current) return;
     stale.current = true;
+    mealChosen.current = false;
+    setOutdated(loaded.past());
     void reload();
   });
 
   const { current, oldest, isToday, canAdd } = diaryDay(picked, today);
   /** The day asked for once it is loaded, never another day's food under its date. */
-  const shown = day !== null && day.day === current ? day : null;
+  const shown = day !== null && day.day === current && (picked || !outdated) ? day : null;
   const canRecognise = canAdd && status?.enabled === true;
 
   /** Another day ("" = today): what was open belongs to the day left. */
@@ -167,9 +179,13 @@ export function FoodScreen({
     const before = todayBefore.current;
     todayBefore.current = today;
     if (before === null || before === today || picked) return;
-    if (recognising && recognising.day !== today) recognise(null);
+    if (recognising && recognising.day !== today) {
+      // The panel goes; a food handed over from it stays in its form, with the photo's day.
+      runs.current += 1;
+      setRecognising(null);
+    }
     edit(null);
-    setMeal(mealForHour(new Date().getHours()));
+    if (!mealChosen.current) setMeal(mealForHour(new Date().getHours()));
   }, [today]); // only a new day counts
 
   function nothingDone() {
@@ -218,9 +234,9 @@ export function FoodScreen({
 
   const scrollTo = (y: number) => scroll.current?.scrollTo({ y, animated: true });
 
-  const handOver = (mode: Prefill["mode"]) => (row: number, name: string, query: string, grams: string) => {
+  const handOver = (mode: Prefill["mode"], photoDay: string) => (row: number, name: string, query: string, grams: string) => {
     Keyboard.dismiss();
-    setPrefill((p) => ({ mode, name, query, grams, row, id: (p?.id ?? 0) + 1 }));
+    setPrefill((p) => ({ mode, name, query, grams, row, day: photoDay, id: (p?.id ?? 0) + 1 }));
     scrollTo(addFoodY.current);
   };
 
@@ -318,8 +334,8 @@ export function FoodScreen({
           <View style={styles.day}>
             {current !== "" && (
               <Text accessibilityLiveRegion="polite" style={styles.dayText}>
-                {isToday ? `${t.food.today} · ` : ""}
-                {formatDate(current, locale, "medium")}
+                {isToday ? (outdated ? t.food.today : `${t.food.today} · `) : ""}
+                {isToday && outdated ? "" : formatDate(current, locale, "medium")}
               </Text>
             )}
             {!isToday && (
@@ -358,7 +374,7 @@ export function FoodScreen({
             )}
           </Card>
         )}
-        {shown && recognising && canRecognise && (
+        {(shown || outdated) && recognising && canRecognise && (
           <View
             onLayout={(e) => {
               if (goToPanel.current) scrollTo(e.nativeEvent.layout.y);
@@ -371,7 +387,7 @@ export function FoodScreen({
               takeFocus={recognising.focus}
               recipient={status.provider_label}
               meal={meal}
-              onMeal={setMeal}
+              onMeal={chooseMeal}
               addedRows={addedRows}
               onAdd={async (row, entry) => {
                 await log(entry, recognising.day);
@@ -382,8 +398,8 @@ export function FoodScreen({
                 await reload();
                 if (unseen) setError(unseen);
               }}
-              onFind={handOver("search")}
-              onType={handOver("manual")}
+              onFind={handOver("search", recognising.day)}
+              onType={handOver("manual", recognising.day)}
               onClose={closePanel}
             />
           </View>
@@ -502,9 +518,10 @@ export function FoodScreen({
           >
             <AddFood
               key={picked}
+              day={current}
               title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
               meal={meal}
-              onMeal={setMeal}
+              onMeal={chooseMeal}
               recent={recent}
               log={log}
               added={addedText}

@@ -1,5 +1,5 @@
 import type { Checkin, CheckinIn } from "@buddy/api-client";
-import { SCALE_VALUES, editableNumber, parseSleepHours, type CheckinScale } from "@buddy/shared";
+import { dayMark, SCALE_VALUES, editableNumber, parseSleepHours, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
@@ -44,14 +44,22 @@ export function CheckinCard({
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useMessage();
   const request = useRef(0);
+  const [loaded] = useState(dayMark);
   const card = useRef<HTMLElement>(null);
   const [focusForm, setFocusForm] = useState(false);
 
   const fetchToday = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
+    if (loaded.past()) {
+      // The answers of the day before are neither shown as today's nor changed as today's.
+      setLoad({ state: "loading" });
+      setToday(null);
+      setEditing(false);
+    }
     try {
       const checkin = await api.getTodayCheckin();
       if (id !== request.current) return;
+      loaded.set();
       setToday(checkin);
       setLoad({ state: "ready" });
       onToday?.(checkin);
@@ -63,7 +71,7 @@ export function CheckinCard({
       setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: message }));
       setSaveError(message, true);
     }
-  }, [api, onToday]);
+  }, [api, onToday, loaded]);
 
   useEffect(() => {
     void fetchToday();
@@ -165,6 +173,7 @@ export function CheckinCard({
         )}
         <CheckinForm
           initial={today}
+          lateDay={() => (loaded.past() ? (serverDay ?? undefined) : undefined)}
           onSaving={() => setSaveError(null)}
           onSaved={(saved) => {
             request.current++; // a load started before the save must not undo it
@@ -173,6 +182,7 @@ export function CheckinCard({
             keepFocus(heading.current, card.current?.querySelector("form")); // the form goes
             onSaved?.();
             onToday?.(saved);
+            if (loaded.past()) void fetchToday(); // saved past midnight, for the day the form was opened
           }}
           onError={setSaveError}
           {...(today ? {} : { onSkip: () => skip(true) })}
@@ -220,6 +230,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
 export function CheckinForm({
   initial,
   day,
+  lateDay,
   onSaving,
   onSaved,
   onError,
@@ -228,6 +239,8 @@ export function CheckinForm({
   initial: Checkin | null;
   /** A missed day to fill in (ISO date); ignored when editing `initial`. */
   day?: string;
+  /** The day a new check-in was opened for, when that is over by now. */
+  lateDay?: () => string | undefined;
   onSaving: () => void;
   onSaved: (checkin: Checkin) => void;
   onError: (message: TextPick) => void;
@@ -265,7 +278,7 @@ export function CheckinForm({
     setBusy(true);
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
-      const target = initial?.day ?? day;
+      const target = initial?.day ?? day ?? lateDay?.();
       const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
       onSaved(saved);
     } catch (e) {

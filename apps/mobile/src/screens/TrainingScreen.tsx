@@ -8,6 +8,7 @@ import {
   localTime,
   localToday,
   readWorkoutForm,
+  sameWorkoutForm,
   workoutChanges,
   workoutForm,
   type WorkoutForm,
@@ -197,15 +198,7 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const { api } = useSession();
   const { t } = useI18n();
   const [fields, setFields] = useState<WorkoutFormValue>(emptyForm);
-  /** The date and time the form was given, until the athlete types others. */
-  const given = useRef(fields);
-  useForeground(() => {
-    // Left open overnight, the date would still be yesterday's.
-    const { day, time } = given.current;
-    if (day === localToday() || fields.day !== day || fields.time !== time) return;
-    given.current = emptyForm();
-    setFields({ ...fields, day: given.current.day, time: given.current.time });
-  });
+  const given = useRef(fields); // the form as it was before the athlete touched it
   const [effort, setEffort] = useState<number | null>(null);
   const [more, setMore] = useState(false);
   const [feeling, setFeeling] = useState<number | null>(null);
@@ -214,6 +207,14 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const saving = useRef(false); // a second tap before the busy state shows sends nothing
+  useForeground(() => {
+    // Left open overnight, an untouched form would still have yesterday's date. A workout already
+    // begun here keeps its day.
+    const rated = effort !== null || feeling !== null || pain;
+    if (given.current.day === localToday() || rated || !sameWorkoutForm(fields, given.current)) return;
+    given.current = { ...emptyForm(), activity: fields.activity };
+    setFields(given.current);
+  });
 
   /** What was wrong may be corrected now: the next check says. */
   function change(next: WorkoutFormValue) {

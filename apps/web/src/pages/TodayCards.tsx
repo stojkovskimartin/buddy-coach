@@ -1,4 +1,5 @@
 import type { TrainingLoad, Workout } from "@buddy/api-client";
+import { dayMark } from "@buddy/shared";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -67,14 +68,17 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
+  const [loaded] = useState(dayMark);
   const [error, setError] = useMessage();
 
   useEffect(() => {
     let active = true;
+    if (loaded.past()) setSession(null); // yesterday's workouts are not today's
     // The default list (last 28 days) always holds today; the load says which day that is.
     Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
       ([load, recent]) => {
         if (!active) return;
+        loaded.set();
         setSession({ load, workouts: recent.filter((w) => w.day === load.today.day) });
         setError(null);
         onDay(load.today.day);
@@ -89,7 +93,7 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
     return () => {
       active = false;
     };
-  }, [api, version, onDay]);
+  }, [api, version, onDay, loaded]);
 
   return (
     <section className="card" aria-labelledby="session-title">

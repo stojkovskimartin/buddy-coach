@@ -283,7 +283,7 @@ export function HomeScreen({
           onAskCoach={onOpenCoach}
         />
         <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
-          <CheckinCard key={dayChanges} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
+          <CheckinCard key={dayChanges} serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
         <SessionCard
           // A saved, rated or deleted workout refreshes the card as well, and the targets below.

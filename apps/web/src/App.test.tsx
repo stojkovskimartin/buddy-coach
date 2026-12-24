@@ -1259,6 +1259,65 @@ describe("web app", () => {
       expect(within(await actions()).queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument();
     });
 
+    describe("left open overnight", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(2026, 10, 19, 23, 50));
+      });
+      afterEach(() => void vi.useRealTimers());
+      const answers = { sleep_quality: 4, soreness: 4, mood: 5 };
+
+      it("shows nothing of yesterday as today's when it cannot load", async () => {
+        const offline = new Error("offline");
+        const targets = { kcal: 2450, protein_g: 150, carbs_g: 300, fat_g: 80, goal: "maintain", reasons: [] } as never;
+        const api = fakeApi({
+          getTodayCheckin: vi.fn<CoachApi["getTodayCheckin"]>().mockResolvedValueOnce(checkinFor("2026-11-19", answers)).mockRejectedValue(offline),
+          getTodayTargets: vi.fn<CoachApi["getTodayTargets"]>().mockResolvedValueOnce(targets).mockRejectedValue(offline),
+          getTrainingLoad: vi.fn<CoachApi["getTrainingLoad"]>().mockResolvedValueOnce(LOAD).mockImplementation(() => new Promise(() => undefined)),
+          listWorkouts: vi.fn(async () => [workoutOf({ day: "2026-11-19" })]),
+        });
+        renderAt("/", api, true);
+        const change = { name: "Change today's answers" };
+        expect(await screen.findByRole("button", change)).toBeInTheDocument();
+        const card = screen.getByRole("region", { name: "Today's food targets" });
+        expect(await within(card).findByText("0 of 2,450 kcal")).toBeInTheDocument();
+        expect(await screen.findByRole("list", { name: "Workouts logged today" })).toBeInTheDocument();
+
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        act(() => void document.dispatchEvent(new Event("visibilitychange")));
+        expect(await within(card).findByRole("button", { name: "Try again" })).toBeInTheDocument();
+        expect(within(card).queryByText(/2,450/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", change)).not.toBeInTheDocument();
+        expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(2); // the check-in too
+        expect(screen.queryByRole("list", { name: "Workouts logged today" })).not.toBeInTheDocument();
+      });
+
+      it("saves a check-in finished past midnight for the day it was opened", async () => {
+        const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
+        renderAt("/", api, true);
+        const form = within(await screen.findByRole("form", { name: "Daily check-in" }));
+        for (const radio of form.getAllByRole("radio", { name: /^4 of 5/ })) await userEvent.click(radio);
+        vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        const loads = vi.mocked(api.getTodayCheckin).mock.calls.length;
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ mood: 4 }));
+        expect(api.saveTodayCheckin).not.toHaveBeenCalled();
+        await waitFor(() => expect(vi.mocked(api.getTodayCheckin).mock.calls.length).toBe(loads + 1));
+      });
+
+      it.each([
+        ["moves the date of an untouched workout form", "", "2026-11-20"],
+        ["keeps the date of a workout begun the evening before", "45", "2026-11-19"],
+      ])("%s", async (_, minutes, expected) => {
+        renderAt("/training", fakeApi(), true);
+        const field = await screen.findByLabelText("Minutes");
+        if (minutes) await userEvent.type(field, minutes);
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        act(() => void document.dispatchEvent(new Event("visibilitychange")));
+        expect(screen.getByLabelText("Date")).toHaveValue(expected);
+      });
+    });
+
     it("does not reload today's training when the check-in is saved", async () => {
       const api = fakeApi();
       renderAt("/", api, true);
@@ -2130,6 +2189,35 @@ describe("web app", () => {
       await waitFor(() => expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ day: expected })));
       expect(await screen.findByText("1 food added.")).toBeInTheDocument();
       expect(screen.getByLabelText("Day")).toHaveValue(expected);
+    });
+
+    it("adds a food handed over from yesterday's photo to that day, and says so first", async () => {
+      let serverDay = "2026-11-18";
+      URL.createObjectURL = vi.fn(() => "blob:photo");
+      URL.revokeObjectURL = vi.fn();
+      const api = fakeApi({
+        getMealDay: vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? serverDay, entries: [], totals: ZERO })),
+        listPhotos: vi.fn(async () => [photoOf("p1")]),
+        recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: null })),
+        getConsents: vi.fn(async () => consents(GIVEN, GIVEN, "Anthropic (USA)", GIVEN)),
+      });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Type in values for Tomato sauce" }));
+      await userEvent.type(screen.getByLabelText("Calories (kcal)"), "60");
+      expect(screen.queryByText("Add food on 18 Nov 2026")).not.toBeInTheDocument(); // it is the day shown
+      serverDay = "2026-11-19";
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(await screen.findByText("Add food on 18 Nov 2026")).toBeInTheDocument();
+      expect(screen.getByLabelText("Calories (kcal)")).toHaveValue("60");
+      await userEvent.click(within(screen.getByRole("form", { name: "Type in a food" })).getByRole("button", { name: /^Add to/ }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Tomato sauce", day: "2026-11-18" }));
+      expect(await screen.findByText("1 food added on 18 Nov 2026.")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Find Pasta in Open Food Facts" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Choose Pasta" }));
+      await userEvent.click(within(screen.getByRole("form", { name: "Portion" })).getByRole("button", { name: /^Add to/ }));
+      expect(api.logMeal).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Pasta", day: "2026-11-18" }));
     });
 
     it("names no day when food is added before the diary has loaded", async () => {

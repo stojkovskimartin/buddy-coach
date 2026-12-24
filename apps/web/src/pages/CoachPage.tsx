@@ -105,6 +105,14 @@ export function CoachPage() {
     return () => observer.disconnect();
   }, []);
 
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    // "Today" between the messages may be yesterday by now.
+    const onVisible = () => redraw((n) => n + 1);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
   /** Send a new message, or one again that got no answer (it moves to the end). */
   async function send(text: string, again?: Turn) {
     const trimmed = text.trim();
@@ -137,8 +145,8 @@ export function CoachPage() {
         // stays where it is when something else was typed meanwhile.
         if (again) settle(again);
         else if (typed.current.trim()) {
-          settle({ state: "failed", error });
-          held.current = turn;
+          held.current = { ...turn, state: "failed", error }; // refused again, it is put back like this
+          settle(held.current);
         } else {
           setTurns((all) => all.filter((other) => other.id !== id));
           setMessage(trimmed);

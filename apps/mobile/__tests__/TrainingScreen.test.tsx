@@ -7,13 +7,7 @@ import { AccessibilityInfo, Alert, BackHandler } from "react-native";
 
 import App from "../App";
 import { appProps, fakeApi, trainingLoad, workout } from "../test/fakeApi";
-import { watchForeground } from "../test/foreground";
-
-/** Only the date is faked. */
-const TIMERS: FakeableAPI[] = [
-  "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
-  "queueMicrotask", "nextTick", "performance", "requestAnimationFrame", "cancelAnimationFrame",
-];
+import { setPhoneDate, watchForeground } from "../test/foreground";
 
 /** The phone's day `days` from today. */
 function phoneDay(days: number): string {
@@ -454,7 +448,7 @@ describe("Training: the app comes back the next day", () => {
     ["moves an untouched date to today", null, "2026-11-20"],
     ["keeps a date the athlete typed", "2026-11-15", "2026-11-15"],
   ])("%s", async (_, typedDay, expected) => {
-    jest.useFakeTimers({ doNotFake: [...TIMERS], now: new Date(2026, 10, 19, 21, 0) });
+    setPhoneDate(new Date(2026, 10, 19, 21, 0));
     const back = watchForeground();
     const api = fakeApi();
     await openTraining(api);
@@ -467,6 +461,23 @@ describe("Training: the app comes back the next day", () => {
     expect(date().props.value).toBe(expected);
     if (!typedDay) expect(screen.getByLabelText("Time (HH:MM)").props.value).toBe("07:30");
     expect(api.listWorkouts.mock.calls.length).toBe(lists + 2); // Today's card below and this list
+  });
+
+  it.each([
+    ["minutes", () => fireEvent.changeText(screen.getByLabelText("Minutes"), "45")],
+    ["an activity", () => fireEvent.press(screen.getByRole("radio", { name: "Cycling" }))],
+    ["a distance", () => fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "8")],
+    ["a heart rate", () => fireEvent.changeText(screen.getByLabelText("Average heart rate – optional"), "142")],
+    ["an effort", () => fireEvent.press(screen.getByRole("radio", { name: "Effort 7 of 10" }))],
+  ])("keeps the day of a workout begun the evening before: %s", async (_, begin) => {
+    setPhoneDate(new Date(2026, 10, 19, 21, 0));
+    const back = watchForeground();
+    await openTraining(fakeApi());
+    await begin();
+    jest.setSystemTime(new Date(2026, 10, 20, 7, 30));
+    await back();
+    expect(screen.getByLabelText("Date (YYYY-MM-DD)").props.value).toBe("2026-11-19");
+    expect(screen.getByLabelText("Time (HH:MM)").props.value).toBe("21:00");
   });
 });
 

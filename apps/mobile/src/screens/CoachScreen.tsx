@@ -24,6 +24,7 @@ import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { useClearConversation } from "../lib/clearConversation";
+import { useForeground } from "../lib/phone";
 import { recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
@@ -102,6 +103,9 @@ export function CoachScreen() {
     void load();
   }, [load]);
 
+  const [, redraw] = useState(0);
+  useForeground(() => redraw((n) => n + 1)); // "Today" between the messages may be yesterday by now
+
   const loadErrorText = loadError ? `${t.coach.notLoaded} ${errorMessage(loadError.error, locale)}` : null;
   const clear = useClearConversation(() => {
     setTurns([]);
@@ -171,8 +175,8 @@ export function CoachScreen() {
         // stays where it is when something else was typed meanwhile.
         if (again) settle(again);
         else if (typed.current.trim()) {
-          settle({ state: "failed", error });
-          held.current = turn;
+          held.current = { ...turn, state: "failed", error }; // refused again, it is put back like this
+          settle(held.current);
         } else {
           setTurns((all) => all.filter((other) => other.id !== id));
           setMessage(trimmed);

@@ -13,3 +13,14 @@ export function watchForeground(): () => Promise<void> {
       for (const listener of [...listeners]) listener("active");
     });
 }
+
+/** Sets the phone's clock; only the date is faked. End with `jest.useRealTimers()`. */
+export function setPhoneDate(now: Date): void {
+  jest.useFakeTimers({
+    now,
+    doNotFake: [
+      "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
+      "queueMicrotask", "nextTick", "performance", "requestAnimationFrame", "cancelAnimationFrame",
+    ],
+  });
+}

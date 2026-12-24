@@ -7,6 +7,7 @@ import { ApiError, NetworkError, type CoachTurn } from "@buddy/api-client";
 import { formatDate } from "@buddy/shared";
 
 import { appProps, consents, fakeApi, reply } from "../test/fakeApi";
+import { setPhoneDate, watchForeground } from "../test/foreground";
 
 async function openCoach(api = fakeApi()) {
   await render(<App {...appProps(api, true)} />);
@@ -339,6 +340,34 @@ describe("CoachScreen", () => {
     expect(await screen.findByText("answer 1")).toBeTruthy();
     expect(coachConversation).toHaveBeenLastCalledWith({ limit: 30, before: "turn-3" });
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
+  });
+
+  it("does not call yesterday Today after a night in the background", async () => {
+    setPhoneDate(new Date(2026, 10, 19, 21, 0));
+    try {
+      const back = watchForeground();
+      await openCoach(withTurns([stored(1)]));
+      expect(await screen.findByRole("header", { name: "Today" })).toBeTruthy();
+      jest.setSystemTime(new Date(2026, 10, 20, 7, 30));
+      await back();
+      expect(screen.getByRole("header", { name: "Yesterday" })).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("puts back a message refused twice as failed, with its error", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    const no = new ApiError(403, "consent_required", "This needs your consent.");
+    const chat = jest.fn().mockImplementationOnce(() => new Promise((_, r) => (refuse = r))).mockRejectedValue(no);
+    await openCoach(fakeApi({ chat }));
+    await ask("first");
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "second");
+    await act(async () => refuse(no));
+    await press("Allow");
+    await waitFor(() => expect(chat).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("turn-unanswered")).toHaveTextContent(/This needs your consent\./);
+    expect(messages()).toEqual(["first"]);
   });
 
   it("puts a separator before each day", async () => {

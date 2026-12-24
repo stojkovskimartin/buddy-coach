@@ -2,6 +2,7 @@ import type { MealEntry, MealEntryIn } from "@buddy/api-client";
 import {
   commonFoods,
   foodByBarcode,
+  formatDate,
   parseGrams,
   portion,
   portionEntry,
@@ -10,7 +11,7 @@ import {
   type FoodChoice,
   type TypedFood,
 } from "@buddy/shared";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LocalizedError, useI18n } from "../i18n";
@@ -35,12 +36,15 @@ export interface Prefill {
   id: number;
   /** Which recognised food it is; marked as added once it is logged. */
   row: number;
+  /** The day of its photo: the food goes there, also when another day is shown by now. */
+  day: string;
 }
 
 /** Adds food to the day shown, like the web: a food used lately with one tap, one from the built-in
  * table or Open Food Facts (search or barcode scan), or one typed in. */
 export function AddFood({
   title,
+  day,
   meal,
   onMeal,
   recent,
@@ -53,11 +57,13 @@ export function AddFood({
   onStarted,
 }: {
   title: string;
+  /** The day shown. */
+  day: string;
   meal: Meal;
   onMeal: (meal: Meal) => void;
   /** Foods used lately, to add again as they were. */
   recent: readonly MealEntry[];
-  log: (entry: NewEntry) => Promise<unknown>;
+  log: (entry: NewEntry, photoDay?: string) => Promise<unknown>;
   /** What was just added here: shown at the top of this card. */
   added: string | null;
   onAdded: () => Promise<void>;
@@ -146,6 +152,9 @@ export function AddFood({
     }
   }
 
+  /** The photo's day while its food is handed over and not logged yet. */
+  const photoDay = () => (waiting.current !== null ? prefill?.day : undefined);
+
   const search = () => {
     if (!query.trim()) return;
     Keyboard.dismiss(); // it would cover the results
@@ -217,7 +226,7 @@ export function AddFood({
     if (!picked || g === null) return setError(t.food.gramsError);
     void run(async () => {
       const end = saving();
-      await log({ meal, ...portionEntry(picked.food, g) });
+      await log({ meal, ...portionEntry(picked.food, g) }, photoDay());
       await end(() => {
         setPicked(null);
         setResults(null);
@@ -234,6 +243,10 @@ export function AddFood({
       await onAdded();
     });
 
+  const otherDay = photoDay() !== undefined && photoDay() !== day ? photoDay()! : null;
+  const note = otherDay && (
+    <Text style={styles.strong}>{t.food.addOn(formatDate(otherDay, locale, "medium"))}</Text>
+  );
   const preview = picked && g !== null ? portion(picked.food.per100g, g) : null;
 
   return (
@@ -249,9 +262,10 @@ export function AddFood({
           key={prefill?.id ?? 0}
           initial={manual === "empty" ? undefined : manual}
           meal={meal}
+          note={note}
           log={async (entry) => {
             const end = saving();
-            await log(entry);
+            await log(entry, photoDay());
             return () => end(() => setManual(null), entry.name);
           }}
           onCancel={() => {
@@ -358,6 +372,7 @@ export function AddFood({
                   )}
                 </Text>
               )}
+              {note}
               <Button label={t.food.addTo(s.mealLabel[meal])} busy={busy} disabled={!preview} onPress={add} />
             </View>
           )}
@@ -385,12 +400,15 @@ export function AddFood({
 function ManualFood({
   initial,
   meal,
+  note,
   log,
   onCancel,
 }: {
   /** A recognised food's name and grams. */
   initial?: { name: string; grams: string } | undefined;
   meal: Meal;
+  /** To which day it goes, when that is not the one shown. */
+  note: ReactNode;
   /** Adds the food; the function it answers closes the form. */
   log: (entry: NewEntry) => Promise<() => Promise<void>>;
   onCancel: () => void;
@@ -448,6 +466,7 @@ function ManualFood({
       {field("protein_g", t.food.proteinField)}
       {field("carbs_g", t.food.carbsField)}
       {field("fat_g", t.food.fatField)}
+      {note}
       <Button label={t.food.addTo(s.mealLabel[meal])} busy={busy} onPress={() => void submit()} />
       <Button variant="secondary" label={t.food.back} onPress={onCancel} />
     </View>
@@ -457,7 +476,7 @@ function ManualFood({
 const styles = StyleSheet.create({
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text, flexShrink: 1 },
-  strong: { fontWeight: "700" },
+  strong: { fontSize: font.body, color: colors.text, fontWeight: "700" },
   label: { color: colors.text, fontSize: font.small, fontWeight: "600" },
   muted: { fontSize: font.small, color: colors.muted },
   recent: { gap: space.xs },

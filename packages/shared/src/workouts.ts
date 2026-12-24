@@ -168,6 +168,11 @@ export function workoutForm<Activity extends string>(
   };
 }
 
+/** Whether nothing was changed in a form since it held `given`. */
+export function sameWorkoutForm<Activity extends string>(form: WorkoutForm<Activity>, given: WorkoutForm<Activity>) {
+  return (Object.keys(given) as (keyof WorkoutForm<Activity>)[]).every((key) => form[key] === given[key]);
+}
+
 /** The rule a workout form breaks, for each app's own words. */
 export type WorkoutFormError =
   | "minutesError"

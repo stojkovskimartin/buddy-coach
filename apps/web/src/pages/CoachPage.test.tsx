@@ -110,6 +110,35 @@ describe("the coach page", () => {
     expect(messages()).toEqual(["question 1", "hello"]);
   });
 
+  it("does not call yesterday Today in a tab left open overnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 19, 21, 0) });
+    try {
+      show(fakeApi([turn(1)]));
+      expect(await screen.findByRole("heading", { name: "Today" })).toBeInTheDocument();
+      vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(screen.getByRole("heading", { name: "Yesterday" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts back a message refused twice as failed, with its error", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    const no = new ApiError(403, "consent_required", "This needs your consent.");
+    const chat = vi.fn().mockImplementationOnce(() => new Promise((_, r) => (refuse = r))).mockRejectedValue(no);
+    const setConsent = vi.fn(async () => ({ purpose: "ai_coach" as const, granted: true, current: true, changed_at: null }));
+    show(fakeApi([], { chat, setConsent }));
+    await screen.findByRole("button", { name: "Should I take creatine?" });
+    await ask("first");
+    await userEvent.type(screen.getByLabelText("Your message"), "second");
+    await act(async () => refuse(no));
+    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(chat).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("turn-unanswered")).toHaveTextContent("This needs your consent.");
+    expect(messages()).toEqual(["first"]);
+  });
+
   it("puts a separator before each day", async () => {
     const at = (daysAgo: number) => {
       const date = new Date();

@@ -51,7 +51,8 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Phone: choosing a day of the food diary from a calendar, as on the web; the phone goes back day by day (up to 365), because a date picker is a new native module | #91 | With the next native build |
 | Phone: a photo whose upload fails has to be taken again; keep it in memory with "Try again" | #91 | Next phone task |
 | Phone: the numbers to call on the coach's screen start a call when tapped (`tel:`) | #91 review | Next phone task |
-| Phone: "Today" and "Yesterday" between the coach's messages are written anew only when the screen changes, so after a night in the background they are a day old until then | #91 | Next phone task |
+| Phone: with a workout's edit or feedback form open, Android's back button can close the whole Training screen after another tab was shown in between; it should close the form first | #91 review | Next phone task |
+| Phone: "Next day" in the food diary, pressed while the new day is still loading in the morning, goes by the day before's "today" and can skip a day | #91 review | Next phone task |
 | Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |
 | Web: the ZIP export is held in the browser's memory before saving (`fetch().blob()`); a short-lived single-use download link would let the browser stream it to disk, and a cap on concurrent exports would bound the server | #76 review | When accounts get large |
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
