@@ -1,4 +1,5 @@
 import type { RedFlag } from "@buddy/api-client";
+import { flagNumbers } from "@buddy/shared";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -20,7 +21,7 @@ export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pa
  * show the numbers to call, both when a message named both; each is released on its own, and an
  * emergency's button asks once more. */
 export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Promise<void> }) {
-  const { t } = useI18n();
+  const { t, s } = useI18n();
   const [step, setStep] = useState<"idle" | "confirm" | "busy">("idle");
   const [error, setError] = useMessage();
   const question = useId();
@@ -29,7 +30,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   const asked = useRef(false);
   const emergency = flag.safety_category === "emergency";
   const crisis = flag.safety_category === "mental_health";
-  const inForce = [flag.safety_category, ...(flag.also ?? [])];
+  const numbers = flagNumbers(flag);
   const paused = t.coach[pausedText(flag)];
 
   useEffect(() => {
@@ -56,8 +57,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
         <p id={question}>
           {step === "confirm" ? t.coach.releaseConfirm : paused}
         </p>
-        {inForce.includes("emergency") && <p className="numbers">{t.coach.emergencyNumbers}</p>}
-        {inForce.includes("mental_health") && <p className="numbers">{t.coach.crisisNumbers}</p>}
+        {numbers && <p className="numbers">{numbers === "allNumbers" ? s.allNumbers : t.coach[numbers]}</p>}
       </div>
       {error && (
         <p role="alert" className="error">

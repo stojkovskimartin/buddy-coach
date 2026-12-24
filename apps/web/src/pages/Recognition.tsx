@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { keepFocus } from "../lib/focus";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { ConsentCard, findConsent, recipientLabel, useConsents } from "./Consent";
 
 /** Whether this server recognises food on meal photos; null until known (or when it failed:
@@ -45,7 +45,7 @@ type Phase =
   | { step: "consent" }
   | { step: "running" }
   | { step: "done"; result: Recognition; rows: Row[] }
-  | { step: "failed"; message: string };
+  | { step: "failed"; message: TextPick };
 
 /**
  * Recognises the food on one meal photo: asks for the consent first (naming who receives the
@@ -121,17 +121,17 @@ export function PhotoRecognition({
         return setPhase({ step: "consent" });
       }
       const code = e instanceof ApiError ? e.code : "";
-      const message =
+      const message: TextPick =
         code === "provider_error"
-          ? r.failed
+          ? ({ t }) => t.recognition.failed
           : code === "recognition_busy"
-            ? r.busy
+            ? ({ t }) => t.recognition.busy
             : code === "recognition_unavailable"
-              ? r.unavailable
-              : errorMessage(e);
+              ? ({ t }) => t.recognition.unavailable
+              : failure(e);
       setPhase({ step: "failed", message });
     }
-  }, [api, photoId, r, locale]);
+  }, [api, photoId, locale]);
 
   // Leaving (or picking another photo) stops waiting for the answer, and a consent still being
   // saved then sends nothing. Declared before the effect that starts, so it is open by then
@@ -246,7 +246,7 @@ export function PhotoRecognition({
       {phase.step === "failed" && (
         <>
           <p role="alert" className="error">
-            {phase.message}
+            {phase.message({ t, s, locale })}
           </p>
           <button
             type="button"

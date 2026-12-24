@@ -164,7 +164,8 @@ The server runs `encrypt-photos` on every deploy and the others every night
 - `sweep-orphans` deletes rows of every table with a `user_id` column whose account no longer
   exists (a request still running while the account was deleted); it prints the count per table.
 - `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
-- `purge-attempts` deletes expired e-mail codes and attempt counts whose window has ended.
+- `purge-attempts` deletes expired e-mail codes, second-factor challenges and login sessions (a day
+  after they expired, ADR-0024) and attempt counts whose window has ended.
 - `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest and
   re-encrypts those of the previous media key, for photos that still have a record (files without one are left to the jobs above). Each file is
   written encrypted to a temporary file, synced and swapped in. Safe to repeat; it prints counts

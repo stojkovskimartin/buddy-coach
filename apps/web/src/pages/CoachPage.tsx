@@ -1,5 +1,5 @@
 import { ApiError, newMessageId, type ChatReply, type RedFlag } from "@buddy/api-client";
-import { daySeparator, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
+import { daySeparator, flagNumbers, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
 import {
   Fragment,
   useCallback,
@@ -25,7 +25,7 @@ type Turn = ChatTurn<ChatReply["agent"]>;
 
 export function CoachPage() {
   const { api } = useSession();
-  const { t, locale } = useI18n();
+  const { t, s, locale } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,6 +36,7 @@ export function CoachPage() {
   const [loadError, setLoadError] = useState<{ error: unknown } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   /** Whether the list follows the newest message; not while the user reads further up. */
   const follow = useRef(true);
   /** Height of the list before earlier messages are put above, to keep the place. */
@@ -187,6 +188,22 @@ export function CoachPage() {
   }
 
   const empty = turns.length === 0 && loading !== "first";
+  const bar = allowed && !busy ? flag : null;
+  const barKey = bar && bar.turn_id + bar.safety_category;
+  // The numbers never depend on an answer of the server. The bar of a crisis has them all already.
+  const barNumbers = bar && flagNumbers(bar);
+  const note = (
+    <div className="coach-note muted small" ref={end}>
+      {/* First, so the smallest phones show them whole above the tab bar. */}
+      {barNumbers !== "allNumbers" && barNumbers !== "crisisNumbers" && <p>{s.allNumbers}</p>}
+      <p>{t.coach.disclaimer}</p>
+    </div>
+  );
+
+  // On a low screen the bar's button and the message box would start below the edge.
+  useEffect(() => {
+    if (barKey) end.current?.scrollIntoView?.({ block: "end" });
+  }, [barKey]);
 
   return (
     <main className={allowed ? "card chat fill" : "card chat"}>
@@ -249,13 +266,13 @@ export function CoachPage() {
         {/* A new element per release: the next pause may have the same words and is still announced. */}
         {done && <span key={doneCount.current}>{t.coach[done.text]}</span>}
       </p>
-      {allowed && flag && !busy && (
+      {bar && (
         <RedFlagBar
-          key={flag.turn_id + flag.safety_category}
-          flag={flag}
+          key={barKey}
+          flag={bar}
           release={async () => {
             const showFlag = flagRequest();
-            const next = await api.releaseRedFlag(flag);
+            const next = await api.releaseRedFlag(bar);
             showFlag(next);
             doneCount.current += 1;
             setDone({ text: next ? pausedText(next) : "released" });
@@ -263,6 +280,7 @@ export function CoachPage() {
           }}
         />
       )}
+      {!allowed && note /* above the long consent text, so it is seen without scrolling */}
       {!allowed && <AiConsentCard recipient={consents?.ai_recipient} onAllow={allow} />}
       <form onSubmit={submit} className="composer" aria-label={t.coach.form}>
         <input
@@ -277,7 +295,7 @@ export function CoachPage() {
           {t.coach.send}
         </button>
       </form>
-      <p className="muted small">{t.coach.disclaimer}</p>
+      {allowed && note}
     </main>
   );
 

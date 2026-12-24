@@ -27,6 +27,16 @@ const en = {
     other: "This is not valid.",
   },
   tryAgain: "Try again",
+  /** A page that could not be drawn; its title and first words are shared with the phone. */
+  broken: {
+    hint: "Reload the page; that also helps after an update of Buddy Coach.",
+    reload: "Reload",
+    overview: "To the overview",
+  },
+  update: {
+    text: "A new version of Buddy Coach is ready. Reload the page to use it; save what you are typing first.",
+    later: "Not now",
+  },
   unavailable: {
     title: "Can't reach Buddy Coach",
     text: "You may be offline, or the server is not answering right now. Nothing is lost: try again in a moment.",
@@ -667,6 +677,7 @@ const en = {
       "download it 3 times an hour.",
     exportButton: "Download my data",
     exporting: "Preparing…",
+    exportStarted: "The download has started. Your browser shows when it is finished.",
     deleteTitle: "Delete account",
     deleteText: "This deletes your account and everything stored with it, for good:",
     deleteItems: [
@@ -833,6 +844,8 @@ const en = {
     recovery_needs_account_address: "",
     provider_error: "",
     reconnect_required: "",
+    export_running: "",
+    export_unavailable: "",
     recognition_busy: "",
     recognition_unavailable: "",
     photo_quota_exceeded: "",
@@ -860,6 +873,15 @@ const mk: Messages = {
     other: "Ова не е важечко.",
   },
   tryAgain: "Обиди се повторно",
+  broken: {
+    hint: "Вчитај ја страницата повторно; тоа помага и по ажурирање на Buddy Coach.",
+    reload: "Вчитај повторно",
+    overview: "Кон прегледот",
+  },
+  update: {
+    text: "Има нова верзија на Buddy Coach. Вчитај ја страницата повторно за да ја користиш; прво зачувај го она што го пишуваш.",
+    later: "Не сега",
+  },
   unavailable: {
     title: "Buddy Coach не е достапен",
     text: "Можеби си офлајн или серверот моментално не одговара. Ништо не е изгубено: обиди се повторно за момент.",
@@ -1515,6 +1537,7 @@ const mk: Messages = {
       "големина. Може да ја преземеш 3 пати на час.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
+    exportStarted: "Преземањето започна. Прелистувачот покажува кога е завршено.",
     deleteTitle: "Избриши ја сметката",
     deleteText: "Ова трајно ја брише твојата сметка и сè што е зачувано со неа:",
     deleteItems: [
@@ -1696,6 +1719,8 @@ const mk: Messages = {
     recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
+    export_running: "Претходното преземање сè уште трае. Почекај да заврши.",
+    export_unavailable: "Во моментов има премногу преземања. Обиди се повторно за неколку минути.",
     recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
     recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     photo_quota_exceeded:

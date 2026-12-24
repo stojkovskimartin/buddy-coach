@@ -116,8 +116,29 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
   await message.press("Enter");
   await expect(page.getByRole("alert")).toContainText("listens on 143");
   await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
-  await expect(page.getByText(/^In immediate danger call 144/)).toBeVisible();
-  await expect(page.getByText(/^In an emergency call 144/)).toBeVisible();
+  const allNumbers = { en: /^In an emergency: 144 .* 112 .* 143/, mk: /^Во итен случај: 112 .* 194 .* 144 .* 143/ };
+  await expect(page.getByText(allNumbers.en)).toHaveCount(1); // one line for both
+
+  // On the lowest phones, too, the way on is in sight without scrolling, also in the longer language.
+  for (const [locale, continueName] of [
+    ["mk", "Сега сум на безбедно – продолжи"],
+    ["en", "I am safe now – continue"],
+  ] as const) {
+    await page.evaluate((l) => window.localStorage.setItem("buddy-locale", l), locale);
+    for (const [width, height] of [
+      [320, 568],
+      [390, 667],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.reload();
+      const box = page.locator(".composer input");
+      const parts = [page.getByText(allNumbers[locale]), page.getByRole("button", { name: continueName }), box];
+      for (const element of parts) await expect(element).toBeInViewport({ ratio: 1 });
+      const bottom = await box.evaluate((e) => e.getBoundingClientRect().bottom);
+      const bar = await page.locator("nav").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().top)));
+      expect(bottom, `${locale} ${width}x${height}`).toBeLessThanOrEqual(bar); // not under the tab bar
+    }
+  }
 
   await page.getByRole("button", { name: "I am safe now – continue" }).click();
   await message.fill("can I run tomorrow?");
@@ -129,6 +150,24 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
   await message.fill("can I run on Sunday?");
   await message.press("Enter");
   await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
+});
+
+test("the numbers to call are there without the server and without the AI consent", async ({ page }) => {
+  await newAthlete(page, "coach-numbers");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/coach");
+  const numbers = page.getByText(/^In an emergency: 144 .* 112 .* 143/);
+  await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
+  await expect(numbers).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole("button", { name: "Allow" }).click();
+  const message = page.getByRole("textbox", { name: "Your message" });
+  await expect(page.getByRole("button", { name: "Should I take creatine?" })).toBeVisible();
+  await page.route(/\/api\/v1\/coach\/chat/, (route) => route.abort());
+  await message.fill("hello");
+  await message.press("Enter");
+  await expect(page.getByText("Could not reach your coach")).toBeVisible();
+  await expect(numbers).toBeInViewport({ ratio: 1 });
 });
 
 test("on a phone nothing hides behind the tab bar, also on low screens", async ({ page }) => {
@@ -149,6 +188,7 @@ test("on a phone nothing hides behind the tab bar, also on low screens", async (
   for (const [width, height] of [
     [390, 844],
     [390, 667],
+    [320, 568],
     [844, 390], // landscape
     [390, 320], // the keyboard is open
   ] as const) {

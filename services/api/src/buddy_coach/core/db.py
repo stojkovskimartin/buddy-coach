@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
 from fastapi import Request
-from sqlalchemy import DateTime, MetaData, func, text
+from sqlalchemy import DateTime, MetaData, Select, func, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -68,6 +68,18 @@ class Database:
     async def dispose(self) -> None:
         """Close all pooled connections."""
         await self.engine.dispose()
+
+
+STREAM_BATCH = 500
+"""Rows fetched at a time by ``stream_rows``."""
+
+
+async def stream_rows[Row](session: AsyncSession, query: Select[Row]) -> AsyncIterator[Row]:
+    """The rows of a query a batch at a time through a server-side cursor, so memory does not
+    grow with their number. The transaction stays open until the last row."""
+    result = await session.stream_scalars(query.execution_options(yield_per=STREAM_BATCH))
+    async for row in result:
+        yield row
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:

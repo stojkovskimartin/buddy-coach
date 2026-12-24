@@ -68,6 +68,8 @@ function fakeApi(turns: CoachTurn[] = [], overrides: Partial<CoachApi> = {}) {
   } as unknown as CoachApi;
 }
 
+const ALL_NUMBERS = "In an emergency: 144 (Switzerland) or 112 (Europe). To talk at any time: 143 (Switzerland).";
+
 function show(api: CoachApi, locale: Locale = "en", page = <CoachPage />) {
   return render(
     <I18nProvider locale={locale}>
@@ -381,6 +383,29 @@ describe("the coach page", () => {
     expect(screen.getByLabelText("Your message")).toHaveFocus();
   });
 
+  it("shows the numbers to call at any time, also when the coach cannot be reached", async () => {
+    const chat = vi.fn(async () => Promise.reject(new NetworkError(new TypeError("Failed to fetch"))));
+    show(fakeApi([], { chat }));
+    expect(await screen.findByText(ALL_NUMBERS)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Your message"), "anything at all");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Could not reach your coach")).toBeInTheDocument();
+    expect(screen.getByText(ALL_NUMBERS)).toBeInTheDocument();
+  });
+
+  it("shows the numbers before the AI consent is given, above the consent text", async () => {
+    show(fakeApi([], { getConsents: vi.fn(async () => consents(false)) }));
+    const card = await screen.findByRole("heading", { name: "Allow the AI coach?" });
+    const numbers = screen.getByText(ALL_NUMBERS);
+    expect(numbers.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the numbers in Macedonian in the same order as the bar", async () => {
+    show(fakeApi(), "mk");
+    const numbers = await screen.findByText(/^Во итен случај: /);
+    expect(numbers.textContent!.match(/\d+/g)).toEqual(["112", "194", "144", "143"]);
+  });
+
   it("shows the numbers to call after a crisis, and one tap releases it", async () => {
     const flag = { turn_id: "turn-1", safety_category: "mental_health" as const };
     const releaseRedFlag = vi.fn(async () => null);
@@ -394,13 +419,14 @@ describe("the coach page", () => {
     expect(releaseRedFlag).toHaveBeenCalledWith(flag);
   });
 
-  it("releases a crisis and an emergency of the same message one by one, with both sets of numbers", async () => {
+  it("releases a crisis and an emergency of the same message one by one, with one line of numbers", async () => {
     const crisis = { turn_id: "turn-1", safety_category: "mental_health" as const, also: ["emergency" as const] };
     const releaseRedFlag = vi.fn().mockResolvedValueOnce(EMERGENCY).mockResolvedValue(null);
     const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag: crisis }));
     show(fakeApi([], { coachConversation, releaseRedFlag }));
-    expect(await screen.findByText(/^In an emergency call 144/)).toBeInTheDocument();
-    expect(screen.getByText(/^In immediate danger call 144/)).toBeInTheDocument();
+    const bar = await screen.findByRole("region", { name: /^The coach pauses some topics while/ });
+    expect(within(bar).getByText(ALL_NUMBERS)).toBeInTheDocument();
+    expect(screen.getAllByText(/144/)).toHaveLength(1); // said once, here and nowhere else
 
     await userEvent.click(screen.getByRole("button", { name: "I am safe now – continue" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(crisis);

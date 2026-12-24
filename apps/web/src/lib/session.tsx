@@ -53,8 +53,6 @@ import {
 } from "@buddy/api-client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { errorText } from "../i18n";
-
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
   register(email: string, password: string, healthDataConsent: boolean, locale?: MailLocale): Promise<unknown>;
@@ -126,7 +124,7 @@ export interface CoachApi {
   integrationRuns(provider: IntegrationProvider): Promise<SyncRun[]>;
   saveTodayCheckin(checkin: CheckinIn): Promise<Checkin>;
   saveCheckin(day: string, checkin: CheckinIn): Promise<Checkin>;
-  exportArchive(): Promise<Blob>;
+  exportDownload(): Promise<string>;
   deleteAccount(password: string): Promise<void>;
   getConsents(): Promise<Consents>;
   setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent>;
@@ -417,9 +415,4 @@ export function useSession(): SessionValue {
   const value = useContext(SessionContext);
   if (!value) throw new Error("useSession must be used inside <SessionProvider>");
   return value;
-}
-
-/** Human-readable message from any thrown value, in the language in use. */
-export function errorMessage(error: unknown): string {
-  return errorText(error);
 }

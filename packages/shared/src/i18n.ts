@@ -107,6 +107,9 @@ export interface SharedText {
   sleepHoursError: string;
   energyGoalText: Record<EnergyGoal, string>;
   macroLabels: Record<"protein_g" | "carbs_g" | "fat_g", string>;
+  /** A page or screen that could not be drawn. */
+  brokenTitle: string;
+  brokenText: string;
   noTargets: string;
   targetReasons: (reasons: readonly TargetReason[]) => string[];
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
@@ -149,6 +152,8 @@ const en: SharedText = {
   sleepHoursError: SLEEP_HOURS_ERROR,
   energyGoalText: ENERGY_GOAL_TEXT,
   macroLabels: { protein_g: "Protein", carbs_g: "Carbs", fat_g: "Fat" },
+  brokenTitle: "This page could not be shown",
+  brokenText: "Something went wrong here. What you have saved is not affected.",
   noTargets: NO_TARGETS_TEXT,
   targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
   importText,
@@ -233,6 +238,8 @@ const mk: SharedText = {
   sleepHoursError: "Внеси од 0 до 16 часа.",
   energyGoalText: { lose: "Слабеење", maintain: "Одржување на тежината", gain: "Зголемување на тежината" },
   macroLabels: { protein_g: "Протеини", carbs_g: "Јаглехидрати", fat_g: "Масти" },
+  brokenTitle: "Оваа страница не може да се прикаже",
+  brokenText: "Нешто тргна наопаку тука. Она што го имаш зачувано не е засегнато.",
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
   targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
   importText: (result) => {

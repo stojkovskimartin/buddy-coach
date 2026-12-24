@@ -3,6 +3,7 @@ import { inflateRawSync } from "node:zlib";
 
 import { expect, test } from "@playwright/test";
 
+import { API_URL } from "../playwright.config";
 import { createAthlete, logIn, newAthlete, PASSWORD } from "./support";
 
 test("switches the language to Macedonian and back", async ({ page }) => {
@@ -57,6 +58,8 @@ test("colours the browser bar for the chosen theme", async ({ page }) => {
 test("downloads my data as one ZIP file", async ({ page }) => {
   const email = await newAthlete(page, "export");
   await page.goto("/settings");
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download my data" }).click(),
@@ -68,6 +71,15 @@ test("downloads my data as one ZIP file", async ({ page }) => {
   expect(JSON.stringify(data)).toContain(email);
   expect(data).toHaveProperty("profile");
   expect(data).toHaveProperty("export_errors", []);
+
+  // The browser saved it itself: the address holds no secret and works a single time, and the
+  // page is still there.
+  await expect(page.getByText(/^The download has started/)).toBeVisible();
+  const address = `${API_URL}/api/v1/privacy/export/download`;
+  expect(download.url()).toBe(address);
+  expect(requests).toContain(`POST ${API_URL}/api/v1/privacy/export/ticket`);
+  const again = await page.request.get(address);
+  expect(again.status()).toBe(410);
 });
 
 /** One file of a ZIP, found through its central directory (stored or deflated). */

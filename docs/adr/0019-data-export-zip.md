@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-21
+- Extended by: ADR-0025 (memory for large accounts, places, the browser's download)
 
 ## Context
 
