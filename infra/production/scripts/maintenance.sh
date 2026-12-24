@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Nightly clean-up inside the running API container: meal photos and messages to the coach past their retention period,
+# Nightly clean-up inside the running API container: meal photos, messages to the coach
+# and device sleep values past their retention period,
 # photo folders and rows whose account no longer exists, accounts not confirmed within 7 days, and
 # expired e-mail codes and attempt counts. Run by buddy-maintenance.timer.
 set -uo pipefail

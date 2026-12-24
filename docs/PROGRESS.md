@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-23, 10:05
+Last update: 2026-12-24, 22:55
 
 ## How to run it
 
@@ -127,8 +127,9 @@ pull request numbers.
 | #87 | The day's targets use the logged workouts: the training energy is the larger of today's workouts and the planned estimate, so a logged session never lowers the target, and the reason says which one counts; a rest day adds nothing once the six days before hold the planned number of training days. A workout's energy is its source's calories net of rest (unusable below a quarter of our own estimate, at most twice it), else MET by activity (2024 Adult Compendium); walks stay part of daily movement, a workout recorded twice counts once (two typed-in ones always both count), a day stops at 6,000 kcal, the safe minimum stays; an edit or deletion counts at once. The reasons are codes with numbers, worded in English and Macedonian for web and phone (`@buddy/shared`), and the coach gets the same numbers and codes. The phone's targets refresh after a workout. No migration – ADR-0023 | +61, +17 frontend (shared 15, web 1, mobile 1), +2 e2e (frontend and e2e run with Node 22, CI has 24) |
 | #89 | Second website acceptance test: a food added in "Add food" is confirmed there, in view, and announced once; a refusal names its rule (`reason` beside the unchanged code `validation_failed`, so an installed phone app keeps its general text), said in Macedonian on web and phone: implausible food, a broken or huge photo, FIT files, dates, age, a late provider sign-in; numbers in goals, profile and workouts take a decimal comma or point and refuse anything else with a text of our own; an ended session says so on the login page and the login leads back to the page (also for a link opened while logged out; only paths of the app, nothing typed is kept); a loading state while the session is restored; food search ranked by the name shown and whole words, other names last, "milk 1.5%" semi-skimmed first; the focus stays near a button that disappears, and with someone typing elsewhere (photo consent, recognised foods, panels, search, red flag, disconnect, check-in, photos). Also: the food day is in the address (`?day=`) and food goes on the day shown, also past midnight, foods added late name their day, recent foods once per name, "No photos from this day.", limits say how long to wait, "Message limit reached" in the coach, wrong codes and passwords with their own text, the browser's field messages in the app's language, Escape closes a photo, a first week of training is compared with nothing, `Cache-Control: no-store` on every API answer, the day row fits 320 px | +17, +38 frontend (shared 2, client 1, web 35), +5 e2e (frontend and e2e run with Node 22, CI has 24) |
 | #88 | Safety fix: the coach's Safety Guard knows many more ways to say a wish to die or to hurt oneself ("I don't want to live anymore", "Ich möchte sterben", "Животот нема смисла", "ne sakam da zivee poveke"), also about somebody else and with typos, missing apostrophes, ae/oe/ue or line breaks; not eating for days, vomiting on purpose and laxatives; warning signs such as a heart attack, a stroke, lost consciousness, blood, a seizure or a call for an ambulance (`crisis.py`, English, German, Macedonian in both alphabets; every pattern has an example in the tests). The earlier rules are unchanged, clear gym talk passes. "I don't want to die" with a symptom is an emergency, alone a crisis. Every flag of a message counts and is released on its own (`flag.also` in the API): a crisis dealt with never clears the chest pain next to it, and a message with both gets both replies and both sets of numbers. The crisis reply says first to call the emergency services when in danger, then 143 and somebody near; who has just done something to end their life, or is about to, is told to call now; the bar on web and phone keeps the numbers in view, with "I am safe now – continue". The fixed replies promise only what the app does; during an eating-disorder flag answers with calories, body weight or most words about food are replaced. A message stored before a rule existed is checked again before it goes to the model as context | +347, +5 frontend (web 3, mobile 2), +2 e2e |
+| #92 | Sleep and recovery from the watch: time asleep, heart rate variability and resting heart rate from connected accounts (WHOOP all three, Polar sleep and HRV, Withings sleep) and an endpoint for the phone's health stores fill in the check-in on the web; the athlete sees the source, can change every value, and nothing is saved without them; the check-in history names the source. "Sleep and recovery" is a choice of its own per account, off until switched on; WHOOP and Withings need a second sign-in for it, which the hub says. A night belongs to the day of waking, naps and implausible values are left out, provider corrections of the last two weeks are followed; device values are kept 30 days and deleted when switched off. Readiness compares a value only with the same source and HRV only with the same method (RMSSD, SDNN). The coach gets the readiness, never raw device values. The health-data consent names heart rate values and connected accounts (version 2: everyone is asked again); export and deletion include the new data; migration 0016; English and Macedonian – ADR-0026. Accounts still sync on request; the automatic sync is in the backlog | +85, +12 frontend (shared 2, web 9, mobile 1), +1 e2e |
 
-Totals: backend 2032 tests, frontend 859 tests (shared 113, client 83, web 369, mobile 294), e2e 62; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2117 tests, frontend 871 tests (shared 115, client 83, web 378, mobile 295), e2e 63; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
@@ -141,7 +142,8 @@ before coding and reviewed after (tracker 12.x):
 
 1. Second factor: passkeys next; device list waits for an owner decision [12.9]. Part 1
    (authenticator app and recovery codes) is #72, part 2 (backup e-mail and recovery) #73.
-2. Connections hub [12.12]: done (#68); sleep and HRV from devices in the backlog.
+2. Connections hub [12.12]: done (#68), sleep and recovery from connected accounts too (#92). Next:
+   accounts that sync by themselves, then sleep and HRV from the phone's health store (backlog).
 
 Quick actions and today's training card done (#69); workouts logged by hand on the phone (#74). Latest stack versions [4.2.4, 1.2.4] done (#75).
 
@@ -154,6 +156,11 @@ Quick actions and today's training card done (#69); workouts logged by hand on t
 - AI provider in production: production refuses the dev provider; choose Ollama on the server
   (free, slow) or a paid provider with a data processing agreement before the first deploy
   (docs/hosting.md, "AI coach").
+- WHOOP's API terms forbid permanent copies of its data: device values are deleted after 30 days, but
+  saved check-ins and imported workouts stay. Ask WHOOP, or accept it, before the app is submitted
+  for WHOOP's approval (ADR-0026).
+- Withings' API terms forbid feeding an AI model with its data without agreement: its sleep data never
+  reaches the coach, the weight trend can (backlog).
 - Strava: its API agreement forbids using Strava data in AI models or similar applications, which
   includes an AI coach. Build it only with Strava's written permission; until then Strava workouts
   arrive through the phone health app or watch files.

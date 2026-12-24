@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-03
 - Extends: ADR-0008 (direct account connections), ADR-0007 (phone health stores)
+- Amended by: ADR-0026 (sleep and recovery: a kind that is off until chosen)
 
 ## Context
 

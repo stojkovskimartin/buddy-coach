@@ -32,7 +32,7 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    The web app keeps an error or status message on screen as what picks its text (`useMessage`,
    `failure(e)`), not as the text, so it follows a language switch.
 2. **API** – FastAPI app in `services/api`, versioned under `/api/v1`, JWT auth, RFC 9457 errors.
-3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `meals` (food diary), `media` (photos), `recognition` (food on meal photos, no tables), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
+3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `recovery` (sleep, HRV and resting heart rate from devices), `meals` (food diary), `media` (photos), `recognition` (food on meal photos, no tables), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
 4. **Engines** – pure, deterministic science code in `science/`: nutrition targets, micronutrients, recovery nutrition, supplements, training load, readiness.
 5. **Coach agent network** – Head Coach + specialists + Safety Guard, acting only through tools (ADR-0003).
 6. **Infrastructure** – PostgreSQL (TimescaleDB and pgvector later), Redis, an event bus (in-process now, broker later).
@@ -102,6 +102,13 @@ through the food search or by typing.
 Food search and barcodes go from the apps straight to Open Food Facts, so its rate limits apply
 per user; the server only stores the diary entries (`meals`), never the food database.
 
+Sleep, HRV and resting heart rate (ADR-0026) go to `recovery`, from connected accounts through
+`integrations` or from the phone through `POST /recovery/import`. `recovery_days` holds one row per
+user, day of waking and source (minutes asleep, HRV with its method, resting heart rate) for 30 days.
+`checkin` reads a day through its `DeviceValues` protocol to offer values and to note where a saved
+value comes from; readiness is computed from saved check-ins only and compares a value only with the
+same source and HRV method. Raw device values never reach the coach.
+
 Smart scales take the same phone path to `POST /body/weights/import`, or come straight from a
 connected Withings account (`integrations`, ADR-0008); the newest weight becomes the profile's
 weight, so targets and the coach always use it.
@@ -110,7 +117,9 @@ The Connections hub (ADR-0015) shows per account its status (connected, last syn
 again), the last sync, what to import and the sync history. `integrations_sync_runs` keeps per
 sync only the time, trigger, outcome, counts and an error code (the newest 50 per connection,
 none older than 90 days; deleted with the connection); the switched-off data kinds live on the
-connection and gate what a sync passes to `body` and `workouts`. A refused connection is kept with
+connection and gate what a sync passes to `body` and `workouts`; sleep and recovery are the other way
+round, off until switched on (`opted_in_kinds`), and need a sign-in that covers them
+(`recovery_granted`). A refused connection is kept with
 blanked tokens (`needs_reauth`) until the athlete signs in again. Polar is a provider like
 Withings and WHOOP (workouts; deregistered on disconnect); Garmin, Strava and Oura are listed as
 not available with the reason; Apple Health and Health Connect stay on the phone (the web shows a
@@ -205,7 +214,7 @@ and a consent counts only for the current version, so raising one asks everyone 
   `consent`) needs `health_data_consent: true` and stores that consent in a new account's
   transaction (a sign-up with a taken address stores nothing). It can be withdrawn in Settings.
 - Every router that processes health data (profile, check-in, nutrition, workouts, body, meals,
-  media, recognition, integrations) gets `require_health_data_consent` in the app factory: 403
+  media, recognition, recovery, integrations) gets `require_health_data_consent` in the app factory: 403
   `consent_required` with `purpose: "health_data"` without the current consent. Identity,
   consent, privacy (export, deletion), the probes, the `DELETE` endpoints of single entries,
   photos and connections and `GET /integrations` stay open; the coach checks it itself after
@@ -239,7 +248,7 @@ stays at about one photo and nothing decrypted touches the disk.
    deregisters the user, Withings revokes the grant, WHOOP revokes the access token after
    refreshing an expired one; best effort, no transaction held open). Any failure there is logged
    by its type only and the deletion goes on; a cancellation unblocks the account.
-3. `erase_user` of profile, check-in, workouts, body, meals, media, integrations, consent and
+3. `erase_user` of profile, check-in, recovery, workouts, body, meals, media, integrations, consent and
    identity, in that order (the account last); commit. Then the user's photo folder is removed
    (`PhotoStorage.delete_user`; a failure is logged with the user id only).
 

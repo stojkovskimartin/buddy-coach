@@ -79,7 +79,7 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 | `micronutrient_reference` | `science/micronutrients.py` | daily references, upper limits, food sources |
 | `calculate_session_load` | `science/training.py` | session-RPE load |
 | `check_weekly_ramp` | `science/training.py` | safe or too steep, max allowed load |
-| `get_today_readiness` | check-in service | today's check-in and readiness (score 0–100, traffic light, limiting factors); an error when there is no check-in |
+| `get_today_readiness` | check-in service | today's check-in and readiness (score 0–100, traffic light, limiting factors); sleep hours, HRV and resting heart rate taken from a device are left out (ADR-0026); an error when there is no check-in |
 | `get_training_load` | workouts service | fitness, fatigue, form, acute:chronic ratio and this week's ramp (no day-by-day history) |
 
 ## LLM providers
