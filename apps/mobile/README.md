@@ -56,7 +56,7 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 - **Coach** – chat with the coach network: one-tap suggestions, the stored conversation day by day
   with "Load earlier messages", "Try again" for a message without an answer (never a second copy),
   deleting it all after a question. Safety escalations and failed calls are alerts, read out by
-  screen readers. The numbers to call in an emergency are always on the screen.
+  screen readers. The numbers to call in an emergency are always at the top.
 
 - **Workouts from your watch** (on Today) – reads workouts and heart rate from Apple Health
   (iPhone) or Health Connect (Android) and sends them to the server; syncs when the app opens,

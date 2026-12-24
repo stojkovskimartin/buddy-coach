@@ -139,5 +139,5 @@ of the last exchange in the context.
   flags last. A later version's unknown kinds are read as an emergency, unreadable releases as none.
 - `POST /coach/chat` with only `message` works as before; the web and the phone send an id.
 - A crisis message that never reaches the server gets no reply, and nothing checks the text on the
-  device. The numbers to call are therefore always on the coach's screen, also with an error and
-  without the consent.
+  device. The numbers to call are therefore always on the coach's screen, on the web and the phone,
+  also with an error and without the consent.

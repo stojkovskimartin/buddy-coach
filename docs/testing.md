@@ -100,7 +100,8 @@ promises the test settles itself, so nothing depends on timing. Rules shared wit
 
 Tests do not draw anything. Check on a real iPhone and Android phone: the keyboard never covers the
 field being typed in (Food, Training, Coach), VoiceOver and TalkBack say what was saved and go on from
-there, "Load earlier messages" keeps the place, and the largest text size in Macedonian.
+there, "Load earlier messages" keeps the place, the numbers to call stay in view
+with the keyboard open, and the largest text size in Macedonian.
 
 ## Continuous integration
 
