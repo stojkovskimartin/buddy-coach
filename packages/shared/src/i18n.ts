@@ -25,6 +25,7 @@ import {
   type ConnectionStatus,
   type DataKind,
   type SyncRunSummary,
+  type SyncedData,
   type UnavailableSource,
 } from "./connections";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
@@ -101,7 +102,7 @@ export interface SharedText {
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
     result: { synced: boolean; created: number; updated: number },
-    what: "weight" | "workout",
+    what: SyncedData,
   ) => string;
   dataKindLabel: Record<DataKind, string>;
   connectionStatusLabel: Record<ConnectionStatus, string>;
@@ -238,15 +239,18 @@ const mk: SharedText = {
   },
   syncText: (result, what) => {
     if (!result.synced) return "Синхронизирано пред помалку од 10 минути, обиди се подоцна";
-    if (!result.created && !result.updated) return what === "weight" ? "Нема нови мерења" : "Нема нови тренинзи";
+    if (!result.created && !result.updated)
+      return { weight: "Нема нови мерења", workout: "Нема нови тренинзи", entry: "Нема нови записи" }[what];
     const one = mkPlural(result.created) === "one";
-    const added =
-      what === "weight"
-        ? `${result.created} ${one ? "ново мерење" : "нови мерења"}`
-        : `${result.created} ${one ? "нов тренинг" : "нови тренинзи"}`;
+    const words = {
+      weight: ["ново мерење", "нови мерења"],
+      workout: ["нов тренинг", "нови тренинзи"],
+      entry: ["нов запис", "нови записи"],
+    }[what];
+    const added = `${result.created} ${one ? words[0] : words[1]}`;
     return result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added;
   },
-  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи" },
+  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи", recovery: "Сон и закрепнување" },
   connectionStatusLabel: {
     not_connected: "Не е поврзано",
     connected: "Поврзано",

@@ -45,6 +45,21 @@ describe("ConnectionsScreen", () => {
     expect(api.integrations).toHaveBeenCalledTimes(3); // shown, after sync, after disconnect
   });
 
+  it("offers sleep and recovery, counts them as entries and says when WHOOP must allow them", async () => {
+    const kinds = ["workouts", "recovery"] as const;
+    const whoop = account({ kinds: [...kinds], imports: [...kinds], needs_permission: ["recovery"] });
+    const api = fakeApi({
+      integrations: jest.fn().mockResolvedValue([whoop]),
+      syncIntegration: jest.fn().mockResolvedValue({ synced: true, last_sync_at: null, created: 2, updated: 0, skipped: 0 }),
+    });
+    await openConnections(api);
+
+    expect(await screen.findByText(/WHOOP has to allow sleep and recovery too/)).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Import sleep and recovery from WHOOP" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Sync WHOOP now" }));
+    expect(await screen.findByText("2 new entries.")).toBeTruthy();
+  });
+
   it("shows a failed sync", async () => {
     const api = fakeApi({
       integrations: jest.fn().mockResolvedValue([account()]),

@@ -6,7 +6,7 @@ import type {
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { SOURCE_NAME, formatDateTime, type Locale, type UnavailableSource } from "@buddy/shared";
+import { SOURCE_NAME, formatDateTime, syncedData, type Locale, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -19,12 +19,6 @@ import { QrCode } from "./QrCode";
 /** The provider being connected, kept for the callback page (the provider does not send it). */
 const PENDING_PROVIDER = "buddy.connecting";
 
-/** What a sync counts in its message: weights or workouts (each provider brings one kind). */
-const DATA: Record<IntegrationProvider, "weight" | "workout"> = {
-  withings: "weight",
-  whoop: "workout",
-  polar: "workout",
-};
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 /** Opens the phone app (its URL scheme, apps/mobile/app.json); Today holds the health-app card. */
 const PHONE_APP_URL = "buddycoach://";
@@ -87,19 +81,25 @@ export function ConnectionsPage() {
     sessionStorage.removeItem(PENDING_PROVIDER);
     const code = query.get("code");
     const state = query.get("state");
-    if (!provider || !(provider in DATA) || !code || !state) {
+    if (!provider || !(provider in SOURCE_NAME) || !code || !state) {
       setError(({ t }) => t.connections.callbackFailed);
       return;
     }
     const name = SOURCE_NAME[provider];
     setConnecting(provider);
-    api
-      .finishIntegration(provider, code, state)
+    // The choices say what the first sync counted; they are kept from an earlier connection.
+    const finish = async () => {
+      const result = await api.finishIntegration(provider, code, state);
+      const listed = await api.integrations().catch((): ProviderStatus[] => []);
+      const chosen = listed.find((a) => a.provider === provider)?.imports;
+      return { ...result, data: chosen ? syncedData(chosen) : "entry" as const };
+    };
+    finish()
       .then(
         (r) =>
           setConnected(({ t, s }) =>
             r.synced
-              ? t.connections.callbackDone(name, s.syncText(r, DATA[provider]))
+              ? t.connections.callbackDone(name, s.syncText(r, r.data))
               : t.connections.callbackSyncFailed(name),
           ),
         (e: unknown) => setError(failure(e)),
@@ -146,7 +146,8 @@ export function ConnectionsPage() {
       }
       if (action === "sync") {
         const synced = await api.syncIntegration(provider);
-        setMessage(({ s }) => `${s.syncText(synced, DATA[provider])}.`);
+        const data = syncedData(accounts.find((a) => a.provider === provider)?.imports ?? []);
+        setMessage(({ s }) => `${s.syncText(synced, data)}.`);
       } else await api.disconnectIntegration(provider);
       await load();
       if (action === "disconnect") keepFocus(document.getElementById(accountId(provider))); // its button is gone
@@ -297,6 +298,7 @@ function Account({
   const { t, s, locale } = useI18n();
   const name = SOURCE_NAME[a.provider];
   const linked = a.status !== "not_connected";
+  const needsPermission = a.connected && (a.needs_permission ?? []).length > 0;
   const status = a.available || linked ? s.connectionStatusLabel[a.status] : t.connections.notSetUp;
   return (
     <li className="account">
@@ -325,15 +327,21 @@ function Account({
               {s.dataKindLabel[kind]}
             </label>
           ))}
+          {a.kinds.includes("recovery") && (
+            <p className="muted small">
+              {t.connections.recoveryWhat[a.provider]} {t.connections.recoveryNote}
+            </p>
+          )}
         </fieldset>
       )}
+      {needsPermission && <p className="small notice">{t.connections.permissionText(name)}</p>}
       <div className="actions">
         {a.available && !linked && (
           <button type="button" disabled={busy} onClick={() => onAct("connect")}>
             {t.connections.connect(name)}
           </button>
         )}
-        {a.available && a.status === "needs_reauth" && (
+        {a.available && (a.status === "needs_reauth" || needsPermission) && (
           <button type="button" disabled={busy} onClick={() => onAct("connect")}>
             {t.connections.reconnect(name)}
           </button>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { importText, runText, syncText } from "./connections";
+import { importText, runText, syncText, syncedData } from "./connections";
 
 describe("importText", () => {
   it("counts new and updated workouts", () => {
@@ -22,6 +22,16 @@ describe("syncText", () => {
     expect(syncText({ synced: true, created: 3, updated: 2 }, "workout")).toBe("3 new workouts, 2 updated");
     expect(syncText({ synced: true, created: 0, updated: 0 }, "weight")).toBe("No new weights");
     expect(syncText({ synced: false, created: 0, updated: 0 }, "workout")).toMatch(/10 minutes/);
+  });
+});
+
+describe("syncedData", () => {
+  it("counts one kind by its name and nights with others as entries", () => {
+    expect(syncedData(["weights"])).toBe("weight");
+    expect(syncedData(["workouts"])).toBe("workout");
+    expect(syncedData(["workouts", "recovery"])).toBe("entry");
+    expect(syncText({ synced: true, created: 1, updated: 0 }, "entry")).toBe("1 new entry");
+    expect(syncText({ synced: true, created: 0, updated: 0 }, "entry")).toBe("No new entries");
   });
 });
 

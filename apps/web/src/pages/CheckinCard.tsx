@@ -1,11 +1,12 @@
 import type { Checkin, CheckinIn } from "@buddy/api-client";
-import { SCALE_VALUES, editableNumber, parseSleepHours, type CheckinScale } from "@buddy/shared";
+import { SCALE_VALUES, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { checkinSkippedOn, dayPart, skipCheckinOn } from "../lib/greeting";
 import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
+import { useDeviceFields } from "./DeviceFields";
 
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready" };
 
@@ -214,7 +215,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
 }
 
 /**
- * The three questions, sleep hours and pain. Saves the loaded check-in's day when editing, `day`
+ * The three questions, the measured values (`useDeviceFields`) and pain. Saves the loaded check-in's day when editing, `day`
  * for a missed day, else today (the server picks it).
  */
 export function CheckinForm({
@@ -235,37 +236,33 @@ export function CheckinForm({
   onSkip?: () => void;
 }) {
   const { api } = useSession();
-  const { t, s, locale } = useI18n();
+  const { t, s } = useI18n();
+  const target = initial?.day ?? day;
   const [answers, setAnswers] = useState<Partial<Record<CheckinScale, number>>>(() =>
     initial
       ? { sleep_quality: initial.sleep_quality, soreness: initial.soreness, mood: initial.mood }
       : {},
   );
-  const [sleepHours, setSleepHours] = useState(() =>
-    initial?.sleep_hours == null ? "" : editableNumber(initial.sleep_hours, locale),
-  );
+  const measured = useDeviceFields(initial, target);
   const [pain, setPain] = useState(initial?.pain ?? false);
   const [busy, setBusy] = useState(false);
 
-  const hours = parseSleepHours(sleepHours);
-  const complete =
-    s.checkinQuestions.every((q) => answers[q.key] !== undefined) && hours !== "invalid";
+  const complete = s.checkinQuestions.every((q) => answers[q.key] !== undefined) && measured.valid;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (hours === "invalid" || !complete) return;
+    if (!complete) return;
     const body: CheckinIn = {
       sleep_quality: answers.sleep_quality!,
       soreness: answers.soreness!,
       mood: answers.mood!,
       pain,
-      ...(hours !== null ? { sleep_hours: hours } : {}),
+      ...measured.values(),
     };
     onSaving();
     setBusy(true);
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
-      const target = initial?.day ?? day;
       const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
       onSaved(saved);
     } catch (e) {
@@ -301,22 +298,7 @@ export function CheckinForm({
           </div>
         </fieldset>
       ))}
-      <label>
-        {t.checkin.sleepHours}
-        <input
-          type="text"
-          inputMode="decimal"
-          value={sleepHours}
-          aria-invalid={hours === "invalid"}
-          aria-describedby={hours === "invalid" ? "sleep-hours-error" : undefined}
-          onChange={(e) => setSleepHours(e.target.value)}
-        />
-      </label>
-      {hours === "invalid" && (
-        <p id="sleep-hours-error" className="error">
-          {s.sleepHoursError}
-        </p>
-      )}
+      {measured.inputs}
       <label className="checkbox">
         <input type="checkbox" checked={pain} onChange={(e) => setPain(e.target.checked)} />
         {s.painLabel}

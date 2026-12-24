@@ -65,11 +65,25 @@ export const SLEEP_HOURS_ERROR = `Enter 0 to ${MAX_SLEEP_HOURS} hours.`;
  * field, a number for a valid value, and "invalid" otherwise.
  */
 export function parseSleepHours(input: string): number | null | "invalid" {
+  return parseOptional(input, 0, MAX_SLEEP_HOURS);
+}
+
+/** Like `parseSleepHours`, for heart rate variability in ms (the server's limits). */
+export function parseHrv(input: string): number | null | "invalid" {
+  return parseOptional(input, 1, 300);
+}
+
+/** Like `parseSleepHours`, for the resting heart rate (the server's limits). */
+export function parseRestingHr(input: string): number | null | "invalid" {
+  return parseOptional(input, 25, 150);
+}
+
+function parseOptional(input: string, min: number, max: number): number | null | "invalid" {
   const text = input.trim();
   if (!text) return null;
   if (!/^\d+([.,]\d+)?$/.test(text)) return "invalid";
-  const hours = Number(text.replace(",", "."));
-  return hours <= MAX_SLEEP_HOURS ? hours : "invalid";
+  const value = Number(text.replace(",", "."));
+  return value >= min && value <= max ? value : "invalid";
 }
 
 /**

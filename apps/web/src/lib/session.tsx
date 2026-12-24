@@ -13,6 +13,7 @@ import {
   type Conversation,
   type DailyTotals,
   type DataKind,
+  type DeviceValues,
   type CheckinIn,
   type Goal,
   type GoalIn,
@@ -91,6 +92,7 @@ export interface CoachApi {
   releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
   clearCoachConversation(): Promise<void>;
   getTodayCheckin(): Promise<Checkin | null>;
+  deviceValues(day?: string): Promise<DeviceValues>;
   getTodayTargets(): Promise<NutritionTargets | null>;
   logWeight(weight: WeightIn): Promise<Weight>;
   listWeights(range?: { from?: string; to?: string }): Promise<WeightHistory>;
