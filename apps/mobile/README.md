@@ -15,7 +15,8 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   (1–1440), date (this phone's day to start with) and time, effort 1–10, average heart rate,
   distance, feeling and pain folded away; nothing in the future. The last 4 weeks below,
   typed-in and synced alike, with "Feedback" (effort, feeling, pain) and "Delete" after a
-  confirmation. Saving, rating or deleting refreshes today's training card; "Back to Today" or
+  confirmation, and "Edit" for a typed-in one (a synced one keeps its device's values). Saving,
+  editing, rating or deleting refreshes today's training card and the food targets; "Back to Today" or
   Android's back button returns to where you were (the back button also closes the profile and
   Settings).
 - **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
@@ -25,7 +26,7 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   the health-data, AI coach and food-photo consents as switches, with the date each was given and
   who receives the data (withdrawing the health-data consent asks first; the consent screen then
   takes over, and giving it again there loads the tabs again; the food-photo switch shows where
-  the server recognises food or while it is on); Security (two-step login, backup e-mail,
+  the server recognises food or while it is on); deleting the conversation with the coach; Security (two-step login, backup e-mail,
   recovery; Android's back button is ignored while new recovery codes are shown); "Download my
   data", which hands the JSON export to the phone's share menu as text (the app chosen there
   receives the health data, so the screen says to pick a trusted one; the app has no file-system
@@ -36,12 +37,15 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   English and Macedonian.
 - **Consent screen** – shown while the health-data consent is missing: agree, open Settings
   (download the data, delete the account, read the privacy notice) or log out.
-- **Food** – the food diary of a day against today's targets, entries per meal, earlier days;
-  add food by Open Food Facts search, by scanning the barcode with the camera, or typed in.
-  Where the server recognises food (ADR-0012), "Recognise" under each of today's meal photos
-  asks for the food-photo consent first (naming who receives the photo), then lists the dish's
-  foods with estimated grams to check; each leads to the search or the typed-in form, and
-  nothing is logged until you add it. The consent can be turned off in Settings.
+- **Food** – the food diary of a day, today or up to 365 days back, against today's targets, with
+  neutral wording above one; entries per meal to edit (grams and meal, a typed-in food's name and
+  values too) or delete. Add food to the day shown: one used recently with one tap, common foods
+  first in the search, then Open Food Facts, a barcode scanned with the camera, or typed in.
+  Where the server recognises food (ADR-0012), "Recognise food from a photo" and "Recognise" under
+  each meal photo ask for the food-photo consent first (naming who receives the photo), then list
+  the foods with estimated grams and, for common foods, average values (ADR-0022): "Add" one or "Add
+  all", or find or type in the others. Nothing is added until you add it. The consent can be turned
+  off in Settings.
 - **Progress** – weight, food against the target, fitness and fatigue, readiness over 4 weeks,
   3 months or a year, as charts described in words for screen readers.
 - **Photos** – meal photos on Food, progress photos on Progress, the profile picture on Today:
@@ -49,9 +53,10 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   metadata on the phone before upload.
 - **Connect** – where the data comes from, and sync or disconnect a Withings or WHOOP account
   (connecting one is done once in the web app).
-- **Coach** – chat with the coach network; one-tap suggestions, specialist label,
-  safety escalations and failed calls shown as alerts and read out by screen readers. The
-  conversation stays when you switch tabs.
+- **Coach** – chat with the coach network: one-tap suggestions, the stored conversation day by day
+  with "Load earlier messages", "Try again" for a message without an answer (never a second copy),
+  deleting it all after a question. Safety escalations and failed calls are alerts, read out by
+  screen readers. The numbers to call in an emergency are always on the screen.
 
 - **Workouts from your watch** (on Today) – reads workouts and heart rate from Apple Health
   (iPhone) or Health Connect (Android) and sends them to the server; syncs when the app opens,

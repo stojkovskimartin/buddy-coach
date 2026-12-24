@@ -108,9 +108,10 @@ checks and the tools behave the same with every provider.
 
 ## Recognise food from photos
 
-Off by default. With it on, each of today's meal photos on the Food page (web and phone) gets "Recognise": a
-vision model names the dish and the foods with estimated grams, and you add each one yourself
-(found in Open Food Facts or typed in). The first time, the app asks for your consent and names
+Off by default. With it on, each meal photo on the Food page (web and phone) gets "Recognise", and a
+photo taken with "Recognise food from a photo" is recognised at once: a vision model names the dish and
+the foods with estimated grams, common foods get average values, and you add them one by one or all
+at once (others: found in Open Food Facts or typed in). The first time, the app asks for your consent and names
 where the photo goes.
 
 **Free and local: Ollama.** Download a vision model (about 6 GB):
