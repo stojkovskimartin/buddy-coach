@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from buddy_coach.core.deps import get_clock
-from buddy_coach.integrations.clients import PulledNights
+from buddy_coach.integrations.clients import PulledNights, Tokens
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import (
     RECOVERY_WINDOW,
@@ -252,6 +252,24 @@ async def test_choosing_recovery_does_not_read_the_workouts_again(
     await _choose(client, headers, "workouts", "recovery")
     await _sync(client, headers, clock)
     assert watch.cursors[-1] is not None
+
+
+@pytest.mark.parametrize(("account", "goes_on"), [("77", True), ("78", False), (None, False)])
+async def test_the_second_sign_in_goes_on_only_for_the_same_account(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch, account: str | None, goes_on: bool
+) -> None:
+    """Reading everything again would bring back weigh-ins deleted in the app."""
+    ids = iter(["77", account])
+
+    async def exchange(code: str, now: datetime) -> Tokens:
+        return Tokens("a", "r", now + timedelta(hours=1), provider_user_id=next(ids))
+
+    watch.exchange = exchange  # type: ignore[method-assign]
+    headers = await _athlete(client)
+    await _connect(client, headers)
+    await _choose(client, headers, "workouts", "recovery")
+    await _connect(client, headers)
+    assert (watch.cursors[-1] is not None) is goes_on
 
 
 @pytest.mark.parametrize("how", ["switch off", "disconnect"])
