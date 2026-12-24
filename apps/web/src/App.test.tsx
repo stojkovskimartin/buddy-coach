@@ -1292,17 +1292,76 @@ describe("web app", () => {
         expect(screen.queryByRole("list", { name: "Workouts logged today" })).not.toBeInTheDocument();
       });
 
-      it("saves a check-in finished past midnight for the day it was opened", async () => {
+      it("saves a check-in finished past midnight for the day it was begun", async () => {
         const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
         renderAt("/", api, true);
         const form = within(await screen.findByRole("form", { name: "Daily check-in" }));
-        for (const radio of form.getAllByRole("radio", { name: /^4 of 5/ })) await userEvent.click(radio);
+        const [first, ...others] = form.getAllByRole("radio", { name: /^4 of 5/ });
+        await userEvent.click(first!);
         vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        for (const radio of others) await userEvent.click(radio); // the first answer decides the day
+        expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
         const loads = vi.mocked(api.getTodayCheckin).mock.calls.length;
         await userEvent.click(form.getByRole("button", { name: /^Save/ }));
         expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ mood: 4 }));
         expect(api.saveTodayCheckin).not.toHaveBeenCalled();
         await waitFor(() => expect(vi.mocked(api.getTodayCheckin).mock.calls.length).toBe(loads + 1));
+      });
+
+      const checkinForm = async () => within(await screen.findByRole("form", { name: "Daily check-in" }));
+      const answerAll = async (form: Awaited<ReturnType<typeof checkinForm>>) => {
+        for (const radio of form.getAllByRole("radio", { name: /^4 of 5/ })) await userEvent.click(radio);
+      };
+
+      it("saves morning answers as today's in a tab left visible overnight", async () => {
+        const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await answerAll(form);
+        expect(form.queryByText(/^These answers are for/)).not.toBeInTheDocument();
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveTodayCheckin).toHaveBeenCalledOnce();
+        expect(api.saveCheckin).not.toHaveBeenCalled();
+      });
+
+      it("keeps a half-typed check-in over the night, with its day, then asks for the new one", async () => {
+        const api = fakeApi({
+          getTrainingLoad: vi.fn<CoachApi["getTrainingLoad"]>().mockResolvedValueOnce(LOAD).mockResolvedValue({ ...LOAD, today: { ...LOAD.today, day: "2026-11-20" } }),
+          saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
+        });
+        renderAt("/", api, true);
+        const hours = () => screen.getByLabelText("Hours of sleep (optional)");
+        const form = await checkinForm();
+        await userEvent.type(hours(), "7.5");
+        let answer: (c: null) => void = () => undefined;
+        vi.mocked(api.getTodayCheckin).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        const loads = vi.mocked(api.getTodayCheckin).mock.calls.length;
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        await waitFor(() => expect(vi.mocked(api.getTodayCheckin).mock.calls.length).toBe(loads + 1));
+        expect(hours()).toHaveValue("7.5"); // while loading, too
+        await act(async () => answer(null));
+        expect(hours()).toHaveValue("7.5");
+        expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ sleep_hours: 7.5 }));
+        await waitFor(() => expect(hours()).toHaveValue("")); // today's form
+      });
+
+      it("loads today's instead of changing yesterday's answers in a tab left visible overnight", async () => {
+        const getTodayCheckin = vi.fn<CoachApi["getTodayCheckin"]>().mockResolvedValueOnce(checkinFor("2026-11-19", answers)).mockResolvedValue(null);
+        const api = fakeApi({ getTodayCheckin });
+        renderAt("/", api, true);
+        const change = await screen.findByRole("button", { name: "Change today's answers" });
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await userEvent.click(change);
+        const form = await checkinForm();
+        expect(form.queryAllByRole("radio", { checked: true })).toHaveLength(0); // empty: a new day
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveTodayCheckin).toHaveBeenCalledOnce();
       });
 
       it.each([

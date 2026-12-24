@@ -1,5 +1,5 @@
 import type { Checkin, CheckinIn } from "@buddy/api-client";
-import { dayMark, SCALE_VALUES, editableNumber, parseSleepHours, type CheckinScale } from "@buddy/shared";
+import { SCALE_VALUES, dayMark, editableNumber, formatDate, localToday, parseSleepHours, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
@@ -45,13 +45,25 @@ export function CheckinCard({
   const [saveError, setSaveError] = useMessage();
   const request = useRef(0);
   const [loaded] = useState(dayMark);
+  /** The day a new check-in is for: the one on which its first answer was given (`on`: that day on
+   * this device). Null while nothing is answered. */
+  const draft = useRef<{ on: string; day: string } | null>(null);
+  const begin = (answered: boolean) => {
+    // What the page knows of the server's day may be from the day before.
+    const day = loaded.past() ? null : serverDay;
+    draft.current = answered ? { on: localToday(), day: day ?? localToday() } : null;
+  };
+  const [forms, setForms] = useState(0); // a new number is a new, empty form
+  /** Its day once that is over, else undefined: the server then picks today. */
+  const lateDay = () => (draft.current && draft.current.on !== localToday() ? draft.current.day : undefined);
   const card = useRef<HTMLElement>(null);
   const [focusForm, setFocusForm] = useState(false);
 
   const fetchToday = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
-    if (loaded.past()) {
-      // The answers of the day before are neither shown as today's nor changed as today's.
+    if (loaded.past() && !draft.current) {
+      // The answers of the day before are neither shown as today's nor changed as today's. What is
+      // being typed stays, with its day.
       setLoad({ state: "loading" });
       setToday(null);
       setEditing(false);
@@ -61,6 +73,7 @@ export function CheckinCard({
       if (id !== request.current) return;
       loaded.set();
       setToday(checkin);
+      setEditing((open) => open && checkin !== null);
       setLoad({ state: "ready" });
       onToday?.(checkin);
     } catch (e) {
@@ -130,6 +143,8 @@ export function CheckinCard({
   }
 
   function edit() {
+    // Left open overnight, "today's answers" are the day before's: today's are loaded instead.
+    if (loaded.past()) return void fetchToday();
     setEditing(true);
     setFocusForm(true);
   }
@@ -172,17 +187,24 @@ export function CheckinCard({
           </p>
         )}
         <CheckinForm
+          key={`${today?.day ?? "new"} ${forms}`}
           initial={today}
-          lateDay={() => (loaded.past() ? (serverDay ?? undefined) : undefined)}
+          onBegin={begin}
+          lateDay={lateDay}
           onSaving={() => setSaveError(null)}
-          onSaved={(saved) => {
+          onSaved={(saved, wasLate) => {
             request.current++; // a load started before the save must not undo it
-            setToday(saved);
+            const old = wasLate || loaded.past();
+            if (old) {
+              setLoad({ state: "loading" }); // of the day before, or the card is
+              setForms((n) => n + 1);
+            }
+            setToday(old ? null : saved);
             setEditing(false);
             keepFocus(heading.current, card.current?.querySelector("form")); // the form goes
             onSaved?.();
-            onToday?.(saved);
-            if (loaded.past()) void fetchToday(); // saved past midnight, for the day the form was opened
+            if (old) void fetchToday(); // today's comes from the server
+            else onToday?.(saved);
           }}
           onError={setSaveError}
           {...(today ? {} : { onSkip: () => skip(true) })}
@@ -230,6 +252,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
 export function CheckinForm({
   initial,
   day,
+  onBegin,
   lateDay,
   onSaving,
   onSaved,
@@ -239,10 +262,13 @@ export function CheckinForm({
   initial: Checkin | null;
   /** A missed day to fill in (ISO date); ignored when editing `initial`. */
   day?: string;
-  /** The day a new check-in was opened for, when that is over by now. */
+  /** A new check-in got its first answer, or has none any more. */
+  onBegin?: (answered: boolean) => void;
+  /** The day a new check-in was begun for, when that is over by now. */
   lateDay?: () => string | undefined;
   onSaving: () => void;
-  onSaved: (checkin: Checkin) => void;
+  /** `wasLate`: for a day that is over. */
+  onSaved: (checkin: Checkin, wasLate: boolean) => void;
   onError: (message: TextPick) => void;
   /** Only for a new check-in: fold the card away for today. */
   onSkip?: () => void;
@@ -259,6 +285,20 @@ export function CheckinForm({
   );
   const [pain, setPain] = useState(initial?.pain ?? false);
   const [busy, setBusy] = useState(false);
+
+  const answered = !initial && (Object.keys(answers).length > 0 || sleepHours !== "" || pain);
+  const reportBegin = useRef(onBegin);
+  useEffect(() => {
+    reportBegin.current = onBegin; // the server's day may arrive after the form
+  });
+  useEffect(() => {
+    // Only the first answer decides the day, not those given after midnight.
+    if (!answered) return;
+    const report = reportBegin.current;
+    report?.(true);
+    return () => report?.(false);
+  }, [answered]);
+  const late = lateDay?.();
 
   const hours = parseSleepHours(sleepHours);
   const complete =
@@ -278,9 +318,10 @@ export function CheckinForm({
     setBusy(true);
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
-      const target = initial?.day ?? day ?? lateDay?.();
+      const over = day ? undefined : lateDay?.();
+      const target = initial?.day ?? day ?? over;
       const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
-      onSaved(saved);
+      onSaved(saved, over !== undefined);
     } catch (e) {
       onError(failure(e));
     } finally {
@@ -290,6 +331,7 @@ export function CheckinForm({
 
   return (
     <form onSubmit={submit} aria-label={t.checkin.form}>
+      {late && <p>{t.checkin.forDay(formatDate(late, locale, "medium"))}</p>}
       {s.checkinQuestions.map((q) => (
         <fieldset key={q.key} className="scale">
           <legend>{q.question}</legend>

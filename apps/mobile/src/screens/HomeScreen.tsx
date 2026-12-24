@@ -114,17 +114,6 @@ export function HomeScreen({
     if (active) reload(); // else when the tab is shown again
   });
 
-  /** Counts the changes of the server's day: the check-in then starts anew, without the answers of
-   * the day before. */
-  const [dayChanges, setDayChanges] = useState(0);
-  const lastDay = useRef<string | null>(null);
-  const showDay = useCallback((day: string | null) => {
-    setServerToday(day);
-    if (day === null) return;
-    if (lastDay.current !== null && lastDay.current !== day) setDayChanges((n) => n + 1);
-    lastDay.current = day;
-  }, []);
-
   /** A new weight also becomes the profile's. */
   const weightChanged = useCallback(() => {
     targetsChanged();
@@ -283,12 +272,12 @@ export function HomeScreen({
           onAskCoach={onOpenCoach}
         />
         <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
-          <CheckinCard key={dayChanges} serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
+          <CheckinCard serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
         <SessionCard
           // A saved, rated or deleted workout refreshes the card as well, and the targets below.
           reloadKey={reloads + workoutChanges}
-          onDay={showDay}
+          onDay={setServerToday}
           onLogWorkout={() => setTraining(true)}
           headingRef={sessionHeading}
         />

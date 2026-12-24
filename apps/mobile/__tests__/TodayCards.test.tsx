@@ -197,20 +197,99 @@ describe("Today: the app comes back the next day", () => {
       expect(screen.queryByLabelText("Workouts today")).toBeNull();
     });
 
-    it("saves a check-in finished past midnight for the day it was opened, then asks for the new day", async () => {
+    it("saves a check-in finished past midnight for the day it was begun, then asks for the new day", async () => {
       setPhoneDate(evening);
       const api = fakeApi({ getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([TODAY])) });
       await render(<App {...appProps(api, true)} />);
       await screen.findByRole("button", { name: "Save check-in" });
       await screen.findByText(/No workout today yet/); // the server's day is known
-      for (const radio of screen.getAllByRole("radio", { name: / 4 of 5/ })) await fireEvent.press(radio);
+      const [first, ...others] = screen.getAllByRole("radio", { name: / 4 of 5/ });
+      await fireEvent.press(first!);
       jest.setSystemTime(new Date(2026, 10, 20, 0, 5));
+      for (const radio of others) await fireEvent.press(radio); // the first answer decides the day
+      expect(screen.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Save check-in" }));
       await waitFor(() => expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining(mine)));
       expect(api.saveTodayCheckin).not.toHaveBeenCalled();
       await waitFor(() => expect(api.getTodayCheckin).toHaveBeenCalledTimes(2));
       expect(screen.queryByText("Readiness 81/100")).toBeNull(); // yesterday's
       expect(await screen.findByRole("button", { name: "Save check-in" })).toBeDisabled(); // a new, empty form
+      expect(screen.queryByText(/^These answers are for/)).toBeNull();
+    });
+
+    const answerAll = async () => {
+      for (const radio of screen.getAllByRole("radio", { name: / 4 of 5/ })) await fireEvent.press(radio);
+    };
+    const save = () => fireEvent.press(screen.getByRole("button", { name: "Save check-in" }));
+
+    it("saves morning answers as today's on a screen left open overnight", async () => {
+      setPhoneDate(evening);
+      const api = fakeApi({ getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([TODAY])) });
+      await render(<App {...appProps(api, true)} />);
+      await screen.findByRole("button", { name: "Save check-in" });
+      await screen.findByText(/No workout today yet/);
+      jest.setSystemTime(morning); // never in the background: nothing has loaded again
+      await answerAll();
+      expect(screen.queryByText(/^These answers are for/)).toBeNull();
+      await save();
+      await waitFor(() => expect(api.saveTodayCheckin).toHaveBeenCalledTimes(1));
+      expect(api.saveCheckin).not.toHaveBeenCalled();
+    });
+
+    it("goes by the server's day, not the phone's, for the day it was begun", async () => {
+      setPhoneDate(evening);
+      const ahead = trainingLoad([{ ...TODAY, day: "2026-11-20" }]); // the profile's time zone is ahead
+      let answer: (load: unknown) => void = () => undefined;
+      const api = fakeApi({ getTrainingLoad: jest.fn(() => new Promise((resolve) => (answer = resolve))) });
+      await render(<App {...appProps(api, true)} />);
+      await screen.findByRole("button", { name: "Save check-in" });
+      await act(async () => answer(ahead)); // known only once the form is there
+      await screen.findByText(/No workout today yet/);
+      await answerAll();
+      jest.setSystemTime(new Date(2026, 10, 20, 0, 5));
+      await save();
+      await waitFor(() => expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-20", expect.objectContaining(mine)));
+    });
+
+    it("keeps a half-typed check-in over the night, with its day, then asks for the new one", async () => {
+      setPhoneDate(evening);
+      const back = watchForeground();
+      const next = trainingLoad([{ ...TODAY, day: "2026-11-20" }]);
+      const api = fakeApi({
+        getTrainingLoad: jest.fn().mockResolvedValueOnce(trainingLoad([TODAY])).mockResolvedValue(next),
+      });
+      await render(<App {...appProps(api, true)} />);
+      await screen.findByRole("button", { name: "Save check-in" });
+      await screen.findByText(/No workout today yet/);
+      const hours = () => screen.getByLabelText("Hours of sleep (optional)");
+      await fireEvent.changeText(hours(), "7,5");
+      jest.setSystemTime(morning);
+      await back();
+      expect(hours().props.value).toBe("7,5");
+      expect(screen.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeTruthy();
+      await answerAll();
+      await save();
+      await waitFor(() =>
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ sleep_hours: 7.5 })),
+      );
+      await waitFor(() => expect(hours().props.value).toBe("")); // today's form
+      expect(screen.queryByText("Readiness 81/100")).toBeNull(); // that was yesterday's
+    });
+
+    it("loads today's instead of changing yesterday's answers on a screen left open overnight", async () => {
+      setPhoneDate(evening);
+      const api = fakeApi({
+        getTodayCheckin: jest.fn().mockResolvedValueOnce(checkin("2026-11-19", mine)).mockResolvedValue(null),
+      });
+      await render(<App {...appProps(api, true)} />);
+      const change = await screen.findByRole("button", { name: "Change today's answers" });
+      jest.setSystemTime(morning);
+      await fireEvent.press(change);
+      expect(await screen.findByRole("button", { name: "Save check-in" })).toBeDisabled(); // empty: a new day
+      await answerAll();
+      await save();
+      await waitFor(() => expect(api.saveTodayCheckin).toHaveBeenCalledTimes(1));
+      expect(api.saveCheckin).not.toHaveBeenCalled();
     });
   });
 });
