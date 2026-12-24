@@ -116,21 +116,28 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
   await message.press("Enter");
   await expect(page.getByRole("alert")).toContainText("listens on 143");
   await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
-  const numbers = page.getByText(/^In an emergency: 144 .* 112 .* 143/);
-  await expect(numbers).toHaveCount(1); // one line for both
+  const allNumbers = { en: /^In an emergency: 144 .* 112 .* 143/, mk: /^Во итен случај: 112 .* 194 .* 144 .* 143/ };
+  await expect(page.getByText(allNumbers.en)).toHaveCount(1); // one line for both
 
-  // On the lowest phones, too, the way on is in sight without scrolling.
-  const release = page.getByRole("button", { name: "I am safe now – continue" });
-  for (const [width, height] of [
-    [320, 568],
-    [390, 667],
+  // On the lowest phones, too, the way on is in sight without scrolling, also in the longer language.
+  for (const [locale, continueName] of [
+    ["mk", "Сега сум на безбедно – продолжи"],
+    ["en", "I am safe now – continue"],
   ] as const) {
-    await page.setViewportSize({ width, height });
-    await page.reload();
-    for (const element of [numbers, release, message]) await expect(element).toBeInViewport({ ratio: 1 });
-    const bottom = await message.evaluate((e) => e.getBoundingClientRect().bottom);
-    const bar = await page.getByRole("navigation", { name: "Main" }).evaluate((e) => e.getBoundingClientRect().top);
-    expect(bottom, `${width}x${height}`).toBeLessThanOrEqual(bar); // not under the tab bar
+    await page.evaluate((l) => window.localStorage.setItem("buddy-locale", l), locale);
+    for (const [width, height] of [
+      [320, 568],
+      [390, 667],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.reload();
+      const box = page.locator(".composer input");
+      const parts = [page.getByText(allNumbers[locale]), page.getByRole("button", { name: continueName }), box];
+      for (const element of parts) await expect(element).toBeInViewport({ ratio: 1 });
+      const bottom = await box.evaluate((e) => e.getBoundingClientRect().bottom);
+      const bar = await page.locator("nav").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().top)));
+      expect(bottom, `${locale} ${width}x${height}`).toBeLessThanOrEqual(bar); // not under the tab bar
+    }
   }
 
   await page.getByRole("button", { name: "I am safe now – continue" }).click();

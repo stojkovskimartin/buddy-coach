@@ -47,7 +47,7 @@ const en = {
   tryAgain: "Try again",
   /** A page that could not be drawn; its title and first words are shared with the phone. */
   broken: {
-    hint: "Reload the page; that also helps after an update of Buddy Coach. The other pages still work.",
+    hint: "Reload the page; that also helps after an update of Buddy Coach.",
     reload: "Reload",
     overview: "To the overview",
   },
@@ -893,7 +893,7 @@ const mk: Messages = {
   },
   tryAgain: "Обиди се повторно",
   broken: {
-    hint: "Вчитај ја страницата повторно; тоа помага и по ажурирање на Buddy Coach. Другите страници работат.",
+    hint: "Вчитај ја страницата повторно; тоа помага и по ажурирање на Buddy Coach.",
     reload: "Вчитај повторно",
     overview: "Кон прегледот",
   },
