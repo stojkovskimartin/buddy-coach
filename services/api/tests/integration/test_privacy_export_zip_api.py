@@ -21,8 +21,9 @@ from sqlalchemy import text
 from starlette.types import Message
 
 from buddy_coach.core.deps import get_clock
+from buddy_coach.core.errors import NotFoundError
 from buddy_coach.media.deps import get_photo_storage
-from tests.support import VALID_PROFILE, asgi_request, register_and_login
+from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, asgi_request, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -327,6 +328,37 @@ async def test_a_browser_that_takes_nothing_is_cut_off(
             await app(asgi_request(ZIP_URL, headers), _stays, blocked)
 
     await _export_works(client, headers)
+
+
+async def test_an_export_that_fails_before_it_starts_frees_the_place(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+
+    async def fails(*_: object) -> None:
+        raise NotFoundError("Gone.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("buddy_coach.privacy.service.PrivacyService.archive", fails)
+        assert (await client.get(ZIP_URL, headers=headers)).status_code == 404
+
+    await _export_works(client, headers)
+
+
+async def test_a_ticket_opens_nothing_once_the_account_is_deleted(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client, "a@example.com")
+    assert (await client.post(TICKET_URL, headers=headers)).status_code == 204
+    deleted = await client.post(
+        f"{API}/account/delete", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    assert deleted.status_code == 204
+
+    response = await client.get(DOWNLOAD_URL)
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/problem+json"
 
 
 async def test_a_browser_downloads_the_zip_once_with_a_ticket(

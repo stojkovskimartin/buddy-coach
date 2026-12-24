@@ -349,8 +349,12 @@ async def test_a_request_waiting_too_long_for_the_model_gives_up(
     headers = await _athlete(client)
     photo_id = await _photo(client, headers)
     monkeypatch.setattr(service, "QUEUE_WAIT_S", 0.2)
-    async with service.MODEL_SLOT:  # another request holds the model
+    other = object()  # another request holds the model; requests run in tasks of their own
+    await service.MODEL_SLOT.acquire_on_behalf_of(other)
+    try:
         response = await client.post(_recognise(photo_id), headers=headers)
+    finally:
+        service.MODEL_SLOT.release_on_behalf_of(other)
     assert (response.status_code, response.json()["code"]) == (503, "recognition_unavailable")
     assert vision.images == []
     again = await client.post(_recognise(photo_id), headers=headers)
