@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import App from "../App";
+import { watchForeground } from "../test/foreground";
 import { appProps, checkin, fakeApi, trainingLoad, weight } from "../test/fakeApi";
 
 async function openProgress(api: ReturnType<typeof fakeApi>) {
@@ -59,6 +60,19 @@ describe("ProgressScreen", () => {
     await fireEvent.press(screen.getByRole("tab", { name: "Food" }));
     await fireEvent.press(screen.getByRole("tab", { name: "Progress" }));
     expect(api.getTrainingLoad.mock.calls.filter(([days]) => days === 28)).toHaveLength(2);
+  });
+
+  it("reloads when the app comes back, only while it is shown", async () => {
+    const back = watchForeground();
+    const api = fakeApi();
+    await openProgress(api);
+    await screen.findByText("No weights in this period yet.");
+    const loads = () => api.getTrainingLoad.mock.calls.filter(([days]) => days === 28).length;
+    await back();
+    expect(loads()).toBe(2);
+    await fireEvent.press(screen.getByRole("tab", { name: "Food" }));
+    await back();
+    expect(loads()).toBe(2);
   });
 
   it("never shows an older period's answer after a newer one", async () => {

@@ -27,6 +27,7 @@ import {
 import { Button, Card, Choices, ErrorBanner, Field, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
+import { useBackButton, useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
@@ -36,9 +37,12 @@ import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
  * `onChanged` runs after every save, edit, feedback or delete.
  */
 export function TrainingScreen({
+  active = true,
   onClose,
   onChanged,
 }: {
+  /** Whether its tab is shown: only then is Android's back button its own. */
+  active?: boolean;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -69,6 +73,8 @@ export function TrainingScreen({
     );
   }, [api, version]);
 
+  useForeground(() => setVersion((v) => v + 1)); // the last 4 weeks end on another day by now
+
   const changed = useCallback(() => {
     setVersion((v) => v + 1);
     onChanged();
@@ -96,6 +102,7 @@ export function TrainingScreen({
           <WorkoutItem
             key={w.id}
             workout={w}
+            active={active}
             onChanged={changed}
             onEdited={() => {
               changed();
@@ -190,6 +197,15 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const { api } = useSession();
   const { t } = useI18n();
   const [fields, setFields] = useState<WorkoutFormValue>(emptyForm);
+  /** The date and time the form was given, until the athlete types others. */
+  const given = useRef(fields);
+  useForeground(() => {
+    // Left open overnight, the date would still be yesterday's.
+    const { day, time } = given.current;
+    if (day === localToday() || fields.day !== day || fields.time !== time) return;
+    given.current = emptyForm();
+    setFields({ ...fields, day: given.current.day, time: given.current.time });
+  });
   const [effort, setEffort] = useState<number | null>(null);
   const [more, setMore] = useState(false);
   const [feeling, setFeeling] = useState<number | null>(null);
@@ -224,7 +240,8 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
     setBusy(true);
     try {
       const logged = await api.logWorkout(workout);
-      setFields((typed) => ({ ...emptyForm(), activity: typed.activity }));
+      given.current = { ...emptyForm(), activity: fields.activity };
+      setFields(given.current);
       setEffort(null);
       setFeeling(null);
       setPain(false);
@@ -381,11 +398,13 @@ function PainSwitch({ value, onChange }: { value: boolean; onChange: (value: boo
 
 function WorkoutItem({
   workout,
+  active,
   onChanged,
   onEdited,
   onDeleted,
 }: {
   workout: Workout;
+  active: boolean;
   onChanged: () => void;
   onEdited: () => void;
   onDeleted: () => void;
@@ -397,6 +416,11 @@ function WorkoutItem({
   const focusLater = useMoveFocus();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Back closes the open form first, then the screen.
+  useBackButton(active && mode !== "view", () => {
+    if (mode === "edit") focusLater(() => editButton.current);
+    setMode("view");
+  });
   const name = s.activityLabel[workout.activity];
   const day = formatDate(workout.day, locale, "weekday");
   const time = formatTime(new Date(workout.started_at));

@@ -44,6 +44,7 @@ export function PhotoButtons({
   kind,
   purpose,
   onUploaded,
+  onUnseen,
   takePhoto = false,
   onTakePhoto,
 }: {
@@ -51,6 +52,8 @@ export function PhotoButtons({
   /** Spoken before each button's label, where a screen has these buttons twice. */
   purpose?: string;
   onUploaded: (photo: Photo) => void | Promise<void>;
+  /** Gets the error of an upload that failed after these buttons were gone. */
+  onUnseen?: ((message: string) => void) | undefined;
   /** Open the camera now (a quick action); `onTakePhoto` is called as it opens. */
   takePhoto?: boolean;
   onTakePhoto?: (() => void) | undefined;
@@ -59,6 +62,13 @@ export function PhotoButtons({
   const { t } = useI18n();
   const [busy, setBusy] = useState<PhotoSource | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
 
   async function add(source: PhotoSource) {
     setBusy(source);
@@ -67,7 +77,8 @@ export function PhotoButtons({
       const image = await pickPhoto(source);
       if (image) await onUploaded(await api.uploadPhoto(kind, image));
     } catch (e) {
-      setError(errorMessage(e));
+      if (gone.current) onUnseen?.(errorMessage(e));
+      else setError(errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -119,6 +130,7 @@ export function PhotoStrip({
   action,
   takePhoto = false,
   onTakePhoto,
+  onUnseen,
 }: {
   kind: PhotoKind;
   title: string;
@@ -133,6 +145,8 @@ export function PhotoStrip({
   /** Open the camera now (a quick action); `onTakePhoto` is called as it opens. */
   takePhoto?: boolean;
   onTakePhoto?: () => void;
+  /** Gets the error of an upload that failed after the strip was gone. */
+  onUnseen?: (message: string) => void;
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -204,7 +218,15 @@ export function PhotoStrip({
           ))}
         </View>
       )}
-      {canAdd && <PhotoButtons kind={kind} onUploaded={load} takePhoto={takePhoto} onTakePhoto={onTakePhoto} />}
+      {canAdd && (
+        <PhotoButtons
+          kind={kind}
+          onUploaded={load}
+          onUnseen={onUnseen}
+          takePhoto={takePhoto}
+          onTakePhoto={onTakePhoto}
+        />
+      )}
       <Modal visible={open !== null} animationType="fade" onRequestClose={() => setOpen(null)}>
         <SafeAreaView style={styles.viewer}>
           {open && <PhotoImage photo={open} size="full" label={t.photos.label(title, formatDate(open.day, locale, "medium"))} />}

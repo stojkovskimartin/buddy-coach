@@ -7,6 +7,13 @@ import { AccessibilityInfo, Alert, BackHandler } from "react-native";
 
 import App from "../App";
 import { appProps, fakeApi, trainingLoad, workout } from "../test/fakeApi";
+import { watchForeground } from "../test/foreground";
+
+/** Only the date is faked. */
+const TIMERS: FakeableAPI[] = [
+  "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate",
+  "queueMicrotask", "nextTick", "performance", "requestAnimationFrame", "cancelAnimationFrame",
+];
 
 /** The phone's day `days` from today. */
 function phoneDay(days: number): string {
@@ -401,6 +408,14 @@ describe("Training: correct a workout logged by hand", () => {
     expect(form.queryByRole("alert")).toBeNull(); // the next check says
   });
 
+  it("closes only the form with Android's back button", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    await openEdit(withTyped());
+    await act(async () => void (add.mock.calls.at(-1)![1] as () => boolean)());
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.getByRole("header", { name: "Training" })).toBeTruthy();
+  });
+
   it("closes an unchanged edit without a request, back at its button", async () => {
     const api = withTyped();
     const form = await openEdit(api);
@@ -429,6 +444,29 @@ describe("Training: correct a workout logged by hand", () => {
     await openTraining(fakeApi({ listWorkouts: jest.fn().mockResolvedValue([typed({ source: "garmin" })]) }));
     expect(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: EDIT })).toBeNull();
+  });
+});
+
+describe("Training: the app comes back the next day", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ["moves an untouched date to today", null, "2026-11-20"],
+    ["keeps a date the athlete typed", "2026-11-15", "2026-11-15"],
+  ])("%s", async (_, typedDay, expected) => {
+    jest.useFakeTimers({ doNotFake: [...TIMERS], now: new Date(2026, 10, 19, 21, 0) });
+    const back = watchForeground();
+    const api = fakeApi();
+    await openTraining(api);
+    const date = () => screen.getByLabelText("Date (YYYY-MM-DD)");
+    expect(date().props.value).toBe("2026-11-19");
+    if (typedDay) await fireEvent.changeText(date(), typedDay);
+    const lists = api.listWorkouts.mock.calls.length;
+    jest.setSystemTime(new Date(2026, 10, 20, 7, 30));
+    await back();
+    expect(date().props.value).toBe(expected);
+    if (!typedDay) expect(screen.getByLabelText("Time (HH:MM)").props.value).toBe("07:30");
+    expect(api.listWorkouts.mock.calls.length).toBe(lists + 2); // Today's card below and this list
   });
 });
 

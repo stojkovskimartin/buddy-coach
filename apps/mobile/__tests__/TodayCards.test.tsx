@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 
 import App from "../App";
+import { watchForeground } from "../test/foreground";
 import { appProps, checkin, fakeApi, profile, trainingLoad, weight, workout } from "../test/fakeApi";
 
 const { pickPhoto } = jest.requireMock("../src/lib/photos");
@@ -140,5 +141,24 @@ describe("Today: today's training", () => {
     const api = fakeApi({ getTrainingLoad: jest.fn().mockRejectedValue(new Error("Server unavailable")) });
     await render(<App {...appProps(api, true)} />);
     expect(await screen.findByText("Server unavailable")).toBeTruthy();
+  });
+});
+
+describe("Today: the app comes back the next day", () => {
+  it("loads every card again, and the check-in starts without the day before's answers", async () => {
+    const back = watchForeground();
+    const mine = { sleep_quality: 4, soreness: 4, mood: 4 } as const;
+    const next = { ...TODAY, day: "2026-11-20" };
+    const api = fakeApi({
+      getTrainingLoad: jest.fn().mockResolvedValueOnce(trainingLoad([TODAY])).mockResolvedValue(trainingLoad([next])),
+      getTodayCheckin: jest.fn().mockResolvedValueOnce(checkin("2026-11-19", mine)).mockResolvedValue(null),
+    });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Change today's answers" })); // yesterday's answers, open
+    expect(screen.getAllByRole("radio", { checked: true }).length).toBeGreaterThan(3);
+    const weights = api.listWeights.mock.calls.length;
+    await back();
+    await waitFor(() => expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(1)); // the language
+    expect(api.listWeights).toHaveBeenCalledTimes(weights + 1);
   });
 });

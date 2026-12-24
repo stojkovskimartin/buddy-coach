@@ -2103,6 +2103,35 @@ describe("web app", () => {
       expect(screen.getByLabelText("Day")).toHaveValue(pinned ? "2026-11-18" : "2026-11-19");
     });
 
+    it.each([
+      ["/food", "2026-11-19"],
+      ["/food?day=2026-11-17", "2026-11-17"],
+    ])("loads again when an old tab is shown, and food added before that goes to the right day: %s", async (path, expected) => {
+      let serverDay = "2026-11-18";
+      let answer: () => void = () => undefined;
+      let hold: Promise<void> | null = null;
+      const api = fakeApi({
+        getMealDay: vi.fn(async (day?: string): Promise<MealDay> => {
+          const result = { day: day ?? serverDay, entries: [], totals: ZERO };
+          if (hold) await hold;
+          return result;
+        }),
+        recentFoods: vi.fn(async () => [mealOf("Skyr")]),
+      });
+      renderAt(path, api, true);
+      const add = await screen.findByRole("button", { name: /^Add Skyr/ });
+      const loads = vi.mocked(api.getMealDay).mock.calls.length;
+      serverDay = "2026-11-19";
+      hold = new Promise((resolve) => (answer = resolve));
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(vi.mocked(api.getMealDay).mock.calls.length).toBeGreaterThan(loads);
+      await userEvent.click(add); // the page still shows the day before
+      await act(async () => answer());
+      await waitFor(() => expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ day: expected })));
+      expect(await screen.findByText("1 food added.")).toBeInTheDocument();
+      expect(screen.getByLabelText("Day")).toHaveValue(expected);
+    });
+
     it("names no day when food is added before the diary has loaded", async () => {
       const api = fakeApi({
         getMealDay: vi.fn(() => new Promise<MealDay>(() => undefined)),
@@ -2708,6 +2737,22 @@ describe("web app", () => {
         await userEvent.click(await screen.findByRole("button", { name: "Type in values for Pasta" }));
         expect(row("Tomato sauce")).not.toHaveTextContent("Added");
         expect(within(screen.getByRole("form", { name: "Type in a food" })).getByLabelText("Food")).toHaveValue("Pasta");
+      });
+
+      it("marks the food that was saved, and leaves the next one's form open, when a save ends late", async () => {
+        let save: (e: MealEntry) => void = () => undefined;
+        const api = withPhoto({ logMeal: vi.fn(() => new Promise<MealEntry>((resolve) => (save = resolve))) });
+        const panel = await recognised(api);
+        const form = () => within(screen.getByRole("form", { name: "Type in a food" }));
+        await userEvent.click(panel.getByRole("button", { name: "Type in values for Tomato sauce" }));
+        await userEvent.type(form().getByLabelText("Calories (kcal)"), "60");
+        await userEvent.click(form().getByRole("button", { name: /^Add to/ }));
+        await userEvent.click(panel.getByRole("button", { name: "Type in values for Pasta" }));
+        await userEvent.type(form().getByLabelText("Calories (kcal)"), "250");
+        await act(async () => save(mealOf("Tomato sauce")));
+        expect((await panel.findByText("✓ Added")).closest("li")).toHaveTextContent("Tomato sauce");
+        expect(panel.getAllByText("✓ Added")).toHaveLength(1);
+        expect(form().getByLabelText("Calories (kcal)")).toHaveValue("250");
       });
 
       it("marks no recognised food when another one was logged instead", async () => {

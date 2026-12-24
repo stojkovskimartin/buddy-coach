@@ -72,6 +72,35 @@ describe("TargetsCard", () => {
       expect(getTodayTargets).toHaveBeenCalledTimes(2);
     });
 
+    it("opens the profile form with the new weight, and never saves an older one back", async () => {
+      const getProfile = jest
+        .fn()
+        .mockResolvedValueOnce(profile())
+        .mockResolvedValueOnce(profile({ weight_kg: 77.6 }))
+        .mockResolvedValue(profile({ weight_kg: 77.1 })); // the scale synced while the form was open
+      const api = withProfile({ getProfile });
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.changeText(await screen.findByLabelText("Weight now (kg)"), "77,6");
+      await fireEvent.press(screen.getByRole("button", { name: "Save weight" }));
+      await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2));
+      await fireEvent.press(screen.getByRole("button", { name: "Edit profile" }));
+      expect(screen.getByLabelText("Weight (kg)").props.value).toBe("77.6");
+      await fireEvent.changeText(screen.getByLabelText("Height (cm)"), "183");
+      await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ height_cm: 183, weight_kg: 77.1 })),
+      );
+    });
+
+    it("saves the weight typed in the profile form as it is", async () => {
+      const api = withProfile();
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+      await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "76");
+      await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ weight_kg: 76 })));
+    });
+
     it("stays when the weight was refused", async () => {
       const api = withProfile({
         getTodayTargets: jest.fn().mockResolvedValue(TARGETS),

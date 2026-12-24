@@ -66,6 +66,10 @@ export function CoachScreen() {
   /** Set when the server refused for want of consent. */
   const [refused, setRefused] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
+  /** A refused message that could not go back in the box, because another was typed meanwhile. */
+  const held = useRef<Turn | null>(null);
+  const typed = useRef(message);
+  typed.current = message;
   /** The stored conversation could not be loaded; sending still works. */
   const [loadError, setLoadError] = useState<{ error: unknown } | null>(null);
 
@@ -104,6 +108,7 @@ export function CoachScreen() {
     setHasMore(false);
     setLoadError(null);
     flagRequest()(null);
+    held.current = null;
     oldest.current = undefined;
     follow.current = true;
     focusLater(() => title.current);
@@ -124,7 +129,10 @@ export function CoachScreen() {
       setAllowError(errorMessage(e));
       return;
     }
-    if (message.trim()) await send(message); // the refused (or since edited) message
+    const refusedTurn = held.current;
+    held.current = null;
+    if (refusedTurn) await send(refusedTurn.message, refusedTurn);
+    else if (message.trim()) await send(message); // the refused (or since edited) message
   }
 
   /** Send a new message, or one again that got no answer (it moves to the end). */
@@ -139,7 +147,10 @@ export function CoachScreen() {
       setTurns((all) => all.map((other) => (other.id === id ? { ...other, ...changes } : other)));
     follow.current = true;
     setTurns((all) => [...all.filter((other) => other.id !== id), turn]);
-    if (!again) setMessage("");
+    if (!again) {
+      setMessage("");
+      typed.current = "";
+    }
     setBusy(true);
     try {
       const reply = await api.chat(trimmed, id);
@@ -156,9 +167,13 @@ export function CoachScreen() {
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "consent_required") {
-        // Ask for consent, not an error. A new message goes back in the box for after "Allow".
+        // Ask for consent, not an error. A new message goes back in the box for after "Allow", or
+        // stays where it is when something else was typed meanwhile.
         if (again) settle(again);
-        else {
+        else if (typed.current.trim()) {
+          settle({ state: "failed", error });
+          held.current = turn;
+        } else {
           setTurns((all) => all.filter((other) => other.id !== id));
           setMessage(trimmed);
         }
@@ -183,17 +198,7 @@ export function CoachScreen() {
   };
 
   const bar = allowed && !busy ? flag : null;
-  const barNumbers = bar && flagNumbers(bar);
-  // Always on the screen: a message that never reaches the server gets no reply. Not twice: the bar
-  // of a crisis has every number.
-  const note = (
-    <View style={styles.note}>
-      <Text style={styles.noteText}>{t.coach.disclaimer}</Text>
-      {barNumbers !== "allNumbers" && barNumbers !== "crisisNumbers" && (
-        <Text style={styles.noteText}>{s.allNumbers}</Text>
-      )}
-    </View>
-  );
+  const urgent = bar !== null && flagNumbers(bar) !== null; // an emergency or a crisis
 
   return (
     <KeyboardAvoidingView
@@ -201,6 +206,8 @@ export function CoachScreen() {
       keyboardVerticalOffset={insets.top}
       style={styles.screen}
     >
+      {/* Always in view, also with the keyboard open and the largest text: a message that never
+          reaches the server gets no reply. */}
       <View style={styles.head}>
         <Text ref={title} accessibilityRole="header" style={styles.title}>
           {t.tabs.coach}
@@ -217,6 +224,7 @@ export function CoachScreen() {
           </Pressable>
         )}
       </View>
+      <Text style={[styles.numbers, urgent && styles.urgent]}>{s.allNumbers}</Text>
       {clear.error && (
         <View style={styles.clearError}>
           <ErrorBanner message={clear.error} />
@@ -269,6 +277,7 @@ export function CoachScreen() {
               variant="secondary"
               label={t.coach.loadEarlier}
               busy={loading === "earlier"}
+              disabled={clear.busy}
               onPress={() => void load()}
             />
           ) : undefined
@@ -282,7 +291,7 @@ export function CoachScreen() {
                   {day}
                 </Text>
               )}
-              <Exchange turn={item} retry={busy || !allowed ? null : () => void send(item.message, item)} />
+              <Exchange turn={item} retry={busy || clear.busy || !allowed ? null : () => void send(item.message, item)} />
             </View>
           );
         }}
@@ -295,23 +304,24 @@ export function CoachScreen() {
         }
       />
       {bar && (
-        <RedFlagBar
-          key={bar.turn_id + bar.safety_category}
-          flag={bar}
-          style={styles.panel}
-          release={async () => {
-            const showFlag = flagRequest();
-            const next = await api.releaseRedFlag(bar);
-            // The bar disappears or changes; on Android too nothing else would say so.
-            AccessibilityInfo.announceForAccessibility(t.coach[next ? pausedText(next) : "released"]);
-            showFlag(next);
-          }}
-        />
+        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+          <RedFlagBar
+            key={bar.turn_id + bar.safety_category}
+            flag={bar}
+            style={styles.panel}
+            release={async () => {
+              const showFlag = flagRequest();
+              const next = await api.releaseRedFlag(bar);
+              // The bar disappears or changes; on Android too nothing else would say so.
+              AccessibilityInfo.announceForAccessibility(t.coach[next ? pausedText(next) : "released"]);
+              showFlag(next);
+            }}
+          />
+        </ScrollView>
       )}
-      {!allowed && note /* above the long consent text, so it is seen without scrolling */}
       {!allowed && (
         // Scrolls on small screens, and leaves room for the conversation, which stays readable.
-        <ScrollView style={styles.consent} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
           <ConsentCard
             style={styles.panel}
             title={t.coach.consentTitle}
@@ -341,7 +351,7 @@ export function CoachScreen() {
           disabled={busy || clear.busy || !allowed || !message.trim()}
         />
       </View>
-      {allowed && note}
+      <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>
     </KeyboardAvoidingView>
   );
 }
@@ -452,13 +462,21 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   muted: { color: colors.muted, fontSize: font.small },
-  consent: { flexGrow: 0, maxHeight: "50%" },
+  half: { flexGrow: 0, flexShrink: 1, maxHeight: "50%" },
   panel: {
     padding: space.md,
     borderTopWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  note: { paddingHorizontal: space.md, paddingBottom: space.sm, backgroundColor: colors.surface },
-  noteText: { color: colors.muted, fontSize: font.small, textAlign: "center" },
+  numbers: { color: colors.muted, fontSize: font.small, paddingHorizontal: space.lg, paddingBottom: space.sm },
+  urgent: { color: colors.text, fontSize: font.body, fontWeight: "700" },
+  disclaimer: {
+    color: colors.muted,
+    fontSize: font.small,
+    textAlign: "center",
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+    backgroundColor: colors.surface,
+  },
 });

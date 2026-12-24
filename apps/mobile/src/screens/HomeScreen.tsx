@@ -26,6 +26,7 @@ import { WeightCard } from "../components/WeightCard";
 import { Button, Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
+import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
@@ -107,6 +108,28 @@ export function HomeScreen({
     else void load();
     shown.current = true;
   }, [active, load, reload]);
+
+  // Left open overnight, Today is another day by now.
+  useForeground(() => {
+    if (active) reload(); // else when the tab is shown again
+  });
+
+  /** Counts the changes of the server's day: the check-in then starts anew, without the answers of
+   * the day before. */
+  const [dayChanges, setDayChanges] = useState(0);
+  const lastDay = useRef<string | null>(null);
+  const showDay = useCallback((day: string | null) => {
+    setServerToday(day);
+    if (day === null) return;
+    if (lastDay.current !== null && lastDay.current !== day) setDayChanges((n) => n + 1);
+    lastDay.current = day;
+  }, []);
+
+  /** A new weight also becomes the profile's. */
+  const weightChanged = useCallback(() => {
+    targetsChanged();
+    api.getProfile().then(setProfile, () => undefined); // the form asks again before it saves
+  }, [api, targetsChanged]);
 
   /** Close Training and give the screen reader back the card it belongs to. */
   const closeTraining = useCallback(() => {
@@ -223,6 +246,7 @@ export function HomeScreen({
     >
       {training && (
         <TrainingScreen
+          active={active}
           onClose={closeTraining}
           onChanged={() => setWorkoutChanges((n) => n + 1)}
         />
@@ -259,12 +283,12 @@ export function HomeScreen({
           onAskCoach={onOpenCoach}
         />
         <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
-          <CheckinCard reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
+          <CheckinCard key={dayChanges} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
         <SessionCard
           // A saved, rated or deleted workout refreshes the card as well, and the targets below.
           reloadKey={reloads + workoutChanges}
-          onDay={setServerToday}
+          onDay={showDay}
           onLogWorkout={() => setTraining(true)}
           headingRef={sessionHeading}
         />
@@ -273,7 +297,7 @@ export function HomeScreen({
           <WeightCard
             reloadKey={reloads}
             onLatestDay={setWeighedOn}
-            onChanged={targetsChanged}
+            onChanged={weightChanged}
             headingRef={weightHeading}
           />
         </View>

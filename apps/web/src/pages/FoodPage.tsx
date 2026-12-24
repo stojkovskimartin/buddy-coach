@@ -65,14 +65,21 @@ export function FoodPage() {
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
   const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useMessage();
+  /** The page was out of sight: the server's today may be another one than it says. */
+  const stale = useRef(false);
+  /** The day of the food logged last, for the message that says so. */
+  const loggedOn = useRef("");
   /** What was done, said once and where the user is: in the diary, or in "Add food" below it. */
   const [done, setDone] = useMessage();
   const [added, setAdded] = useMessage();
   const request = useRef(0);
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
-  /** The photo whose food is shown; `run` changes each time a panel opens; `focus`: it takes the focus. */
-  const [recognising, setRecognising] = useState<{ photo: string; run: number; focus: boolean } | null>(null);
+  /** The photo whose food is shown and the day it belongs to; `run` changes each time a panel opens;
+   * `focus`: it takes the focus. */
+  const [recognising, setRecognising] = useState<{ photo: string; day: string; run: number; focus: boolean } | null>(
+    null,
+  );
   const runs = useRef(0); // a food saved late marks no row of a panel opened later
   /** Counts the changes of the day, so what ends late knows whether its day is still shown. */
   const [visit, setVisit] = useState(0);
@@ -96,9 +103,10 @@ export function FoodPage() {
         api.getMealDay(picked || undefined),
         api.getTodayTargets().catch(() => null),
         api.recentFoods().catch(() => []),
-        picked && !knownToday.current ? api.getMealDay().then((d) => d.day) : knownToday.current,
+        picked && (!knownToday.current || stale.current) ? api.getMealDay().then((d) => d.day) : knownToday.current,
       ]);
       if (id !== request.current) return;
+      stale.current = false;
       setDay(d);
       setTargets(t);
       setRecent(r);
@@ -117,6 +125,16 @@ export function FoodPage() {
     void load();
   }, [load]);
   const reload = () => latest.current();
+  useEffect(() => {
+    // A tab left open overnight shows the new day when it is visible again.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      stale.current = true;
+      void reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   function show(next: string) {
     setParams(next && next !== today ? { day: next } : {}, { replace: true });
@@ -142,12 +160,13 @@ export function FoodPage() {
 
   /** Says how many foods were added; on another day by now, also to which day. */
   function sayAdded(count: number, where: typeof setDone) {
-    const dated: TextPick = ({ t, locale }) => t.food.entriesAddedOn(count, formatDate(current, locale, "medium"));
+    const day = loggedOn.current;
+    const dated: TextPick = ({ t, locale }) => t.food.entriesAddedOn(count, formatDate(day, locale, "medium"));
     const plain: TextPick = ({ t }) => t.food.entriesAdded(count);
-    if (visits.current !== visit) return setDone(current ? dated : plain);
+    if (visits.current !== visit) return setDone(day ? dated : plain);
     // Read when shown: past midnight, loading the diary again moves the page to the new day.
     // Before any day has loaded none is shown, and the server took its own.
-    where((i18n) => (picked || !current || knownToday.current === current ? plain : dated)(i18n));
+    where((i18n) => (picked || !day || knownToday.current === day ? plain : dated)(i18n));
   }
 
   function edit(entryId: string | null) {
@@ -155,9 +174,9 @@ export function FoodPage() {
     setEditing(entryId);
   }
 
-  function recognise(photo: string | null, focus = true) {
+  function recognise(photo: { id: string; day: string } | null, focus = true) {
     runs.current += 1;
-    setRecognising(photo === null ? null : { photo, run: runs.current, focus });
+    setRecognising(photo === null ? null : { photo: photo.id, day: photo.day, run: runs.current, focus });
     setAddedRows([]);
     setPrefill(null);
   }
@@ -165,7 +184,7 @@ export function FoodPage() {
   async function uploaded(photo: Photo) {
     setPhotoVersion((v) => v + 1);
     // On another day by now: the photo is kept, but its food must not go to that day.
-    if (visits.current === visit) recognise(photo.id, losesFocus(photoStart.current));
+    if (visits.current === visit) recognise(photo, losesFocus(photoStart.current));
   }
 
   async function remove(entry: MealEntry, item: Element | null) {
@@ -195,10 +214,15 @@ export function FoodPage() {
    * left open over midnight. After a failure the diary is loaded again, because the server
    * may have stored the food before the connection was lost; the caller shows the error, or the
    * page does when the athlete has gone to another day. */
-  async function log(entry: NewEntry) {
+  async function log(entry: NewEntry, photoDay?: string) {
     nothingDone();
     try {
-      return await api.logMeal(current ? { ...entry, day: current } : entry);
+      // Out of sight and not loaded since: the server says which day it is. A food of a photo goes to
+      // the photo's day.
+      const day = photoDay || (!picked && stale.current ? (await api.getMealDay()).day : current);
+      const logged = await api.logMeal(day ? { ...entry, day } : entry);
+      loggedOn.current = day;
+      return logged;
     } catch (e) {
       const reloaded = reload();
       if (visits.current !== visit) void reloaded.then(() => setError(failure(e)));
@@ -278,7 +302,7 @@ export function FoodPage() {
                 onMeal={setMeal}
                 addedRows={addedRows}
                 onAdd={async (row, entry) => {
-                  await log(entry);
+                  await log(entry, recognising.day);
                   setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
                 }}
                 onAdded={async (count, unseen) => {
@@ -383,7 +407,7 @@ export function FoodPage() {
                         aria-label={t.recognition.recogniseEntry(n)}
                         onClick={() => {
                           // Its panel is open already: keep it as it is.
-                          if (photo.id !== recognising?.photo) recognise(photo.id);
+                          if (photo.id !== recognising?.photo) recognise({ id: photo.id, day: shown.day });
                         }}
                       >
                         {t.recognition.recognise}
@@ -410,7 +434,10 @@ export function FoodPage() {
             return reload();
           }}
           prefill={prefill}
-          onPrefillAdded={(row) => setAddedRows((rows) => [...rows, row])}
+          // Of the panel it was handed over from, not of one opened later.
+          onPrefillAdded={(row) =>
+            setAddedRows((rows) => (runs.current === recognising?.run ? [...rows, row] : rows))
+          }
         />
       )}
     </main>
@@ -492,6 +519,7 @@ function AddFood({
 
   async function find(text: string) {
     const id = ++searches.current;
+    tasks.current += 1;
     setFood(null);
     setError(null);
     setSearching(true);
@@ -518,18 +546,31 @@ function AddFood({
   // A recognised food: search for its name, or open the typed-in form with name and grams.
   const handled = useRef<number | null>(null);
   const waiting = useRef<number | null>(null); // the recognised food handed over and not logged yet
-  const logged = async (typedName?: string) => {
-    // Typed in after a search: only under the name handed over is it that food.
-    const other = prefill?.mode === "search" && typedName !== undefined && typedName !== prefill.name;
-    if (waiting.current !== null && !other) onPrefillAdded(waiting.current);
-    waiting.current = null;
-    await onAdded();
+  /** Counts what the user began here (a hand-over, a search, a barcode, a form opened or closed): a
+   * save that ends after the next one began must not close or mark that. */
+  const tasks = useRef(0);
+  /** Call when a save starts; the function it returns ends it: marks the recognised food the save
+   * began with, and runs `close` if nothing else was begun meanwhile. */
+  const saving = () => {
+    const task = tasks.current;
+    const row = waiting.current;
+    return async (close: () => void, typedName?: string) => {
+      // Typed in after a search: only under the name handed over is it that food.
+      const other = prefill?.mode === "search" && typedName !== undefined && typedName !== prefill.name;
+      if (row !== null && !other) onPrefillAdded(row);
+      if (task === tasks.current) {
+        waiting.current = null;
+        close();
+      }
+      await onAdded();
+    };
   };
   useEffect(() => {
     waiting.current = prefill?.row ?? null;
     if (!prefill) handled.current = null; // another photo: its hand-overs count from 1 again
     if (!prefill || handled.current === prefill.id) return;
     handled.current = prefill.id;
+    tasks.current += 1;
     if (parseGrams(prefill.grams) !== null) setGrams(prefill.grams);
     if (prefill.mode === "manual") {
       setManual({ name: prefill.name, grams: prefill.grams });
@@ -546,6 +587,7 @@ function AddFood({
     const code = barcode.trim();
     if (!isBarcode(code)) return setError(({ t }) => t.food.barcodeError);
     waiting.current = null;
+    tasks.current += 1;
     stopSearch();
     void run(async () => {
       const found = await lookup(() => foodByBarcode(code, fetch));
@@ -561,13 +603,15 @@ function AddFood({
     const g = parseGrams(grams);
     if (!food || g === null) return setError(({ t }) => t.food.gramsError);
     void run(async () => {
+      const end = saving();
       await log({ meal, ...portionEntry(food, g) });
-      setFood(null);
-      setResults(null);
-      setQuery("");
-      setBarcode("");
-      keepFocus(heading.current, form);
-      await logged();
+      await end(() => {
+        setFood(null);
+        setResults(null);
+        setQuery((typed) => (typed === query ? "" : typed));
+        setBarcode((typed) => (typed === barcode ? "" : typed));
+        keepFocus(heading.current, form);
+      });
     });
   };
 
@@ -610,13 +654,17 @@ function AddFood({
           key={prefill?.id ?? 0}
           initial={manual === "empty" ? undefined : manual}
           meal={meal}
-          log={log}
-          onDone={async (name, form) => {
-            setManual(null);
-            keepFocus(heading.current, form);
-            await logged(name);
+          log={async (entry) => {
+            const end = saving();
+            await log(entry);
+            return (form) =>
+              end(() => {
+                setManual(null);
+                keepFocus(heading.current, form);
+              }, entry.name);
           }}
           onCancel={() => {
+            tasks.current += 1;
             waiting.current = null;
             flushSync(() => setManual(null));
             typeInstead.current?.focus();
@@ -684,6 +732,7 @@ function AddFood({
                     aria-label={t.food.chooseEntry(f.name)}
                     onClick={() => {
                       stopSearch();
+                      tasks.current += 1;
                       setFood(f);
                       setResults(null);
                     }}
@@ -718,9 +767,10 @@ function AddFood({
             ref={typeInstead}
             type="button"
             className="link"
-            onClick={() =>
-              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty")
-            }
+            onClick={() => {
+              tasks.current += 1;
+              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty");
+            }}
           >
             {t.food.typeInstead}
           </button>
@@ -737,15 +787,13 @@ function ManualFood({
   initial,
   meal,
   log,
-  onDone,
   onCancel,
 }: {
   /** A recognised food's name and grams. */
   initial?: { name: string; grams: string } | undefined;
   meal: Meal;
-  log: (entry: NewEntry) => Promise<unknown>;
-  /** `form` is the element that closes. */
-  onDone: (name: string, form: Element) => Promise<void>;
+  /** Adds the food; the function it answers closes `form`. */
+  log: (entry: NewEntry) => Promise<(form: Element) => Promise<void>>;
   onCancel: () => void;
 }) {
   const { t, s } = useI18n();
@@ -771,8 +819,8 @@ function ManualFood({
     setBusy(true);
     setError(null);
     try {
-      await log({ meal, ...entry });
-      await onDone(entry.name, form);
+      const close = await log({ meal, ...entry });
+      await close(form);
     } catch (e) {
       setError(failure(e));
     } finally {

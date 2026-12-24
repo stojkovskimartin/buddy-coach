@@ -1,10 +1,11 @@
 import { ApiError, NetworkError, type MealDay, type MealEntry, type NutritionTargets } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { AccessibilityInfo, Alert, Platform, ScrollView, TextInput } from "react-native";
+import { AccessibilityInfo, Alert, BackHandler, Platform, ScrollView, TextInput } from "react-native";
 
 import App from "../App";
-import { appProps, fakeApi, meal } from "../test/fakeApi";
+import { appProps, consents, fakeApi, meal } from "../test/fakeApi";
+import { watchForeground } from "../test/foreground";
 
 const TODAY = "2026-11-19";
 const ZERO = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
@@ -411,5 +412,134 @@ describe("Food diary: keeping the place", () => {
     await press(/^Add Skyr/);
     await layout(1050);
     expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Food diary: the app comes back the next day", () => {
+  /** The server's day is 18 November until `night()`; the test answers a day when it wants. */
+  function overnight(overrides: Parameters<typeof fakeApi>[0] = {}) {
+    let serverDay = "2026-11-18";
+    let hold: Promise<void> | null = null;
+    let release: () => void = () => undefined;
+    const api = fakeApi({
+      getMealDay: jest.fn(async (day?: string): Promise<MealDay> => {
+        const answer = { day: day ?? serverDay, entries: [], totals: ZERO };
+        if (hold) await hold;
+        return answer;
+      }),
+      recentFoods: jest.fn().mockResolvedValue([SKYR]),
+      ...overrides,
+    });
+    return {
+      api,
+      night: () => {
+        serverDay = "2026-11-19";
+        hold = new Promise((resolve) => (release = resolve));
+      },
+      answer: () => act(async () => release()),
+    };
+  }
+
+  it("loads the new day, and food added before it has loaded goes to the new day too", async () => {
+    const back = watchForeground();
+    const { api, night, answer } = overnight();
+    await openFood(api);
+    await screen.findByText("Today · 18 Nov 2026");
+    night();
+    await back();
+    await press(/^Add Skyr/); // the screen still says 18 November
+    expect(api.logMeal).not.toHaveBeenCalled();
+    await answer();
+    await waitFor(() => expect(api.logMeal).toHaveBeenCalledTimes(1));
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ day: "2026-11-19" }));
+    expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
+    expect(screen.getByText("1 food added.")).toBeTruthy();
+  });
+
+  it("adds nothing while the server cannot say which day it is", async () => {
+    const back = watchForeground();
+    const getMealDay = jest
+      .fn()
+      .mockResolvedValueOnce({ day: "2026-11-18", entries: [], totals: ZERO })
+      .mockRejectedValue(new NetworkError(null));
+    const { api } = overnight({ getMealDay });
+    await openFood(api);
+    await screen.findByText("Today · 18 Nov 2026");
+    await back();
+    await press(/^Add Skyr/);
+    expect((await screen.findAllByRole("alert")).length).toBeGreaterThan(0);
+    expect(api.logMeal).not.toHaveBeenCalled();
+  });
+
+  it("keeps a day the athlete chose", async () => {
+    const back = watchForeground();
+    const { api, night, answer } = overnight();
+    await openFood(api);
+    await press("Previous day");
+    await screen.findByText("17 Nov 2026");
+    night();
+    await back();
+    await press(/^Add Skyr/);
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ day: "2026-11-17" }));
+    await answer();
+    expect(screen.getByText("17 Nov 2026")).toBeTruthy();
+    await press("Next day");
+    expect(await screen.findByText("18 Nov 2026")).toBeTruthy(); // no longer today
+  });
+
+  it("is not loaded when it was never opened", async () => {
+    const back = watchForeground();
+    const { api } = overnight();
+    await render(<App {...appProps(api, true)} />);
+    await screen.findByRole("tab", { name: "Food" });
+    await back();
+    expect(api.getMealDay).not.toHaveBeenCalled();
+  });
+
+  it("closes yesterday's recognition panel and starts with the meal of the hour", async () => {
+    const back = watchForeground();
+    const { api, night, answer } = overnight({
+      recognitionStatus: jest.fn().mockResolvedValue({ enabled: true, provider_label: null }),
+      listPhotos: jest.fn().mockResolvedValue([{ id: "p1", kind: "meal", day: "2026-11-18" }]),
+      getConsents: jest.fn().mockResolvedValue(consents(true, "x", true)),
+    });
+    const hour = jest.spyOn(Date.prototype, "getHours").mockReturnValue(20);
+    await openFood(api);
+    await press("Recognise the food on meal photo 1");
+    await screen.findByText("Pasta with tomato sauce");
+    expect(screen.getAllByRole("radio", { name: "Dinner", checked: true })).toHaveLength(2);
+    hour.mockReturnValue(8);
+    night();
+    await back();
+    await answer();
+    expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
+    expect(screen.queryByText("Pasta with tomato sauce")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Breakfast", checked: true })).toBeTruthy();
+  });
+});
+
+describe("Food diary: late and closed", () => {
+  it("says on the page that a photo could not be uploaded after a change of day", async () => {
+    let fail: (e: Error) => void = () => undefined;
+    await openFood(fakeApi({ uploadPhoto: jest.fn(() => new Promise((_, reject) => (fail = reject))) }));
+    await press("Choose from photos");
+    await press("Previous day");
+    await screen.findByText("Nothing logged for this day yet.");
+    await act(async () => fail(new NetworkError(null)));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be reached/);
+  });
+
+  it("closes the edit form with Android's back button, not the app", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    const goBack = () => (add.mock.calls.at(-1)![1] as () => boolean)();
+    await openFood(fakeApi({ getMealDay: dayWith(meal("Oats")) }));
+    await press("Edit Oats");
+    let handled: boolean | null | undefined;
+    await act(async () => {
+      handled = goBack();
+    });
+    expect(handled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit Oats" })).toBeTruthy();
   });
 });

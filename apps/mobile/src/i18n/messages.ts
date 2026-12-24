@@ -599,9 +599,6 @@ const en = {
     releaseConfirm:
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
-    emergencyNumbers: "In an emergency call 144 (Switzerland) or 112 (Europe).",
-    crisisNumbers:
-      "In immediate danger call 144 (Switzerland) or 112 (Europe). To talk to someone at any time: 143 (Switzerland).",
     released: "The coach continues.",
     unreachable: "Could not reach your coach",
     notLoaded: "Your earlier conversation could not be loaded.",
@@ -1330,11 +1327,6 @@ const mk: Messages = {
       "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и " +
       "повикај помош.",
     releaseYes: "Да, ме прегледа лекар",
-    emergencyNumbers:
-      "Во итен случај јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија).",
-    crisisNumbers:
-      "Во непосредна опасност јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија). " +
-      "За разговор во секое време: 143 (Швајцарија).",
     released: "Тренерот продолжува.",
     unreachable: "Тренерот не е достапен",
     notLoaded: "Претходниот разговор не може да се вчита.",

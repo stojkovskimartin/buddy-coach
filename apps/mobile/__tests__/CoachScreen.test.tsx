@@ -210,9 +210,10 @@ describe("CoachScreen", () => {
       }),
     );
     const release = { name: "A doctor has checked this – continue" };
-    expect(await screen.findByText(/In an emergency call 144/)).toBeTruthy();
+    expect(await screen.findByRole("button", release)).toBeTruthy();
+    expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
     await fireEvent.press(screen.getByRole("button", release));
-    expect(screen.getByText(/In an emergency call 144/)).toBeTruthy();
+    expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
     const yes = screen.getByRole("button", { name: "Yes, a doctor has examined me" });
     expect(yes.props.accessibilityHint).toMatch(/^Continue only if/);
     expect(screen.getByText(/Continue only if a doctor has really examined you/)).toBeTruthy();
@@ -243,11 +244,12 @@ describe("CoachScreen", () => {
     expect(screen.getByText(NUMBERS)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "I am safe now – continue" }));
     await fireEvent.press(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
-    expect(screen.getByText(/^In an emergency call 144/)).toBeTruthy();
+    expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
     expect(releaseRedFlag).toHaveBeenCalledTimes(1); // asks first
     await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(emergency);
-    await waitFor(() => expect(screen.queryByText(/^In an emergency call/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/The coach pauses/)).toBeNull());
+    expect(screen.getByText(NUMBERS)).not.toHaveStyle({ fontWeight: "700" }); // still there, calm again
   });
 
   it("shows the numbers to call after a crisis", async () => {
@@ -255,8 +257,8 @@ describe("CoachScreen", () => {
     await openCoach(
       fakeApi({ coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag }) }),
     );
-    expect(await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+    expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
   });
 
   it("shows the button after a message that raises a flag", async () => {
@@ -472,7 +474,50 @@ describe("CoachScreen", () => {
     expect(screen.queryByText("answer 1")).toBeNull();
   });
 
+  it("neither loads earlier messages nor sends again while the conversation is being deleted", async () => {
+    const api = await openCoach(
+      fakeApi({
+        coachConversation: jest.fn().mockResolvedValue(page([stored(1, { reply: null })], true)),
+        clearCoachConversation: jest.fn(() => new Promise(() => undefined)),
+      }),
+    );
+    answer(1);
+    await press("Delete the conversation");
+    expect(screen.getByRole("button", { name: "Load earlier messages" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+    await press("Load earlier messages");
+    expect(api.coachConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what was typed while a message was refused, and sends the refused one after Allow", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    const chat = jest
+      .fn()
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+      .mockResolvedValue(reply());
+    await openCoach(fakeApi({ chat }));
+    await ask("first");
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "x".repeat(2000));
+    await act(async () => refuse(new ApiError(403, "consent_required", "This needs your consent.")));
+    await screen.findByRole("header", { name: "Allow the AI coach?" });
+    expect(screen.getByLabelText("Your message").props.value).toBe("x".repeat(2000));
+    expect(messages()).toEqual(["first"]);
+    await press("Allow");
+    expect(await screen.findByText("Eat 30 g protein after training.")).toBeTruthy();
+    expect(chat.mock.calls[1]).toEqual(chat.mock.calls[0]); // the same message under the same id
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Your message").props.value).toBe("x".repeat(2000));
+  });
+
   describe("the numbers to call", () => {
+    it("come right under the title, above what the keyboard can cover", async () => {
+      await openCoach(withTurns([stored(1)]));
+      await screen.findByText("answer 1");
+      const texts = screen.getAllByText(/./).map((text) => text.props.children);
+      const title = texts.lastIndexOf("Coach", texts.indexOf("question 1"));
+      expect(texts.slice(title, title + 3)).toEqual(["Coach", "Delete the conversation", NUMBERS]);
+    });
+
     it("are there before anything is sent, when the server cannot be reached and without the consent", async () => {
       const chat = jest
         .fn()

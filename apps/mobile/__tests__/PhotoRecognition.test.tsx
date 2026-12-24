@@ -518,6 +518,34 @@ describe("Adding recognised foods", () => {
     expect(screen.queryByText(/^Pasta .*✓ Added$/)).toBeNull();
   });
 
+  it("marks the food that was saved, and leaves the next one's form open, when a save ends late", async () => {
+    const { saves, logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    await press("Type in values for Tomato sauce");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "60");
+    await press(/^Add to /);
+    await press("Type in values for Pasta");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "250");
+    await act(async () => saves[0]!.resolve(meal("Tomato sauce")));
+    expect(await screen.findByText(/^Tomato sauce · 120 g ✓ Added$/)).toBeTruthy();
+    expect(screen.queryByText(/^Pasta .*✓ Added$/)).toBeNull();
+    expect(screen.getByLabelText("Calories (kcal)").props.value).toBe("250");
+  });
+
+  it("marks nothing in a panel opened after the hand-over", async () => {
+    const { saves, logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    await press("Type in values for Tomato sauce");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "60");
+    await press(/^Add to /);
+    await press("Close");
+    await press(RECOGNISE);
+    await screen.findByText("Pasta with tomato sauce");
+    await act(async () => saves[0]!.resolve(meal("Tomato sauce")));
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(screen.queryByText(/✓ Added$/)).toBeNull();
+  });
+
   it("marks no row when a barcode was scanned after a hand-over", async () => {
     const product = { code: "4000417025005", product_name: "Oat flakes", nutriments: { "energy-kcal_100g": 375 } };
     globalThis.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ status: 1, product, products: [] }) })) as unknown as typeof fetch;

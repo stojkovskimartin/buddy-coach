@@ -89,6 +89,7 @@ export function AddFood({
   useEffect(() => {
     if (!start) return;
     onStarted();
+    tasks.current += 1;
     setManual(null);
     if (start === "scan") setScanning(true);
     else setSearchFocus((n) => n + 1); // a new field with the keyboard open
@@ -128,6 +129,7 @@ export function AddFood({
 
   async function find(text: string) {
     const id = ++searches.current;
+    tasks.current += 1;
     setPicked(null);
     setError(null);
     setSearching(true);
@@ -154,18 +156,32 @@ export function AddFood({
   // A recognised food: search for its name, or open the typed-in form with name and grams.
   const handled = useRef<number | null>(null);
   const waiting = useRef<number | null>(null); // the recognised food handed over and not logged yet
-  const logged = async (typedName?: string) => {
-    // Typed in after a search: only under the name handed over is it that food.
-    const other = prefill?.mode === "search" && typedName !== undefined && typedName !== prefill.name;
-    if (waiting.current !== null && !other) onPrefillAdded(waiting.current);
-    waiting.current = null;
-    await onAdded();
+  /** Counts what the user began here (a hand-over, a search, a scan, a form opened or closed): a
+   * save that ends after the next one began must not close or mark that. */
+  const tasks = useRef(0);
+  /** Call when a save starts; the function it returns ends it: marks the recognised food the save
+   * began with, and runs `close` if nothing else was begun meanwhile. */
+  const saving = () => {
+    const task = tasks.current;
+    const row = waiting.current;
+    return async (close: () => void, typedName?: string) => {
+      // Typed in after a search: only under the name handed over is it that food.
+      const other = prefill?.mode === "search" && typedName !== undefined && typedName !== prefill.name;
+      if (row !== null && !other) onPrefillAdded(row);
+      if (task === tasks.current) {
+        waiting.current = null;
+        close();
+        focusLater(() => heading.current);
+      }
+      await onAdded();
+    };
   };
   useEffect(() => {
     waiting.current = prefill?.row ?? null;
     if (!prefill) handled.current = null; // another photo: its hand-overs count from 1 again
     if (!prefill || handled.current === prefill.id) return;
     handled.current = prefill.id;
+    tasks.current += 1;
     // Grams that are no amount leave the field empty, not with the previous food's grams.
     setGrams(parseGrams(prefill.grams) !== null ? prefill.grams : "");
     if (prefill.mode === "manual") {
@@ -180,6 +196,7 @@ export function AddFood({
 
   const scanned = (code: string) => {
     setScanning(false);
+    tasks.current += 1;
     waiting.current = null;
     stopSearch();
     void run(async () => {
@@ -199,12 +216,13 @@ export function AddFood({
   const add = () => {
     if (!picked || g === null) return setError(t.food.gramsError);
     void run(async () => {
+      const end = saving();
       await log({ meal, ...portionEntry(picked.food, g) });
-      setPicked(null);
-      setResults(null);
-      setQuery("");
-      focusLater(() => heading.current);
-      await logged();
+      await end(() => {
+        setPicked(null);
+        setResults(null);
+        setQuery((typed) => (typed === query ? "" : typed));
+      });
     });
   };
 
@@ -231,13 +249,13 @@ export function AddFood({
           key={prefill?.id ?? 0}
           initial={manual === "empty" ? undefined : manual}
           meal={meal}
-          log={log}
-          onDone={async (name) => {
-            setManual(null);
-            focusLater(() => heading.current);
-            await logged(name);
+          log={async (entry) => {
+            const end = saving();
+            await log(entry);
+            return () => end(() => setManual(null), entry.name);
           }}
           onCancel={() => {
+            tasks.current += 1;
             waiting.current = null;
             setManual(null);
             focusLater(() => typeInstead.current);
@@ -305,6 +323,7 @@ export function AddFood({
                 accessibilityLabel={t.food.chooseEntry(f.name)}
                 onPress={() => {
                   stopSearch();
+                  tasks.current += 1;
                   setPicked({ food: f, focus: true });
                   setResults(null);
                 }}
@@ -345,9 +364,10 @@ export function AddFood({
           <Pressable
             ref={typeInstead}
             accessibilityRole="button"
-            onPress={() =>
-              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty")
-            }
+            onPress={() => {
+              tasks.current += 1;
+              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty");
+            }}
             style={styles.linkButton}
           >
             <Text style={styles.link}>{t.food.typeInstead}</Text>
@@ -366,14 +386,13 @@ function ManualFood({
   initial,
   meal,
   log,
-  onDone,
   onCancel,
 }: {
   /** A recognised food's name and grams. */
   initial?: { name: string; grams: string } | undefined;
   meal: Meal;
-  log: (entry: NewEntry) => Promise<unknown>;
-  onDone: (name: string) => Promise<void>;
+  /** Adds the food; the function it answers closes the form. */
+  log: (entry: NewEntry) => Promise<() => Promise<void>>;
   onCancel: () => void;
 }) {
   const { t, s } = useI18n();
@@ -398,8 +417,8 @@ function ManualFood({
     setBusy(true);
     setError(null);
     try {
-      await log({ meal, ...entry });
-      await onDone(entry.name);
+      const close = await log({ meal, ...entry });
+      await close();
     } catch (e) {
       setError(errorMessage(e));
     } finally {

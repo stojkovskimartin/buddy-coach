@@ -26,6 +26,7 @@ import type { MealAction } from "../components/TodayCards";
 import { Button, Card, ErrorBanner, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { announce, isTyping, useAnnounced, useMoveFocus } from "../lib/a11y";
+import { useBackButton, useForeground } from "../lib/phone";
 import { useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, space } from "../theme";
@@ -61,8 +62,14 @@ export function FoodScreen({
   const shownOnce = useRef(false);
   const status = useRecognitionStatus();
   const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
-  /** The photo whose food is shown; `run` changes each time a panel opens; `focus`: go there. */
-  const [recognising, setRecognising] = useState<{ photo: string; run: number; focus: boolean } | null>(null);
+  /** The photo whose food is shown and the day it belongs to; `run` changes each time a panel
+   * opens; `focus`: go there. */
+  const [recognising, setRecognising] = useState<{
+    photo: string;
+    day: string;
+    run: number;
+    focus: boolean;
+  } | null>(null);
   const runs = useRef(0); // a food saved late marks no row of a panel opened later
   /** Counts the changes of the day, so what ends late knows whether its day is still shown. */
   const [visit, setVisit] = useState(0);
@@ -84,20 +91,28 @@ export function FoodScreen({
   const keepAddFood = useRef(false);
   const goToPanel = useRef(false); // scroll to the recognition panel once it has its place
 
+  /** The app was away: the server's today may be another one than the screen says. */
+  const stale = useRef(false);
+  /** The day of the food logged last, for the message that says so. */
+  const loggedOn = useRef("");
+
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the screen
     try {
       // Targets and recent foods are optional here: without them the diary still shows.
-      const [d, t, r] = await Promise.all([
+      const [d, t, r, now] = await Promise.all([
         api.getMealDay(picked || undefined),
         api.getTodayTargets().catch(() => null),
         api.recentFoods().catch(() => []),
+        picked && stale.current ? api.getMealDay().then((other) => other.day) : null,
       ]);
       if (id !== request.current) return;
+      stale.current = false;
       setDay(d);
       setTargets(t);
       setRecent(r);
       if (!picked) setToday(d.day);
+      else if (now) setToday(now);
       setError(null);
     } catch (e) {
       if (id !== request.current) return;
@@ -115,6 +130,11 @@ export function FoodScreen({
     void load();
   }, [active, load]);
   const reload = () => latest.current();
+  useForeground(() => {
+    if (!shownOnce.current) return;
+    stale.current = true;
+    void reload();
+  });
 
   const { current, oldest, isToday, canAdd } = diaryDay(picked, today);
   /** The day asked for once it is loaded, never another day's food under its date. */
@@ -141,6 +161,17 @@ export function FoodScreen({
     setPending(start.action);
   }, [start]); // only a new quick action counts (`show` changes every render)
 
+  // Today became another day while it was shown: what was open belongs to the day before.
+  const todayBefore = useRef(today);
+  useEffect(() => {
+    const before = todayBefore.current;
+    todayBefore.current = today;
+    if (before === null || before === today || picked) return;
+    if (recognising && recognising.day !== today) recognise(null);
+    edit(null);
+    setMeal(mealForHour(new Date().getHours()));
+  }, [today]); // only a new day counts
+
   function nothingDone() {
     setDone(null);
     setAdded(null);
@@ -166,10 +197,10 @@ export function FoodScreen({
     setEditing(entryId);
   }
 
-  function recognise(photo: string | null, focus = true) {
+  function recognise(photo: { id: string; day: string } | null, focus = true) {
     runs.current += 1;
     goToPanel.current = photo !== null && focus;
-    setRecognising(photo === null ? null : { photo, run: runs.current, focus });
+    setRecognising(photo === null ? null : { photo: photo.id, day: photo.day, run: runs.current, focus });
     setAddedRows([]);
     setPrefill(null);
   }
@@ -177,7 +208,12 @@ export function FoodScreen({
   function uploaded(photo: Photo) {
     setPhotoVersion((v) => v + 1);
     // On another day by now: the photo is kept, but its food must not go to that day.
-    if (visits.current === visit) recognise(photo.id, !isTyping());
+    if (visits.current === visit) recognise(photo, !isTyping());
+  }
+
+  /** An error of something that ended when its place on the screen was gone. */
+  function unseen(message: string) {
+    void reload().then(() => setError(message));
   }
 
   const scrollTo = (y: number) => scroll.current?.scrollTo({ y, animated: true });
@@ -213,14 +249,30 @@ export function FoodScreen({
     focusLater(() => editButtons.current.get(entry.id));
   }
 
+  function closePanel() {
+    recognise(null);
+    focusLater(() => title.current); // the panel and its buttons are gone
+  }
+
+  useBackButton(active && (editing !== null || recognising !== null), () => {
+    const entry = shown?.entries.find((e) => e.id === editing);
+    if (entry) closeEdit(entry);
+    else closePanel();
+  });
+
   /** Logs a food on the day shown, also today: the server's day may be the next one by now, on a
-   * screen left open over midnight. After a failure the diary is loaded again, because the server
+   * screen left open over midnight. When the app was away and the diary has not loaded since, the
+   * server is asked which day it is (no answer, nothing added). A food of a photo goes to the
+   * photo's day. After a failure the diary is loaded again, because the server
    * may have stored the food before the connection was lost; the caller shows the error, or the
    * screen does when the athlete has gone to another day. */
-  async function log(entry: NewEntry) {
+  async function log(entry: NewEntry, photoDay?: string) {
     nothingDone();
     try {
-      return await api.logMeal({ ...entry, day: current });
+      const day = photoDay ?? (!picked && stale.current ? (await api.getMealDay()).day : current);
+      const logged = await api.logMeal({ ...entry, day });
+      loggedOn.current = day;
+      return logged;
     } catch (e) {
       const reloaded = reload();
       if (visits.current !== visit) void reloaded.then(() => setError(errorMessage(e)));
@@ -301,7 +353,7 @@ export function FoodScreen({
                   {t.recognition.start}
                 </Text>
                 <Text style={styles.muted}>{t.recognition.startHint}</Text>
-                <PhotoButtons kind="meal" purpose={t.recognition.start} onUploaded={uploaded} />
+                <PhotoButtons kind="meal" purpose={t.recognition.start} onUploaded={uploaded} onUnseen={unseen} />
               </View>
             )}
           </Card>
@@ -322,20 +374,17 @@ export function FoodScreen({
               onMeal={setMeal}
               addedRows={addedRows}
               onAdd={async (row, entry) => {
-                await log(entry);
+                await log(entry, recognising.day);
                 setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
               }}
               onAdded={async (count, unseen) => {
-                if (count > 0) setDone({ count, day: current });
+                if (count > 0) setDone({ count, day: loggedOn.current });
                 await reload();
                 if (unseen) setError(unseen);
               }}
               onFind={handOver("search")}
               onType={handOver("manual")}
-              onClose={() => {
-                recognise(null);
-                focusLater(() => title.current); // the panel and its buttons are gone
-              }}
+              onClose={closePanel}
             />
           </View>
         )}
@@ -425,7 +474,7 @@ export function FoodScreen({
                         accessibilityLabel={t.recognition.recogniseEntry(n)}
                         onPress={() => {
                           // Its panel is open already: keep it as it is.
-                          if (photo.id !== recognising?.photo) recognise(photo.id);
+                          if (photo.id !== recognising?.photo) recognise({ id: photo.id, day: shown.day });
                         }}
                         style={styles.linkButton}
                       >
@@ -436,6 +485,7 @@ export function FoodScreen({
               }
               takePhoto={pending === "photo"}
               onTakePhoto={started}
+              onUnseen={unseen}
             />
             <Text style={styles.muted}>{t.food.photosNote}</Text>
           </Card>
@@ -460,9 +510,9 @@ export function FoodScreen({
               added={addedText}
               onAdded={() => {
                 if (visits.current !== visit) {
-                  setDone({ count: 1, day: current });
+                  setDone({ count: 1, day: loggedOn.current });
                 } else {
-                  setAdded({ count: 1, day: current });
+                  setAdded({ count: 1, day: loggedOn.current });
                   if (!isTyping()) {
                     keepAddFood.current = true; // also once the diary above shows the new entry
                     scrollTo(addFoodY.current);
@@ -471,7 +521,10 @@ export function FoodScreen({
                 return reload();
               }}
               prefill={prefill}
-              onPrefillAdded={(row) => setAddedRows((rows) => [...rows, row])}
+              // Of the panel it was handed over from, not of one opened later.
+              onPrefillAdded={(row) =>
+                setAddedRows((rows) => (runs.current === recognising?.run ? [...rows, row] : rows))
+              }
               start={pending === "photo" ? null : pending}
               onStarted={started}
             />
