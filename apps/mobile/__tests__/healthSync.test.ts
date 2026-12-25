@@ -291,6 +291,28 @@ describe("HealthSync", () => {
       expect(await sync.recoveryChosen()).toBe(false);
     });
 
+    it("does not bring the choice back when the session ended during the deletion", async () => {
+      const { api, state, sync } = setup();
+      api.deleteNights.mockImplementationOnce(async () => {
+        await forgetRecoveryChoice(state); // logged out
+        throw new Error("Session expired");
+      });
+      await expect(sync.endRecovery()).rejects.toThrow("Session expired");
+      expect(await sync.recoveryChosen()).toBe(false);
+    });
+
+    it("sends nothing in a sync that starts during the deletion", async () => {
+      const { api, sync } = setup();
+      let deleted: () => void = () => undefined;
+      api.deleteNights.mockImplementationOnce(() => new Promise<void>((resolve) => (deleted = resolve)));
+      const ended = sync.endRecovery();
+      while (api.deleteNights.mock.calls.length === 0) await Promise.resolve();
+      expect((await sync.sync()).nights).toBe(0);
+      deleted();
+      await ended;
+      expect(api.importNights).not.toHaveBeenCalled();
+    });
+
     it("deletes on the server when the phone stops syncing, and only if it was chosen", async () => {
       const chosen = setup();
       await chosen.sync.disconnect();

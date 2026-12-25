@@ -96,7 +96,7 @@ version) every endpoint under `/profile`, `/goals`, `/checkins`, `/nutrition`, `
 Open without it: `/auth/*`, `/users/me`, `/privacy/consents` (to consent again),
 `/privacy/export`, `/privacy/export.zip`, `/account/delete`, `/health/*`, removing what is stored (`DELETE` of
 `/body/weights/{id}`, `/meals/entries/{id}`, `/workouts/{id}`, `/photos/{id}`,
-`/integrations/{provider}` and `/coach/conversation`) and `GET /integrations` (connection status). `/coach/chat` checks it
+`/integrations/{provider}`, `/recovery/{source}` and `/coach/conversation`) and `GET /integrations` (connection status). `/coach/chat` checks it
 itself after the Safety Guard, so a crisis message is still answered. A sync stops with 403 if
 the consent is withdrawn while it runs. Stored data stays until the user deletes it. The TypeScript client throws `ConsentRequiredError`; `watchHealthConsent` reports every
 such refusal so the apps can show their consent screen.
@@ -156,6 +156,7 @@ such refusal so the apps can show their consent screen.
 | GET | `/body/weights?from=&to=` | Weights (newest first) and a 7-day trend of the morning weights (default 90 days, max 366) |
 | GET | `/body/weights/sources` | Where weights come from: per source the count and the latest measurement |
 | POST | `/recovery/import` | Nights from the phone's health store: `{source, nights: [{ended_at, started_at?, sleep_min?, hrv_ms?, hrv_method?, resting_hr?}]}` (`apple_health` or `health_connect`, at most 100) → `created`, `updated`, `skipped`. `hrv_method` goes with `hrv_ms`: `sdnn` for Apple Health, `rmssd` for Health Connect, else 422. Send all parts of a night together; a value sent replaces the day's stored one, a missing one keeps it. Safe to repeat |
+| DELETE | `/recovery/{source}` | Delete what one phone health store brought (`apple_health` or `health_connect`, 204, safe to repeat): "Sleep and recovery" switched off on the phone. Saved check-ins stay. Connected accounts: `PUT /integrations/{provider}/imports` |
 | GET | `/integrations` | Accounts that can be connected directly (`withings`, `whoop`, `polar`): per provider `available` (set up on this server), `status` (`not_connected`, `connected`, `error`: the newest sync failed, `needs_reauth`: the provider refused the connection), `connected` (usable: connected or error), `last_sync_at`, `last_error` (code of the failed newest sync), `kinds` (what it can bring in: `weights` or `workouts`, and `recovery`: sleep, HRV and resting heart rate as far as the provider has them), `imports` (the kinds chosen; `recovery` is off until chosen) and `needs_permission` (chosen kinds the sign-in does not cover: connect again) |
 | POST | `/integrations/{provider}/connect` | `authorize_url` of the provider's sign-in page; it returns to the web app's `/connections/callback`. Asks for sleep and recovery only when `recovery` is chosen. Needs the `health_data` consent (403 `consent_required`) |
 | POST | `/integrations/{provider}/callback` | Finish connecting with `code` and `state` (only the user who started it; 422 if late or foreign), then the first sync (Withings and WHOOP: last year; Polar: exercises uploaded since connecting). Connecting again clears `needs_reauth` and keeps the import choices and history. Needs `health_data` |

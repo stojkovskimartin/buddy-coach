@@ -244,6 +244,14 @@ describe("HealthSyncCard", () => {
       expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("refreshes the check-in although the workouts failed", async () => {
+      const importWorkouts = jest.fn().mockRejectedValue(new Error("Server unavailable"));
+      const { source, api, onSynced } = night({ importWorkouts });
+      await renderCard(source, memoryState({ ...CONNECTED, [CHOSEN]: "true" }), api, onSynced);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
+      expect(onSynced).toHaveBeenCalledTimes(1);
+    });
+
     it("says calmly that only sleep failed", async () => {
       const { source, api } = night({
         importNights: jest.fn().mockRejectedValue(new Error("Down")),

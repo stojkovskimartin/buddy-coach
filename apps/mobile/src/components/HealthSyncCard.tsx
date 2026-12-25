@@ -30,8 +30,8 @@ function summary(outcome: SyncOutcome, t: Messages, s: SharedText): string {
 
 /**
  * Connects the phone's health store and syncs workouts, smart-scale weights and, when switched on,
- * sleep and recovery in the foreground. `onSynced` lets the screen refresh when a sync changed any. `source` and `state` are for
- * tests; the app uses the store of this phone and AsyncStorage.
+ * sleep and recovery in the foreground. `onSynced` lets the screen refresh when a sync changed any.
+ * `source` and `state` are for tests; the app uses the store of this phone and AsyncStorage.
  */
 export function HealthSyncCard({
   source: injected,
@@ -75,6 +75,7 @@ export function HealthSyncCard({
       setView({ kind: "connected", lastSync: outcome.syncedAt });
     } catch (e) {
       setError(errorMessage(e));
+      if (sync.nightsChanged) synced.current?.(); // last night's values are there all the same
     } finally {
       setBusy(false);
     }

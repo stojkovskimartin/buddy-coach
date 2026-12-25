@@ -103,6 +103,25 @@ field being typed in (Food, Training, Coach), VoiceOver and TalkBack say what wa
 there, "Load earlier messages" keeps the place, the numbers to call stay in view
 with the keyboard open, and the largest text size in Macedonian.
 
+Sleep and recovery need an installed build, a watch and a real night (Today, "Watch and scale"):
+
+- The first connection does not ask for sleep; switching on "Sleep and recovery" asks for sleep, heart
+  rate variability and resting heart rate and nothing else. On Android the "privacy policy" link in
+  that question opens the app.
+- After a night with the watch, opening the app fills in the check-in without another tap. Compare with
+  the Health app or the watch's own app: time asleep (not in bed), the day, resting heart rate; the
+  heart rate variability is the average of the night's readings, so it can differ from a single one.
+- "Sync now" twice: the second says nothing about sleep. A nap in the afternoon changes nothing.
+- Everything refused: iPhone, no values and no error; Android, the switch stays off with the reason.
+  Only some allowed on Android: those arrive. Access withdrawn later in the phone's settings: workouts
+  still sync.
+- Switched off: the check-in no longer offers this phone's values, a saved check-in keeps them. In
+  flight mode it stays on with an error.
+- Left open over midnight, the morning's form shows the new night; a check-in begun before midnight
+  keeps its own.
+- Log out and in again: the switch is off.
+- VoiceOver and TalkBack read the switch with what it does, and each value with its source.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:

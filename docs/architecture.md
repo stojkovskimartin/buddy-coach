@@ -103,7 +103,8 @@ Food search and barcodes go from the apps straight to Open Food Facts, so its ra
 per user; the server only stores the diary entries (`meals`), never the food database.
 
 Sleep, HRV and resting heart rate (ADR-0026) go to `recovery`, from connected accounts through
-`integrations` or from the phone through `POST /recovery/import`. `recovery_days` holds one row per
+`integrations` or from the phone through `POST /recovery/import` (`apps/mobile/src/health/recovery.ts`
+puts the readings together into nights; the server decides the day). `recovery_days` holds one row per
 user, day of waking and source (minutes asleep, HRV with its method, resting heart rate) for 30 days.
 `checkin` reads a day through its `DeviceValues` protocol to offer values and to note where a saved
 value comes from; readiness is computed from saved check-ins only and compares a value only with the

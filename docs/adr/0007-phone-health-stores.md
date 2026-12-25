@@ -21,6 +21,7 @@ agreement, OAuth and webhooks, and some are gated (Garmin).
   to `POST /body/weights/import` (added later; implausible readings are skipped by the server).
   Phones connected before weights were read are offered an "Allow weight" step. Readings deleted
   in the phone's store are not mirrored; they are deleted in the app.
+- Sleep, HRV and resting heart rate come the same way since ADR-0026, as a choice of its own.
 - Read only: no write access to either store, no background-delivery entitlement.
 - Sync runs in the foreground (app opened, "Sync now"). Incremental via the HealthKit anchor and
   the Health Connect changes token, saved on the phone only after the server accepted the batch.

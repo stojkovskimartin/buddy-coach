@@ -48,12 +48,22 @@ window, so corrected and deleted nights are followed; there is no cursor, and ch
 reads weights or workouts again. The oldest day may be cut off and is ignored. The phone's endpoint
 replaces only the values it is given.
 
+**The phone.** The app reads both stores only after "Sleep and recovery" was switched on, with a
+permission of its own, and sends the last 8 days (a check-in can be at most 7 days late) with every
+foreground sync. Asleep is what the store calls asleep: on iPhones core, deep, REM and unspecified
+sleep, not "in bed"; on Android the light, deep, REM and sleeping stages, not "unknown", and a
+session without stages as a whole. HRV is the average of the readings during the night, from one app:
+the one that recorded the sleep, else the one with the most readings; HRV measured while awake is
+left out, so without sleep there is none. Resting heart rate goes as a measurement of its own day.
+Switching off, or stopping the sync, calls `DELETE /recovery/{source}`, which needs no consent. The
+choice is kept on the phone and ends with the session.
+
 **The check-in stays the athlete's.** `GET /checkins/device-values` offers values; nothing is saved
 until the athlete saves the check-in. What they send is stored as it is. The server only works out
 where each value comes from: equal to the device's, it names the device; equal to the stored
 check-in, it keeps its source; anything else is their own. A later correction by the provider
 changes the offer, never a saved check-in. HRV and resting heart rate left out of a request keep
-what is stored, because the phone app does not know these fields; null clears them.
+what is stored, because older phone apps do not know these fields; null clears them.
 
 **Readiness** is still computed only from saved check-ins, by the same engine. A value is compared
 only with earlier values from the same source, and HRV only with the same method. After a change of
@@ -92,7 +102,6 @@ does not use, so none of its sleep data reaches the model in any form.
 
 - The first HRV baseline takes 7 check-ins, although a provider has older nights.
 - If a provider corrects a value between filling in and saving, the saved value counts as typed in.
-- The phone app does not read sleep, HRV or resting heart rate yet, nor show the offer (backlog).
 - Accounts still sync only on request, so the athlete presses "Sync now" for last night's values.
   An automatic sync is the next step (backlog).
 - WHOOP's rule on permanent copies and Withings' rule on AI are open questions for the owner

@@ -1,10 +1,10 @@
 /**
  * Phone health store → POST /workouts/import, POST /body/weights/import (smart scales) and, when
  * chosen, POST /recovery/import (sleep, HRV, resting heart rate). Runs in the foreground (on
- * "Sync now" and when the app becomes active); one sync at a time; the store's cursor is saved only after the server
- * accepted every batch, so a failed sync is simply repeated. Nights have no cursor: the
- * last days are sent again each time. Nothing read is ever stored on the phone: only the cursors,
- * the connected flag, the choice of sleep and recovery, and the last sync time.
+ * "Sync now" and when the app becomes active); one sync at a time; the store's cursor is saved only
+ * after the server accepted every batch, so a failed sync is simply repeated. Nights have no
+ * cursor: the last days are sent again each time. Nothing read is ever stored on the phone: only
+ * the cursors, the connected flag, the choice of sleep and recovery, and the last sync time.
  */
 import type {
   ImportedWeight,
@@ -80,6 +80,9 @@ export function phoneHealthSource(os: string = Platform.OS): HealthSource | null
 
 export class HealthSync {
   private running: Promise<SyncOutcome> | null = null;
+  private endingRecovery = false;
+  /** Days of sleep and recovery the newest sync changed, also when the rest of it failed. */
+  nightsChanged = 0;
 
   constructor(
     readonly source: HealthSource,
@@ -122,14 +125,13 @@ export class HealthSync {
   /** Stops reading sleep and recovery and deletes what was sent. When that fails it stays chosen,
    * so it can be switched off again. */
   async endRecovery(): Promise<void> {
-    const chosen = key(this.source.platform, "recovery");
-    await this.state.remove(chosen);
-    await this.running?.catch(() => undefined); // nothing may arrive after the deletion
+    this.endingRecovery = true; // nothing may arrive after the deletion
     try {
+      await this.running?.catch(() => undefined);
       await this.api.deleteNights(this.source.platform);
-    } catch (error) {
-      await this.state.set(chosen, "true");
-      throw error;
+      await this.state.remove(key(this.source.platform, "recovery"));
+    } finally {
+      this.endingRecovery = false;
     }
   }
 
@@ -158,10 +160,13 @@ export class HealthSync {
     const platform = this.source.platform;
     const now = this.now();
     // First, for the morning check-in; its failure never stops workouts and weights.
-    const { nights, nightsFailed } = await this.sendNights(now).then(
-      (count) => ({ nights: count, nightsFailed: false }),
-      () => ({ nights: 0, nightsFailed: true }),
-    );
+    this.nightsChanged = 0;
+    let nightsFailed = false;
+    try {
+      this.nightsChanged = await this.sendNights(now);
+    } catch {
+      nightsFailed = true;
+    }
     const cursor = await this.state.get(key(platform, "cursor"));
     const since = new Date(now.getTime() - FIRST_SYNC_DAYS * 86_400_000);
     const { workouts, nextCursor } = await this.source.readSince(cursor, since);
@@ -191,17 +196,18 @@ export class HealthSync {
 
     const syncedAt = this.now().toISOString();
     await this.state.set(key(platform, "last_sync"), syncedAt);
-    return { created, updated, skipped: workouts.length - ready.length, deleted, weights, nights, nightsFailed, syncedAt };
+    return { created, updated, skipped: workouts.length - ready.length, deleted, weights, nights: this.nightsChanged, nightsFailed, syncedAt };
   }
 
   /** Sends the last days' nights when chosen; returns how many days changed. */
   private async sendNights(now: Date): Promise<number> {
-    if (!(await this.recoveryChosen())) return 0;
+    const wanted = async () => !this.endingRecovery && (await this.recoveryChosen());
+    if (!(await wanted())) return 0;
     const { platform } = this.source;
     const since = new Date(now.getTime() - READ_DAYS * 86_400_000);
     const nights = toNights(await this.source.readRecoverySince(since), platform, now);
     // Switched off or logged out while reading: not sent.
-    if (nights.length === 0 || !(await this.recoveryChosen())) return 0;
+    if (nights.length === 0 || !(await wanted())) return 0;
     const { created, updated } = await this.api.importNights(platform, nights);
     return created + updated;
   }
