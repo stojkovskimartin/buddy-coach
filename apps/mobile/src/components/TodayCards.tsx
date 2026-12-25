@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, radius, space } from "../theme";
+import { font, radius, space, themed, useColors } from "../theme";
 import { LEVEL_COLORS } from "./CheckinCard";
 import { Button, Card, ErrorBanner } from "./ui";
 
@@ -36,6 +36,7 @@ export function QuickActions({
   onLogWorkout: () => void;
   onAskCoach: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const actions = [
     { label: t.today.mealPhoto, onPress: () => onLogMeal("photo") },
@@ -78,6 +79,8 @@ export function SessionCard({
   /** The card's heading, for moving screen-reader focus to it. */
   headingRef?: Ref<ComponentRef<typeof Text>>;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
@@ -133,8 +136,8 @@ export function SessionCard({
       )}
       {ramp && ramp.this_week_load < 0.5 && <Text style={styles.muted}>{s.noLoad}</Text>}
       {ramp && ramp.this_week_load >= 0.5 && (
-        <View style={[styles.ramp, { backgroundColor: rampColors.background }]}>
-          <Text style={[styles.body, { color: rampColors.text }]}>
+        <View style={[styles.ramp, { backgroundColor: colors[rampColors.background] }]}>
+          <Text style={[styles.body, { color: colors[rampColors.text] }]}>
             {s.rampText[rampKey(ramp)](Math.round(ramp.this_week_load), Math.round(ramp.max_allowed_load))}
           </Text>
         </View>
@@ -144,11 +147,11 @@ export function SessionCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   cell: { flexGrow: 1, flexBasis: "45%" },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.body, color: colors.muted },
   ramp: { borderRadius: radius.sm, padding: space.md },
-});
+}));

@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-na
 
 import { useI18n } from "../i18n";
 import { errorMessage } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { Button, ErrorBanner } from "./ui";
 
 /** Emergencies and injuries go on after a doctor's check, the others once they are sorted. */
@@ -29,6 +29,7 @@ export function RedFlagBar({
   release: () => Promise<void>;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,7 +83,7 @@ export function RedFlagBar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   bar: { gap: space.sm },
   text: { fontSize: font.body, color: colors.text },
-});
+}));

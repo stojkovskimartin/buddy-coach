@@ -1,12 +1,12 @@
 import type { Goal, GoalIn } from "@buddy/api-client";
 import { GOAL_LIMITS, editableNumber, goalDateBounds, isoDate, parseAmount } from "@buddy/shared";
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, space } from "../theme";
-import { Button, Card, Choices, ErrorBanner, Field } from "./ui";
+import { TOUCH_TARGET, font, space, themed } from "../theme";
+import { Button, Card, Choices, ErrorBanner, Field, Switch } from "./ui";
 
 type GoalType = GoalIn["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
@@ -45,6 +45,7 @@ export function GoalForm({
   guided?: ReactNode;
   onCreated: (goal: Goal) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const f = t.goalForm;
@@ -194,7 +195,6 @@ export function GoalForm({
             importantForAccessibility="no"
             value={main}
             onValueChange={setMakeMain}
-            trackColor={{ true: colors.primary, false: colors.border }}
           />
         </Pressable>
       )}
@@ -206,9 +206,9 @@ export function GoalForm({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH_TARGET },
   rowLabel: { flex: 1, fontSize: font.body, color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));

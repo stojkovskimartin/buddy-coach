@@ -13,7 +13,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { useI18n } from "../i18n";
 import { useAnnounced } from "../lib/a11y";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { MealChoice } from "./MealChoice";
 import { Button, ErrorBanner, Field } from "./ui";
 
@@ -29,6 +29,7 @@ export function EditEntry({
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale, num } = useI18n();
   const [meal, setMeal] = useState(entry.meal);
@@ -114,8 +115,8 @@ export function EditEntry({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   form: { gap: space.md, paddingVertical: space.sm },
   name: { fontSize: font.body, fontWeight: "700", color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));

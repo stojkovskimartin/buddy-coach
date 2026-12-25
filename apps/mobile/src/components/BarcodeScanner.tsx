@@ -4,7 +4,7 @@ import { Linking, Modal, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useI18n } from "../i18n";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { Button } from "./ui";
 
 /** Food packaging barcodes. */
@@ -21,6 +21,7 @@ export function BarcodeScanner({
   onScanned: (code: string) => void;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   const [permission, requestPermission] = useCameraPermissions();
   const { t } = useI18n();
   const done = useRef(false); // the camera reports the same code many times a second
@@ -70,10 +71,10 @@ export function BarcodeScanner({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   screen: { flex: 1, padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
   camera: { flex: 1, borderRadius: 12, overflow: "hidden" },
   ask: { flex: 1, justifyContent: "center", gap: space.lg },
   body: { fontSize: font.body, color: colors.text },
-});
+}));

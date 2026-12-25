@@ -2,7 +2,7 @@ import { DAILY_MOVEMENTS, type DailyMovement } from "@buddy/shared";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 
 /** An ordinary day outside training: four answers under each other, each with its example, and
  * "not answered yet" where an answer can be taken back (`withNone`). */
@@ -17,6 +17,7 @@ export function MovementChoices({
   withNone?: boolean;
   onChange: (value: DailyMovement | null) => void;
 }) {
+  const styles = useStyles();
   const { s } = useI18n();
   const options: { value: DailyMovement | null; label: string; example?: string }[] = [
     ...(withNone ? [{ value: null, label: s.start.notAnswered }] : []),
@@ -49,7 +50,7 @@ export function MovementChoices({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   list: { gap: space.sm },
   question: { fontSize: font.small, fontWeight: "600", color: colors.text },
   option: {
@@ -59,11 +60,11 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
   on: { backgroundColor: colors.primary, borderColor: colors.primary },
   label: { fontSize: font.body, fontWeight: "600", color: colors.text },
   example: { fontSize: font.small, color: colors.muted },
   textOn: { color: colors.primaryText },
-});
+}));

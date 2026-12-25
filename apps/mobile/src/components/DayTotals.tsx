@@ -3,11 +3,12 @@ import { MACROS, aboveTarget, formatNumber } from "@buddy/shared";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { colors, font, radius, space } from "../theme";
+import { font, radius, space, themed } from "../theme";
 
 /** Calories and macros eaten on a day against the targets, each with a small bar. Above a target
  * nothing changes its colour: the numbers and one neutral line say it (docs/science.md). */
 export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"]; targets: NutritionTargets | null }) {
+  const styles = useStyles();
   const { locale, t, s } = useI18n();
   const amount = (n: number) => formatNumber(Math.round(n), locale);
   const rows = [
@@ -40,7 +41,7 @@ export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"]; target
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   totals: { gap: space.sm },
   total: { gap: space.xs },
   row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm },
@@ -48,4 +49,4 @@ const styles = StyleSheet.create({
   muted: { fontSize: font.small, color: colors.muted },
   bar: { height: 6, borderRadius: radius.pill, backgroundColor: colors.border, overflow: "hidden" },
   fill: { height: 6, backgroundColor: colors.primary },
-});
+}));

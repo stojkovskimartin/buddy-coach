@@ -1,14 +1,14 @@
 import { formatDateTime, type SharedText } from "@buddy/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, Switch, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 
 import { HealthSync, phoneHealthSource, type SyncOutcome, type SyncState } from "../health/sync";
 import type { Availability, HealthSource } from "../health/types";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, space } from "../theme";
-import { Button, Card, ErrorBanner } from "./ui";
+import { TOUCH_TARGET, font, space, themed } from "../theme";
+import { Button, Card, ErrorBanner, Switch } from "./ui";
 
 const STORE_NAME = { apple_health: "Apple Health", health_connect: "Health Connect" } as const;
 
@@ -42,6 +42,7 @@ export function HealthSyncCard({
   state?: SyncState;
   onSynced?: () => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { locale, t, s } = useI18n();
   // Built once: a new source on every render would restart the sync effect in a loop.
@@ -251,10 +252,10 @@ export function HealthSyncCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   small: { fontSize: font.small, color: colors.muted, marginTop: space.xs },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH_TARGET },
   rowLabel: { flex: 1, fontSize: font.body, fontWeight: "600", color: colors.text },
-});
+}));

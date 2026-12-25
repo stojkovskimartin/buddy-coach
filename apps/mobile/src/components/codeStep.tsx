@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { Button, ErrorBanner, Field } from "./ui";
 
 /** Same rule as the API: 10 to 128 characters. */
@@ -100,6 +100,7 @@ export function SecondFactor({
   onExpired: (message: string) => void;
   onBack: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const [lost, setLost] = useState(false);
   const [method, setMethod] = useState<MfaMethod>("totp");
@@ -189,6 +190,7 @@ function LostPhone({
   /** After starting: the step is used up, so leave it. */
   onDone: () => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [eligibleAt, setEligibleAt] = useState<string | null>(null);
@@ -239,9 +241,9 @@ function LostPhone({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   form: { padding: space.xl, gap: space.md },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.primary },
   subtitle: { fontSize: font.body, color: colors.muted, marginBottom: space.sm },
   body: { fontSize: font.body, color: colors.text },
-});
+}));

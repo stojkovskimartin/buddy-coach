@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { findConsent, recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, radius, space } from "../theme";
+import { font, radius, space, themed, useColors } from "../theme";
 import type { NewEntry } from "./AddFood";
 import { ConsentCard } from "./ConsentCard";
 import { MealChoice, type Meal } from "./MealChoice";
@@ -64,6 +64,8 @@ export function PhotoRecognition({
   onType: (row: number, name: string, query: string, grams: string) => void;
   onClose: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, num, locale } = useI18n();
   const r = t.recognition;
@@ -364,7 +366,7 @@ export function PhotoRecognition({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   panel: {
     gap: space.md,
     padding: space.md,
@@ -380,4 +382,4 @@ const styles = StyleSheet.create({
   waitText: { flexShrink: 1 },
   added: { color: colors.primary, fontWeight: "600" },
   row: { gap: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.border },
-});
+}));

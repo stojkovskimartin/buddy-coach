@@ -6,7 +6,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, space } from "../theme";
+import { TOUCH_TARGET, font, space, themed, useColors } from "../theme";
 import { Button, Card, ErrorBanner, Field } from "./ui";
 
 const CHART = { width: 320, height: 110 };
@@ -29,6 +29,8 @@ export function WeightCard({
   /** After a weight was saved or deleted. */
   onChanged?: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, num, locale } = useI18n();
   const kg = (value: number) => num(value, 1);
@@ -162,7 +164,7 @@ export function WeightCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
   weight: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   unit: { fontSize: font.body, fontWeight: "400" },
@@ -171,4 +173,4 @@ const styles = StyleSheet.create({
   entry: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   delete: { minHeight: TOUCH_TARGET, justifyContent: "center" },
   link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
-});
+}));
