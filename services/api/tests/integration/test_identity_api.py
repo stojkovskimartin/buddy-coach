@@ -211,7 +211,10 @@ async def test_reuse_after_grace_window_revokes_the_family(
     second = (
         await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
     ).json()
-    # Pretend the first token was rotated a minute ago (outside the grace window).
+    # The successor was used, so replaying the first token is real reuse (not a lost answer).
+    third = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": second["refresh_token"]})
+    ).json()
     async with app.state.db.engine.begin() as conn:
         await conn.execute(
             text(
@@ -225,9 +228,150 @@ async def test_reuse_after_grace_window_revokes_the_family(
     )
     assert reuse.status_code == 401
     after_reuse = await client.post(
-        "/api/v1/auth/refresh", json={"refresh_token": second["refresh_token"]}
+        "/api/v1/auth/refresh", json={"refresh_token": third["refresh_token"]}
     )
     assert after_reuse.status_code == 401
+
+
+async def test_lost_refresh_answer_recovers_once_and_supersedes_unused_successor(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    lost = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '60 seconds' "
+                "WHERE revoked_reason = 'rotated'"
+            )
+        )
+
+    recovered = await client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]}
+    )
+    assert recovered.status_code == 200
+    third = recovered.json()
+
+    # Wait past the 10-second recovery grace window: a second replay of T1 revokes everything.
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '60 seconds' "
+                "WHERE revoked_reason = 'superseded'"
+            )
+        )
+    second_retry = await client.post(
+        "/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]}
+    )
+    assert second_retry.status_code == 401
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": third["refresh_token"]})
+    ).status_code == 401
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": lost["refresh_token"]})
+    ).status_code == 401
+
+
+async def test_using_superseded_successor_revokes_the_family(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    lost = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '60 seconds' "
+                "WHERE revoked_reason = 'rotated'"
+            )
+        )
+    recovered = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+
+    theft = await client.post("/api/v1/auth/refresh", json={"refresh_token": lost["refresh_token"]})
+    assert theft.status_code == 401
+    assert (
+        await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": recovered["refresh_token"]}
+        )
+    ).status_code == 401
+
+
+async def test_lost_refresh_recovery_is_refused_after_recovery_window(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    lost = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '49 hours' "
+                "WHERE revoked_reason = 'rotated'"
+            )
+        )
+
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).status_code == 401
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": lost["refresh_token"]})
+    ).status_code == 401
+
+
+async def test_logout_on_rotated_token_revokes_unused_successor(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    lost = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '60 seconds' "
+                "WHERE revoked_reason = 'rotated'"
+            )
+        )
+
+    logout = await client.post(
+        "/api/v1/auth/logout", json={"refresh_token": first["refresh_token"]}
+    )
+    assert logout.status_code == 204
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": lost["refresh_token"]})
+    ).status_code == 401
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).status_code == 401
+
+
+async def test_grace_and_recovery_cannot_resurrect_a_logged_out_or_reset_successor(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    lost = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    # Password reset / logout revokes T2 right after T1 rotated.
+    assert (
+        await client.post("/api/v1/auth/logout", json={"refresh_token": lost["refresh_token"]})
+    ).status_code == 204
+
+    # Even inside the 10-second grace window, T1 must not issue a new session.
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).status_code == 401
 
 
 async def test_logout_revokes_refresh_token(client: httpx.AsyncClient) -> None:

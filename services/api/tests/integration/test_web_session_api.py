@@ -137,6 +137,7 @@ async def test_refresh_with_a_reused_cookie_is_401_and_clears_it(
     await register_and_login(client)
     old = _cookie(await _web_login(client))
     assert (await client.post(REFRESH, headers=WEB)).status_code == 200
+    assert (await client.post(REFRESH, headers=WEB)).status_code == 200
     async with app.state.db.engine.begin() as conn:
         await conn.execute(
             text(
@@ -212,6 +213,7 @@ async def test_reusing_an_old_cookie_after_the_grace_window_ends_every_session(
 ) -> None:
     await register_and_login(client)
     old = _cookie(await _web_login(client))
+    assert (await client.post(REFRESH, headers=WEB)).status_code == 200
     current = _cookie(await client.post(REFRESH, headers=WEB))
     async with app.state.db.engine.begin() as conn:
         await conn.execute(
@@ -223,6 +225,32 @@ async def test_reusing_an_old_cookie_after_the_grace_window_ends_every_session(
 
     assert (await _refresh_with(client, old)).status_code == 401
     assert (await _refresh_with(client, current)).status_code == 401
+
+
+async def test_parallel_recovery_from_two_tabs_past_grace_succeeds_for_both(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    await register_and_login(client)
+    old = _cookie(await _web_login(client))
+    lost = _cookie(await client.post(REFRESH, headers=WEB))
+    client.cookies.clear()
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now() - interval '60 seconds' "
+                "WHERE revoked_reason = 'rotated'"
+            )
+        )
+    headers = {**WEB, "Cookie": f"{SESSION_COOKIE}={old}"}
+
+    first, second = await asyncio.gather(
+        client.post(REFRESH, headers=headers), client.post(REFRESH, headers=headers)
+    )
+
+    assert first.status_code == second.status_code == 200
+    for response in (first, second):
+        assert (await _refresh_with(client, _cookie(response))).status_code == 200
+    assert (await _refresh_with(client, lost)).status_code == 401
 
 
 @pytest.mark.parametrize("origin", [None, "https://evil.example", "null"])

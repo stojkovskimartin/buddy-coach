@@ -56,6 +56,7 @@ from buddy_coach.identity.domain import (
     MFA_MAX_ATTEMPTS,
     MFA_RECOVERY_WAIT,
     MFA_RESET_GRACE,
+    REFRESH_RECOVERY_WINDOW,
     UNCONFIRMED_BACKUP_TTL,
     CodePurpose,
     MfaMethod,
@@ -679,46 +680,92 @@ class IdentityService:
         return pair
 
     async def refresh(self, refresh_token: str) -> TokenPair:
-        """Rotate a refresh token. Reusing a revoked token revokes the whole family."""
+        """Rotate a refresh token. A rotated token whose answer was lost may be used once more
+        within ``REFRESH_RECOVERY_WINDOW`` while all of its successors are still unused (ADR-0031).
+        Any other reuse revokes the whole family."""
         claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
         now = clock.utcnow()
         if stored is None or stored.user_id != claims.subject:
             raise AuthenticationError("Refresh token is not recognised.")
-        in_grace = (
-            stored.revoked_reason == "rotated"
-            and stored.revoked_at is not None
-            and now - stored.revoked_at <= REFRESH_REUSE_GRACE
-        )
-        if stored.revoked_at is not None and not in_grace:
-            # A revoked token being used again later means it was probably stolen.
-            await self._repo.revoke_all_for_user(stored.user_id, now)
-            await self._session.commit()
-            logger.warning("refresh_token_reuse", extra={"user_id": str(stored.user_id)})
-            raise AuthenticationError("Refresh token has been revoked.")
-        if stored.expires_at <= now:
-            raise AuthenticationError("Refresh token has expired.")
-        user = await self._repo.get_user(stored.user_id)
-        if user is None or not user.is_active:
-            raise AuthenticationError("Account is not active.")
         if stored.revoked_at is None:
+            if stored.expires_at <= now:
+                raise AuthenticationError("Refresh token has expired.")
+            user = await self._repo.get_user(stored.user_id)
+            if user is None or not user.is_active:
+                raise AuthenticationError("Account is not active.")
             stored.revoked_at = now
             stored.revoked_reason = "rotated"
-        pair = await self._issue_pair(user.id)
+            pair = await self._issue_pair(user.id, parent_id=stored.id)
+            await self._session.commit()
+            return pair
+        if stored.revoked_reason == "rotated":
+            children = await self._repo.get_refresh_token_children(stored.id)
+            all_active = bool(children) and all(c.revoked_at is None for c in children)
+            since_rotated = now - stored.revoked_at
+            in_grace = since_rotated <= REFRESH_REUSE_GRACE and all_active
+            can_recover = not in_grace and since_rotated <= REFRESH_RECOVERY_WINDOW and all_active
+            superseded = [c for c in children if c.revoked_reason == "superseded"]
+            active = [c for c in children if c.revoked_at is None]
+            in_recovery_grace = (
+                not in_grace
+                and not can_recover
+                and bool(superseded)
+                and bool(active)
+                and len(superseded) + len(active) == len(children)
+                and all(
+                    c.revoked_at is not None and now - c.revoked_at <= REFRESH_REUSE_GRACE
+                    for c in superseded
+                )
+            )
+            if in_grace or can_recover or in_recovery_grace:
+                if stored.expires_at <= now:
+                    raise AuthenticationError("Refresh token has expired.")
+                user = await self._repo.get_user(stored.user_id)
+                if user is None or not user.is_active:
+                    raise AuthenticationError("Account is not active.")
+                if can_recover:
+                    for child in children:
+                        child.revoked_at = now
+                        child.revoked_reason = "superseded"
+                    logger.info("refresh_token_recovered", extra={"user_id": str(stored.user_id)})
+                pair = await self._issue_pair(user.id, parent_id=stored.id)
+                await self._session.commit()
+                return pair
+        # Release parent and child row locks before locking all active rows of the user, so this
+        # cannot deadlock with concurrent resets, 2FA changes or other reuse checks.
+        user_id = stored.user_id
+        await self._session.rollback()
+        await self._repo.revoke_all_for_user(user_id, now)
         await self._session.commit()
-        return pair
+        logger.warning("refresh_token_reuse", extra={"user_id": str(user_id)})
+        raise AuthenticationError("Refresh token has been revoked.")
 
     async def logout(self, refresh_token: str) -> None:
-        """Revoke a refresh token. Unknown or already revoked tokens are ignored."""
+        """Revoke a refresh token (and any unused successor left behind by a lost refresh
+        answer). Unknown or already revoked tokens without active children are ignored."""
         try:
             claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
         except AuthenticationError:
             return
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
-        if stored is not None and stored.revoked_at is None:
-            stored.revoked_at = clock.utcnow()
+        if stored is None:
+            return
+        now = clock.utcnow()
+        if stored.revoked_at is None:
+            stored.revoked_at = now
             stored.revoked_reason = "logout"
             await self._session.commit()
+        elif stored.revoked_reason == "rotated":
+            children = await self._repo.get_refresh_token_children(stored.id)
+            changed = False
+            for child in children:
+                if child.revoked_at is None:
+                    child.revoked_at = now
+                    child.revoked_reason = "logout"
+                    changed = True
+            if changed:
+                await self._session.commit()
 
     async def authenticate_access_token(self, token: str) -> CurrentUser:
         """Resolve an access token to the current user."""
@@ -1164,11 +1211,13 @@ class IdentityService:
             raise RuntimeError(msg)
         self._outbox.send(message)
 
-    async def _issue_pair(self, user_id: uuid.UUID) -> TokenPair:
+    async def _issue_pair(
+        self, user_id: uuid.UUID, *, parent_id: uuid.UUID | None = None
+    ) -> TokenPair:
         access, _ = create_token(user_id, TokenType.ACCESS, self._settings)
         refresh, refresh_claims = create_token(user_id, TokenType.REFRESH, self._settings)
         await self._repo.add_refresh_token(
-            user_id, sha256_hex(refresh_claims.jti), refresh_claims.expires_at
+            user_id, sha256_hex(refresh_claims.jti), refresh_claims.expires_at, parent_id=parent_id
         )
         return TokenPair(
             access_token=access,
