@@ -43,6 +43,7 @@ from buddy_coach.integrations.domain import (
     Provider,
     ProviderError,
     ReconnectRequiredError,
+    RecoveryFailedError,
     RecoveryNotAllowedError,
     SyncCounts,
     SyncOutcome,
@@ -266,7 +267,8 @@ class IntegrationsService:
         kinds = _chosen(connection)
         if not connection.recovery_granted:
             kinds = [k for k in kinds if k is not DataKind.RECOVERY]
-        recovery_refused = False
+        others = any(k is not DataKind.RECOVERY for k in kinds)
+        recovery_refused = recovery_failed = False
         try:
             if connection.access_expires_at - now < REFRESH_MARGIN:
                 refresh_token = self._decrypt(connection.refresh_token)
@@ -292,10 +294,19 @@ class IntegrationsService:
                 client, user_id, access_token, now, cursor, kinds
             )
             if DataKind.RECOVERY in kinds:
+                # What came in is done, whatever happens to the sleep: reading it again would
+                # bring back weigh-ins deleted in the app.
+                if others and (connection := await self._claimed(user_id, provider, claimed)):
+                    connection.cursor = new_cursor
+                await self._session.commit()
                 try:
                     pulled = await client.pull_recovery(access_token, now)
                 except RecoveryNotAllowedError:  # the rest came in; the hub asks to sign in again
                     recovery_refused = True
+                except ProviderError:
+                    if not others:
+                        raise
+                    recovery_failed = True
                 else:
                     result = await self._import_nights(user_id, provider, claimed, pulled, result)
         except ReconnectRequiredError:
@@ -313,12 +324,22 @@ class IntegrationsService:
             await self._session.commit()
             raise
         if connection := await self._claimed(user_id, provider, claimed):
-            connection.cursor = new_cursor
+            if DataKind.RECOVERY not in kinds:  # else saved before the sleep
+                connection.cursor = new_cursor
             if recovery_refused:
                 connection.recovery_granted = False
-            await self._run(connection, now, trigger, SyncOutcome.OK, counts=result)
+            outcome = SyncOutcome.FAILED if recovery_failed else SyncOutcome.OK
+            await self._run(
+                connection,
+                now,
+                trigger,
+                outcome,
+                counts=result,
+                error_code=RecoveryFailedError.code if recovery_failed else None,
+            )
         await self._session.commit()
-        return SyncOut(synced=True, last_sync_at=now, **result.as_dict())
+        missing = [DataKind.RECOVERY] if recovery_failed else []
+        return SyncOut(synced=True, last_sync_at=now, missing=missing, **result.as_dict())
 
     async def set_imports(
         self, user_id: uuid.UUID, provider: Provider, imports: Sequence[DataKind]

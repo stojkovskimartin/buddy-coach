@@ -147,8 +147,16 @@ class WhoopClient:
             "end": now.isoformat().replace("+00:00", "Z"),
             "limit": PAGE_SIZE,
         }
-        sleeps = await self._records(SLEEP_URL, dict(params), access_token, recovery=True)
-        recoveries = await self._records(RECOVERY_URL, dict(params), access_token, recovery=True)
+        try:
+            sleeps = await self._records(SLEEP_URL, dict(params), access_token, recovery=True)
+            recoveries = await self._records(
+                RECOVERY_URL, dict(params), access_token, recovery=True
+            )
+        except ReconnectRequiredError as exc:
+            # WHOOP does not document whether a missing scope is a 401 or a 403 (unverified). A
+            # token that still reads workouts is good: only sleep is not allowed.
+            await self._get(WORKOUTS_URL, {"limit": 1}, access_token)
+            raise RecoveryNotAllowedError("WHOOP does not give sleep and recovery.") from exc
         scores = {
             str(r.get("sleep_id")): r["score"]
             for r in recoveries

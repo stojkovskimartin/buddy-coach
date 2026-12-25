@@ -285,6 +285,7 @@ async def test_sync_waits_ten_minutes_then_continues_from_the_cursor_with_a_fres
         "created": 0,
         "updated": 0,
         "skipped": 0,
+        "missing": [],
     }
 
     clock.now += timedelta(hours=3)  # the access token has expired
