@@ -150,7 +150,6 @@ export function FoodScreen({
       ]);
       if (id !== request.current) return;
       stale.current = false;
-      once.seen(d.entries);
       loaded.set();
       setOutdated(false);
       setDay(d);
@@ -167,7 +166,7 @@ export function FoodScreen({
       setError(errorMessage(e));
       setPending(null); // a quick action must not fire later, on a day the athlete did not ask for
     }
-  }, [api, picked, loaded, once]);
+  }, [api, picked, loaded]);
 
   // After something was saved: the day shown by then, which may be another than the one saved on.
   const latest = useRef(load);
@@ -311,9 +310,7 @@ export function FoodScreen({
       const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
       // The same button is another wish on another day.
       const target = day ?? knownToday.current;
-      const added = await once.send({ ...request, target }, { ...foods[0]!, day: target }, (id) =>
-        api.copyMeal({ ...request, id }),
-      );
+      const added = await once({ ...request, target }, (id) => api.copyMeal({ ...request, id }));
       goToDone.current = !isTyping();
       setDone({ count: added.length, day: added[0]!.day });
       offerUndo(added.map((e) => e.id));
@@ -382,7 +379,7 @@ export function FoodScreen({
     try {
       const day = photoDay ?? (!picked && stale.current ? (await api.getMealDay()).day : current);
       const request = { ...entry, day };
-      const logged = await once.send(request, request, (id) => api.logMeal({ ...request, id }));
+      const logged = await once(request, (id) => api.logMeal({ ...request, id }));
       loggedOn.current = day;
       return logged;
     } catch (e) {

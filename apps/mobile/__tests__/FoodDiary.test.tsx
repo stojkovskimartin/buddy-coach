@@ -1,4 +1,4 @@
-import { ApiError, NetworkError, type MealCopyIn, type MealDay, type MealEntry, type NutritionTargets } from "@buddy/api-client";
+import { ApiError, NetworkError, type MealCopyIn, type MealDay, type MealEntry, type MealEntryIn, type NutritionTargets } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
 import { AccessibilityInfo, Alert, BackHandler, Platform, ScrollView, TextInput } from "react-native";
@@ -473,6 +473,25 @@ describe("Food diary: copying a meal", () => {
 });
 
 describe("Food diary: adding food", () => {
+  it("has one entry when a food is tried again after a lost answer, also with the diary loaded in between", async () => {
+    const stored = new Map<string, MealEntry>(); // by the request's id, like the server
+    const logMeal = jest.fn(async (e: MealEntryIn): Promise<MealEntry> => {
+      const lost = stored.size === 0;
+      if (!stored.has(e.id!)) stored.set(e.id!, meal(e.name, { id: `stored-${stored.size}`, meal: e.meal, grams: e.grams }));
+      if (lost) throw new NetworkError(null);
+      return stored.get(e.id!)!;
+    });
+    const getMealDay = jest.fn(async (): Promise<MealDay> => ({ day: TODAY, entries: [...stored.values()], totals: ZERO }));
+    await openFood(fakeApi({ logMeal, getMealDay, recentFoods: jest.fn().mockResolvedValue([meal("Coffee")]) }));
+    await press(/^Add Coffee/);
+    await screen.findByRole("button", { name: "Edit Coffee" }); // stored, and loaded again
+    expect(await screen.findByRole("alert")).toHaveTextContent(/try again/);
+    await press(/^Add Coffee/);
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(logMeal).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole("button", { name: "Edit Coffee" })).toHaveLength(1);
+  });
+
   it("sends a food again under its id after a lost answer", async () => {
     const logMeal = jest.fn().mockRejectedValueOnce(new NetworkError(null)).mockResolvedValue(SKYR);
     await openFood(fakeApi({ recentFoods: jest.fn().mockResolvedValue([SKYR]), logMeal }));

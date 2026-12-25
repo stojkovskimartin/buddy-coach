@@ -2952,7 +2952,7 @@ describe("web app", () => {
         expect(await screen.findByRole("button", { name: "Edit Skyr" })).toBeInTheDocument();
       });
 
-      it("is a new wish once the diary has shown the food, and on another day", async () => {
+      it("is a new wish when the same meal is copied to another today", async () => {
         let today = "2026-11-19";
         const { api, stored } = diary([RICE], { getMealDay: vi.fn() });
         vi.mocked(api.getMealDay).mockImplementation(async (day) => ({
@@ -3003,21 +3003,23 @@ describe("web app", () => {
       });
     });
 
-    it("adds a food a second time when the diary has shown the first one after a lost answer", async () => {
-      const stored: MealEntry[] = [];
+    it("has one entry when a food is tried again after a lost answer, also with the diary loaded in between", async () => {
+      const stored = new Map<string, MealEntry>(); // by the request's id, like the server
       const logMeal = vi.fn(async (e: MealEntryIn): Promise<MealEntry> => {
-        stored.push(mealOf(e.name, { id: `stored-${stored.length}`, meal: e.meal, grams: e.grams }));
-        if (stored.length === 1) throw new NetworkError(null);
-        return stored.at(-1)!;
+        const lost = stored.size === 0;
+        if (!stored.has(e.id!)) stored.set(e.id!, mealOf(e.name, { id: `stored-${stored.size}`, meal: e.meal, grams: e.grams }));
+        if (lost) throw new NetworkError(null);
+        return stored.get(e.id!)!;
       });
-      const getMealDay = vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries: [...stored], totals: ZERO }));
+      const getMealDay = vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries: [...stored.values()], totals: ZERO }));
       renderAt("/food", fakeApi({ logMeal, getMealDay, recentFoods: vi.fn(async () => [mealOf("Coffee")]) }), true);
       await userEvent.click(await screen.findByRole("button", { name: /^Add Coffee/ }));
-      await screen.findByRole("button", { name: "Edit Coffee" });
+      await screen.findByRole("button", { name: "Edit Coffee" }); // stored, and loaded again
+      expect(await screen.findByRole("alert")).toHaveTextContent(/try again/);
       await userEvent.click(await screen.findByRole("button", { name: /^Add Coffee/ }));
       expect(await screen.findByText("1 food added.")).toBeInTheDocument();
-      const ids = logMeal.mock.calls.map(([e]) => e.id);
-      expect(ids[1]).not.toBe(ids[0]);
+      expect(logMeal).toHaveBeenCalledTimes(2);
+      expect(screen.getAllByRole("button", { name: "Edit Coffee" })).toHaveLength(1);
     });
 
     it("sends a single food again under its id after a lost answer, and a changed one as a new one", async () => {

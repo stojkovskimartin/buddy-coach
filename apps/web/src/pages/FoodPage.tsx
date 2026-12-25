@@ -142,7 +142,6 @@ export function FoodPage() {
       ]);
       if (id !== request.current) return;
       stale.current = false;
-      once.seen(d.entries);
       setDay(d);
       setTargets(t);
       setRecent(r);
@@ -155,7 +154,7 @@ export function FoodPage() {
     } catch (e) {
       if (id === request.current) setError(failure(e));
     }
-  }, [api, picked, once]);
+  }, [api, picked]);
 
   // After something was saved: the day shown by then, which may be another than the one saved on.
   const latest = useRef(load);
@@ -252,9 +251,7 @@ export function FoodPage() {
       const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
       // The same button is another wish on another day.
       const target = day ?? knownToday.current;
-      const added = await once.send({ ...request, target }, { ...foods[0]!, day: target }, (id) =>
-        api.copyMeal({ ...request, id }),
-      );
+      const added = await once({ ...request, target }, (id) => api.copyMeal({ ...request, id }));
       loggedOn.current = added[0]!.day;
       keepFocus(title.current, item); // what was done is said below it, and the offer goes
       sayAdded(added.length, setDone);
@@ -314,7 +311,7 @@ export function FoodPage() {
       // the photo's day.
       const day = photoDay || (!picked && stale.current ? (await api.getMealDay()).day : current);
       const request = day ? { ...entry, day } : entry;
-      const logged = await once.send(request, request, (id) => api.logMeal({ ...request, id }));
+      const logged = await once(request, (id) => api.logMeal({ ...request, id }));
       loggedOn.current = day;
       return logged;
     } catch (e) {

@@ -44,46 +44,28 @@ export function sameAsBefore<Entry extends { meal: string }>(
   return shown.some((e) => e.meal === meal) ? [] : copyable(before, meal);
 }
 
-/** A food a request adds; `day` is missing while the server decides it. */
-type AddedFood = { meal: string; name: string; grams: number; day?: string | null | undefined };
-
 /** How long a request that failed can be meant again; the same one later is a new wish. */
 export const SAME_REQUEST_MS = 2 * 60_000;
 
 /**
  * Sends requests to add food under an id (`newId` makes one). The server may have stored the food
- * although the answer was lost, so a request that failed keeps its id when it is sent again soon,
- * and nothing is added twice. It is a new request, with a new id, after `SAME_REQUEST_MS` or once
- * the diary has shown the food (`seen`): whoever adds it then wants it twice.
+ * although the answer was lost, so a request that failed keeps its id when it is sent again within
+ * `SAME_REQUEST_MS`, and nothing is added twice. `request` tells one wish from another.
  */
 export function addingOnce(newId: () => string, now: () => number = Date.now) {
-  const failed = new Map<string, { id: string; at: number; food: AddedFood }>();
-  const known = new Set<string>(); // entries the diary has shown
-  return {
-    /** `request` tells one wish from another; `food` is (the first of) what it adds. */
-    async send<T>(request: object, food: AddedFood, action: (id: string) => Promise<T>): Promise<T> {
-      const key = JSON.stringify(request);
-      const before = failed.get(key);
-      const id = before && now() - before.at < SAME_REQUEST_MS ? before.id : newId();
-      try {
-        const answer = await action(id);
-        failed.delete(key);
-        return answer;
-      } catch (e) {
-        failed.set(key, { id, at: now(), food });
-        throw e;
-      }
-    },
-    /** The entries of a day just loaded: a food among them for the first time needs no second try. */
-    seen(entries: readonly (AddedFood & { id: string })[]): void {
-      const fresh = entries.filter((e) => !known.has(e.id));
-      for (const [key, { food }] of failed) {
-        const stored = (e: AddedFood) =>
-          e.meal === food.meal && e.name === food.name && e.grams === food.grams && (!food.day || e.day === food.day);
-        if (fresh.some(stored)) failed.delete(key);
-      }
-      for (const e of fresh) known.add(e.id);
-    },
+  const failed = new Map<string, { id: string; at: number }>();
+  return async <T>(request: object, send: (id: string) => Promise<T>): Promise<T> => {
+    const key = JSON.stringify(request);
+    const before = failed.get(key);
+    const id = before && now() - before.at < SAME_REQUEST_MS ? before.id : newId();
+    try {
+      const answer = await send(id);
+      failed.delete(key);
+      return answer;
+    } catch (e) {
+      failed.set(key, { id, at: now() });
+      throw e;
+    }
   };
 }
 

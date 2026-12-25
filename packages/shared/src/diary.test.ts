@@ -150,10 +150,9 @@ describe("requests that add food", () => {
     const sent: string[] = [];
     return {
       clock,
-      once,
       sent,
       send: (food: typeof RICE, works = true) =>
-        once.send(food, food, async (id) => {
+        once(food, async (id) => {
           sent.push(id);
           if (!works) throw new Error("lost");
         }).catch(() => undefined),
@@ -184,17 +183,6 @@ describe("requests that add food", () => {
     clock.now = SAME_REQUEST_MS - 1;
     await send(RICE, false);
     clock.now += SAME_REQUEST_MS;
-    await send(RICE);
-    expect(sent).toEqual(["id-1", "id-1", "id-2"]);
-  });
-
-  it("is a new request once the diary has shown the food, not for one that was there before", async () => {
-    const { once, sent, send } = requests();
-    once.seen([{ ...RICE, id: "old" }]);
-    await send(RICE, false);
-    once.seen([{ ...RICE, id: "old" }, { ...RICE, id: "other", grams: 150 }]);
-    await send(RICE, false);
-    once.seen([{ ...RICE, id: "old" }, { ...RICE, id: "stored" }]);
     await send(RICE);
     expect(sent).toEqual(["id-1", "id-1", "id-2"]);
   });

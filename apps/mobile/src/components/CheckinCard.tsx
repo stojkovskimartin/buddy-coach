@@ -1,6 +1,6 @@
 import type { Checkin, CheckinIn, Readiness } from "@buddy/api-client";
 import { SCALE_VALUES, dayMark, formatDate, localToday, type CheckinScale } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
 import {
   AccessibilityInfo,
   Platform,
