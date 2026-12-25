@@ -31,6 +31,7 @@ import {
   type RecoveryNight,
   type IntegrationProvider,
   type MailLocale,
+  type MealCopyIn,
   type MealDay,
   type MealEntry,
   type MealEntryEdit,
@@ -122,6 +123,9 @@ export interface CoachApi {
   deviceValues(day?: string): Promise<DeviceValues>;
   getMealDay(day?: string): Promise<MealDay>;
   logMeal(entry: MealEntryIn): Promise<MealEntry>;
+  getMealDayBefore(day: string): Promise<MealDay>;
+  copyMeal(copy: MealCopyIn): Promise<MealEntry[]>;
+  deleteMeals(ids: string[]): Promise<void>;
   editMeal(id: string, changes: MealEntryEdit): Promise<MealEntry>;
   recentFoods(): Promise<MealEntry[]>;
   deleteMeal(id: string): Promise<void>;

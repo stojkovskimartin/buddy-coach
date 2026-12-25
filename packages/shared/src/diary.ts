@@ -8,6 +8,9 @@ import { daysBefore } from "./progress";
 /** How far back food can be added (the server's rule). */
 export const FOOD_DAYS_BACK = 365;
 
+/** Foods copied with one request (the server's rule). */
+export const MAX_COPIED = 50;
+
 /** Estimated portions are not exact enough to speak of less. */
 const CLEARLY_ABOVE = 1.05;
 
@@ -24,6 +27,46 @@ export function diaryDay(picked: string, today: string | null) {
   const oldest = today && daysBefore(today, FOOD_DAYS_BACK);
   const canAdd = isToday || (today !== null && oldest !== null && picked >= oldest && picked < today);
   return { current: picked || today || "", oldest, isToday, canAdd };
+}
+
+/** The foods of a meal when they can be copied to another day, else none. */
+export function copyable<Entry extends { meal: string }>(entries: readonly Entry[], meal: string): Entry[] {
+  const foods = entries.filter((e) => e.meal === meal);
+  return foods.length <= MAX_COPIED ? foods : [];
+}
+
+/** What "same as yesterday" adds to a meal: that of the day before, offered for an empty meal only. */
+export function sameAsBefore<Entry extends { meal: string }>(
+  shown: readonly Entry[],
+  before: readonly Entry[],
+  meal: string,
+): Entry[] {
+  return shown.some((e) => e.meal === meal) ? [] : copyable(before, meal);
+}
+
+/** How long a request that failed can be meant again; the same one later is a new wish. */
+export const SAME_REQUEST_MS = 2 * 60_000;
+
+/**
+ * Sends requests to add food under an id (`newId` makes one). The server may have stored the food
+ * although the answer was lost, so a request that failed keeps its id when it is sent again within
+ * `SAME_REQUEST_MS`, and nothing is added twice. `request` tells one wish from another.
+ */
+export function addingOnce(newId: () => string, now: () => number = Date.now) {
+  const failed = new Map<string, { id: string; at: number }>();
+  return async <T>(request: object, send: (id: string) => Promise<T>): Promise<T> => {
+    const key = JSON.stringify(request);
+    const before = failed.get(key);
+    const id = before && now() - before.at < SAME_REQUEST_MS ? before.id : newId();
+    try {
+      const answer = await send(id);
+      failed.delete(key);
+      return answer;
+    } catch (e) {
+      failed.set(key, { id, at: now() });
+      throw e;
+    }
+  };
 }
 
 /** A food picked in the search: a product, or one of the built-in table (no barcode). */

@@ -10,8 +10,10 @@ from fastapi import APIRouter, Query, Response, status
 
 from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.meals.deps import MealServiceDep
+from buddy_coach.meals.domain import MAX_COPIED
 from buddy_coach.meals.schemas import (
     DailyTotalsOut,
+    MealCopyIn,
     MealDayOut,
     MealEntryEdit,
     MealEntryIn,
@@ -41,6 +43,32 @@ async def meal_day(
 ) -> MealDayOut:
     """One day of the diary (default: today in the athlete's time zone) with its totals."""
     return await service.day(current.id, day or await service.today(current.id))
+
+
+@router.post(
+    "/copies",
+    response_model=list[MealEntryOut],
+    status_code=status.HTTP_201_CREATED,
+    responses=_NOT_FOUND,
+)
+async def copy_meal(
+    body: MealCopyIn, current: CurrentUserDep, service: MealServiceDep
+) -> list[MealEntryOut]:
+    """Add foods of a meal to the same meal of another day, all or none, with the values stored
+    for them. Answers the new entries."""
+    return [MealEntryOut.model_validate(e) for e in await service.copy(current.id, body)]
+
+
+@router.delete("/entries", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_meals(
+    current: CurrentUserDep,
+    service: MealServiceDep,
+    ids: Annotated[list[uuid.UUID], Query(alias="id", min_length=1, max_length=MAX_COPIED)],
+) -> Response:
+    """Delete several diary entries together (undo a copied meal). Those already gone, or not
+    yours, are passed over, so it can be sent again."""
+    await service.delete_all(current.id, ids)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/entries/{entry_id}", response_model=MealEntryOut, responses=_NOT_FOUND)

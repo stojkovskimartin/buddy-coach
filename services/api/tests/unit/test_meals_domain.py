@@ -8,6 +8,7 @@ from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.meals.domain import (
     MAX_DAYS_BACK,
     MAX_RANGE_DAYS,
+    check_copy_target,
     check_day,
     check_plausible,
     scale,
@@ -52,3 +53,27 @@ def test_food_is_added_today_or_up_to_a_year_back() -> None:
         check_day(TODAY + timedelta(days=1), TODAY)
     with pytest.raises(ValidationFailedError, match="days back"):
         check_day(TODAY - timedelta(days=MAX_DAYS_BACK + 1), TODAY)
+
+
+@pytest.mark.parametrize(
+    ("present", "only_if_empty"),
+    [([], True), ([], False), (["coffee"], False), (["coffee", "oats"], False)],
+)
+def test_a_meal_is_copied_where_it_is_not_yet(present: list[str], only_if_empty: bool) -> None:
+    check_copy_target(["oats", "oats", "milk"], present, only_if_empty=only_if_empty)
+
+
+@pytest.mark.parametrize(
+    ("present", "only_if_empty", "reason"),
+    [
+        (["coffee"], True, "meal_not_empty"),
+        (["oats", "oats"], False, "foods_already_there"),
+        (["coffee", "oats", "oats"], False, "foods_already_there"),
+    ],
+)
+def test_a_meal_is_not_copied_where_it_already_is(
+    present: list[str], only_if_empty: bool, reason: str
+) -> None:
+    with pytest.raises(ValidationFailedError) as refused:
+        check_copy_target(["oats", "oats"], present, only_if_empty=only_if_empty)
+    assert refused.value.reason == reason

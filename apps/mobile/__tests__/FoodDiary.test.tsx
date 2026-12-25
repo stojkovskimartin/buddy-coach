@@ -1,4 +1,4 @@
-import { ApiError, NetworkError, type MealDay, type MealEntry, type NutritionTargets } from "@buddy/api-client";
+import { ApiError, NetworkError, type MealCopyIn, type MealDay, type MealEntry, type MealEntryIn, type NutritionTargets } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
 import { AccessibilityInfo, Alert, BackHandler, Platform, ScrollView, TextInput } from "react-native";
@@ -290,7 +290,222 @@ describe("Food diary: editing an entry", () => {
   });
 });
 
+describe("Food diary: copying a meal", () => {
+  const YESTERDAY = "2026-11-18";
+  const RICE = meal("Rice", { id: "y1", meal: "lunch", grams: 150, kcal: 195.4, day: YESTERDAY });
+  const TOFU = meal("Tofu", { id: "y2", meal: "lunch", grams: 120.5, kcal: 150.2, day: YESTERDAY });
+  const TEA = meal("Tea", { id: "b1", day: "2026-11-17" });
+  const same = "Same as yesterday: add 2 foods to lunch";
+  /** A diary that behaves like the server's: copies are stored and found again. */
+  function diary(entries: MealEntry[], overrides: Parameters<typeof fakeApi>[0] = {}) {
+    const stored = [...entries];
+    const dayOf = async (day: string) => ({ day, entries: stored.filter((e) => e.day === day), totals: ZERO });
+    return fakeApi({
+      getMealDay: jest.fn((day?: string) => dayOf(day ?? TODAY)),
+      getMealDayBefore: jest.fn((day: string) =>
+        dayOf(new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10)),
+      ),
+      copyMeal: jest.fn(async ({ id, entries: ids, day }: MealCopyIn) => {
+        const copies = ids.map((source) => ({
+          ...stored.find((e) => e.id === source)!, id: `${id}:${source}`, day: day ?? TODAY,
+        }));
+        for (const copy of copies) if (!stored.some((e) => e.id === copy.id)) stored.push(copy);
+        return copies;
+      }),
+      deleteMeals: jest.fn(async (ids: string[]) => {
+        for (const id of ids) stored.splice(stored.findIndex((e) => e.id === id), 1);
+      }),
+      ...overrides,
+    });
+  }
+
+  it("offers yesterday's meal for an empty one, adds it with one tap and takes it back, announced", async () => {
+    Platform.OS = "ios";
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    const api = await openFood(diary([RICE, TOFU, meal("Skyr", { id: "t1" })]));
+    const offer = await screen.findByRole("button", { name: same });
+    expect(screen.getByText("Rice 150 g · Tofu 120.5 g – 346 kcal")).toBeTruthy();
+    focus.mockClear(); // opening the tab moves it too
+    expect(screen.queryByRole("button", { name: /^Copy to today/ })).toBeNull();
+    const click = offer.props.onClick as (event: object) => void;
+    const event = { nativeEvent: {}, persist: () => undefined };
+    await act(async () => {
+      click(event);
+      click(event);
+    });
+    expect(api.copyMeal).toHaveBeenCalledTimes(1);
+    expect(api.copyMeal).toHaveBeenCalledWith({
+      id: expect.any(String), entries: ["y1", "y2"], day: TODAY, only_if_empty: true,
+    });
+    expect(await screen.findByRole("button", { name: "Edit Tofu" })).toBeTruthy();
+    expect(screen.getByText("2 foods added.")).toBeTruthy();
+    expect(announce).toHaveBeenLastCalledWith("2 foods added.");
+    expect(focus).toHaveBeenCalledTimes(1); // the heading: the offer is gone
+    expect(screen.queryByRole("button", { name: same })).toBeNull();
+
+    const { id } = api.copyMeal.mock.calls[0]![0] as MealCopyIn;
+    await press("Undo: remove the 2 foods just added");
+    expect(api.deleteMeals).toHaveBeenCalledWith([`${id}:y1`, `${id}:y2`]);
+    expect(await screen.findByRole("button", { name: same })).toBeTruthy();
+    expect(announce).toHaveBeenLastCalledWith("The 2 foods just added are removed.");
+    expect(screen.getByRole("button", { name: "Edit Skyr" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+  });
+
+  it("sends the same request again under the same id after a lost answer", async () => {
+    const api = diary([RICE, TOFU]);
+    api.copyMeal.mockRejectedValueOnce(new NetworkError(null));
+    await openFood(api);
+    await press(same);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be reached/);
+    await press(same);
+    expect(await screen.findByText("2 foods added.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.copyMeal.mock.calls[1]).toEqual(api.copyMeal.mock.calls[0]);
+  });
+
+  it("copies a meal of an earlier day to today, says to which day, and ends Undo on another day", async () => {
+    const api = await openFood(diary([RICE, TOFU, TEA]));
+    await screen.findByRole("button", { name: same });
+    await press("Previous day");
+    expect(await screen.findByRole("button", { name: "Same as the day before: add 1 food to breakfast" })).toBeTruthy();
+    await press("Copy to today: lunch");
+    expect(api.copyMeal).toHaveBeenCalledWith({ id: expect.any(String), entries: ["y1", "y2"] });
+    expect(await screen.findByText("2 foods added on 19 Nov 2026.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Undo/ })).toBeTruthy();
+    await press("Next day");
+    expect(await screen.findByRole("button", { name: "Edit Tofu" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+  });
+
+  it("takes a tap on Undo while the diary is still loading again", async () => {
+    const api = await openFood(diary([RICE, TOFU]));
+    await screen.findByRole("button", { name: same });
+    api.getMealDay.mockImplementation(() => new Promise(() => undefined));
+    await press(same);
+    await press(/^Undo/);
+    expect(api.deleteMeals).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("The 2 foods just added are removed.")).toBeTruthy();
+  });
+
+  const EGGS = meal("Eggs", { id: "y3", day: YESTERDAY });
+  const SOUP = meal("Soup", { id: "y4", meal: "dinner", day: YESTERDAY });
+  /** A diary whose copies wait until the test lets each of them go. */
+  function slowCopies(entries: MealEntry[]) {
+    const api = diary(entries);
+    const store = api.copyMeal.getMockImplementation()!;
+    const answers: (() => void)[] = [];
+    api.copyMeal.mockImplementation(async (copy: MealCopyIn) => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return store(copy);
+    });
+    return { api, answers };
+  }
+
+  it("copies several meals tapped one after the other, each shown as busy", async () => {
+    const { api, answers } = slowCopies([EGGS, RICE, TOFU, SOUP]);
+    await openFood(api);
+    await press(/ to breakfast$/);
+    await press(/ to lunch$/);
+    await press(/ to dinner$/);
+    expect(api.copyMeal).toHaveBeenCalledTimes(3);
+    for (const meal of ["breakfast", "lunch", "dinner"]) {
+      const button = screen.getByRole("button", { name: new RegExp(`^Same as yesterday.* to ${meal}$`) });
+      expect(button).toBeDisabled();
+    }
+    await act(async () => answers.forEach((answer) => answer()));
+    for (const name of ["Edit Eggs", "Edit Rice", "Edit Tofu", "Edit Soup"]) {
+      expect(await screen.findByRole("button", { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: /^Same as/ })).toBeNull();
+  });
+
+  it("keeps the Undo of a meal copied while another one was being undone", async () => {
+    const { api, answers } = slowCopies([EGGS, RICE, TOFU]);
+    let undone: () => void = () => undefined;
+    api.deleteMeals.mockImplementationOnce(() => new Promise<undefined>((resolve) => (undone = () => resolve(undefined))));
+    await openFood(api);
+    await press(/ to breakfast$/);
+    await act(async () => answers[0]!());
+    await press("Undo: remove the food just added");
+    await press(/ to lunch$/);
+    await act(async () => answers[1]!());
+    await act(async () => undone());
+    expect(screen.getByText("2 foods added.")).toBeTruthy();
+    await press("Undo: remove the 2 foods just added");
+    const lunch = api.copyMeal.mock.calls[1]![0] as MealCopyIn;
+    expect(api.deleteMeals).toHaveBeenLastCalledWith([`${lunch.id}:y1`, `${lunch.id}:y2`]);
+  });
+
+  it("shows the diary without waiting for the day before", async () => {
+    const never = jest.fn(() => new Promise<MealDay>(() => undefined));
+    await openFood(diary([RICE, meal("Skyr", { id: "t1" })], { getMealDayBefore: never }));
+    expect(await screen.findByRole("button", { name: "Edit Skyr" })).toBeTruthy();
+  });
+
+  it("keeps Undo when it failed", async () => {
+    const api = diary([RICE, TOFU]);
+    api.deleteMeals.mockRejectedValueOnce(new NetworkError(null));
+    await openFood(api);
+    await press(same);
+    await press(/^Undo/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be reached/);
+    await press(/^Undo/);
+    expect(await screen.findByText("The 2 foods just added are removed.")).toBeTruthy();
+    expect(api.deleteMeals.mock.calls[1]).toEqual(api.deleteMeals.mock.calls[0]);
+  });
+
+  it("shows the diary without offers when the day before cannot be loaded", async () => {
+    await openFood(diary([RICE, meal("Skyr")], { getMealDayBefore: jest.fn().mockRejectedValue(new NetworkError(null)) }));
+    expect(await screen.findByRole("button", { name: "Edit Skyr" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Same as/ })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("speaks Macedonian, also when the server refuses", async () => {
+    (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const refused = new ApiError(422, "validation_failed", "Already there.", undefined, undefined, "meal_not_empty");
+    await openFood(diary([RICE, TOFU], { copyMeal: jest.fn().mockRejectedValue(refused) }), "Исхрана");
+    await press("Исто како вчера: додади 2 намирници во ручек");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Во овој оброк веќе има храна. Ништо не е додадено.");
+  });
+});
+
 describe("Food diary: adding food", () => {
+  it("has one entry when a food is tried again after a lost answer, also with the diary loaded in between", async () => {
+    const stored = new Map<string, MealEntry>(); // by the request's id, like the server
+    const logMeal = jest.fn(async (e: MealEntryIn): Promise<MealEntry> => {
+      const lost = stored.size === 0;
+      if (!stored.has(e.id!)) stored.set(e.id!, meal(e.name, { id: `stored-${stored.size}`, meal: e.meal, grams: e.grams }));
+      if (lost) throw new NetworkError(null);
+      return stored.get(e.id!)!;
+    });
+    const getMealDay = jest.fn(async (): Promise<MealDay> => ({ day: TODAY, entries: [...stored.values()], totals: ZERO }));
+    await openFood(fakeApi({ logMeal, getMealDay, recentFoods: jest.fn().mockResolvedValue([meal("Coffee")]) }));
+    await press(/^Add Coffee/);
+    await screen.findByRole("button", { name: "Edit Coffee" }); // stored, and loaded again
+    expect(await screen.findByRole("alert")).toHaveTextContent(/try again/);
+    await press(/^Add Coffee/);
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(logMeal).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole("button", { name: "Edit Coffee" })).toHaveLength(1);
+  });
+
+  it("sends a food again under its id after a lost answer", async () => {
+    const logMeal = jest.fn().mockRejectedValueOnce(new NetworkError(null)).mockResolvedValue(SKYR);
+    await openFood(fakeApi({ recentFoods: jest.fn().mockResolvedValue([SKYR]), logMeal }));
+    await press(/^Add Skyr/);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await press(/^Add Skyr/);
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    await press(/^Add Skyr/);
+    await waitFor(() => expect(logMeal).toHaveBeenCalledTimes(3));
+    const [first, again, more] = logMeal.mock.calls.map(([e]) => e.id);
+    expect(again).toBe(first);
+    expect(more).not.toBe(first);
+  });
+
   it("adds a food used lately again with one tap, to the meal chosen, once", async () => {
     const api = await openFood(fakeApi({ recentFoods: jest.fn().mockResolvedValue([SKYR]) }));
     await fireEvent.press(await screen.findByRole("radio", { name: "Snacks" }));
@@ -303,7 +518,7 @@ describe("Food diary: adding food", () => {
     });
     expect(api.logMeal).toHaveBeenCalledTimes(1);
     expect(api.logMeal).toHaveBeenCalledWith({
-      day: TODAY, meal: "snack", name: "Skyr", grams: 150, kcal: 300, protein_g: 10.4, carbs_g: 47.2, fat_g: 5.6,
+      id: expect.any(String), day: TODAY, meal: "snack", name: "Skyr", grams: 150, kcal: 300, protein_g: 10.4, carbs_g: 47.2, fat_g: 5.6,
       source: "open_food_facts", barcode: "7613404147010",
     });
     expect(await screen.findByText("1 food added.")).toBeTruthy();
@@ -331,7 +546,7 @@ describe("Food diary: adding food", () => {
     await press("Choose Rice");
     await press("Add to lunch");
     expect(api.logMeal).toHaveBeenCalledWith({
-      day: TODAY, meal: "lunch", name: "Rice", grams: 100, kcal: 130, protein_g: 2.5, carbs_g: 28.5, fat_g: 0, source: "food_table",
+      id: expect.any(String), day: TODAY, meal: "lunch", name: "Rice", grams: 100, kcal: 130, protein_g: 2.5, carbs_g: 28.5, fat_g: 0, source: "food_table",
     });
   });
 
