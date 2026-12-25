@@ -61,6 +61,7 @@ from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
 from buddy_coach.identity.service import IdentityService
 from buddy_coach.integrations.auto_sync import INTERNAL_ERROR, sync_due_accounts
 from buddy_coach.integrations.deps import build_provider_clients
+from buddy_coach.integrations.service import purge_expired_states
 from buddy_coach.media.repository import PhotoRepository
 from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
@@ -206,11 +207,12 @@ async def purge_unverified_accounts(settings: Settings, database: Database, now:
 
 
 async def purge_attempts(settings: Settings, database: Database, now: Clock) -> int:
-    """Delete expired codes, challenges and login sessions and ended attempt windows; returns
-    how many rows."""
+    """Delete expired codes, challenges, login sessions, pending OAuth states and ended attempt
+    windows; returns how many rows."""
+    at = now()
     async with database.session_factory() as session:
         accounts = IdentityService(session, settings, InProcessEventBus())
-        return await accounts.purge_expired_records(now())
+        return await accounts.purge_expired_records(at) + await purge_expired_states(session, at)
 
 
 async def encrypt_photos(

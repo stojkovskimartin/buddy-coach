@@ -7,11 +7,11 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.integrations.domain import MAX_RUNS, RUN_RETENTION, Provider
-from buddy_coach.integrations.models import Connection, SyncRun
+from buddy_coach.integrations.models import Connection, OAuthState, SyncRun
 
 
 class ConnectionRepository:
@@ -99,6 +99,51 @@ class ConnectionRepository:
         )
         return {r.connection_id: r for r in (await self._session.execute(query)).scalars()}
 
+    async def put_state(
+        self, user_id: uuid.UUID, provider: Provider, nonce_hash: str, expires_at: datetime
+    ) -> None:
+        """Store the pending OAuth state nonce hash, replacing any earlier one for this pair."""
+        await self._session.execute(
+            insert(OAuthState)
+            .values(
+                user_id=user_id, provider=provider, nonce_hash=nonce_hash, expires_at=expires_at
+            )
+            .on_conflict_do_update(
+                index_elements=[OAuthState.user_id, OAuthState.provider],
+                set_={"nonce_hash": nonce_hash, "expires_at": expires_at},
+            )
+        )
+
+    async def consume_state(
+        self, user_id: uuid.UUID, provider: Provider, nonce_hash: str, now: datetime
+    ) -> bool:
+        """Atomically consume a matching, unexpired OAuth state nonce hash."""
+        result = await self._session.execute(
+            delete(OAuthState)
+            .where(
+                OAuthState.user_id == user_id,
+                OAuthState.provider == provider,
+                OAuthState.nonce_hash == nonce_hash,
+                OAuthState.expires_at >= now,
+            )
+            .returning(OAuthState.nonce_hash)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def delete_state(self, user_id: uuid.UUID, provider: Provider) -> None:
+        """Remove any pending OAuth state for this user and provider."""
+        await self._session.execute(
+            delete(OAuthState).where(OAuthState.user_id == user_id, OAuthState.provider == provider)
+        )
+
+    async def purge_expired_states(self, before: datetime) -> int:
+        """Delete OAuth states expired before ``before``; returns how many."""
+        result = await self._session.execute(
+            delete(OAuthState).where(OAuthState.expires_at < before)
+        )
+        return int(getattr(result, "rowcount", 0) or 0)
+
     async def erase(self, user_id: uuid.UUID) -> None:
-        """Delete every connection of a user (their runs go with them: cascade)."""
+        """Delete every connection and pending OAuth state of a user (sync runs cascade)."""
+        await self._session.execute(delete(OAuthState).where(OAuthState.user_id == user_id))
         await self._session.execute(delete(Connection).where(Connection.user_id == user_id))

@@ -15,7 +15,7 @@ import secrets
 import uuid
 from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 import jwt
@@ -34,6 +34,7 @@ from buddy_coach.core.errors import (
     NotFoundError,
     ValidationFailedError,
 )
+from buddy_coach.core.security import sha256_hex
 from buddy_coach.integrations.clients import ProviderClient, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
     AUTO_ACTIVE_DAYS,
@@ -198,16 +199,20 @@ class IntegrationsService:
     async def authorize_url(
         self, user_id: uuid.UUID, provider: Provider, *, recovery: bool = False
     ) -> str:
-        """The provider's consent page; ``state`` binds the answer to this user for 10 minutes.
-        Sleep and recovery are asked for only when the athlete has switched them on: ``recovery``
-        for an account not connected yet, else the stored choice. The signed ``state`` keeps it."""
+        """The provider's consent page; ``state`` binds the answer to this user for 10 minutes and
+        can be used once. Sleep and recovery are asked for only when the athlete has switched them
+        on: ``recovery`` for an account not connected yet, else the stored choice. The signed
+        ``state`` keeps it."""
         await self._check_consent(user_id)
+        client = self._client(provider)
         connection = await self._repo.get(user_id, provider)
         if connection is not None:
             recovery = DataKind.RECOVERY in _chosen(connection)
         recovery = recovery and DataKind.RECOVERY in PROVIDER_KINDS[provider]
-        state = self._state(user_id, provider, recovery=recovery)
-        return self._client(provider).authorize_url(state, recovery=recovery)
+        state, nonce, expires_at = self._state(user_id, provider, recovery=recovery)
+        await self._repo.put_state(user_id, provider, sha256_hex(nonce), expires_at)
+        await self._session.commit()
+        return client.authorize_url(state, recovery=recovery)
 
     async def finish(
         self, user_id: uuid.UUID, provider: Provider, code: str, state: str
@@ -218,10 +223,16 @@ class IntegrationsService:
         the provider names another account than the stored one, the old one's access is ended;
         when it names the same one, the sync goes on where it was, so records deleted in the app
         do not come back."""
-        asked_recovery = self._check_state(state, user_id, provider)
+        asked_recovery, nonce = self._check_state(state, user_id, provider)
         await self._check_consent(user_id)
         now = self._now()
         client = self._client(provider)
+        consumed = await self._repo.consume_state(user_id, provider, sha256_hex(nonce), now)
+        await self._session.commit()  # burn the state before calling the provider
+        if not consumed:
+            raise ValidationFailedError(
+                "The sign-in took too long or is invalid.", reason="connection_expired"
+            )
         tokens = await client.exchange(code, now)
         granted = not client.recovery_scopes or (
             asked_recovery and (tokens.scopes is None or client.recovery_scopes <= tokens.scopes)
@@ -450,6 +461,7 @@ class IntegrationsService:
         if connection := await self._repo.get(user_id, provider, lock=True):
             await self._repo.remove(connection)
             await self._recovery.forget(user_id, RecoverySource(provider.value))
+        await self._repo.delete_state(user_id, provider)
         await self._session.commit()
 
     async def revoke_user(self, user_id: uuid.UUID) -> None:
@@ -630,23 +642,28 @@ class IntegrationsService:
         except InvalidToken as exc:  # the key was changed: the stored tokens are unusable
             raise ReconnectRequiredError("Connect the account again.") from exc
 
-    def _state(self, user_id: uuid.UUID, provider: Provider, *, recovery: bool) -> str:
+    def _state(
+        self, user_id: uuid.UUID, provider: Provider, *, recovery: bool
+    ) -> tuple[str, str, datetime]:
         now = self._now()
+        exp = int((now + STATE_TTL).timestamp())
+        nonce = secrets.token_urlsafe(16)
         claims = {
             "sub": str(user_id),
             "provider": provider.value,
             "recovery": recovery,
             "aud": STATE_AUDIENCE,
             "iat": int(now.timestamp()),
-            "exp": int((now + STATE_TTL).timestamp()),
-            "nonce": secrets.token_urlsafe(16),
+            "exp": exp,
+            "nonce": nonce,
         }
         secret = self._settings.jwt_secret.get_secret_value()
-        return jwt.encode(claims, secret, algorithm=self._settings.jwt_algorithm)
+        token = jwt.encode(claims, secret, algorithm=self._settings.jwt_algorithm)
+        return token, nonce, datetime.fromtimestamp(exp, UTC)
 
-    def _check_state(self, state: str, user_id: uuid.UUID, provider: Provider) -> bool:
-        """Refuse a foreign or late ``state``; returns whether the sign-in asked for sleep and
-        recovery."""
+    def _check_state(self, state: str, user_id: uuid.UUID, provider: Provider) -> tuple[bool, str]:
+        """Refuse a foreign, late or malformed ``state``; returns whether the sign-in asked for
+        sleep and recovery and the state's nonce."""
         try:
             claims = jwt.decode(
                 state,
@@ -655,7 +672,7 @@ class IntegrationsService:
                 audience=STATE_AUDIENCE,
                 # Times are checked against the app's clock below, like every other time rule.
                 options={
-                    "require": ["sub", "provider", "aud", "exp"],
+                    "require": ["sub", "provider", "aud", "exp", "nonce"],
                     "verify_exp": False,
                     "verify_iat": False,
                 },
@@ -664,15 +681,25 @@ class IntegrationsService:
             raise ValidationFailedError(
                 "The sign-in took too long or is invalid.", reason="connection_expired"
             ) from exc
+        nonce = claims.get("nonce")
         if (
             claims["sub"] != str(user_id)
             or claims["provider"] != provider.value
             or int(claims["exp"]) < self._now().timestamp()
+            or not isinstance(nonce, str)
+            or not nonce
         ):
             raise ValidationFailedError(
                 "The sign-in took too long or is invalid.", reason="connection_expired"
             )
-        return claims.get("recovery") is True
+        return claims.get("recovery") is True, nonce
+
+
+async def purge_expired_states(session: AsyncSession, now: datetime) -> int:
+    """Delete expired pending OAuth states (nightly maintenance); commits and returns how many."""
+    removed = await ConnectionRepository(session).purge_expired_states(now)
+    await session.commit()
+    return removed
 
 
 def _chosen(connection: Connection) -> list[DataKind]:

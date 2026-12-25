@@ -104,6 +104,8 @@ async def _with_photo_and_connection(client: httpx.AsyncClient, athlete: Athlete
         "/api/v1/integrations/withings/callback", json=query, headers=athlete.headers
     )
     assert connected.status_code == 200, connected.text
+    pending = await client.post("/api/v1/integrations/whoop/connect", headers=athlete.headers)
+    assert pending.status_code == 200, pending.text
 
 
 async def _rows(app: FastAPI, user_id: uuid.UUID) -> dict[str, int]:

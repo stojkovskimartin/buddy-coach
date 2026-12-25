@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-25, 23:55
+Last update: 2026-12-26, 00:15
 
 ## How to run it
 
@@ -142,8 +142,9 @@ pull request numbers.
 | #103 | Dates that cannot be misread and sleep in one sign-in, on the web: the goal's, a workout's and the food diary's date fields say the chosen date in words in the app's language, also to screen readers; "Also bring in sleep and recovery" can be ticked before connecting an account, in the hub and in the guided start, and the first sign-in then asks for it (off until ticked; not allowed at the provider: the hub asks to sign in again) – ADR-0026 | +5 API, +10 web, +1 end-to-end |
 | #102 | The phone syncs while the app is closed. A switch "Sync while the app is closed" in "Watch and scale", off at first: the system wakes the app at the earliest every hour, on iPhones also when Apple Health has a new workout, weight or (if chosen) night; Android asks for its background permission. The text says that the phone decides when, that an iPhone must be unlocked and that swiping the app away can stop it; opening the app always syncs. A run needs the switch, a session, the current health-data consent and the connection before it reads anything, uses the same sync as the open app and never runs beside it; off at logout, ended session, withdrawn consent. The session is safe: one token refresh at a time for screens and background, tokens that could not be written on a locked phone are kept, a refresh after a logout is dropped, and an iPhone app started while locked no longer counts as logged out. Needs a new native build. English and Macedonian – ADR-0030 | +49 frontend (client 3, mobile 46) |
 | #104 | Recover once from a lost token-refresh answer: rotated refresh tokens link to their parent (`parent_id`, migration 0020, indexed, `ON DELETE SET NULL`). A rotated token retried within 48 hours while every successor is still unused supersedes them and issues a new token once; parallel tab retries within 10 seconds of the recovery stay safe. Using a superseded token, retrying past 48 hours or a second time, or retrying after any successor was used or revoked (including inside the 10-second grace) rolls back row locks before revoking every session of the account and answers 401. Logging out with a rotated token revokes its unused successors too – ADR-0031 | +6 API |
+| #105 | Single-use OAuth state on the server: pending nonce hashes live in `integrations_oauth_states` keyed by `(user_id, provider)` (migration 0021, no FK to identity, swept and erased with the account). A new `/connect` replaces any older state for the same pair; the callback requires a string `nonce` and atomically consumes it with `DELETE ... RETURNING` and commits before exchanging the code; `disconnect()` drops pending states; `purge-attempts` deletes expired rows nightly – ADR-0032 | +5 API |
 
-Totals: backend 2295 tests, frontend 1391 tests (shared 175, client 91, web 487, mobile 638), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2300 tests, frontend 1391 tests (shared 175, client 91, web 487, mobile 638), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
