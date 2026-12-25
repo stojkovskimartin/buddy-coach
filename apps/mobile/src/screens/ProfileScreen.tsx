@@ -10,7 +10,7 @@ import { Button, Card, Choices, ErrorBanner, Field } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 
 /** Form state keeps text, so body data starts empty instead of with made-up numbers. */
 export interface FormState {
@@ -115,6 +115,7 @@ export function ProfileScreen({
   /** Leaves the form (unsaved changes are dropped) and opens Settings. */
   onOpenSettings: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   return (
@@ -151,6 +152,7 @@ export function ProfileForm({
   /** Further buttons under "Save". */
   children?: (busy: boolean) => ReactNode;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, locale, num } = useI18n();
   const [form, setForm] = useState<FormState>(() => toForm(initial, num));
@@ -289,11 +291,11 @@ export function ProfileForm({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));
