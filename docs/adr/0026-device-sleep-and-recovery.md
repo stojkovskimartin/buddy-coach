@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-24
+- Amended by: ADR-0029 (accounts sync by themselves)
 - Extends: ADR-0007 (phone health stores), ADR-0008 and ADR-0015 (connected accounts), ADR-0009 (consent)
 
 ## Context
@@ -93,8 +94,8 @@ does not use, so none of its sleep data reaches the model in any form.
 - The first HRV baseline takes 7 check-ins, although a provider has older nights.
 - If a provider corrects a value between filling in and saving, the saved value counts as typed in.
 - The phone app does not read sleep, HRV or resting heart rate yet, nor show the offer (backlog).
-- Accounts still sync only on request, so the athlete presses "Sync now" for last night's values.
-  An automatic sync is the next step (backlog).
+- Accounts sync a few times a day by themselves (ADR-0029); "Sync now" brings last night's values at
+  once.
 - WHOOP's rule on permanent copies and Withings' rule on AI are open questions for the owner
   (`docs/PROGRESS.md`): saved check-ins keep the values taken over, workouts and weights are kept as
   before, and the weight trend, which Withings may have measured, goes to the coach.

@@ -337,7 +337,7 @@ chmod 600 .env.backup
 nano .env.backup   # bucket name, keyID, key, and the PUBLIC key age1...
 sudo cp systemd/buddy-* /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer
+sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer buddy-sync.timer
 sudo systemctl start buddy-backup.service      # a first backup now
 journalctl -u buddy-backup.service --since today
 ```
@@ -346,6 +346,12 @@ The last line should say `Backup uploaded: buddy-....tar.age`, and the file appe
 bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
 backup at 03:15, server time UTC). The clean-up removes meal photos, messages to the coach and device sleep values past their retention period
 and photo folders and rows of deleted accounts.
+
+`buddy-sync.timer` syncs connected accounts (Withings, WHOOP, Polar) every hour, each about every 6
+hours. `BUDDY_AUTO_SYNC_HOURS` in `.env` changes that (0 = off) and `BUDDY_AUTO_SYNC_PROVIDERS` leaves
+providers out; `docker compose -f compose.prod.yml up -d` applies them. Without this timer set the hours to 0,
+because the app tells users that accounts sync by themselves. `journalctl -u buddy-sync.service` shows
+how many accounts were synced, never whose.
 
 ## 11. Restore drill (on your laptop)
 
@@ -433,6 +439,13 @@ configured key, the deploy ends with "PROBLEM" after the new version has started
 and the new API does not start without it). Once a deploy prints `encrypt-photos: 0 encrypted`,
 add `BUDDY_MEDIA_READ_PLAINTEXT=false` to `.env` and deploy again: from then on a plain photo file
 on the server is refused instead of shown.
+
+**Updating to the version with the automatic sync:** after that `deploy.sh`, install its timer once:
+
+```bash
+sudo cp ~/buddy-coach/infra/production/systemd/buddy-sync.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now buddy-sync.timer
+```
 
 Every change to `main` has passed the CI job "Deploy setup (scripts, Caddy, images)": `shellcheck`
 on the scripts in `infra/production/scripts`, `caddy validate` on the Caddyfile with the Caddy
@@ -559,7 +572,7 @@ c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
 $c ps                         # what runs, and whether it is healthy
 $c logs --tail 100 api        # the API (also: caddy, db)
 journalctl -t buddy-coach-prod-api-1 --since "1 hour ago"
-journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days ago"
+journalctl -u buddy-backup.service -u buddy-maintenance.service -u buddy-sync.service --since "2 days ago"
 ```
 
 ## 14. What is not included
