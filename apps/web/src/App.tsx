@@ -1,6 +1,6 @@
 import type { Profile } from "@buddy/api-client";
 import { useEffect, useState, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { failure, I18nProvider, useI18n, useMessage, type Locale } from "./i18n";
 import { FieldMessages } from "./lib/FieldMessages";
@@ -14,6 +14,7 @@ import { ConsentGate } from "./pages/Consent";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FoodPage } from "./pages/FoodPage";
+import { GuidedStart } from "./pages/GuidedStart";
 import { LoginPage, ServerUnavailable } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
 import { PhotoStrip } from "./pages/Photos";
@@ -22,8 +23,10 @@ import { ProgressPage } from "./pages/ProgressPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TrainingPage } from "./pages/TrainingPage";
 
-/** Logged-in users without a profile go to onboarding first. */
-function RequireProfile({ children }: { children: ReactNode }) {
+/** Logged-in users without a profile go to the guided start first. While that is not finished, the
+ * overview (`home`) leads back to it and the other pages show a link. */
+function RequireProfile({ home, children }: { home?: boolean; children: ReactNode }) {
+  const { t } = useI18n();
   const { api, loggedIn } = useSession();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useMessage();
@@ -48,8 +51,17 @@ function RequireProfile({ children }: { children: ReactNode }) {
       </p>
     );
   if (profile === undefined) return <Loading />;
-  if (profile === null) return <Navigate to="/onboarding" replace />;
-  return <>{children}</>;
+  if (profile === null || (home && profile.setup_open)) return <Navigate to="/onboarding" replace />;
+  return (
+    <>
+      {profile.setup_open && (
+        <p className="setup-open">
+          {t.start.notFinished} <Link to="/onboarding">{t.start.goOn}</Link>
+        </p>
+      )}
+      {children}
+    </>
+  );
 }
 
 function ProfileEditor() {
@@ -77,14 +89,13 @@ function ProfileEditor() {
       </p>
     );
   if (profile === undefined) return <Loading />;
+  if (profile === null || profile.setup_open) return <GuidedStart profile={profile} />;
   return (
     <OnboardingPage initial={profile}>
-      {profile && (
-        <section className="card" aria-labelledby="avatar-title">
-          <h2 id="avatar-title">{t.shell.profilePicture}</h2>
-          <PhotoStrip kind="avatar" title={t.shell.profilePicture} />
-        </section>
-      )}
+      <section className="card" aria-labelledby="avatar-title">
+        <h2 id="avatar-title">{t.shell.profilePicture}</h2>
+        <PhotoStrip kind="avatar" title={t.shell.profilePicture} />
+      </section>
     </OnboardingPage>
   );
 }
@@ -109,7 +120,7 @@ export function AppRoutes() {
             <Route
               path="/"
               element={
-                <RequireProfile>
+                <RequireProfile home>
                   <DashboardPage />
                 </RequireProfile>
               }

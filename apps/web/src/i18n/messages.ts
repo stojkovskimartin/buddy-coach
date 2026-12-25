@@ -166,7 +166,7 @@ const en = {
     save: "Save check-in",
     saving: "Saving…",
   },
-  targets: { title: "Today's food targets" },
+  targets: { title: "Today's food targets", sayMovement: "Say how much you move on an ordinary day" },
   today: {
     quickActions: "Quick actions",
     logMeal: "Log a meal",
@@ -737,10 +737,35 @@ const en = {
     clearCoach: "Delete the conversation with the coach",
     noticeLink: "Read the privacy notice",
   },
+  start: {
+    step: (n: number, of: number) => `Step ${n} of ${of}`,
+    back: "Back",
+    skip: "Skip this step",
+    goOn: "Continue",
+    notFinished: "Your setup is not finished yet.",
+    movementTitle: "Your ordinary day",
+    movementText:
+      "How much you move outside training changes how much energy you need. Walks, errands and the way to work " +
+      "count here. Training does not: it is added on its own.",
+    movementQuestion: "What fits an ordinary day best?",
+    movementSkip: "If you skip this, your targets assume little movement. You can answer later in your profile.",
+    goalTitle: "Your main goal",
+    goalText: "Your targets and your coach follow this goal. You can change it or add others later.",
+    goalSaved: (title: string) => `Your main goal: ${title}. You can change it on the overview.`,
+    connectTitle: "Connect a watch or your phone",
+    connectText: "Workouts and weight can come in by themselves. You can also do this later under Connections, or not at all.",
+    phoneTitle: "With the phone app",
+    toOverview: "Go to the overview",
+    firstTitle: "First: how are you today?",
+    firstText: "Three short questions about your sleep, your muscles and your mood. Your answers show how ready you are today.",
+    firstButton: "Start the check-in",
+  },
   profile: {
     yours: "Your profile",
     about: "About you",
     intro: "Your coach uses this to calculate your targets. You can change it later.",
+    dailyMovement: "An ordinary day outside training",
+    notAnswered: "Not answered yet",
     form: "Profile",
     body: "Body",
     training: "Training",
@@ -771,7 +796,8 @@ const en = {
         "your authenticator app's key (encrypted) and your recovery codes (only as hashes). If you add a " +
         "backup e-mail address, that address too: it gets only security notices and password reset codes. " +
         "If you ask to remove two-step login after losing your phone, the dates of that request.",
-      "Your profile and goals: birth year, sex, height, weight, experience, training time, coach style.",
+      "Your profile and goals: birth year, sex, height, weight, how much you move on an ordinary day, " +
+        "experience, training time, coach style.",
       "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, resting heart rate, heart " +
         "rate variability), sleep and heart rate values from devices if you switch them on, workouts, your food diary, and meal, progress and profile photos.",
       "Your conversation with the AI coach: what you write, the answers, when and in which language, and " +
@@ -1018,7 +1044,7 @@ const mk: Messages = {
     save: "Зачувај",
     saving: "Се зачувува…",
   },
-  targets: { title: "Денешни цели за исхрана" },
+  targets: { title: "Денешни цели за исхрана", sayMovement: "Кажи колку се движиш во обичен ден" },
   today: {
     quickActions: "Брзи акции",
     logMeal: "Внеси оброк",
@@ -1612,10 +1638,37 @@ const mk: Messages = {
     clearCoach: "Избриши го разговорот со тренерот",
     noticeLink: "Прочитај ја политиката за приватност",
   },
+  start: {
+    step: (n, of) => `Чекор ${n} од ${of}`,
+    back: "Назад",
+    skip: "Прескокни го чекорот",
+    goOn: "Продолжи",
+    notFinished: "Поставувањето сè уште не е завршено.",
+    movementTitle: "Твојот обичен ден",
+    movementText:
+      "Колку се движиш надвор од тренинзите влијае на тоа колку енергија ти треба. Тука се бројат пешачењето, " +
+      "обврските и патот до работа. Тренинзите не се бројат тука: тие се додаваат посебно.",
+    movementQuestion: "Што најмногу одговара на твојот обичен ден?",
+    movementSkip:
+      "Ако го прескокнеш ова, целите претпоставуваат малку движење. Можеш да одговориш подоцна во профилот.",
+    goalTitle: "Твојата главна цел",
+    goalText: "Според оваа цел се одредуваат твоите дневни цели и советите од тренерот. Подоцна можеш да ја смениш или да додадеш други.",
+    goalSaved: (title) => `Твојата главна цел: ${title}. Можеш да ја смениш на прегледот.`,
+    connectTitle: "Поврзи часовник или телефон",
+    connectText:
+      "Тренинзите и тежината можат да пристигнуваат сами. Ова можеш да го направиш и подоцна во „Поврзувања“, или воопшто да не го направиш.",
+    phoneTitle: "Со апликацијата на телефонот",
+    toOverview: "Оди на прегледот",
+    firstTitle: "Прво: како си денес?",
+    firstText: "Три кратки прашања за сонот, мускулите и расположението. Одговорите ја покажуваат твојата подготвеност за денес.",
+    firstButton: "Започни ја проверката",
+  },
   profile: {
     yours: "Твојот профил",
     about: "За тебе",
     intro: "Тренерот го користи ова за да ги пресмета твоите цели. Можеш да го промениш подоцна.",
+    dailyMovement: "Обичен ден без тренинзите",
+    notAnswered: "Сè уште без одговор",
     form: "Профил",
     body: "Тело",
     training: "Тренинг",
@@ -1651,7 +1704,8 @@ const mk: Messages = {
         "клучот на апликацијата за автентикација (шифриран) и кодовите за обнова (само како хеш). Ако " +
         "додадеш резервна е-пошта, и таа адреса: добива само безбедносни известувања и кодови за нова " +
         "лозинка. Ако побараш отстранување на најавата во два чекора по изгубен телефон, датумите на тоа барање.",
-      "Твојот профил и цели: година на раѓање, пол, висина, тежина, искуство, време за тренинг, стил на тренерот.",
+      "Твојот профил и цели: година на раѓање, пол, висина, тежина, колку се движиш во обичен ден, " +
+        "искуство, време за тренинг, стил на тренерот.",
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
         "пулс во мирување, варијабилност на срцевиот ритам), сон и вредности на пулсот од уреди ако го " +
         "вклучиш тоа, тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
