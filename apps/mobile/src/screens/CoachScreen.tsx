@@ -211,6 +211,18 @@ export function CoachScreen() {
   const typing = useKeyboardOpen();
   const bar = allowed && !busy ? flag : null;
   const urgent = bar !== null && flagNumbers(bar) !== null; // an emergency or a crisis
+  /** A red flag or the consent card is above the message box. */
+  const panel = bar !== null || !allowed;
+  /** What each number is for. On a small screen, with large text or the keyboard, it scrolls or moves
+   * into the panel; the buttons to call never do. */
+  const numbers = (
+    <Text
+      numberOfLines={typing && !panel ? 1 : undefined}
+      style={[styles.numbers, urgent && styles.urgent, typing && styles.numbersTyping]}
+    >
+      {s.allNumbers}
+    </Text>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -237,13 +249,12 @@ export function CoachScreen() {
         </View>
       )}
       {/* Always in view, also with the keyboard open and the largest text: a message that never
-          reaches the server gets no reply. While typing one line of the text, and every button. */}
-      <Text
-        numberOfLines={typing ? 1 : undefined}
-        style={[styles.numbers, urgent && styles.urgent, typing && styles.numbersTyping]}
-      >
-        {s.allNumbers}
-      </Text>
+          reaches the server gets no reply. */}
+      {!(typing && panel) && (
+        <ScrollView testID="numbers" style={styles.numbersBox} keyboardShouldPersistTaps="handled">
+          {numbers}
+        </ScrollView>
+      )}
       <CallNumbers text={s.allNumbers} />
       {clear.error && !typing && (
         <View style={styles.clearError}>
@@ -326,7 +337,12 @@ export function CoachScreen() {
         }
       />
       {bar && (
-        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <ScrollView
+          testID="pause"
+          style={styles.half}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           <RedFlagBar
             key={bar.turn_id + bar.safety_category}
             flag={bar}
@@ -339,11 +355,17 @@ export function CoachScreen() {
               showFlag(next);
             }}
           />
+          {typing && numbers}
         </ScrollView>
       )}
       {!allowed && (
         // Scrolls on small screens, and leaves room for the conversation, which stays readable.
-        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <ScrollView
+          testID="pause"
+          style={styles.half}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           <ConsentCard
             style={styles.panel}
             title={t.coach.consentTitle}
@@ -354,6 +376,7 @@ export function CoachScreen() {
             error={allowError}
             onAllow={() => void allow()}
           />
+          {typing && numbers}
         </ScrollView>
       )}
       <View style={styles.composer}>
@@ -365,7 +388,7 @@ export function CoachScreen() {
           multiline
           value={message}
           onChangeText={setMessage}
-          style={[styles.input, (bar || !allowed) && (typing ? styles.inputLow : styles.inputLine)]}
+          style={[styles.input, typing && styles.inputTyping, panel && styles.inputLow]}
         />
         <Button
           label={t.coach.send}
@@ -373,7 +396,7 @@ export function CoachScreen() {
           disabled={busy || clear.busy || !allowed || !message.trim()}
         />
       </View>
-      {!typing && <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>}
+      {!typing && !panel && <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>}
     </KeyboardAvoidingView>
   );
 }
@@ -509,17 +532,19 @@ const useStyles = themed((colors) => StyleSheet.create({
     fontSize: font.body,
     color: colors.text,
   },
-  // Beside a red flag or the consent card a long draft leaves them room; it scrolls.
-  inputLow: { maxHeight: 72 },
-  inputLine: { maxHeight: TOUCH_TARGET },
+  inputTyping: { maxHeight: 96 },
+  inputLow: { maxHeight: 60 }, // a long draft scrolls and leaves the panel its room
   muted: { color: colors.muted, fontSize: font.small },
-  half: { flexGrow: 0, flexShrink: 1, maxHeight: "50%" },
+  // These heights and those of the numbers, the list and the input fit together from 320 x 568 on, up
+  // to twice the text size, with and without the keyboard.
+  half: { flexGrow: 0, flexShrink: 1, minHeight: 88, maxHeight: "50%" },
   panel: {
     padding: space.md,
     borderTopWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  numbersBox: { flexGrow: 0, flexShrink: 1, minHeight: 36, maxHeight: "30%" },
   numbers: { color: colors.muted, fontSize: font.small, paddingHorizontal: space.lg, paddingBottom: space.sm },
   calls: {
     flexDirection: "row",

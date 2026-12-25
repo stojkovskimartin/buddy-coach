@@ -596,6 +596,26 @@ describe("CoachScreen", () => {
       openURL.mockRestore();
     });
 
+    it.each([
+      ["a red flag", { coachConversation: jest.fn().mockResolvedValue({ ...page([stored(1)]), flag: { turn_id: "turn-1", safety_category: "emergency" } }) }, "A doctor has checked this – continue"],
+      ["the consent card", { getConsents: jest.fn().mockResolvedValue(consents(false)) }, "Allow"],
+    ])("leave %s its room, whatever the text size", async (_, overrides, button) => {
+      await openCoach(fakeApi(overrides));
+      const release = await screen.findByRole("button", { name: button });
+      /** The scroll view around something: what does not fit is reached by scrolling. */
+      const around = (inside: typeof release, id: string) => {
+        const view = screen.getByTestId(id);
+        for (let up = inside.parent; up; up = up.parent) if (up === view) return StyleSheet.flatten(view.props.style);
+        throw new Error(`not in ${id}`);
+      };
+      expect(around(release, "pause")).toMatchObject({ flexGrow: 0, flexShrink: 1, minHeight: 88 });
+      // The sentence gives way and scrolls; the buttons to call are outside it.
+      expect(around(screen.getByText(NUMBERS), "numbers")).toMatchObject({ flexGrow: 0, flexShrink: 1, maxHeight: "30%" });
+      expect(within(screen.getByTestId("numbers")).queryByRole("button")).toBeNull();
+      expect(screen.getByRole("button", { name: "Call 144" })).toBeTruthy();
+      expect(screen.queryByText("Buddy Coach is not a doctor. For medical questions, see a professional.")).toBeNull();
+    });
+
     describe("with the keyboard open on a small phone", () => {
       /** Call before rendering: the functions open and close the keyboard. */
       function keyboard() {
@@ -616,23 +636,38 @@ describe("CoachScreen", () => {
         await openCoach(fakeApi({ coachConversation: jest.fn().mockResolvedValue({ ...page([stored(1)]), flag }) }));
         await screen.findByText("answer 1");
         const box = () => StyleSheet.flatten(screen.getByLabelText("Your message").props.style).maxHeight;
-        expect(box()).toBe(44); // a long draft leaves the pause its room
+        expect(box()).toBe(60); // a long draft leaves the pause its room
         await keys.open();
         expect(screen.queryByText(DISCLAIMER)).toBeNull();
         expect(screen.queryByRole("button", { name: "Delete the conversation" })).toBeNull();
-        expect(screen.getByText(NUMBERS).props.numberOfLines).toBe(1);
-        expect(screen.getByText(NUMBERS)).toHaveStyle({ fontSize: 13 });
+        // What the numbers are for goes on in the pause, in full, and the buttons stay above.
+        const pause = within(screen.getByTestId("pause"));
+        expect(pause.getByText(NUMBERS).props.numberOfLines).toBeUndefined();
+        expect(pause.queryByRole("button", { name: "Call 143" })).toBeNull();
+        expect(screen.getAllByText(NUMBERS)).toHaveLength(1);
         const row = screen.getByRole("button", { name: "Call 143" }).parent!;
         expect(StyleSheet.flatten(row.props.style).flexWrap).toBeUndefined(); // one row
         expect(screen.queryByText("Call")).toBeNull();
         expect(screen.getByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
-        expect(box()).toBe(72);
+        expect(box()).toBe(60);
         // The conversation keeps a height; a drag or a tap in it closes the keyboard.
         const list = screen.getByTestId("conversation");
         expect(StyleSheet.flatten(list.props.style).minHeight).toBe(56);
         expect(list.props.keyboardDismissMode).toBe("on-drag");
         expect(list.props.keyboardShouldPersistTaps).toBe("handled");
 
+        await keys.close();
+        expect(within(screen.getByTestId("numbers")).getByText(NUMBERS)).toBeTruthy();
+      });
+
+      it("take one line without a pause", async () => {
+        const keys = keyboard();
+        await openCoach(withTurns([stored(1)]));
+        await screen.findByText("answer 1");
+        expect(screen.getByText(DISCLAIMER)).toBeTruthy();
+        await keys.open();
+        expect(screen.queryByText(DISCLAIMER)).toBeNull();
+        expect(screen.getByText(NUMBERS).props.numberOfLines).toBe(1);
         await keys.close();
         expect(screen.getByText(DISCLAIMER)).toBeTruthy();
         expect(screen.getByText(NUMBERS).props.numberOfLines).toBeUndefined();
