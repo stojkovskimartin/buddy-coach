@@ -124,7 +124,7 @@ export interface CoachApi {
   workoutSources(): Promise<WorkoutSourceSummary[]>;
   weightSources(): Promise<WeightSourceSummary[]>;
   integrations(): Promise<ProviderStatus[]>;
-  connectIntegration(provider: IntegrationProvider): Promise<string>;
+  connectIntegration(provider: IntegrationProvider, recovery?: boolean): Promise<string>;
   finishIntegration(provider: IntegrationProvider, code: string, state: string): Promise<SyncResult>;
   syncIntegration(provider: IntegrationProvider): Promise<SyncResult>;
   disconnectIntegration(provider: IntegrationProvider): Promise<void>;

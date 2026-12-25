@@ -21,6 +21,7 @@ import { Link } from "react-router-dom";
 
 import { failure, type Locale, type TextPick, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { DateField } from "../lib/DateField";
 import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { monthOf, monthRange, shiftMonth } from "../lib/training";
@@ -216,10 +217,7 @@ function WorkoutFields({
           {t.training.minutes}
           <input type="text" inputMode="numeric" required value={value.minutes} onChange={set("minutes")} />
         </label>
-        <label>
-          {t.training.date}
-          <input type="date" required max={localToday()} value={value.day} onChange={set("day")} />
-        </label>
+        <DateField label={t.training.date} required max={localToday()} value={value.day} onChange={set("day")} />
         <label>
           {t.training.time}
           <input type="time" required value={value.time} onChange={set("time")} />

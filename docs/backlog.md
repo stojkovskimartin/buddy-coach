@@ -22,7 +22,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Webhooks of Withings and WHOOP instead of asking every few hours: a public endpoint with checked signatures and a subscription per account | #95 (ADR-0029) | When there are many users |
 | WHOOP: whether a missing scope answers 401 or 403 is not documented; check with a real account | #92 review | With the first real WHOOP account |
 | Phone: a night deleted in Apple Health or Health Connect stays on the server until it is 30 days old or "Sleep and recovery" is switched off; logging out keeps the values too | #96 | With background sync |
-| Sleep and recovery: ask for the permission in the first sign-in when the athlete chooses it before connecting (today: connect, choose, sign in again) | #92 | With the hub's next change |
 | Coach: an answer stored before #92 that names a Withings weight is still sent as context for up to 7 days | #92 review | Before the first real Withings account is connected on a server that ran an older version |
 | Profile: a weight taken from Withings counts as typed in if Withings was disconnected and its weigh-ins deleted before migration 0017 | #92 review | Same as above |
 | Connections hub: the phone opens via `buddycoach://` from the web's QR code only in an installed build (not Expo Go); a universal link / app store link once the app is published | #68 | Before store builds |
@@ -63,7 +62,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Phone: an error while drawing a screen is written by React to the phone's own log with its text, which can hold what was entered (it is sent nowhere; the web writes only its type in production) | #90 | With the next native build |
 | API: the answer to an unexpected error (500) carries no `no-store`, `nosniff`, CORS or request-id header, and a cut-off export logs a whole traceback instead of one line | #90 review | With the next core change |
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
-| Web: date and time fields (`<input type="date">`) show the browser's own language and order, not the app's (e.g. 12/22/2026 in an English-US browser); an own date field would change that | #84 | When it bites |
 | Macedonian: the short month and weekday names (`format.ts`: "сеп", "ное", "вто") are plain three-letter forms; a native speaker confirms them or prefers "септ.", "ноем." | #84 review | With the native review |
 | Coach: a native speaker reviews the Macedonian safety patterns and replies and the router keywords, also as typed in Latin letters | #54 review, #85 | Before beta |
 | Coach: a message sent again from another tab while the first request still runs asks the model twice (one answer is stored); a reload during an answer shows "not answered" until the next load | #85 | When it bites |
@@ -109,3 +107,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Web: when the server is gone between the export's ticket and the download, the browser's error page takes the app's place, but only where the API has another origin than the website (development); on the same origin, as in production, the browser reports a failed download and the page stays | #100 | When it bites |
 | Sync: when two syncs of one account overlap and the second refreshes the token, the first one's cursor and run are not saved, so the next sync reads those entries again (nothing is stored twice) | #100 review (read in the code, not reproduced) | When it is seen |
 | Coach: more English and German words that equal Macedonian ones in Latin letters, checked against a word list | #100 review | With the native check of the Macedonian texts |
+| Accounts: the OAuth `state` is signed, bound to the user and valid for 10 minutes, but not used up on the server; only the provider's one-time code stops a second use. Real single use needs stored nonces (a migration) | #103 | Before beta |

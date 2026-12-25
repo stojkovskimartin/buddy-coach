@@ -94,8 +94,11 @@ new source names the values it is about (`new_baseline_values`).
 
 **Choice and permission.** `recovery` is a data kind of its own, off until the athlete switches it
 on, stored as an opt-in (`opted_in_kinds`), so a missing entry means off. The sign-in asks for the
-wider permission only then. WHOOP and Withings therefore need a second sign-in, which the hub says
-(`needs_permission`); until then the provider is not asked for sleep. A provider that refuses only
+wider permission only then. The web app offers the choice before connecting too, in the hub and in the
+guided start, so one sign-in is enough; it travels in the signed `state`, so nothing else
+in the callback can change it, and becomes the new account's choice. An account already connected keeps its stored choice. When it is
+switched on only after connecting, or the provider did not allow it, WHOOP and Withings need another
+sign-in, which the hub says (`needs_permission`); until then the provider is not asked for sleep. A provider that refuses only
 sleep does not break the rest of the connection. WHOOP does not document whether a missing scope is a
 401 or a 403 (unverified), so after a 401 for sleep the client reads one workout: if that works, only the
 permission for sleep is missing. Signing in again with the same provider account

@@ -799,10 +799,14 @@ export class BuddyClient {
     return unwrap(await this.raw.GET("/api/v1/integrations"));
   }
 
-  /** The provider's sign-in page to send the browser to. */
-  async connectIntegration(provider: IntegrationProvider): Promise<string> {
+  /** The provider's sign-in page to send the browser to. `recovery`: the athlete chose sleep and
+   * recovery for an account not connected yet (a connected one keeps its own choice). */
+  async connectIntegration(provider: IntegrationProvider, recovery = false): Promise<string> {
     const result = unwrap(
-      await this.raw.POST("/api/v1/integrations/{provider}/connect", { params: { path: { provider } } }),
+      await this.raw.POST("/api/v1/integrations/{provider}/connect", {
+        params: { path: { provider } },
+        body: { recovery },
+      }),
     );
     return result.authorize_url;
   }
