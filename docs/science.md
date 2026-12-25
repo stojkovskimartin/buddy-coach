@@ -10,7 +10,7 @@ coach before launch**. Each module names the source family of its values.
 | --- | --- |
 | Resting energy | Mifflin–St Jeor: 10 × kg + 6.25 × cm − 5 × age + 5 (men) / − 161 (women) |
 | Maintenance | resting × factor for daily movement + 75% of the training energy, at most 6,000 kcal |
-| Daily movement | outside training: mostly sitting 1.4, on your feet part of the day 1.6, most of the day 1.8, physical work 2.0 (lower ends of the DGE's PAL ranges, which leave sport out); 1.3 until answered, our own assumption ([ADR-0027](adr/0027-daily-movement.md)) |
+| Daily movement | outside training: mostly sitting 1.4, on your feet part of the day 1.6, most of the day 1.8, physical work 2.0 (lower ends of the DGE's PAL ranges for these kinds of day); 1.3 until answered, our own assumption ([ADR-0027](adr/0027-daily-movement.md)) |
 | Training energy | the larger of the day's logged workouts (net of rest) and the estimate from the available time (6 MET); no estimate once the six days before hold the planned number of training days; never both ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
 | Energy of a workout | the source's calories, between a quarter (less is unusable) and twice our own estimate; else (MET − 1) × 3.5 × kg × 5 / 1000 per minute, MET by activity from the 2024 Adult Compendium; walks are part of daily movement |
 | Weight change | 7,700 kcal per kg; default −0.5% / +0.25% of body weight per week, capped at −1% / +0.5% |

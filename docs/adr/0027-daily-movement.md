@@ -18,23 +18,27 @@ training. Walks, errands and the way to work belong to it.
 | Answer | Factor | DGE range |
 | --- | --- | --- |
 | `mostly_sitting` | 1.4 | 1.4–1.5: sitting work, little or no strenuous free time |
-| `partly_on_feet` | 1.6 | 1.6–1.7: sitting work with some walking and standing |
+| `partly_on_feet` | 1.6 | 1.6–1.7: sitting work with some walking and standing; students are named here |
 | `mostly_on_feet` | 1.8 | 1.8–1.9: mainly walking and standing work |
-| `physical_work` | 2.0 | 2.0–2.4: physically demanding work |
+| `physical_work` | 2.0 | 2.0–2.4: physically demanding work, but also competitive athletes and very active free time |
 | not answered | 1.3 | our own assumption, as before |
 
 - **Source:** the PAL values of the German Nutrition Society (DGE). They are multiples of resting
   energy, which is what Mifflin–St Jeor estimates.
 - **The lower end of each range**, because the ranges describe whole groups, and too much energy
   hides a planned weight loss. This choice is ours, not the source's.
-- **Training is not counted twice.** The DGE adds sport to these values separately (0.3 for 30–60
-  minutes, 4–5 times a week), so the values stand for the day without it. We add training by
-  ADR-0023 instead. Walks stay in the factor and are never added; a hike counts as training.
+- **Training is hardly counted twice.** The DGE adds regular sport separately (0.3 for 30–60
+  minutes, 4–5 times a week); we add training by ADR-0023 instead. Its highest range is not free of
+  sport, as it also names athletes and very active free time. We ask for physical work only and take
+  its lower end. Walks stay in the factor and are never added; a hike counts as training, and so does a way to work
+  that is logged as a ride or run, which the question therefore leaves out.
 - **The safe minimum, the limit of 6,000 kcal and the caps on weight change are unchanged.** A very
   heavy athlete with physical work can reach the limit without training; the training reason then
   says 0 kcal, never less.
 - **The reason under the target names the answer** as a code (`movement_…`, or `movement_assumed`),
-  worded in `@buddy/shared` for web and phone. The coach's targets tool returns the same object.
+  worded in `@buddy/shared` for web and phone.
+- **The answer is not sent to the AI provider.** The coach's targets tool returns the same numbers
+  and leaves the answer's code out; only `movement_assumed` stays. The privacy notice says so.
 
 Man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, nothing logged, keeping his weight
 (resting energy 1,792.5 kcal; 222 kcal of training in each target):
@@ -79,7 +83,9 @@ know the two fields; without them the stored values stay. `daily_movement: null`
   weight would correct it (backlog).
 - Somebody who sits all day and walks for an hour as exercise has to choose the second answer; the
   question says that walks count here.
-- The answer reaches the AI provider as a reason code with the targets, under the `ai_coach` consent.
+- The coach can say that daily movement is included, but not which answer was given.
+- Around the safe minimum or the daily maximum an answer can leave the target as it was, although the
+  texts say that every answer raises it.
 - The question is asked on the web only; the phone shows the reason (backlog).
 
 ## Sources
