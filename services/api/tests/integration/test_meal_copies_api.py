@@ -15,11 +15,11 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
 
 from buddy_coach.core.deps import get_clock
 from buddy_coach.meals.models import MealEntry
-from tests.support import VALID_PROFILE, agree, register_and_login
+from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, agree, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -93,10 +93,10 @@ def _values(entries: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
 
 @asynccontextmanager
 async def _held_until_both_wait(
-    app: FastAPI, client: httpx.AsyncClient, headers: Headers
+    app: FastAPI, client: httpx.AsyncClient, headers: Headers, count: int = 2
 ) -> AsyncIterator[None]:
-    """Requests started inside meet at the lock on adding food: leaving waits until two of them
-    stand there, then lets them go. Nothing depends on how fast they are."""
+    """Requests started inside meet at the lock on adding food: leaving waits until ``count``
+    of them stand there, then lets them go. Nothing depends on how fast they are."""
     user = UUID((await client.get("/api/v1/users/me", headers=headers)).json()["id"])
     async with app.state.db.engine.connect() as holder, app.state.db.engine.connect() as watcher:
         await holder.execute(
@@ -109,7 +109,7 @@ async def _held_until_both_wait(
                 "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
                 "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
             )
-            while (await watcher.execute(waiting)).scalar_one() < 2:
+            while (await watcher.execute(waiting)).scalar_one() < count:
                 await watcher.rollback()
                 await asyncio.sleep(0.01)
         await holder.rollback()
@@ -370,3 +370,18 @@ async def test_an_app_that_sends_no_id_adds_every_time(client: httpx.AsyncClient
     for _ in range(2):
         assert (await client.post(URL, json=OATS, headers=headers)).status_code == 201
     assert len(await _day(client, headers, TODAY)) == 2
+
+
+async def test_deleting_the_account_waits_for_food_being_added(
+    app: FastAPI, client: httpx.AsyncClient, breakfast: Breakfast
+) -> None:
+    headers, _ = breakfast
+    async with _held_until_both_wait(app, client, headers, count=1):
+        deleting = asyncio.create_task(
+            client.post(
+                "/api/v1/account/delete", json={"password": DEFAULT_PASSWORD}, headers=headers
+            )
+        )
+    assert (await deleting).status_code == 204
+    async with app.state.db.engine.connect() as connection:
+        assert (await connection.execute(select(MealEntry.id))).all() == []

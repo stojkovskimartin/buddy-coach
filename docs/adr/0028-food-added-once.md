@@ -13,7 +13,9 @@ The same held for single foods: after a lost answer, trying again could store th
 ## Decision
 
 - **The client makes an id for each request** and sends the same one when it repeats the request
-  after a failure. The primary key of an entry is a version 5 UUID of the user's id and that id (for
+  after a failure. The same request counts as a repetition for two minutes after the failure,
+  and only until the diary has shown the food; for "Copy to today" also only on the same day. After
+  that it is a new wish with a new id, so a second coffee is really added. The primary key of an entry is a version 5 UUID of the user's id and that id (for
   a copied meal also of the entry copied). The same request finds its entries and answers them; two
   users can never meet on an id. No table or column is added.
 - **An id is optional for single foods:** an installed phone app that sends none keeps working.
@@ -36,6 +38,9 @@ The same held for single foods: after a lost answer, trying again could store th
 
 ## Consequences
 
+- Trying again later than two minutes after a lost answer, without the diary having loaded in
+  between, can add a single food twice; it is then seen in the diary. A copied meal is still
+  refused as already there.
 - A request that reaches the server only after its entries were undone or deleted stores them
   again. For that, the first try must be stuck on the way for longer than the second try and the undo
   take.

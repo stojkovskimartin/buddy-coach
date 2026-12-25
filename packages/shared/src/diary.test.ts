@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   MAX_COPIED,
+  SAME_REQUEST_MS,
   aboveTarget,
   addingOnce,
   commonFoods,
@@ -141,14 +142,18 @@ describe("copying a meal", () => {
 });
 
 describe("requests that add food", () => {
+  const RICE = { day: "2026-11-19", meal: "lunch", name: "Rice", grams: 100 };
   function requests() {
     let made = 0;
-    const once = addingOnce(() => `id-${++made}`);
+    const clock = { now: 0 };
+    const once = addingOnce(() => `id-${++made}`, () => clock.now);
     const sent: string[] = [];
     return {
+      clock,
+      once,
       sent,
-      send: (request: object, works = true) =>
-        once(request, async (id) => {
+      send: (food: typeof RICE, works = true) =>
+        once.send(food, food, async (id) => {
           sent.push(id);
           if (!works) throw new Error("lost");
         }).catch(() => undefined),
@@ -157,18 +162,40 @@ describe("requests that add food", () => {
 
   it("keeps the id of a request sent again after a failure, until it worked", async () => {
     const { sent, send } = requests();
-    await send({ name: "Rice" }, false);
-    await send({ name: "Rice" }, false);
-    await send({ name: "Rice" });
-    await send({ name: "Rice" }); // wanted twice
+    await send(RICE, false);
+    await send(RICE, false);
+    await send(RICE);
+    await send(RICE); // wanted twice
     expect(sent).toEqual(["id-1", "id-1", "id-1", "id-2"]);
   });
 
-  it("gives another request an id of its own", async () => {
+  it("gives another request an id of its own, and keeps those of several failed ones", async () => {
     const { sent, send } = requests();
-    await send({ name: "Rice", grams: 100 }, false);
-    await send({ name: "Rice", grams: 150 });
-    await send({ name: "Rice", grams: 100 });
-    expect(sent).toEqual(["id-1", "id-2", "id-3"]);
+    await send(RICE, false);
+    await send({ ...RICE, grams: 150 }, false);
+    await send(RICE);
+    await send({ ...RICE, grams: 150 });
+    expect(sent).toEqual(["id-1", "id-2", "id-1", "id-2"]);
+  });
+
+  it("is a new request two minutes after the failure", async () => {
+    const { clock, sent, send } = requests();
+    await send(RICE, false);
+    clock.now = SAME_REQUEST_MS - 1;
+    await send(RICE, false);
+    clock.now += SAME_REQUEST_MS;
+    await send(RICE);
+    expect(sent).toEqual(["id-1", "id-1", "id-2"]);
+  });
+
+  it("is a new request once the diary has shown the food, not for one that was there before", async () => {
+    const { once, sent, send } = requests();
+    once.seen([{ ...RICE, id: "old" }]);
+    await send(RICE, false);
+    once.seen([{ ...RICE, id: "old" }, { ...RICE, id: "other", grams: 150 }]);
+    await send(RICE, false);
+    once.seen([{ ...RICE, id: "old" }, { ...RICE, id: "stored" }]);
+    await send(RICE);
+    expect(sent).toEqual(["id-1", "id-1", "id-2"]);
   });
 });

@@ -2440,6 +2440,80 @@ describe("web app", () => {
         expect(await screen.findByText("The 2 foods just added are removed.")).toBeInTheDocument();
       });
 
+      const SOUP = mealOf("Soup", { id: "y4", meal: "dinner", day: YESTERDAY });
+      /** A diary whose copies wait until the test lets each of them go. */
+      function slowCopies(entries: MealEntry[]) {
+        const { api } = diary(entries);
+        const store = vi.mocked(api.copyMeal).getMockImplementation()!;
+        const answers: (() => void)[] = [];
+        vi.mocked(api.copyMeal).mockImplementation(async (copy: MealCopyIn) => {
+          await new Promise<void>((resolve) => answers.push(resolve));
+          return store(copy);
+        });
+        return { api, answers };
+      }
+
+      it("copies several meals tapped one after the other, each shown as busy", async () => {
+        const { api, answers } = slowCopies([EGGS, RICE, TOFU, SOUP]);
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: / to breakfast$/ }));
+        await userEvent.click(await screen.findByRole("button", { name: / to lunch$/ }));
+        await userEvent.click(await screen.findByRole("button", { name: / to dinner$/ }));
+        expect(api.copyMeal).toHaveBeenCalledTimes(3);
+        for (const meal of ["breakfast", "lunch", "dinner"]) {
+          const button = screen.getByRole("button", { name: new RegExp(`^Same as yesterday.* to ${meal}$`) });
+          expect(button).toBeDisabled();
+        }
+        await act(async () => answers.forEach((answer) => answer()));
+        for (const name of ["Edit Eggs", "Edit Rice", "Edit Tofu", "Edit Soup"]) {
+          expect(await screen.findByRole("button", { name })).toBeInTheDocument();
+        }
+        expect(screen.queryByRole("button", { name: /^Same as/ })).not.toBeInTheDocument();
+      });
+
+      it("keeps the Undo of a meal copied while another one was being undone", async () => {
+        const { api, answers } = slowCopies([EGGS, RICE, TOFU]);
+        let undone: () => void = () => undefined;
+        vi.mocked(api.deleteMeals).mockImplementationOnce(() => new Promise<undefined>((resolve) => (undone = () => resolve(undefined))));
+        renderAt("/food", api, true);
+        await userEvent.click(await screen.findByRole("button", { name: / to breakfast$/ }));
+        await act(async () => answers[0]!());
+        await userEvent.click(await screen.findByRole("button", { name: "Undo: remove the food just added" }));
+        await userEvent.click(await screen.findByRole("button", { name: / to lunch$/ }));
+        await act(async () => answers[1]!());
+        await act(async () => undone());
+        expect(screen.getByText("2 foods added.")).toBeInTheDocument();
+        await userEvent.click(await screen.findByRole("button", { name: "Undo: remove the 2 foods just added" }));
+        const lunch = vi.mocked(api.copyMeal).mock.calls[1]![0];
+        expect(api.deleteMeals).toHaveBeenLastCalledWith([`${lunch.id}:y1`, `${lunch.id}:y2`]);
+      });
+
+      it("shows the diary without waiting for the day before", async () => {
+        const never = vi.fn(() => new Promise<MealDay>(() => undefined));
+        renderAt("/food", diary([RICE, mealOf("Skyr", { id: "t1" })], { getMealDayBefore: never }).api, true);
+        expect(await screen.findByRole("button", { name: "Edit Skyr" })).toBeInTheDocument();
+      });
+
+      it("is a new wish once the diary has shown the food, and on another day", async () => {
+        let today = "2026-11-19";
+        const { api, stored } = diary([RICE], { getMealDay: vi.fn() });
+        vi.mocked(api.getMealDay).mockImplementation(async (day) => ({
+          day: day ?? today, entries: stored.filter((e) => e.day === (day ?? today)), totals: ZERO,
+        }));
+        const store = vi.mocked(api.copyMeal).getMockImplementation()!;
+        vi.mocked(api.copyMeal).mockRejectedValue(new NetworkError(null));
+        renderAt(`/food?day=${YESTERDAY}`, api, true);
+        await userEvent.click(await screen.findByRole("button", { name: "Copy to today: lunch" }));
+        await screen.findByRole("alert");
+        today = "2026-11-20";
+        document.dispatchEvent(new Event("visibilitychange")); // the tab is shown again the next day
+        await waitFor(() => expect(api.getMealDay).toHaveBeenLastCalledWith());
+        vi.mocked(api.copyMeal).mockImplementation(store);
+        await userEvent.click(await screen.findByRole("button", { name: "Copy to today: lunch" }));
+        const [first, second] = vi.mocked(api.copyMeal).mock.calls.map(([copy]) => copy.id);
+        expect(second).not.toBe(first);
+      });
+
       it("keeps Undo after it failed, and ends it with the next thing done", async () => {
         const { api } = diary([RICE, TOFU, mealOf("Skyr", { id: "t1" })]);
         renderAt("/food", api, true);
@@ -2469,6 +2543,23 @@ describe("web app", () => {
         expect(await screen.findByRole("button", { name: "Copy to today: lunch" })).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /^Same as/ })).not.toBeInTheDocument();
       });
+    });
+
+    it("adds a food a second time when the diary has shown the first one after a lost answer", async () => {
+      const stored: MealEntry[] = [];
+      const logMeal = vi.fn(async (e: MealEntryIn): Promise<MealEntry> => {
+        stored.push(mealOf(e.name, { id: `stored-${stored.length}`, meal: e.meal, grams: e.grams }));
+        if (stored.length === 1) throw new NetworkError(null);
+        return stored.at(-1)!;
+      });
+      const getMealDay = vi.fn(async (): Promise<MealDay> => ({ day: "2026-11-19", entries: [...stored], totals: ZERO }));
+      renderAt("/food", fakeApi({ logMeal, getMealDay, recentFoods: vi.fn(async () => [mealOf("Coffee")]) }), true);
+      await userEvent.click(await screen.findByRole("button", { name: /^Add Coffee/ }));
+      await screen.findByRole("button", { name: "Edit Coffee" });
+      await userEvent.click(await screen.findByRole("button", { name: /^Add Coffee/ }));
+      expect(await screen.findByText("1 food added.")).toBeInTheDocument();
+      const ids = logMeal.mock.calls.map(([e]) => e.id);
+      expect(ids[1]).not.toBe(ids[0]);
     });
 
     it("sends a single food again under its id after a lost answer, and a changed one as a new one", async () => {

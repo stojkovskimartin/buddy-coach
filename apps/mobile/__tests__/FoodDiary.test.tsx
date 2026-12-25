@@ -389,6 +389,61 @@ describe("Food diary: copying a meal", () => {
     expect(await screen.findByText("The 2 foods just added are removed.")).toBeTruthy();
   });
 
+  const EGGS = meal("Eggs", { id: "y3", day: YESTERDAY });
+  const SOUP = meal("Soup", { id: "y4", meal: "dinner", day: YESTERDAY });
+  /** A diary whose copies wait until the test lets each of them go. */
+  function slowCopies(entries: MealEntry[]) {
+    const api = diary(entries);
+    const store = api.copyMeal.getMockImplementation()!;
+    const answers: (() => void)[] = [];
+    api.copyMeal.mockImplementation(async (copy: MealCopyIn) => {
+      await new Promise<void>((resolve) => answers.push(resolve));
+      return store(copy);
+    });
+    return { api, answers };
+  }
+
+  it("copies several meals tapped one after the other, each shown as busy", async () => {
+    const { api, answers } = slowCopies([EGGS, RICE, TOFU, SOUP]);
+    await openFood(api);
+    await press(/ to breakfast$/);
+    await press(/ to lunch$/);
+    await press(/ to dinner$/);
+    expect(api.copyMeal).toHaveBeenCalledTimes(3);
+    for (const meal of ["breakfast", "lunch", "dinner"]) {
+      const button = screen.getByRole("button", { name: new RegExp(`^Same as yesterday.* to ${meal}$`) });
+      expect(button).toBeDisabled();
+    }
+    await act(async () => answers.forEach((answer) => answer()));
+    for (const name of ["Edit Eggs", "Edit Rice", "Edit Tofu", "Edit Soup"]) {
+      expect(await screen.findByRole("button", { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: /^Same as/ })).toBeNull();
+  });
+
+  it("keeps the Undo of a meal copied while another one was being undone", async () => {
+    const { api, answers } = slowCopies([EGGS, RICE, TOFU]);
+    let undone: () => void = () => undefined;
+    api.deleteMeals.mockImplementationOnce(() => new Promise<undefined>((resolve) => (undone = () => resolve(undefined))));
+    await openFood(api);
+    await press(/ to breakfast$/);
+    await act(async () => answers[0]!());
+    await press("Undo: remove the food just added");
+    await press(/ to lunch$/);
+    await act(async () => answers[1]!());
+    await act(async () => undone());
+    expect(screen.getByText("2 foods added.")).toBeTruthy();
+    await press("Undo: remove the 2 foods just added");
+    const lunch = api.copyMeal.mock.calls[1]![0] as MealCopyIn;
+    expect(api.deleteMeals).toHaveBeenLastCalledWith([`${lunch.id}:y1`, `${lunch.id}:y2`]);
+  });
+
+  it("shows the diary without waiting for the day before", async () => {
+    const never = jest.fn(() => new Promise<MealDay>(() => undefined));
+    await openFood(diary([RICE, meal("Skyr", { id: "t1" })], { getMealDayBefore: never }));
+    expect(await screen.findByRole("button", { name: "Edit Skyr" })).toBeTruthy();
+  });
+
   it("keeps Undo when it failed", async () => {
     const api = diary([RICE, TOFU]);
     api.deleteMeals.mockRejectedValueOnce(new NetworkError(null));

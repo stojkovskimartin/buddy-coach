@@ -76,10 +76,10 @@ class MealService:
         """Add a food to the diary (eaten now, unless a time or a day is given). The id
         of the entry comes from the client's, so the same request sent again finds it (ADR-0028)."""
         check_plausible(data.grams, data.kcal, data.protein_g, data.carbs_g, data.fat_g)
+        await self._repo.lock_user(user_id)
         entry_id = uuid.uuid4()
         if data.id is not None:
             entry_id = uuid.uuid5(user_id, str(data.id))
-            await self._repo.lock_user(user_id)
             stored = await self._repo.get(user_id, entry_id)
             if stored is not None:
                 return stored
@@ -229,5 +229,7 @@ class MealService:
             yield MealEntryOut.model_validate(row)
 
     async def erase_user(self, user_id: uuid.UUID) -> None:
-        """Delete every diary entry of the user. Joins the caller's transaction (no commit)."""
+        """Delete every diary entry of the user. Joins the caller's transaction (no commit).
+        Food being added right now is stored first, and deleted with the rest."""
+        await self._repo.lock_user(user_id)
         await self._repo.erase(user_id)
