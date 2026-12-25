@@ -296,7 +296,7 @@ describe("LoginScreen", () => {
       );
       await fireEvent.press(screen.getByRole("button", { name: "Send code" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts.");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts. Try again in 1 second.");
       expect(screen.getByRole("button", { name: "Try again in 1 second" })).toBeDisabled();
       await fireEvent.press(await screen.findByRole("button", { name: "Send code" }, { timeout: 3000 }));
       expect(await screen.findByText(/If ana@example.com has an account/)).toBeTruthy();

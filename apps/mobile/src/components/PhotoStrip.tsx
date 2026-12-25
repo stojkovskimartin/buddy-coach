@@ -39,6 +39,85 @@ function PhotoImage({ photo, size, label }: { photo: Photo; size: "full" | "thum
   );
 }
 
+/** "Take a photo" and "Choose from photos": uploads the photo and hands it over. */
+export function PhotoButtons({
+  kind,
+  purpose,
+  onUploaded,
+  onUnseen,
+  takePhoto = false,
+  onTakePhoto,
+}: {
+  kind: PhotoKind;
+  /** Spoken before each button's label, where a screen has these buttons twice. */
+  purpose?: string;
+  onUploaded: (photo: Photo) => void | Promise<void>;
+  /** Gets the error of an upload that failed after these buttons were gone. */
+  onUnseen?: ((message: string) => void) | undefined;
+  /** Open the camera now (a quick action); `onTakePhoto` is called as it opens. */
+  takePhoto?: boolean;
+  onTakePhoto?: (() => void) | undefined;
+}) {
+  const { api } = useSession();
+  const { t } = useI18n();
+  const [busy, setBusy] = useState<PhotoSource | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+
+  async function add(source: PhotoSource) {
+    setBusy(source);
+    setError(null);
+    try {
+      const image = await pickPhoto(source);
+      if (image) await onUploaded(await api.uploadPhoto(kind, image));
+    } catch (e) {
+      if (gone.current) onUnseen?.(errorMessage(e));
+      else setError(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!takePhoto) return;
+    onTakePhoto?.();
+    void add("camera");
+    // `add` is a new function each render; only a new request opens the camera.
+  }, [takePhoto, onTakePhoto]);
+
+  const avatar = kind === "avatar";
+  const spoken = (label: string) => (purpose ? `${purpose}: ${label}` : label);
+  const take = avatar ? t.photos.takeAvatar : t.photos.take;
+  const choose = avatar ? t.photos.chooseAvatar : t.photos.choose;
+  return (
+    <View style={styles.actions}>
+      <ErrorBanner message={error} />
+      <Button
+        variant="secondary"
+        label={take}
+        accessibilityLabel={spoken(take)}
+        busy={busy === "camera"}
+        disabled={busy !== null}
+        onPress={() => void add("camera")}
+      />
+      <Button
+        variant="secondary"
+        label={choose}
+        accessibilityLabel={spoken(choose)}
+        busy={busy === "library"}
+        disabled={busy !== null}
+        onPress={() => void add("library")}
+      />
+    </View>
+  );
+}
+
 /** Photos of one kind (meal, progress or avatar) in a period: take one with the camera or pick
  * one, open it, delete it. Shrunk on the phone and again on the server; only their owner sees them. */
 export function PhotoStrip({
@@ -51,6 +130,7 @@ export function PhotoStrip({
   action,
   takePhoto = false,
   onTakePhoto,
+  onUnseen,
 }: {
   kind: PhotoKind;
   title: string;
@@ -65,12 +145,14 @@ export function PhotoStrip({
   /** Open the camera now (a quick action); `onTakePhoto` is called as it opens. */
   takePhoto?: boolean;
   onTakePhoto?: () => void;
+  /** Gets the error of an upload that failed after the strip was gone. */
+  onUnseen?: (message: string) => void;
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photos, setPhotos] = useState<Photo[] | null>(null); // null until loaded
   const [open, setOpen] = useState<Photo | null>(null);
-  const [busy, setBusy] = useState<PhotoSource | "delete" | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const from = range?.from;
@@ -92,35 +174,19 @@ export function PhotoStrip({
     void load();
   }, [load, reloadKey]);
 
-  async function change(what: PhotoSource | "delete", action: () => Promise<boolean>) {
-    setBusy(what);
+  async function removeNow(photo: Photo) {
+    setDeleting(true);
     setError(null);
     try {
-      if (await action()) {
-        setOpen(null);
-        await load();
-      }
+      await api.deletePhoto(photo.id);
+      setOpen(null);
+      await load();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setBusy(null);
+      setDeleting(false);
     }
   }
-
-  const add = (source: PhotoSource) =>
-    void change(source, async () => {
-      const image = await pickPhoto(source);
-      if (!image) return false; // cancelled
-      await api.uploadPhoto(kind, image);
-      return true;
-    });
-
-  useEffect(() => {
-    if (!takePhoto || !canAdd) return;
-    onTakePhoto?.();
-    add("camera");
-    // `add` is a new function each render; only a new request opens the camera.
-  }, [takePhoto, canAdd, onTakePhoto]);
 
   const remove = (photo: Photo) =>
     Alert.alert(t.photos.confirmDelete, undefined, [
@@ -128,19 +194,15 @@ export function PhotoStrip({
       {
         text: t.delete,
         style: "destructive",
-        onPress: () =>
-          void change("delete", async () => {
-            await api.deletePhoto(photo.id);
-            return true;
-          }),
+        onPress: () => void removeNow(photo),
       },
     ]);
 
-  const avatar = kind === "avatar";
   return (
     <View style={styles.strip}>
       <ErrorBanner message={error} />
-      {photos.length > 0 && (
+      {!canAdd && photos?.length === 0 && <Text style={styles.none}>{t.photos.none}</Text>}
+      {photos && photos.length > 0 && (
         <View style={styles.grid}>
           {photos.map((p, index) => (
             <View key={p.id} style={styles.item}>
@@ -157,22 +219,13 @@ export function PhotoStrip({
         </View>
       )}
       {canAdd && (
-        <View style={styles.actions}>
-          <Button
-            variant="secondary"
-            label={avatar ? t.photos.takeAvatar : t.photos.take}
-            busy={busy === "camera"}
-            disabled={busy !== null}
-            onPress={() => add("camera")}
-          />
-          <Button
-            variant="secondary"
-            label={avatar ? t.photos.chooseAvatar : t.photos.choose}
-            busy={busy === "library"}
-            disabled={busy !== null}
-            onPress={() => add("library")}
-          />
-        </View>
+        <PhotoButtons
+          kind={kind}
+          onUploaded={load}
+          onUnseen={onUnseen}
+          takePhoto={takePhoto}
+          onTakePhoto={onTakePhoto}
+        />
       )}
       <Modal visible={open !== null} animationType="fade" onRequestClose={() => setOpen(null)}>
         <SafeAreaView style={styles.viewer}>
@@ -180,7 +233,7 @@ export function PhotoStrip({
           {open && <Text style={styles.day}>{formatDate(open.day, locale, "medium")}</Text>}
           <ErrorBanner message={error} />
           <Button label={t.close} onPress={() => setOpen(null)} />
-          {open && <Button variant="secondary" label={t.photos.delete} busy={busy === "delete"} onPress={() => remove(open)} />}
+          {open && <Button variant="secondary" label={t.photos.delete} busy={deleting} onPress={() => remove(open)} />}
         </SafeAreaView>
       </Modal>
     </View>
@@ -197,5 +250,6 @@ const styles = StyleSheet.create({
   actions: { gap: space.sm },
   viewer: { flex: 1, padding: space.lg, gap: space.md, backgroundColor: colors.background },
   day: { fontSize: font.body, color: colors.text, textAlign: "center" },
+  none: { fontSize: font.small, color: colors.muted },
   state: { margin: space.lg, fontSize: font.body, color: colors.text },
 });

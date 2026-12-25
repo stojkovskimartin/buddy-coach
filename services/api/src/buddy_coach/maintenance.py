@@ -15,8 +15,8 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   exists (a request in flight while the account was deleted wrote after the erase) (nightly).
 - ``purge-unverified`` deletes accounts whose e-mail address was not confirmed within 7 days
   (nightly).
-- ``purge-attempts`` deletes expired e-mail codes and attempt counts whose window has ended
-  (nightly).
+- ``purge-attempts`` deletes expired e-mail codes, second-factor challenges and login sessions
+  (refresh tokens) and attempt counts whose window has ended (nightly).
 - ``encrypt-photos`` brings every photo file to the current media key: encrypts files stored
   before encryption at rest (ADR-0013) and re-encrypts those of the previous key;
   run by every deploy, safe to repeat; exits with 1 when a file opens with no configured key.
@@ -198,7 +198,8 @@ async def purge_unverified_accounts(settings: Settings, database: Database, now:
 
 
 async def purge_attempts(settings: Settings, database: Database, now: Clock) -> int:
-    """Delete expired e-mail codes and ended attempt windows; returns how many rows."""
+    """Delete expired codes, challenges and login sessions and ended attempt windows; returns
+    how many rows."""
     async with database.session_factory() as session:
         accounts = IdentityService(session, settings, InProcessEventBus())
         return await accounts.purge_expired_records(now())

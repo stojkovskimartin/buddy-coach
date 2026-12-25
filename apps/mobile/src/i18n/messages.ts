@@ -4,28 +4,11 @@
  * English shape, so a missing Macedonian text fails the typecheck.
  */
 import type { ChatReply, Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { mkCount, mkPlural } from "@buddy/shared";
-
-/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
- * "42 seconds", "14 minutes", "23 hours". */
-function enWait(seconds: number): string {
-  if (seconds < 60) return seconds === 1 ? "1 second" : `${seconds} seconds`;
-  if (seconds < 3600) {
-    const minutes = Math.ceil(seconds / 60);
-    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  }
-  const hours = Math.ceil(seconds / 3600);
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}
-
-function mkWait(seconds: number): string {
-  if (seconds < 60) return mkCount(seconds, "секунда", "секунди");
-  if (seconds < 3600) return mkCount(Math.ceil(seconds / 60), "минута", "минути");
-  return mkCount(Math.ceil(seconds / 3600), "час", "часа");
-}
+import { mkCount, mkPlural, waitText } from "@buddy/shared";
 
 const en = {
   loading: "Loading…",
+  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
   tryAgain: "Try again",
   delete: "Delete",
   cancel: "Cancel",
@@ -74,9 +57,9 @@ const en = {
     code: "Code from the e-mail",
     confirm: "Confirm",
     resend: "Send a new code",
-    resendIn: (seconds: number) => `Send a new code in ${enWait(seconds)}`,
+    resendIn: (seconds: number) => `Send a new code in ${waitText(seconds, "en")}`,
     resent: "If the address still needs confirming, a new code is on its way.",
-    retryIn: (seconds: number) => `Try again in ${enWait(seconds)}`,
+    retryIn: (seconds: number) => `Try again in ${waitText(seconds, "en")}`,
     back: "Back to log in",
   },
   reset: {
@@ -273,6 +256,7 @@ const en = {
     readiness: (score: number) => `Readiness ${score}/100`,
     announce: (score: number, text: string) => `Readiness ${score} of 100. ${text}`,
     change: "Change today's answers",
+    forDay: (day: string) => `These answers are for ${day}, the day you began.`,
     sleepHours: "Hours of sleep (optional)",
     save: "Save check-in",
   },
@@ -335,6 +319,7 @@ const en = {
     save: "Save workout",
     saved: "Workout saved.",
     minutesError: "Enter the minutes (1–1440).",
+    minutesEditError: "Enter the minutes (more than 0, at most 1440).",
     future: "A workout cannot start in the future.",
     dateError: "Enter the date as YYYY-MM-DD.",
     timeError: "Enter the time as HH:MM.",
@@ -349,6 +334,9 @@ const en = {
     feedback: "Feedback",
     feedbackFor: (name: string, day: string) => `Feedback for ${name} on ${day}`,
     saveFeedback: "Save feedback",
+    edit: "Edit",
+    editFor: (name: string, day: string) => `Edit ${name} on ${day}`,
+    saveChanges: "Save changes",
     deleteWorkout: (name: string, day: string) => `Delete ${name} on ${day}`,
     confirmDelete: "Delete this workout? A sync from your watch or phone will not bring it back.",
     sources: {
@@ -397,12 +385,29 @@ const en = {
     delete: "Delete photo",
     cameraOff: "Camera access is off for Buddy Coach. Turn it on in the phone's settings.",
     libraryOff: "Photo access is off for Buddy Coach. Turn it on in the phone's settings.",
+    none: "No photos from this day.",
   },
   food: {
     title: "Food",
     previous: "Previous day",
     next: "Next day",
     today: "Today",
+    todaysTargets: "Compared with today's targets; that day's may have been different.",
+    above: "Above the target for the day. Days differ, and that is normal.",
+    edit: "Edit",
+    editEntry: (name: string) => `Edit ${name}`,
+    saveEntry: "Save changes",
+    valuesFollow: "The values are for these grams and change with them, until you type your own.",
+    entrySaved: "Entry saved.",
+    entryDeleted: (name: string) => `${name} deleted.`,
+    entriesAdded: (n: number) => (n === 1 ? "1 food added." : `${n} foods added.`),
+    entriesAddedOn: (n: number, day: string) => `${n === 1 ? "1 food" : `${n} foods`} added on ${day}.`,
+    addOn: (day: string) => `Add food on ${day}`,
+    recent: "Recently used",
+    addRecent: (name: string, grams: string, meal: string) => `Add ${name}, ${grams} g, to ${meal.toLowerCase()}`,
+    common: "Common food",
+    tableSource: "Common foods: average values from USDA, Nutritive Value of Foods.",
+    searchUnavailable: "Food search is not available right now. Try again in a minute.",
     deleteEntry: (name: string) => `Delete ${name}`,
     confirmDelete: (name: string) => `Delete ${name}?`,
     nothing: "Nothing logged for this day yet.",
@@ -422,7 +427,7 @@ const en = {
     chooseEntry: (name: string) => `Choose ${name}`,
     choose: "Choose",
     gramsEaten: "Grams eaten",
-    preview: (kcal: number, protein: string, carbs: string, fat: string) =>
+    preview: (kcal: string, protein: string, carbs: string, fat: string) =>
       `${kcal} kcal · protein ${protein} g · carbs ${carbs} g · fat ${fat} g`,
     addTo: (meal: string) => `Add to ${meal.toLowerCase()}`,
     typeInstead: "Type in a food instead",
@@ -444,9 +449,21 @@ const en = {
     running: "Recognising the food…",
     slow: "This can take up to a minute on a local model.",
     devNote: "Development recogniser: a fixed example, not what is on your photo.",
+    start: "Recognise food from a photo",
+    startHint: "Take or choose a photo of your meal, then check the foods and grams.",
     intro:
-      "Check each food and its grams, then find it in Open Food Facts or type in its values. Nothing is " +
-      "added until you add it to a meal.",
+      "Foods and grams are recognised from the photo, and the values are averages for common foods: all of " +
+      "it is an estimate. Correct what is wrong. Nothing is added until you add it.",
+    estimate: (values: string) => `About ${values}`,
+    estimateAs: (food: string, values: string) => `As ${food}: about ${values}`,
+    noValues: "No average values for this food. Find it in Open Food Facts or type in the values.",
+    total: "All of it",
+    addItem: "Add",
+    addItemTo: (name: string, meal: string) => `Add ${name} to ${meal.toLowerCase()}`,
+    addAll: (n: number, meal: string) =>
+      n === 1 ? `Add 1 food to ${meal.toLowerCase()}` : `Add all ${n} to ${meal.toLowerCase()}`,
+    skipped: (n: number) => (n === 1 ? "1 food without values is left out." : `${n} foods without values are left out.`),
+    added: "Added",
     name: "Food",
     grams: "Grams (estimate — check it)",
     nameOf: (n: number) => `Food ${n}`,
@@ -472,6 +489,7 @@ const en = {
   },
   /** Settings: language, consents, security, data download, account deletion. */
   settings: {
+    clearCoach: "Delete the conversation with the coach",
     title: "Settings",
     open: "Settings",
     back: "Back",
@@ -583,13 +601,17 @@ const en = {
     releaseConfirm:
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
-    emergencyNumbers: "In an emergency call 144 (Switzerland) or 112 (Europe).",
-    crisisNumbers:
-      "In immediate danger call 144 (Switzerland) or 112 (Europe). To talk to someone at any time: 143 (Switzerland).",
     released: "The coach continues.",
     unreachable: "Could not reach your coach",
     notLoaded: "Your earlier conversation could not be loaded.",
-    degraded: "Short answer: the AI coach was unavailable.",
+    loadEarlier: "Load earlier messages",
+    today: "Today",
+    yesterday: "Yesterday",
+    limitReached: "Message limit reached",
+    unanswered: "The coach has not answered this message.",
+    clear: "Delete the conversation",
+    clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
+    cleared: "The conversation is deleted.",
     consentTitle: "Allow the AI coach?",
     consentText: (recipient: string) =>
       `To answer, your coach sends your message, the last few messages of your conversation and the data ` +
@@ -598,7 +620,7 @@ const en = {
       `training load, food totals, weight trend and health notes for supplement advice (e.g. ` +
       `pregnancy, medication), to: ${recipient}. The app adds no name, e-mail or food names; what you ` +
       `type is sent as written. The conversation is stored encrypted for at most 90 days; you can delete it ` +
-      `in the web app at any time.`,
+      `at any time.`,
     recipientUnknown: "the AI provider this server uses",
     allow: "Allow",
     notNow: "Not now",
@@ -666,6 +688,7 @@ const en = {
     fit_unreadable: "",
     fit_no_activity: "",
     not_found: "",
+    workout_synced: "",
     payload_too_large: "",
     forbidden: "",
     consent_required: "",
@@ -695,6 +718,7 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
+  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
   tryAgain: "Обиди се повторно",
   delete: "Избриши",
   cancel: "Откажи",
@@ -745,9 +769,9 @@ const mk: Messages = {
     code: "Код од пораката",
     confirm: "Потврди",
     resend: "Испрати нов код",
-    resendIn: (seconds) => `Испрати нов код за ${mkWait(seconds)}`,
+    resendIn: (seconds) => `Испрати нов код за ${waitText(seconds, "mk")}`,
     resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
-    retryIn: (seconds) => `Обиди се повторно за ${mkWait(seconds)}`,
+    retryIn: (seconds) => `Обиди се повторно за ${waitText(seconds, "mk")}`,
     back: "Назад кон најава",
   },
   reset: {
@@ -955,6 +979,7 @@ const mk: Messages = {
     readiness: (score) => `Подготвеност ${score}/100`,
     announce: (score, text) => `Подготвеност ${score} од 100. ${text}`,
     change: "Промени ги денешните одговори",
+    forDay: (day) => `Овие одговори се за ${day}, денот кога почна.`,
     sleepHours: "Часови сон (по желба)",
     save: "Зачувај",
   },
@@ -1020,6 +1045,7 @@ const mk: Messages = {
     save: "Зачувај тренинг",
     saved: "Тренингот е зачуван.",
     minutesError: "Внеси ги минутите (1–1440).",
+    minutesEditError: "Внеси ги минутите (повеќе од 0, најмногу 1440).",
     future: "Тренингот не може да започне во иднина.",
     dateError: "Внеси го датумот како ГГГГ-ММ-ДД.",
     timeError: "Внеси го времето како ЧЧ:ММ.",
@@ -1034,6 +1060,9 @@ const mk: Messages = {
     feedback: "Оцена",
     feedbackFor: (name, day) => `Оцена за ${name} на ${day}`,
     saveFeedback: "Зачувај оцена",
+    edit: "Измени",
+    editFor: (name, day) => `Измени ${name} на ${day}`,
+    saveChanges: "Зачувај ги промените",
     deleteWorkout: (name, day) => `Избриши ${name} на ${day}`,
     confirmDelete:
       "Да се избрише овој тренинг? Синхронизацијата од часовникот или телефонот нема да го врати.",
@@ -1085,12 +1114,29 @@ const mk: Messages = {
     delete: "Избриши фотографија",
     cameraOff: "Пристапот до камерата е исклучен за Buddy Coach. Вклучи го во поставките на телефонот.",
     libraryOff: "Пристапот до фотографиите е исклучен за Buddy Coach. Вклучи го во поставките на телефонот.",
+    none: "Нема фотографии од овој ден.",
   },
   food: {
     title: "Исхрана",
     previous: "Претходен ден",
     next: "Следен ден",
     today: "Денес",
+    todaysTargets: "Споредено со денешните цели; за тој ден можеби биле поинакви.",
+    above: "Над целта за денот. Деновите се разликуваат и тоа е нормално.",
+    edit: "Измени",
+    editEntry: (name) => `Измени ${name}`,
+    saveEntry: "Зачувај ги промените",
+    valuesFollow: "Вредностите се за овие грамови и се менуваат со нив, освен ако не внесеш свои.",
+    entrySaved: "Внесот е зачуван.",
+    entryDeleted: (name) => `${name}: избришано.`,
+    entriesAdded: (n) => `${mkCount(n, "намирница е додадена", "намирници се додадени")}.`,
+    entriesAddedOn: (n, day) => `${mkCount(n, "намирница е додадена", "намирници се додадени")} за ${day}.`,
+    addOn: (day) => `Додади храна за ${day}`,
+    recent: "Неодамна внесено",
+    addRecent: (name, grams, meal) => `Додади ${name}, ${grams} г, во ${meal.toLowerCase()}`,
+    common: "Вообичаена храна",
+    tableSource: "Вообичаена храна: просечни вредности од USDA, Nutritive Value of Foods.",
+    searchUnavailable: "Пребарувањето храна моментално не работи. Обиди се повторно за една минута.",
     deleteEntry: (name) => `Избриши ${name}`,
     confirmDelete: (name) => `Да се избрише ${name}?`,
     nothing: "Сè уште ништо не е внесено за овој ден.",
@@ -1132,9 +1178,21 @@ const mk: Messages = {
     running: "Храната се препознава…",
     slow: "Со локален модел ова може да трае до една минута.",
     devNote: "Развојно препознавање: ова е фиксен пример, а не она што е на твојата фотографија.",
+    start: "Препознај храна од фотографија",
+    startHint: "Фотографирај го оброкот или избери фотографија, па провери ги храната и грамовите.",
     intro:
-      "Провери ја секоја храна и нејзините грамови, а потоа пронајди ја во Open Food Facts или внеси ги " +
-      "вредностите рачно. Ништо не се додава додека не го додадеш во оброк.",
+      "Храната и грамовите се препознаени од фотографијата, а вредностите се просечни за вообичаена храна: " +
+      "сè е проценка. Поправи го она што не е точно. Ништо не се внесува додека не го додадеш.",
+    estimate: (values) => `Околу ${values}`,
+    estimateAs: (food, values) => `Како ${food}: околу ${values}`,
+    noValues: "Нема просечни вредности за оваа храна. Најди ја во Open Food Facts или внеси ги вредностите рачно.",
+    total: "Вкупно",
+    addItem: "Додади",
+    addItemTo: (name, meal) => `Додади ${name} во ${meal.toLowerCase()}`,
+    addAll: (n, meal) =>
+      n === 1 ? `Додади 1 намирница во ${meal.toLowerCase()}` : `Додади ги сите ${n} во ${meal.toLowerCase()}`,
+    skipped: (n) => `${mkCount(n, "намирница без вредности се изоставува", "намирници без вредности се изоставуваат")}.`,
+    added: "Додадено",
     name: "Храна",
     grams: "Грамови (проценка — провери)",
     nameOf: (n) => `Храна ${n}`,
@@ -1159,6 +1217,7 @@ const mk: Messages = {
     stillOff: "Препознавањето храна останува исклучено додека не го дозволиш.",
   },
   settings: {
+    clearCoach: "Избриши го разговорот со тренерот",
     title: "Поставки",
     open: "Поставки",
     back: "Назад",
@@ -1275,15 +1334,17 @@ const mk: Messages = {
       "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и " +
       "повикај помош.",
     releaseYes: "Да, ме прегледа лекар",
-    emergencyNumbers:
-      "Во итен случај јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија).",
-    crisisNumbers:
-      "Во непосредна опасност јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија). " +
-      "За разговор во секое време: 143 (Швајцарија).",
     released: "Тренерот продолжува.",
     unreachable: "Тренерот не е достапен",
     notLoaded: "Претходниот разговор не може да се вчита.",
-    degraded: "Краток одговор: AI-тренерот не беше достапен.",
+    loadEarlier: "Вчитај постари пораки",
+    today: "Денес",
+    yesterday: "Вчера",
+    limitReached: "Достигнато е ограничувањето за пораки",
+    unanswered: "Тренерот не одговори на оваа порака.",
+    clear: "Избриши го разговорот",
+    clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",
+    cleared: "Разговорот е избришан.",
     consentTitle: "Да го вклучиш AI-тренерот?",
     consentText: (recipient) =>
       `За да одговори, тренерот ја испраќа твојата порака, последните неколку пораки од разговорот и ` +
@@ -1293,7 +1354,7 @@ const mk: Messages = {
       `тежината и здравствени напомени за совети за додатоци (на пр. бременост, лекови), до: ` +
       `${recipient}. Апликацијата не додава име, е-пошта или имиња на храна; она што ќе го напишеш се ` +
       `испраќа онака како што е напишано. Разговорот се чува шифриран најмногу 90 дена; можеш да го ` +
-      `избришеш во веб-апликацијата во секое време.`,
+      `избришеш во секое време.`,
     recipientUnknown: "давателот на AI што го користи овој сервер",
     allow: "Дозволи",
     notNow: "Не сега",
@@ -1360,6 +1421,8 @@ const mk: Messages = {
     fit_unreadable: "Датотеката не може да се прочита: не е FIT датотека или е оштетена. Извези ја повторно од часовникот.",
     fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
     not_found: "Не е пронајдено.",
+    workout_synced:
+      "Тренинг од часовник или апликација не може да се менува: следната синхронизација би ја вратила промената.",
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",
     consent_required: "За ова е потребна твоја согласност.",

@@ -3,12 +3,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { failure, I18nProvider, useI18n, useMessage, type Locale } from "./i18n";
+import { AppBoundary, PageBoundary } from "./lib/ErrorBoundary";
 import { FieldMessages } from "./lib/FieldMessages";
 import { Loading } from "./lib/Loading";
 import { Navigation, PageChange } from "./lib/Navigation";
 import { Restoring } from "./lib/Restoring";
 import { SessionProvider, useSession, type CoachApi } from "./lib/session";
 import { afterLogin, ToLogin } from "./lib/ToLogin";
+import { UpdateNotice } from "./lib/UpdateNotice";
 import { CoachPage } from "./pages/CoachPage";
 import { ConsentGate } from "./pages/Consent";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
@@ -102,63 +104,66 @@ export function AppRoutes() {
       {loggedIn && <Navigation />}
       <PageChange contentId="content" />
       <div id="content" className="content" tabIndex={-1}>
-        <ConsentGate>
-          <Routes>
-            <Route path="/login" element={loggedIn ? <Navigate to={afterLogin(state)} replace /> : <LoginPage />} />
-            <Route path="/onboarding" element={<ProfileEditor />} />
-            <Route
-              path="/"
-              element={
-                <RequireProfile>
-                  <DashboardPage />
-                </RequireProfile>
-              }
-            />
-            <Route
-              path="/coach"
-              element={
-                <RequireProfile>
-                  <CoachPage />
-                </RequireProfile>
-              }
-            />
-            <Route
-              path="/food"
-              element={
-                <RequireProfile>
-                  <FoodPage />
-                </RequireProfile>
-              }
-            />
-            <Route
-              path="/training"
-              element={
-                <RequireProfile>
-                  <TrainingPage />
-                </RequireProfile>
-              }
-            />
-            <Route
-              path="/progress"
-              element={
-                <RequireProfile>
-                  <ProgressPage />
-                </RequireProfile>
-              }
-            />
-            <Route
-              path="/connections/callback?" // one route, so the page stays while its address changes
-              element={
-                <RequireProfile>
-                  <ConnectionsPage />
-                </RequireProfile>
-              }
-            />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </ConsentGate>
+        <UpdateNotice />
+        <PageBoundary>
+          <ConsentGate>
+            <Routes>
+              <Route path="/login" element={loggedIn ? <Navigate to={afterLogin(state)} replace /> : <LoginPage />} />
+              <Route path="/onboarding" element={<ProfileEditor />} />
+              <Route
+                path="/"
+                element={
+                  <RequireProfile>
+                    <DashboardPage />
+                  </RequireProfile>
+                }
+              />
+              <Route
+                path="/coach"
+                element={
+                  <RequireProfile>
+                    <CoachPage />
+                  </RequireProfile>
+                }
+              />
+              <Route
+                path="/food"
+                element={
+                  <RequireProfile>
+                    <FoodPage />
+                  </RequireProfile>
+                }
+              />
+              <Route
+                path="/training"
+                element={
+                  <RequireProfile>
+                    <TrainingPage />
+                  </RequireProfile>
+                }
+              />
+              <Route
+                path="/progress"
+                element={
+                  <RequireProfile>
+                    <ProgressPage />
+                  </RequireProfile>
+                }
+              />
+              <Route
+                path="/connections/callback?" // one route, so the page stays while its address changes
+                element={
+                  <RequireProfile>
+                    <ConnectionsPage />
+                  </RequireProfile>
+                }
+              />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </ConsentGate>
+        </PageBoundary>
       </div>
     </div>
   );
@@ -176,13 +181,15 @@ export function App({
 }) {
   return (
     <I18nProvider {...(locale ? { locale } : {})}>
-      <FieldMessages />
-      <SessionProvider fallback={<Restoring />} {...(api ? { api } : {})} {...(initiallyLoggedIn !== undefined ? { initiallyLoggedIn } : {})}>
-        {/* Without transitions, so a date field bound to the address (FoodPage) keeps up with typing. */}
-        <BrowserRouter useTransitions={false}>
-          <AppRoutes />
-        </BrowserRouter>
-      </SessionProvider>
+      <AppBoundary>
+        <FieldMessages />
+        <SessionProvider fallback={<Restoring />} {...(api ? { api } : {})} {...(initiallyLoggedIn !== undefined ? { initiallyLoggedIn } : {})}>
+          {/* Without transitions, so a date field bound to the address (FoodPage) keeps up with typing. */}
+          <BrowserRouter useTransitions={false}>
+            <AppRoutes />
+          </BrowserRouter>
+        </SessionProvider>
+      </AppBoundary>
     </I18nProvider>
   );
 }

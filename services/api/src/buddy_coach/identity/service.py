@@ -51,6 +51,7 @@ from buddy_coach.identity.domain import (
     CODE_MAX_ATTEMPTS,
     CODE_RESEND_COOLDOWN,
     CODE_TTL,
+    EXPIRED_SESSION_RETENTION,
     LONGEST_WINDOW,
     MFA_MAX_ATTEMPTS,
     MFA_RECOVERY_WAIT,
@@ -869,12 +870,14 @@ class IdentityService:
 
     async def purge_expired_records(self, now: datetime) -> int:
         """Delete expired codes and challenges, ended attempt windows, backup addresses left
-        unconfirmed and long-closed recoveries; commits. Returns how many rows."""
+        unconfirmed, long-closed recoveries and refresh tokens that expired (revoked or not);
+        commits. Returns how many rows."""
         removed = await self._repo.purge_expired(
             now,
             now - LONGEST_WINDOW,
             now - UNCONFIRMED_BACKUP_TTL,
             now - CLOSED_RECOVERY_RETENTION,
+            now - EXPIRED_SESSION_RETENTION,
         )
         await self._session.commit()
         return removed

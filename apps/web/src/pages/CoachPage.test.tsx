@@ -1,6 +1,6 @@
 import { ApiError, NetworkError, type ChatReply, type CoachTurn, type Consents } from "@buddy/api-client";
 import { formatDate } from "@buddy/shared";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -68,6 +68,8 @@ function fakeApi(turns: CoachTurn[] = [], overrides: Partial<CoachApi> = {}) {
   } as unknown as CoachApi;
 }
 
+const ALL_NUMBERS = "In an emergency: 144 (Switzerland) or 112 (Europe). To talk at any time: 143 (Switzerland).";
+
 function show(api: CoachApi, locale: Locale = "en", page = <CoachPage />) {
   return render(
     <I18nProvider locale={locale}>
@@ -108,6 +110,35 @@ describe("the coach page", () => {
     await screen.findByText("Reply to hello");
     expect(screen.getByRole("log")).toHaveTextContent(/^helloTrainingReply to hello$/);
     expect(messages()).toEqual(["question 1", "hello"]);
+  });
+
+  it("does not call yesterday Today in a tab left open overnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 19, 21, 0) });
+    try {
+      show(fakeApi([turn(1)]));
+      expect(await screen.findByRole("heading", { name: "Today" })).toBeInTheDocument();
+      vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(screen.getByRole("heading", { name: "Yesterday" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts back a message refused twice as failed, with its error", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    const no = new ApiError(403, "consent_required", "This needs your consent.");
+    const chat = vi.fn().mockImplementationOnce(() => new Promise((_, r) => (refuse = r))).mockRejectedValue(no);
+    const setConsent = vi.fn(async () => ({ purpose: "ai_coach" as const, granted: true, current: true, changed_at: null }));
+    show(fakeApi([], { chat, setConsent }));
+    await screen.findByRole("button", { name: "Should I take creatine?" });
+    await ask("first");
+    await userEvent.type(screen.getByLabelText("Your message"), "second");
+    await act(async () => refuse(no));
+    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(chat).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("turn-unanswered")).toHaveTextContent("This needs your consent.");
+    expect(messages()).toEqual(["first"]);
   });
 
   it("puts a separator before each day", async () => {
@@ -272,6 +303,49 @@ describe("the coach page", () => {
     expect(messages()).toEqual(["question 1"]);
   });
 
+  it("neither loads earlier messages nor sends while the conversation is being deleted", async () => {
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: true, flag: null }));
+    const clearCoachConversation = vi.fn(() => new Promise<undefined>(() => undefined));
+    show(fakeApi([], { coachConversation, clearCoachConversation }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete the conversation" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("button", { name: "Load earlier messages" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Your message"), "hello");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("does not delete while earlier messages are loading (they would come back)", async () => {
+    const coachConversation = vi
+      .fn()
+      .mockResolvedValueOnce({ turns: [turn(3)], has_more: true, flag: null })
+      .mockImplementation(() => new Promise(() => undefined));
+    show(fakeApi([], { coachConversation }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete the conversation" }));
+    await userEvent.click(screen.getByRole("button", { name: "Load earlier messages" }));
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
+  it("keeps what was typed while a message was refused, and sends the refused one after Allow", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    const chat = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+      .mockImplementation(async (message: string) => replyTo(message));
+    const setConsent = vi.fn(async () => ({ purpose: "ai_coach" as const, granted: true, current: true, changed_at: null }));
+    show(fakeApi([], { chat, setConsent }));
+    await screen.findByRole("button", { name: "Should I take creatine?" });
+    await ask("first");
+    await userEvent.type(screen.getByLabelText("Your message"), "second");
+    await act(async () => refuse(new ApiError(403, "consent_required", "This needs your consent.")));
+    expect(screen.getByLabelText("Your message")).toHaveValue("second");
+    expect(messages()).toEqual(["first"]);
+    await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    expect(await screen.findByText("Reply to first")).toBeInTheDocument();
+    expect(chat.mock.calls[1]).toEqual(chat.mock.calls[0]); // the same message under the same id
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Your message")).toHaveValue("second");
+  });
+
   it("stays readable and deletable without the AI consent, and asks for it", async () => {
     show(fakeApi([turn(1), turn(2, { reply: null })], { getConsents: vi.fn(async () => consents(false)) }));
     expect(await screen.findByRole("heading", { name: "Allow the AI coach?" })).toBeInTheDocument();
@@ -309,6 +383,29 @@ describe("the coach page", () => {
     expect(screen.getByLabelText("Your message")).toHaveFocus();
   });
 
+  it("shows the numbers to call at any time, also when the coach cannot be reached", async () => {
+    const chat = vi.fn(async () => Promise.reject(new NetworkError(new TypeError("Failed to fetch"))));
+    show(fakeApi([], { chat }));
+    expect(await screen.findByText(ALL_NUMBERS)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Your message"), "anything at all");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Could not reach your coach")).toBeInTheDocument();
+    expect(screen.getByText(ALL_NUMBERS)).toBeInTheDocument();
+  });
+
+  it("shows the numbers before the AI consent is given, above the consent text", async () => {
+    show(fakeApi([], { getConsents: vi.fn(async () => consents(false)) }));
+    const card = await screen.findByRole("heading", { name: "Allow the AI coach?" });
+    const numbers = screen.getByText(ALL_NUMBERS);
+    expect(numbers.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the numbers in Macedonian in the same order as the bar", async () => {
+    show(fakeApi(), "mk");
+    const numbers = await screen.findByText(/^Во итен случај: /);
+    expect(numbers.textContent!.match(/\d+/g)).toEqual(["112", "194", "144", "143"]);
+  });
+
   it("shows the numbers to call after a crisis, and one tap releases it", async () => {
     const flag = { turn_id: "turn-1", safety_category: "mental_health" as const };
     const releaseRedFlag = vi.fn(async () => null);
@@ -322,13 +419,14 @@ describe("the coach page", () => {
     expect(releaseRedFlag).toHaveBeenCalledWith(flag);
   });
 
-  it("releases a crisis and an emergency of the same message one by one, with both sets of numbers", async () => {
+  it("releases a crisis and an emergency of the same message one by one, with one line of numbers", async () => {
     const crisis = { turn_id: "turn-1", safety_category: "mental_health" as const, also: ["emergency" as const] };
     const releaseRedFlag = vi.fn().mockResolvedValueOnce(EMERGENCY).mockResolvedValue(null);
     const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag: crisis }));
     show(fakeApi([], { coachConversation, releaseRedFlag }));
-    expect(await screen.findByText(/^In an emergency call 144/)).toBeInTheDocument();
-    expect(screen.getByText(/^In immediate danger call 144/)).toBeInTheDocument();
+    const bar = await screen.findByRole("region", { name: /^The coach pauses some topics while/ });
+    expect(within(bar).getByText(ALL_NUMBERS)).toBeInTheDocument();
+    expect(screen.getAllByText(/144/)).toHaveLength(1); // said once, here and nowhere else
 
     await userEvent.click(screen.getByRole("button", { name: "I am safe now – continue" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(crisis);

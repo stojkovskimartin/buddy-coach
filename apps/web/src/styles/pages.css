@@ -169,6 +169,15 @@
 .red-flag .numbers {
   font-weight: 700;
 }
+.coach-note p {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .red-flag {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--text-sm);
+  }
+}
 .suggestions {
   display: flex;
   flex-wrap: wrap;

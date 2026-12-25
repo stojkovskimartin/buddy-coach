@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import date, datetime, time, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
@@ -154,9 +155,10 @@ class MealService:
         """Today in the athlete's time zone."""
         return local_date(self._now(), await self._profiles.timezone_for(user_id))
 
-    async def export_user(self, user_id: uuid.UUID) -> list[MealEntryOut]:
+    async def export_stream(self, user_id: uuid.UUID) -> AsyncIterator[MealEntryOut]:
         """Every diary entry of the user, for the data export."""
-        return [MealEntryOut.model_validate(row) for row in await self._repo.all_of(user_id)]
+        async for row in self._repo.stream_of(user_id):
+            yield MealEntryOut.model_validate(row)
 
     async def erase_user(self, user_id: uuid.UUID) -> None:
         """Delete every diary entry of the user. Joins the caller's transaction (no commit)."""

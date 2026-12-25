@@ -61,6 +61,8 @@ export function useDeviceFields(initial: Checkin | null, day: string | undefined
     setTexts((all) => ({ ...all, [key]: value }));
   }
 
+  /** Whether the athlete typed something: what the devices filled in is no answer. */
+  const typed = [...touched.current].some((key) => texts[key] !== "");
   const parsed = (key: Field) => PARSE[key](texts[key]);
   const shown = FIELDS.filter((key) => key === "sleep_hours" || initial?.[key] != null || device?.[key] != null);
   const valid = shown.every((key) => parsed(key) !== "invalid");
@@ -137,5 +139,5 @@ export function useDeviceFields(initial: Checkin | null, day: string | undefined
       })}
     </>
   );
-  return { inputs, valid, values };
+  return { inputs, typed, valid, values };
 }

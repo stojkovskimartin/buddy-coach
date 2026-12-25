@@ -1,9 +1,9 @@
-import { ApiError, NetworkError, type Consent, type NutritionTargets, type Photo, type Recognition } from "@buddy/api-client";
+import { ApiError, NetworkError, type Consent, type NutritionTargets, type MealEntry, type Photo, type Recognition } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Platform, TextInput } from "react-native";
 
 import App from "../App";
-import { appProps, consents, fakeApi, profile } from "../test/fakeApi";
+import { appProps, consents, fakeApi, meal, profile } from "../test/fakeApi";
 
 const TARGETS = {
   day: "2026-11-19",
@@ -67,13 +67,14 @@ describe("Food recognition on meal photos", () => {
     expect(screen.queryByRole("button", { name: RECOGNISE })).toBeNull();
   });
 
-  it("offers no Recognise button on an earlier day, and does not recognise again on coming back", async () => {
+  it("closes the panel on another day, and does not recognise again on coming back", async () => {
     const api = withPhoto({}, true);
     await recognise(api);
     await screen.findByText("Pasta with tomato sauce");
     await fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: RECOGNISE })).toBeNull());
     expect(screen.queryByText("Pasta with tomato sauce")).toBeNull();
+    expect(await screen.findByRole("button", { name: RECOGNISE })).toBeTruthy(); // that day's photo
+    expect(screen.queryByText("Recognise food from a photo")).toBeNull(); // new photos are today's
 
     await fireEvent.press(screen.getByRole("button", { name: "Next day" }));
     await screen.findByRole("button", { name: RECOGNISE });
@@ -95,9 +96,9 @@ describe("Food recognition on meal photos", () => {
     expect(api.recognisePhoto).toHaveBeenCalledWith("p1", expect.any(AbortSignal));
     expect(await screen.findByText("Pasta with tomato sauce")).toBeTruthy();
     expect(screen.getByText(/Development recogniser/)).toBeTruthy();
-    expect(screen.getByLabelText("Food 1").props.value).toBe("pasta");
+    expect(screen.getByLabelText("Food 1").props.value).toBe("Pasta");
     expect(screen.getByLabelText("Grams of food 1 (estimate — check it)").props.value).toBe("180");
-    expect(screen.getByLabelText("Food 2").props.value).toBe("tomato sauce");
+    expect(screen.getByLabelText("Food 2").props.value).toBe("Tomato sauce");
     expect(api.logMeal).not.toHaveBeenCalled();
   });
 
@@ -142,11 +143,11 @@ describe("Food recognition on meal photos", () => {
   it("opens the typed-in form with the recognised name and grams", async () => {
     const api = withPhoto({}, true);
     await recognise(api);
-    await fireEvent.press(await screen.findByRole("button", { name: "Type in values for tomato sauce" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Type in values for Tomato sauce" }));
 
     expect(screen.getByLabelText("Calories (kcal)")).toBeTruthy();
     const names = screen.getAllByLabelText("Food").map((f) => f.props.value);
-    expect(names).toContain("tomato sauce");
+    expect(names).toContain("Tomato sauce");
     expect(screen.getByLabelText("Grams eaten").props.value).toBe("120");
     expect(api.logMeal).not.toHaveBeenCalled();
   });
@@ -260,7 +261,7 @@ describe("Food recognition on meal photos", () => {
   it("does not repeat a hand-over after paging away from today and back", async () => {
     const api = withPhoto({}, true);
     await recognise(api);
-    await fireEvent.press(await screen.findByRole("button", { name: "Type in values for tomato sauce" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Type in values for Tomato sauce" }));
     expect(screen.getByLabelText("Calories (kcal)")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
@@ -285,12 +286,12 @@ describe("Food recognition on meal photos", () => {
     globalThis.fetch = jest.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof fetch;
     const api = withPhoto({}, true);
     await recognise(api);
-    await fireEvent.press(await screen.findByRole("button", { name: "Find tomato sauce in Open Food Facts" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Find Tomato sauce in Open Food Facts" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Choose Spaghetti" }));
     expect(screen.getByLabelText("Grams eaten").props.value).toBe("120");
 
     await fireEvent.changeText(screen.getByLabelText("Grams of food 1 (estimate — check it)"), "lots");
-    await fireEvent.press(screen.getByRole("button", { name: "Find pasta in Open Food Facts" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Find Pasta in Open Food Facts" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Choose Spaghetti" }));
     expect(screen.getByLabelText("Grams eaten").props.value).toBe("");
   });
@@ -329,6 +330,264 @@ describe("Food recognition on meal photos", () => {
     expect(screen.getByText(/до: никој: модел на овој сервер\./)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Дозволи" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Веќе се препознава една фотографија/);
+  });
+});
+
+describe("Adding recognised foods", () => {
+  /** Opens the panel of today's photo with its two foods: 180 g of pasta, 120 g of tomato sauce. */
+  async function recognised(api: ReturnType<typeof fakeApi>) {
+    await recognise(api);
+    await screen.findByText("Pasta with tomato sauce");
+  }
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const press = (name: string | RegExp) => fireEvent.press(button(name));
+  /** Saves that end when the test says so, first come first served. */
+  function lateSaves() {
+    const saves: { resolve: (e: MealEntry) => void; reject: (e: Error) => void }[] = [];
+    const logMeal = jest.fn(() => new Promise<MealEntry>((resolve, reject) => saves.push({ resolve, reject })));
+    return { saves, logMeal };
+  }
+
+  it("estimates each food's values from the table, following its grams and name", async () => {
+    await recognised(withPhoto({}, true));
+    expect(screen.getByText("About 254 kcal · protein 9 g · carbs 51.5 g · fat 1.3 g")).toBeTruthy();
+    const grams = screen.getByLabelText("Grams of food 1 (estimate — check it)");
+    await fireEvent.changeText(grams, "");
+    expect(screen.getByText("Enter the grams eaten (1-5000).")).toBeTruthy();
+    expect(button(/^Add Pasta to/)).toBeDisabled();
+    await fireEvent.changeText(grams, "100");
+    expect(screen.getByText(/^About 141 kcal · protein 5 g/)).toBeTruthy();
+    expect(screen.getByText(/^All of it: about 177 kcal/)).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText("Food 1"), "gnocchi"); // not in the table: no invented number
+    expect(screen.getByText(/^No average values for this food/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Add gnocchi to/ })).toBeNull();
+    expect(button(/^Add 1 food to/)).toBeTruthy();
+    expect(screen.getByText("1 food without values is left out.")).toBeTruthy();
+  });
+
+  it("names the food whose values are used when another name is typed, and logs it under that name", async () => {
+    const api = withPhoto({}, true);
+    await recognised(api);
+    await fireEvent.changeText(screen.getByLabelText("Food 1"), "chicken");
+    expect(screen.getByText(/^As Chicken breast: about 297 kcal/)).toBeTruthy();
+    await press(/^Add Chicken breast to/);
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Chicken breast", grams: 180 }));
+    expect(await screen.findByText(/^Chicken breast · 180 g ✓ Added$/)).toBeTruthy();
+  });
+
+  it("adds one food, then all the others, to the meal chosen", async () => {
+    const api = withPhoto({}, true);
+    await recognised(api);
+    await fireEvent.press(screen.getAllByRole("radio", { name: "Dinner" })[0]!);
+    await press("Add Tomato sauce to dinner");
+    expect(api.logMeal).toHaveBeenCalledTimes(1);
+    expect(api.logMeal).toHaveBeenCalledWith({
+      day: "2026-11-19", meal: "dinner", name: "Tomato sauce", grams: 120, kcal: 36, protein_g: 1.4, carbs_g: 8.8, fat_g: 0, source: "food_table",
+    });
+    expect(await screen.findAllByText(/✓ Added$/)).toHaveLength(1);
+    expect(screen.getByText("1 food added.")).toBeTruthy();
+    await press("Add 1 food to dinner");
+    expect(await screen.findAllByText(/✓ Added$/)).toHaveLength(2);
+    expect(api.logMeal).toHaveBeenCalledTimes(2); // the one added before is not added again
+    expect(api.logMeal).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Pasta", grams: 180, meal: "dinner" }));
+    expect(screen.queryByRole("button", { name: /^Add (all|1 food|Pasta|Tomato)/ })).toBeNull();
+  });
+
+  it("adds the foods once when Add all is tapped twice", async () => {
+    const { logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    const click = button(/^Add all 2 to/).props.onClick as (event: object) => void;
+    const event = { nativeEvent: {}, persist: () => undefined };
+    await act(async () => {
+      click(event); // both before React draws the busy state
+      click(event);
+    });
+    expect(logMeal).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what could not be added, so trying again adds nothing twice, and loads the diary again", async () => {
+    const logMeal = jest
+      .fn()
+      .mockResolvedValueOnce(meal("Pasta"))
+      .mockRejectedValueOnce(new NetworkError(null))
+      .mockResolvedValueOnce(meal("Tomato sauce"));
+    const api = withPhoto({ logMeal }, true);
+    await recognised(api);
+    const loads = api.getMealDay.mock.calls.length;
+    await press(/^Add all 2 to/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/The server cannot be reached/);
+    expect(api.getMealDay.mock.calls.length).toBeGreaterThan(loads);
+    expect(screen.getAllByText(/✓ Added$/)).toHaveLength(1);
+    await press(/^Add 1 food to/);
+    await waitFor(() => expect(screen.getAllByText(/✓ Added$/)).toHaveLength(2));
+    expect(logMeal.mock.calls.map(([e]) => e.name)).toEqual(["Pasta", "Tomato sauce", "Tomato sauce"]);
+  });
+
+  it("stops adding all when the panel is closed, and marks nothing in a panel opened later", async () => {
+    const { saves, logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    await press(/^Add all 2 to/);
+    await press("Close");
+    await press(RECOGNISE); // the same photo
+    await screen.findByText("Pasta with tomato sauce");
+    await act(async () => saves[0]!.resolve(meal("Pasta")));
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(logMeal).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/✓ Added$/)).toBeNull();
+  });
+
+  it("says in the diary that a food could not be added after the panel was closed", async () => {
+    const { saves, logMeal } = lateSaves();
+    const api = withPhoto({ logMeal }, true);
+    await recognised(api);
+    await press(/^Add all 2 to/);
+    await press("Close");
+    const loads = api.getMealDay.mock.calls.length;
+    await act(async () => saves[0]!.reject(new ApiError(422, "validation_failed", "Refused.")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refused.");
+    expect(api.getMealDay.mock.calls.length).toBeGreaterThan(loads);
+    expect(logMeal).toHaveBeenCalledTimes(1);
+  });
+
+  it("says to which day the foods went when another day is shown by then", async () => {
+    const { saves, logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    await press(/^Add all 2 to/);
+    await press("Previous day");
+    await act(async () => saves[0]!.resolve(meal("Pasta")));
+    expect(await screen.findByText("1 food added on 19 Nov 2026.")).toBeTruthy();
+    expect(logMeal).toHaveBeenCalledTimes(1); // leaving the day stops, like Close
+  });
+
+  it("adds an earlier day's photo to that day", async () => {
+    const api = withPhoto({}, true);
+    await openFood(api);
+    await screen.findByRole("button", { name: RECOGNISE });
+    await press("Previous day");
+    await fireEvent.press(await screen.findByRole("button", { name: RECOGNISE }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^Add Pasta to/ }));
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Pasta", day: "2026-11-18" }));
+  });
+
+  const CHOOSE = "Recognise food from a photo: Choose from photos";
+
+  it("recognises a photo right after it is chosen, and adds nothing by itself", async () => {
+    const api = withPhoto({ uploadPhoto: jest.fn().mockResolvedValue({ ...PHOTO, id: "new" }) }, true);
+    await openFood(api);
+    await fireEvent.press(await screen.findByRole("button", { name: CHOOSE }));
+    expect(await screen.findByText("Pasta with tomato sauce")).toBeTruthy();
+    expect(api.recognisePhoto).toHaveBeenCalledWith("new", expect.any(AbortSignal));
+    const lists = api.listPhotos.mock.calls.filter(([query]) => query.kind === "meal");
+    expect(lists).toHaveLength(2); // the new photo is in the list below
+    expect(api.logMeal).not.toHaveBeenCalled();
+  });
+
+  it("keeps a photo uploaded until after a change of day, but opens nothing on the other day", async () => {
+    const upload = deferred<Photo>();
+    const api = withPhoto({ uploadPhoto: jest.fn(() => upload.promise) }, true);
+    await openFood(api);
+    await fireEvent.press(await screen.findByRole("button", { name: CHOOSE }));
+    await press("Previous day");
+    await screen.findByRole("button", { name: RECOGNISE });
+    await act(async () => upload.resolve({ ...PHOTO, id: "new" }));
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(1);
+    expect(api.recognisePhoto).not.toHaveBeenCalled();
+    expect(screen.queryByText("Food on the photo")).toBeNull();
+    expect(api.listPhotos).toHaveBeenLastCalledWith({ kind: "meal", from: "2026-11-18", to: "2026-11-18" });
+  });
+
+  it("marks the row whose food was typed in, and not when another food was logged instead", async () => {
+    const api = withPhoto({}, true);
+    await recognised(api);
+    // Cancelled, then another food typed in.
+    await press("Type in values for Tomato sauce");
+    await press("Back to search");
+    await press("Type in a food instead");
+    for (const [label, value] of [["Food", "Apple"], ["Grams eaten", "150"], ["Calories (kcal)", "78"]] as const) {
+      await fireEvent.changeText(screen.getByLabelText(label), value);
+    }
+    await press(/^Add to /);
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(screen.queryByText(/✓ Added$/)).toBeNull();
+
+    await press("Type in values for Tomato sauce");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "60");
+    await press(/^Add to /);
+    expect(await screen.findByText(/^Tomato sauce · 120 g ✓ Added$/)).toBeTruthy();
+    expect(screen.queryByText(/^Pasta .*✓ Added$/)).toBeNull();
+  });
+
+  it("marks the food that was saved, and leaves the next one's form open, when a save ends late", async () => {
+    const { saves, logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    await press("Type in values for Tomato sauce");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "60");
+    await press(/^Add to /);
+    await press("Type in values for Pasta");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "250");
+    await act(async () => saves[0]!.resolve(meal("Tomato sauce")));
+    expect(await screen.findByText(/^Tomato sauce · 120 g ✓ Added$/)).toBeTruthy();
+    expect(screen.queryByText(/^Pasta .*✓ Added$/)).toBeNull();
+    expect(screen.getByLabelText("Calories (kcal)").props.value).toBe("250");
+  });
+
+  it("marks nothing in a panel opened after the hand-over", async () => {
+    const { saves, logMeal } = lateSaves();
+    await recognised(withPhoto({ logMeal }, true));
+    await press("Type in values for Tomato sauce");
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "60");
+    await press(/^Add to /);
+    await press("Close");
+    await press(RECOGNISE);
+    await screen.findByText("Pasta with tomato sauce");
+    await act(async () => saves[0]!.resolve(meal("Tomato sauce")));
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(screen.queryByText(/✓ Added$/)).toBeNull();
+  });
+
+  it("marks no row when a barcode was scanned after a hand-over", async () => {
+    const product = { code: "4000417025005", product_name: "Oat flakes", nutriments: { "energy-kcal_100g": 375 } };
+    globalThis.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ status: 1, product, products: [] }) })) as unknown as typeof fetch;
+    const api = withPhoto({}, true);
+    await recognised(api);
+    await press("Find Tomato sauce in Open Food Facts");
+    await screen.findByText("Choose"); // the common food; not taken
+    await press("Scan a barcode");
+    await press("Fake camera");
+    await fireEvent.press(await screen.findByRole("button", { name: /^Add to / }));
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Oat flakes" }));
+    expect(await screen.findByText("1 food added.")).toBeTruthy();
+    expect(screen.queryByText(/✓ Added$/)).toBeNull();
+  });
+
+  it("moves the screen reader to what replaced the button, but not away from someone typing", async () => {
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    await recognised(withPhoto({}, true));
+    focus.mockClear();
+    await press(/^Add Pasta to/);
+    await screen.findByText(/✓ Added$/);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+
+    jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({} as never);
+    await press(/^Add 1 food to/);
+    await waitFor(() => expect(screen.getAllByText(/✓ Added$/)).toHaveLength(2));
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows foods, estimates and buttons in Macedonian, and logs the Macedonian name", async () => {
+    jest.requireMock("expo-localization").getLocales.mockReturnValueOnce([{ languageTag: "mk-MK", languageCode: "mk" }]);
+    const api = withPhoto({}, true);
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Исхрана" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Препознај ја храната на фотографијата од оброк 1" }));
+    expect(await screen.findByText("Околу 254 ккал · протеини 9 г · јаглехидрати 51,5 г · масти 1,3 г")).toBeTruthy();
+    expect(screen.queryByText("Pasta with tomato sauce")).toBeNull(); // the model's English is not shown
+    await press(/^Додади ги сите 2 во /);
+    expect(await screen.findAllByText(/✓ Додадено$/)).toHaveLength(2);
+    expect(await screen.findByText("2 намирници се додадени.")).toBeTruthy();
+    expect(api.logMeal.mock.calls[0]![0].name).toMatch(/^[А-Яа-я ]+$/);
   });
 });
 

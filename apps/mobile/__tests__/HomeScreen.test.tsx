@@ -129,6 +129,7 @@ describe("Goals on the phone", () => {
     });
     expect(await screen.findByRole("button", { name: "New goal" })).toBeTruthy(); // form closed
     expect(api.listGoals).toHaveBeenCalledTimes(2);
+    expect(api.getTodayTargets).toHaveBeenCalledTimes(2); // a goal moves the targets
   });
 
   it("adds a weight goal next to the main goal as a secondary goal", async () => {

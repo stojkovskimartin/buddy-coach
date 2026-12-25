@@ -1,5 +1,8 @@
 /** Rules of a workout typed in by hand, the same on the web and the phone. */
 import { parseAmount } from "./foods";
+import { editableNumber } from "./format";
+import type { Locale } from "./i18n";
+import { localToday } from "./progress";
 
 /** A workout lasts at most a day, as the API allows. */
 export const MAX_WORKOUT_MINUTES = 1440;
@@ -136,4 +139,85 @@ export function workoutChanges<T extends WorkoutFieldValues>(
   const hr = edited.avg_hr ?? null;
   if (hr !== (workout.avg_hr ?? null)) changes.avg_hr = hr;
   return changes;
+}
+
+/** What the workout form holds, as typed. */
+export interface WorkoutForm<Activity extends string> {
+  activity: Activity;
+  minutes: string;
+  day: string;
+  time: string;
+  distance: string;
+  avgHr: string;
+}
+
+/** The form's values for a stored workout, in this device's time zone (as it was logged). */
+export function workoutForm<Activity extends string>(
+  workout: WorkoutFieldValues & { activity: Activity },
+  locale: Locale,
+): WorkoutForm<Activity> {
+  const number = (value: number | null | undefined) => (value == null ? "" : editableNumber(value, locale));
+  const start = new Date(workout.started_at);
+  return {
+    activity: workout.activity,
+    minutes: number(workout.duration_min),
+    day: localToday(start),
+    time: localTime(start),
+    distance: number(workout.distance_km),
+    avgHr: number(workout.avg_hr),
+  };
+}
+
+/** Whether nothing was changed in a form since it held `given`. */
+export function sameWorkoutForm<Activity extends string>(form: WorkoutForm<Activity>, given: WorkoutForm<Activity>) {
+  return (Object.keys(given) as (keyof WorkoutForm<Activity>)[]).every((key) => form[key] === given[key]);
+}
+
+/** The rule a workout form breaks, for each app's own words. */
+export type WorkoutFormError =
+  | "minutesError"
+  | "minutesEditError"
+  | "dateError"
+  | "timeError"
+  | "future"
+  | "distanceError"
+  | "avgHrError";
+
+/** The workout the form describes, or what is wrong with it (checked before sending). */
+export function readWorkoutForm<Activity extends string>(
+  form: WorkoutForm<Activity>,
+  { correcting = false } = {},
+):
+  | {
+      data: {
+        activity: Activity;
+        started_at: string;
+        duration_min: number;
+        distance_km?: number;
+        avg_hr?: number;
+      };
+    }
+  | { error: WorkoutFormError } {
+  // A stored workout keeps any duration the API accepts (above 0); a new one is at least 1 min.
+  const minutes = parseWorkoutMinutes(form.minutes, { anyPositive: correcting });
+  if (minutes === null) return { error: correcting ? "minutesEditError" : "minutesError" };
+  const day = parseWorkoutDay(form.day);
+  if (day === null) return { error: "dateError" };
+  const time = parseWorkoutTime(form.time);
+  if (time === null) return { error: "timeError" };
+  const startedAt = localStartedAt(day, time);
+  if (Date.parse(startedAt) > Date.now()) return { error: "future" };
+  const km = parseOptionalNumber(form.distance, DISTANCE_KM_RANGE);
+  if (km === null) return { error: "distanceError" };
+  const hr = parseOptionalNumber(form.avgHr, AVG_HR_RANGE);
+  if (hr === null) return { error: "avgHrError" };
+  return {
+    data: {
+      activity: form.activity,
+      started_at: startedAt,
+      duration_min: minutes,
+      ...(km !== undefined ? { distance_km: km } : {}),
+      ...(hr !== undefined ? { avg_hr: hr } : {}),
+    },
+  };
 }

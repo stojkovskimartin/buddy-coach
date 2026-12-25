@@ -1,21 +1,20 @@
 import type { ActivityType, TrainingLoad, Workout, WorkoutFeedback, WorkoutIn } from "@buddy/api-client";
 import {
-  AVG_HR_RANGE,
-  DISTANCE_KM_RANGE,
   EFFORT_VALUES,
   SCALE_VALUES,
-  editableNumber,
   feedbackChanges,
   formatDate,
   formatNumber,
   formatTime,
-  localStartedAt,
   localTime,
   localToday,
-  parseOptionalNumber,
-  parseWorkoutMinutes,
   rampKey,
+  readWorkoutForm,
+  sameWorkoutForm,
   workoutChanges,
+  workoutForm,
+  type WorkoutForm,
+  type WorkoutFormError,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -169,55 +168,15 @@ export function distanceText(km: number, locale: Locale, t: Messages): string {
   return t.training.km(formatNumber(Math.round(km * 100) / 100, locale));
 }
 
-/** What the workout form holds, as typed. */
-interface WorkoutFieldsValue {
-  activity: ActivityType;
-  minutes: string;
-  day: string;
-  time: string;
-  distance: string;
-  avgHr: string;
-}
-
-type WorkoutFieldsData = Pick<WorkoutIn, "activity" | "started_at" | "duration_min" | "distance_km" | "avg_hr">;
+type WorkoutFieldsValue = WorkoutForm<ActivityType>;
 
 function emptyFields(): WorkoutFieldsValue {
   return { activity: "running", minutes: "", day: localToday(), time: localTime(new Date()), distance: "", avgHr: "" };
 }
 
-/** The form's values for a stored workout, in this device's time zone (as it was logged). */
-function fieldsOf(workout: Workout, locale: Locale): WorkoutFieldsValue {
-  const number = (value: number | null | undefined) => (value == null ? "" : editableNumber(value, locale));
-  const start = new Date(workout.started_at);
-  return {
-    activity: workout.activity,
-    minutes: number(workout.duration_min),
-    day: localToday(start),
-    time: localTime(start),
-    distance: number(workout.distance_km),
-    avgHr: number(workout.avg_hr),
-  };
-}
-
-/** The workout the fields describe, or what is wrong with them (checked before sending). */
-function readFields(
-  v: WorkoutFieldsValue,
-  { correcting = false } = {},
-): { data: WorkoutFieldsData } | { error: TextPick } {
-  // A stored workout keeps any duration the API accepts (above 0); a new one is at least 1 min.
-  const duration = parseWorkoutMinutes(v.minutes, { anyPositive: correcting });
-  if (duration === null)
-    return { error: ({ t }) => (correcting ? t.training.minutesEditError : t.training.minutesError) };
-  const startedAt = localStartedAt(v.day, v.time);
-  if (Date.parse(startedAt) > Date.now()) return { error: ({ t }) => t.training.future };
-  const km = parseOptionalNumber(v.distance, DISTANCE_KM_RANGE);
-  if (km === null) return { error: ({ t }) => t.training.distanceError };
-  const hr = parseOptionalNumber(v.avgHr, AVG_HR_RANGE);
-  if (hr === null) return { error: ({ t }) => t.training.avgHrError };
-  const data: WorkoutFieldsData = { activity: v.activity, started_at: startedAt, duration_min: duration };
-  if (km !== undefined) data.distance_km = km;
-  if (hr !== undefined) data.avg_hr = hr;
-  return { data };
+/** What is wrong with the form, in words. The browser refuses an empty date or time itself. */
+function problem(error: WorkoutFormError): TextPick {
+  return ({ t }) => (error === "dateError" || error === "timeError" ? t.fields.missing : t.training[error]);
 }
 
 /** Activity, minutes, date, time, distance and average heart rate: logging and editing alike. */
@@ -314,6 +273,21 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   const [error, setError] = useMessage();
   const [saved, setSaved] = useState(false);
 
+  const given = useRef(fields); // the form as it was before the athlete touched it
+  useEffect(() => {
+    // Left open overnight, an untouched form would still have yesterday's date. A workout already
+    // begun here keeps its day.
+    const onVisible = () => {
+      const rated = effort !== null || feeling !== null || pain;
+      if (document.visibilityState !== "visible" || given.current.day === localToday()) return;
+      if (rated || !sameWorkoutForm(fields, given.current)) return;
+      given.current = { ...emptyFields(), activity: fields.activity };
+      setFields(given.current);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [fields, effort, feeling, pain]);
+
   /** What was wrong may be corrected now: the next check says. */
   function change(next: WorkoutFieldsValue) {
     setFields(next);
@@ -323,9 +297,9 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
-    const read = readFields(fields);
+    const read = readWorkoutForm(fields);
     if ("error" in read) {
-      setError(read.error);
+      setError(problem(read.error));
       return;
     }
     const workout: WorkoutIn = { ...read.data };
@@ -336,7 +310,8 @@ function LogWorkoutCard({ onLogged }: { onLogged: (workout: Workout) => void }) 
     setBusy(true);
     try {
       const logged = await api.logWorkout(workout);
-      setFields((current) => ({ ...emptyFields(), activity: current.activity }));
+      given.current = { ...emptyFields(), activity: fields.activity };
+      setFields(given.current);
       setEffort(null);
       setFeeling(null);
       setPain(false);
@@ -667,7 +642,7 @@ function EditWorkoutForm({
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
-  const [fields, setFields] = useState<WorkoutFieldsValue>(() => fieldsOf(workout, locale));
+  const [fields, setFields] = useState<WorkoutFieldsValue>(() => workoutForm(workout, locale));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const form = useRef<HTMLFormElement>(null);
@@ -684,9 +659,9 @@ function EditWorkoutForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const read = readFields(fields, { correcting: true });
+    const read = readWorkoutForm(fields, { correcting: true });
     if ("error" in read) {
-      setError(read.error);
+      setError(problem(read.error));
       return;
     }
     const changes = workoutChanges(workout, read.data);

@@ -40,11 +40,11 @@ reactivated, a distance with a decimal comma), typed-in food, a food added on a 
 the development recogniser's estimates, one item typed in; all added after changing the grams, an
 entry corrected, eaten against the target, the totals on a 320 px screen in Macedonian), weight, training (log a workout,
 feedback, delete), the day's targets (a logged workout changes the number and its reason on the
-overview, the food page and in the coach's answer; deleted, the estimate is back; two workouts typed in one after the
-other both count), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, a crisis that gets help instead of coaching (also with a symptom, released step by step), deleting it, the development coach's
+overview, the number on the food page and in the coach's answer; deleted, the estimate is back; two workouts typed in one after the
+other both count), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, a crisis that gets help instead of coaching (also with a symptom, released step by step, in sight on small phones), the numbers to call without the server and without the consent, deleting it, the development coach's
 answer, consent withdrawn in Settings), connections (fake Withings, WHOOP and Polar: connect,
-callback, what to import, sync, sync history, disconnect; Garmin, Strava and Oura listed as not available), sleep and recovery (chosen for the fake WHOOP, a second sign-in, the check-in filled in, one value changed, saved, the sources in the history), settings (language, theme, download my data, delete account), the health-data consent (withdrawn
-in Settings, the consent screen, given again), the menu on a phone (bottom bar, More, a page starts at its top) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.
+callback, what to import, sync, sync history, disconnect; Garmin, Strava and Oura listed as not available), sleep and recovery (chosen for the fake WHOOP, a second sign-in, the check-in filled in, one value changed, saved, the sources in the history), settings (language, theme, download my data (saved by the browser, its address works once), delete account), the health-data consent (withdrawn
+in Settings, the consent screen, given again), a page that cannot be drawn (the menu stays, Reload), an old tab after an update, the menu on a phone (bottom bar, More, a page starts at its top) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.
 
 `apps/web/playwright.config.ts` starts everything itself:
 
@@ -91,6 +91,17 @@ pnpm e2e --headed        # watch the browser
 | `E2E_API_PORT`, `E2E_WEB_PORT` | 8100, 4180 | when those ports are taken |
 
 PowerShell: `$env:E2E_DATABASE_URL = "..."; pnpm e2e`. bash / zsh: `E2E_DATABASE_URL=... pnpm e2e`.
+
+## Phone app
+
+`apps/mobile/__tests__` renders the whole app with a fake API (`test/fakeApi.ts`). Late answers are
+promises the test settles itself, so nothing depends on timing. Rules shared with the web
+(`diary.ts`, `conversation.ts`, `workouts.ts` in `@buddy/shared`) are tested there once.
+
+Tests do not draw anything. Check on a real iPhone and Android phone: the keyboard never covers the
+field being typed in (Food, Training, Coach), VoiceOver and TalkBack say what was saved and go on from
+there, "Load earlier messages" keeps the place, the numbers to call stay in view
+with the keyboard open, and the largest text size in Macedonian.
 
 ## Continuous integration
 

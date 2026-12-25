@@ -137,5 +137,7 @@ of the last exchange in the context.
 - Rolling back to a version without flags of their own: it reads the stored exchanges, but counts
   only the most serious flag of each and takes one release as releasing all of them, for the day the
   flags last. A later version's unknown kinds are read as an emergency, unreadable releases as none.
-- `POST /coach/chat` with only `message` works as before; the phone app uses it and shows the
-  newest 30 stored exchanges.
+- `POST /coach/chat` with only `message` works as before; the web and the phone send an id.
+- A crisis message that never reaches the server gets no reply, and nothing checks the text on the
+  device. The numbers to call are therefore always on the coach's screen, on the web and the phone,
+  also with an error and without the consent.

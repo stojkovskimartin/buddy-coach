@@ -199,7 +199,9 @@ Accounts v2 (ADR-0011) lives in `identity`:
 - Nightly: `python -m buddy_coach.maintenance purge-unverified` deletes accounts unconfirmed for
   7 days (only if still unconfirmed at the delete; then their consent records too; they never had
   a token, so they hold nothing else) and
-  `purge-attempts` deletes expired codes, second-factor challenges and ended windows.
+  `purge-attempts` deletes expired codes, second-factor challenges, ended windows and refresh
+  tokens expired for a day. A revoked token's row stays until then: it is what recognises a stolen
+  token (ADR-0024).
   `sweep-orphans` deletes rows whose account no longer exists (see Data export and account
   deletion).
 
@@ -226,19 +228,38 @@ and a consent counts only for the current version, so raising one asks everyone 
   from the LLM settings), which the apps show before asking.
 - The privacy notice is a public page of the web app (`/privacy`).
 
+## When something goes wrong in the web app
+
+- A page that fails while it is drawn is replaced by a message with "Reload" and a link to the
+  overview (`lib/ErrorBoundary.tsx`): one boundary around the pages keeps the navigation, one
+  around the app is the last resort. Opening a page, logging in or out draws it afresh. The error
+  is neither shown nor sent; in production the console gets only its type.
+- The app is one script, so an open tab never loads parts of another version. When a tab is shown
+  again it asks (at most every 15 minutes) for the start page without cache and offers "Reload" if
+  that names another script (`lib/UpdateNotice.tsx`). Nothing ever reloads by itself.
+- The phone app has the same message with "Try again" per tab (`components/ErrorBoundary.tsx`).
+
 ## Data export and account deletion
 
 The `privacy` module owns no tables and nothing imports it (an architecture test checks this).
-Every module with user data offers `export_user(user_id)` (its own rows as plain data) and
-`erase_user(user_id)` (one bulk delete per table); both use the request's session and never
-commit. The coach stores nothing. Workouts the athlete deleted stay as rows with `deleted_at` (so
-a device sync cannot bring them back) until the account is erased; the export includes them.
+Every module with user data offers `export_user(user_id)` or `export_stream(user_id)` (its own rows
+as plain data) and `erase_user(user_id)` (one bulk delete per table); all use the request's session
+and never commit. Workouts the athlete deleted stay as rows with `deleted_at` (so a device sync
+cannot bring them back) until the account is erased; the export includes them.
 
-`GET /privacy/export.zip` (ADR-0019) reads the same export from the database and ends that
-transaction before the response starts, then streams a ZIP: each photo read through `PhotoService.export_file` (the storage only,
-original size, decrypted), one at a time, then `data.json` with `export_errors` for photos that
-could not be read. `zipfile` writes to a write-only buffer emptied after every photo, so memory
-stays at about one photo and nothing decrypted touches the disk.
+`export_stream` is for the lists that grow with every day of use (check-ins, workouts, weights and
+meals): records read 500 at a time through a cursor (`stream_rows`).
+
+`GET /privacy/export.zip` (ADR-0019, ADR-0025) reads the lists that stay small from the database
+and ends that transaction before the response starts, then streams a ZIP: each photo read through
+`PhotoService.export_file` (the storage only, original size, decrypted), one at a time, then
+`data.json`, written record by record, with `export_errors` for photos that could not be read.
+`zipfile` writes to a write-only buffer emptied after every piece, so memory stays at about one
+photo or one batch of rows and nothing decrypted touches the disk. `ExportGate` (`privacy/gate.py`,
+in the process) lets one export run per user and two in total; a dependency frees the place when
+the response ends, and a receiver that stalls for two minutes or needs over an hour is cut off. The web app gets a
+single-use ticket in an httpOnly cookie (`POST /privacy/export/ticket`) and opens
+`GET /privacy/export/download`, so the browser saves the file itself.
 
 `POST /account/delete` runs in two transactions with the provider calls between them:
 

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { average, daysBefore, foodSummary, localToday, readinessSummary, todayIn, trainingSummary } from "./progress";
+import { average, dayMark, daysBefore, foodSummary, localToday, readinessSummary, todayIn, trainingSummary } from "./progress";
 
 describe("progress helpers", () => {
   it("gives today in the profile's time zone, or the device's day without one", () => {
@@ -46,4 +46,20 @@ describe("progress helpers", () => {
     expect(readinessSummary([70, 81], 365)).toBe("2 check-ins · on average 76 of 100 (last 92 days)");
     expect(readinessSummary([70], 28)).toBe("1 check-in · on average 70 of 100");
   });
+});
+
+it("tells whether what was loaded is of another day by now", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 19, 23, 50) });
+  try {
+    const loaded = dayMark();
+    expect(loaded.past()).toBe(false); // nothing loaded yet
+    loaded.set();
+    expect(loaded.past()).toBe(false);
+    vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+    expect(loaded.past()).toBe(true);
+    loaded.set();
+    expect(loaded.past()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });

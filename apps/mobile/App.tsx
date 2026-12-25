@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import type { TokenStore } from "@buddy/api-client";
 
+import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import type { MealAction } from "./src/components/TodayCards";
 import { I18nProvider, useI18n } from "./src/i18n";
 import { SessionProvider, useSession, type CreateApi } from "./src/lib/session";
@@ -35,7 +36,9 @@ export default function App({
       <I18nProvider>
         <SessionProvider createApi={createApi} tokens={tokens} restore={restore}>
           <StatusBar style="dark" />
-          <Root />
+          <ErrorBoundary>
+            <Root />
+          </ErrorBoundary>
         </SessionProvider>
       </I18nProvider>
     </SafeAreaProvider>
@@ -75,30 +78,42 @@ function Root() {
 function LoggedIn() {
   const [tab, setTab] = useState<Tab>("home");
   const [mealAction, setMealAction] = useState<{ action: MealAction } | null>(null);
+  const [coachRun, setCoachRun] = useState(0); // the coach starts anew once Settings deleted its conversation
   const { t } = useI18n();
   return (
     <SafeAreaView style={styles.fill} edges={["top", "left", "right", "bottom"]}>
       <View style={[styles.fill, tab !== "home" && styles.hidden]}>
-        <HomeScreen
-          active={tab === "home"}
-          onOpenCoach={() => setTab("coach")}
-          onLogMeal={(action) => {
-            setMealAction({ action }); // a new object each time, so the same action works again
-            setTab("food");
-          }}
-        />
+        <ErrorBoundary>
+          <HomeScreen
+            active={tab === "home"}
+            onOpenCoach={() => setTab("coach")}
+            onConversationCleared={() => setCoachRun((n) => n + 1)}
+            onLogMeal={(action) => {
+              setMealAction({ action }); // a new object each time, so the same action works again
+              setTab("food");
+            }}
+          />
+        </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "food" && styles.hidden]}>
-        <FoodScreen active={tab === "food"} start={mealAction} />
+        <ErrorBoundary>
+          <FoodScreen active={tab === "food"} start={mealAction} />
+        </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "progress" && styles.hidden]}>
-        <ProgressScreen active={tab === "progress"} />
+        <ErrorBoundary>
+          <ProgressScreen active={tab === "progress"} />
+        </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "coach" && styles.hidden]}>
-        <CoachScreen />
+        <ErrorBoundary key={coachRun}>
+          <CoachScreen />
+        </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "connections" && styles.hidden]}>
-        <ConnectionsScreen active={tab === "connections"} />
+        <ErrorBoundary>
+          <ConnectionsScreen active={tab === "connections"} />
+        </ErrorBoundary>
       </View>
       <View accessibilityRole="tablist" style={styles.tabs}>
         {TABS.map((key) => (

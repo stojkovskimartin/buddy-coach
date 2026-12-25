@@ -9,10 +9,13 @@ import { useSession } from "../lib/session";
 export function ClearConversation({
   label,
   disabled = false,
+  onBusy,
   onCleared,
 }: {
   label: string;
   disabled?: boolean;
+  /** While the conversation is being deleted. */
+  onBusy?: (busy: boolean) => void;
   onCleared?: () => void;
 }) {
   const { api } = useSession();
@@ -31,6 +34,7 @@ export function ClearConversation({
 
   async function clear() {
     setStep("busy");
+    onBusy?.(true);
     setMessage(null);
     try {
       await api.clearCoachConversation();
@@ -40,6 +44,8 @@ export function ClearConversation({
     } catch (e) {
       setStep("idle");
       setMessage(failure(e));
+    } finally {
+      onBusy?.(false);
     }
   }
 
@@ -62,7 +68,7 @@ export function ClearConversation({
         <div role="group" aria-label={label} className="confirm">
           <p>{t.coach.clearConfirm}</p>
           <div className="actions">
-            <button type="button" className="danger small-button" disabled={step === "busy"} onClick={() => void clear()}>
+            <button type="button" className="danger small-button" disabled={disabled || step === "busy"} onClick={() => void clear()}>
               {t.delete}
             </button>
             <button

@@ -950,6 +950,25 @@ describe("BuddyClient", () => {
     await expect(client.exportArchive()).rejects.toMatchObject({ status: 429, code: "too_many_attempts" });
   });
 
+  it("prepares a download whose address holds no secret", async () => {
+    const api = fakeApi({
+      "POST /api/v1/privacy/export/ticket": () => new Response(null, { status: 204 }),
+    });
+    const client = new BuddyClient({ baseUrl: `${BASE}/`, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    expect(await client.exportDownload()).toBe(`${BASE}/api/v1/privacy/export/download`);
+    expect(api.calls[0]?.credentials).toBe("include"); // the answer's cookie is kept
+  });
+
+  it("prepares no download while another one runs", async () => {
+    const api = fakeApi({
+      "POST /api/v1/privacy/export/ticket": () => json(429, { code: "export_running", detail: "Still running." }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    await expect(client.exportDownload()).rejects.toMatchObject({ status: 429, code: "export_running" });
+  });
+
   it("deletes the account with the password and clears the tokens", async () => {
     const api = fakeApi({ "POST /api/v1/account/delete": () => new Response(null, { status: 204 }) });
     const store = memoryTokenStore(tokens(1));

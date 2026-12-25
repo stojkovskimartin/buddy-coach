@@ -5,12 +5,12 @@ import {
   type Recognition,
   type RecognitionStatus,
 } from "@buddy/api-client";
-import { MEAL_LABEL, matchFood, parseGrams, portion, type Per100g, type TableFood } from "@buddy/shared";
+import { MEAL_LABEL, matchFood, sumValues, valuedFood, type Per100g } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { keepFocus } from "../lib/focus";
-import { errorMessage, useSession } from "../lib/session";
+import { useSession } from "../lib/session";
 import { ConsentCard, findConsent, recipientLabel, useConsents } from "./Consent";
 
 /** Whether this server recognises food on meal photos; null until known (or when it failed:
@@ -45,7 +45,7 @@ type Phase =
   | { step: "consent" }
   | { step: "running" }
   | { step: "done"; result: Recognition; rows: Row[] }
-  | { step: "failed"; message: string };
+  | { step: "failed"; message: TextPick };
 
 /**
  * Recognises the food on one meal photo: asks for the consent first (naming who receives the
@@ -121,17 +121,17 @@ export function PhotoRecognition({
         return setPhase({ step: "consent" });
       }
       const code = e instanceof ApiError ? e.code : "";
-      const message =
+      const message: TextPick =
         code === "provider_error"
-          ? r.failed
+          ? ({ t }) => t.recognition.failed
           : code === "recognition_busy"
-            ? r.busy
+            ? ({ t }) => t.recognition.busy
             : code === "recognition_unavailable"
-              ? r.unavailable
-              : errorMessage(e);
+              ? ({ t }) => t.recognition.unavailable
+              : failure(e);
       setPhase({ step: "failed", message });
     }
-  }, [api, photoId, r, locale]);
+  }, [api, photoId, locale]);
 
   // Leaving (or picking another photo) stops waiting for the answer, and a consent still being
   // saved then sends nothing. Declared before the effect that starts, so it is open by then
@@ -160,14 +160,6 @@ export function PhotoRecognition({
     panel.current?.focus({ preventScroll: true });
   }, []);
 
-  /** A row's food in the table with the values for its grams, or null when it cannot be added
-   * like this. */
-  function valued(row: Row): { food: TableFood; grams: number; values: Per100g } | null {
-    const food = matchFood(row.name);
-    const grams = parseGrams(row.grams);
-    return food && grams !== null ? { food, grams, values: portion(food.per100g, grams) } : null;
-  }
-
   async function add(rows: readonly { index: number; row: Row }[]) {
     setAdding(true);
     setAddError(null);
@@ -176,7 +168,7 @@ export function PhotoRecognition({
     try {
       for (const { index, row } of rows) {
         if (closed.current) break; // "Close" stops with the food being saved
-        const item = valued(row);
+        const item = valuedFood(row);
         if (!item) continue;
         // Under the name of the food whose values these are, not another name typed for it.
         const name = item.food.name[locale];
@@ -211,15 +203,8 @@ export function PhotoRecognition({
 
   const open =
     phase.step === "done" ? phase.rows.map((row, index) => ({ row, index })).filter((x) => !addedRows.includes(x.index)) : [];
-  const ready = open.filter((x) => valued(x.row) !== null);
-  const sum = ready.reduce(
-    (total, x) => {
-      const { values: v } = valued(x.row)!;
-      const add = (key: keyof Per100g) => Math.round((total[key] + v[key]) * 10) / 10;
-      return { kcal: add("kcal"), protein_g: add("protein_g"), carbs_g: add("carbs_g"), fat_g: add("fat_g") };
-    },
-    { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
-  );
+  const ready = open.filter((x) => valuedFood(x.row) !== null);
+  const sum = sumValues(ready.map((x) => valuedFood(x.row)!.values));
   // The model names the dish in English: elsewhere only a dish the table can translate is shown.
   const dishName = (dish: string) => matchFood(dish)?.name[locale] ?? (locale === "en" ? dish : r.title);
 
@@ -261,7 +246,7 @@ export function PhotoRecognition({
       {phase.step === "failed" && (
         <>
           <p role="alert" className="error">
-            {phase.message}
+            {phase.message({ t, s, locale })}
           </p>
           <button
             type="button"
@@ -292,7 +277,7 @@ export function PhotoRecognition({
                   </li>
                 );
               }
-              const item = valued(row);
+              const item = valuedFood(row);
               const known = matchFood(row.name);
               const assumed = known?.name[locale] ?? name;
               const query = (locale !== "en" && known?.name.en) || name; // English finds more products

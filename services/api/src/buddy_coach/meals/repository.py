@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import date
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buddy_coach.core.db import stream_rows
 from buddy_coach.meals.models import MealEntry
 
 
@@ -74,14 +75,14 @@ class MealRepository:
         )
         return [(d, float(k), float(p), float(c), float(f)) for d, k, p, c, f in result.all()]
 
-    async def all_of(self, user_id: uuid.UUID) -> Sequence[MealEntry]:
+    def stream_of(self, user_id: uuid.UUID) -> AsyncIterator[MealEntry]:
         """Every diary entry of a user, oldest first (for the data export)."""
-        result = await self._session.execute(
+        return stream_rows(
+            self._session,
             select(MealEntry)
             .where(MealEntry.user_id == user_id)
-            .order_by(MealEntry.eaten_at, MealEntry.id)
+            .order_by(MealEntry.eaten_at, MealEntry.id),
         )
-        return result.scalars().all()
 
     async def erase(self, user_id: uuid.UUID) -> None:
         """Delete every diary entry of a user."""

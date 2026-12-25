@@ -62,3 +62,8 @@ def test_the_answer_keeps_the_general_code_and_names_the_rule(
 
 def test_a_rule_without_a_name_sends_no_reason() -> None:
     assert "reason" not in json.loads(bytes(problem_response(ValidationFailedError("No.")).body))
+
+
+def test_an_unreadable_photo_says_what_to_do() -> None:
+    with pytest.raises(ValidationFailedError, match="Choose another one"):
+        process_photo(b"\xff\xd8\xff broken")

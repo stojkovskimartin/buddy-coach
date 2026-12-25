@@ -810,6 +810,15 @@ export class BuddyClient {
     return unwrap(result as Result<Blob>);
   }
 
+  /** Prepares the ZIP export for the browser to save straight to disk: returns the address to open
+   * at once, which works a single time within 30 seconds. The right to it is an httpOnly cookie,
+   * never part of the address. Fails like `exportArchive`, before any download starts. */
+  async exportDownload(): Promise<string> {
+    const result = await this.raw.POST("/api/v1/privacy/export/ticket", WITH_COOKIE);
+    if (!result.response.ok) unwrap(result);
+    return `${this.options.baseUrl.replace(/\/+$/, "")}/api/v1/privacy/export/download`;
+  }
+
   /** Every consent and who receives the AI coach's task context. */
   async getConsents(): Promise<Consents> {
     return unwrap(await this.raw.GET("/api/v1/privacy/consents"));

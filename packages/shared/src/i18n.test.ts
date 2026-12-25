@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SHARED_TEXT, mkCount, mkPlural, pickLocale } from "./i18n";
+import { SHARED_TEXT, mkCount, mkPlural, pickLocale, waitText } from "./i18n";
 import { foodSummary, readinessSummary, trainingSummary } from "./progress";
 
 describe("language choice", () => {
@@ -105,4 +105,19 @@ describe("shared wording", () => {
     ]);
     expect(text).toBe("−1,2 кг од 21 авг");
   });
+});
+
+it("says how long to wait, rounded up", () => {
+  for (const [seconds, en, mk] of [
+    [1, "1 second", "1 секунда"],
+    [42, "42 seconds", "42 секунди"],
+    [60, "1 minute", "1 минута"],
+    [61, "2 minutes", "2 минути"],
+    [1260, "21 minutes", "21 минута"],
+    [3600, "1 hour", "1 час"],
+    [7201, "3 hours", "3 часа"],
+  ] as const) {
+    expect(waitText(seconds, "en")).toBe(en);
+    expect(waitText(seconds, "mk")).toBe(mk);
+  }
 });

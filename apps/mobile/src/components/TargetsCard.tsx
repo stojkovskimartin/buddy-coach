@@ -1,5 +1,5 @@
 import type { NutritionTargets } from "@buddy/api-client";
-import { MACROS, formatNumber } from "@buddy/shared";
+import { MACROS, dayMark, formatNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -19,18 +19,22 @@ export function TargetsCard({ reloadKey = 0 }: { reloadKey?: number }) {
   const { locale, t, s, num } = useI18n();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const request = useRef(0);
+  const [loaded] = useState(dayMark);
 
   const fetchTargets = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
+    if (loaded.past()) setLoad({ state: "loading" }); // yesterday's numbers are not today's
     try {
       const targets = await api.getTodayTargets();
-      if (id === request.current) setLoad({ state: "ready", targets });
+      if (id !== request.current) return;
+      loaded.set();
+      setLoad({ state: "ready", targets });
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
       if (id === request.current)
         setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: errorMessage(e) }));
     }
-  }, [api]);
+  }, [api, loaded]);
 
   useEffect(() => {
     void fetchTargets();

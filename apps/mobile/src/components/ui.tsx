@@ -1,5 +1,5 @@
 /** Small shared building blocks so every screen uses the same sizes, colours and accessibility. */
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,6 +13,7 @@ import {
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
 export function Button({
+  ref,
   label,
   accessibilityLabel,
   accessibilityHint,
@@ -21,6 +22,7 @@ export function Button({
   busy,
   variant = "primary",
 }: {
+  ref?: Ref<ComponentRef<typeof Pressable>>;
   label: string;
   /** Spoken name when the visible label needs context, e.g. "Abandon Zurich Marathon". */
   accessibilityLabel?: string;
@@ -35,6 +37,7 @@ export function Button({
   const inactive = disabled || busy;
   return (
     <Pressable
+      ref={ref ?? null}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -146,17 +149,19 @@ export function Card({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   button: {
     minHeight: TOUCH_TARGET,
+    minWidth: TOUCH_TARGET,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
   },
   secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary },
   danger: { backgroundColor: colors.danger },
   inactive: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
-  buttonText: { color: colors.primaryText, fontSize: font.body, fontWeight: "600" },
+  buttonText: { color: colors.primaryText, fontSize: font.body, fontWeight: "600", textAlign: "center" },
   secondaryText: { color: colors.primary },
   field: { gap: space.xs },
   label: { color: colors.text, fontSize: font.small, fontWeight: "600" },

@@ -7,7 +7,11 @@ import "./styles.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
-createRoot(root).render(
+// React would write a caught error with its text to the console; the text can hold what the user
+// entered. In production only its kind is written.
+const quiet = { onCaughtError: (error: unknown) => console.error("Could not draw:", error instanceof Error ? error.name : "error") };
+
+createRoot(root, import.meta.env.PROD ? quiet : {}).render(
   <StrictMode>
     <App />
   </StrictMode>,

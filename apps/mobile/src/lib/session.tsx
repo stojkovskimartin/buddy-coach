@@ -29,6 +29,7 @@ import {
   type MailLocale,
   type MealDay,
   type MealEntry,
+  type MealEntryEdit,
   type MealEntryIn,
   type MfaMethod,
   type MfaStatus,
@@ -49,6 +50,7 @@ import {
   type WeightIn,
   type WeightSourceSummary,
   type Workout,
+  type WorkoutEdit,
   type WorkoutFeedback,
   type WorkoutIn,
   type WorkoutSourceSummary,
@@ -99,6 +101,7 @@ export interface CoachApi {
   updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;
   chat(message: string, id?: string): Promise<ChatReply>;
   coachConversation(page?: { limit?: number; before?: string }): Promise<Conversation>;
+  clearCoachConversation(): Promise<void>;
   releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
@@ -111,11 +114,14 @@ export interface CoachApi {
   importWeights(weights: ImportedWeight[]): Promise<WeightImportResult>;
   getMealDay(day?: string): Promise<MealDay>;
   logMeal(entry: MealEntryIn): Promise<MealEntry>;
+  editMeal(id: string, changes: MealEntryEdit): Promise<MealEntry>;
+  recentFoods(): Promise<MealEntry[]>;
   deleteMeal(id: string): Promise<void>;
   listDailyTotals(range?: { from?: string; to?: string }): Promise<DailyTotals[]>;
   getTrainingLoad(days?: number): Promise<TrainingLoad>;
   listWorkouts(range?: { from?: string; to?: string }): Promise<Workout[]>;
   logWorkout(workout: WorkoutIn): Promise<Workout>;
+  editWorkout(id: string, changes: WorkoutEdit): Promise<Workout>;
   workoutFeedback(id: string, feedback: WorkoutFeedback): Promise<Workout>;
   deleteWorkout(id: string): Promise<void>;
   listCheckins(range?: { from?: string; to?: string }): Promise<Checkin[]>;
@@ -380,13 +386,16 @@ const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed
 
 /**
  * The text to show for a failure. English shows the server's own message. Other languages
- * translate by the problem's code and never show the English text.
+ * translate by the problem's code and never show the English text. A limit says how long to wait.
  */
 export function errorMessage(error: unknown, locale: Locale = currentLocale()): string {
   const errors = MESSAGES[locale].errors;
   if (error instanceof LocalizedError) return error.message;
   if (error instanceof NetworkError) return errors.network;
   if (error instanceof TypeError) return errors.unknown; // a mistake in the code: never its text
+  if (error instanceof ApiError && error.code === "too_many_attempts" && error.retryAfter) {
+    return MESSAGES[locale].tooManyAttempts(error.retryAfter);
+  }
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
     if (error.reason && Object.hasOwn(REFUSAL_MK, error.reason)) return REFUSAL_MK[error.reason]!;

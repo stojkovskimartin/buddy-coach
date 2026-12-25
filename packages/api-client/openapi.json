@@ -8076,7 +8076,7 @@
     },
     "/api/v1/privacy/export.zip": {
       "get": {
-        "description": "The JSON export and every photo at its original size, decrypted, as one ZIP file\n(ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that\ncannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour.",
+        "description": "The JSON export and every photo at its original size, decrypted, as one ZIP file\n(ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that\ncannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour, one at\na time.",
         "operationId": "export_archive_api_v1_privacy_export_zip_get",
         "responses": {
           "200": {
@@ -8091,7 +8091,10 @@
             "description": "Downloaded as a ZIP file"
           },
           "429": {
-            "description": "too_many_attempts (Retry-After)"
+            "description": "too_many_attempts (Retry-After), or your previous export is still being sent (export_running)"
+          },
+          "503": {
+            "description": "Other exports take every place (export_unavailable)"
           }
         },
         "security": [
@@ -8100,6 +8103,68 @@
           }
         ],
         "summary": "Export Archive",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/export/download": {
+      "get": {
+        "description": "The ZIP export for a browser with a ticket (``POST /privacy/export/ticket``), saved\nstraight to disk. The ticket is used up.",
+        "operationId": "download_archive_api_v1_privacy_export_download_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Downloaded as a ZIP file"
+          },
+          "410": {
+            "description": "No valid ticket (export_ticket_expired)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Archive",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/export/ticket": {
+      "post": {
+        "description": "Let this browser download the ZIP export once, within 30 seconds, by opening\n``/privacy/export/download``. The ticket comes only as an httpOnly cookie for that address.\nCounts towards the 3 exports an hour.",
+        "operationId": "export_ticket_api_v1_privacy_export_ticket_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After), or your previous export is still being sent (export_running)"
+          },
+          "503": {
+            "description": "Other exports take every place (export_unavailable)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Ticket",
         "tags": [
           "privacy"
         ]

@@ -31,6 +31,7 @@ from buddy_coach.integrations.router import router as integrations_router
 from buddy_coach.meals.router import router as meals_router
 from buddy_coach.media.router import router as media_router
 from buddy_coach.nutrition.router import router as nutrition_router
+from buddy_coach.privacy.gate import ExportGate
 from buddy_coach.privacy.router import router as privacy_router
 from buddy_coach.profile.router import router as profile_router
 from buddy_coach.recognition.deps import install_recognition
@@ -81,6 +82,7 @@ def create_app(
     app.state.http = httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0))
     install_coach(app, settings, llm_provider)
     install_recognition(app, settings, vision_provider)
+    app.state.export_gate = ExportGate()
 
     app.add_middleware(
         CORSMiddleware,

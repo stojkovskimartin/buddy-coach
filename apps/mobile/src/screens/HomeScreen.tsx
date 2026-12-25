@@ -6,6 +6,7 @@ import {
   Alert,
   BackHandler,
   KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -25,6 +26,7 @@ import { WeightCard } from "../components/WeightCard";
 import { Button, Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
+import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
@@ -35,11 +37,14 @@ import { TrainingScreen } from "./TrainingScreen";
 export function HomeScreen({
   onOpenCoach,
   onLogMeal = () => undefined,
+  onConversationCleared,
   active = true,
 }: {
   onOpenCoach: () => void;
   /** Open the Food tab ready for a photo, a search or a barcode scan. */
   onLogMeal?: (action: MealAction) => void;
+  /** After Settings deleted the conversation with the coach. */
+  onConversationCleared?: () => void;
   active?: boolean;
 }) {
   const { api, logout } = useSession();
@@ -59,6 +64,9 @@ export function HomeScreen({
   const [training, setTraining] = useState(false);
   const [settings, setSettings] = useState(false);
   const [workoutChanges, setWorkoutChanges] = useState(0);
+  /** Counts the changes on this screen that move the food targets: goals and weights. */
+  const [targetChanges, setTargetChanges] = useState(0);
+  const targetsChanged = useCallback(() => setTargetChanges((n) => n + 1), []);
   const scroll = useRef<ScrollViewInstance>(null);
   const positions = useRef({ checkin: 0, weight: 0 });
   const checkinHeading = useRef<ComponentRef<typeof Text>>(null);
@@ -100,6 +108,17 @@ export function HomeScreen({
     else void load();
     shown.current = true;
   }, [active, load, reload]);
+
+  // Left open overnight, Today is another day by now.
+  useForeground(() => {
+    if (active) reload(); // else when the tab is shown again
+  });
+
+  /** A new weight also becomes the profile's. */
+  const weightChanged = useCallback(() => {
+    targetsChanged();
+    api.getProfile().then(setProfile, () => undefined); // the form asks again before it saves
+  }, [api, targetsChanged]);
 
   /** Close Training and give the screen reader back the card it belongs to. */
   const closeTraining = useCallback(() => {
@@ -150,7 +169,13 @@ export function HomeScreen({
             setChanging({ id: goal.id, status });
             api
               .updateGoalStatus(goal.id, status)
-              .then(load, (e: unknown) => setError(errorMessage(e)))
+              .then(
+                () => {
+                  targetsChanged();
+                  return load();
+                },
+                (e: unknown) => setError(errorMessage(e)),
+              )
               .finally(() => setChanging(null));
           },
         },
@@ -201,14 +226,27 @@ export function HomeScreen({
   );
 
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
+    <KeyboardAvoidingView
+      // On an iPhone the training screen moves the field typed in above the keyboard itself.
+      enabled={!training || Platform.OS === "android"}
+      behavior="padding"
+      keyboardVerticalOffset={insets.top}
+      style={styles.fill}
+    >
       {training && (
         <TrainingScreen
+          active={active}
           onClose={closeTraining}
           onChanged={() => setWorkoutChanges((n) => n + 1)}
         />
       )}
-      {settings && <SettingsScreen onClose={closeSettings} onProfileSaved={setProfile} />}
+      {settings && (
+        <SettingsScreen
+          onClose={closeSettings}
+          onProfileSaved={setProfile}
+          onConversationCleared={onConversationCleared}
+        />
+      )}
       {/* Today stays mounted under the training and settings screens, so it keeps its place and
           its cards. */}
       <ScrollView
@@ -234,7 +272,7 @@ export function HomeScreen({
           onAskCoach={onOpenCoach}
         />
         <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
-          <CheckinCard reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
+          <CheckinCard serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
         </View>
         <SessionCard
           // A saved, rated or deleted workout refreshes the card as well, and the targets below.
@@ -243,9 +281,14 @@ export function HomeScreen({
           onLogWorkout={() => setTraining(true)}
           headingRef={sessionHeading}
         />
-        {profile && <TargetsCard reloadKey={reloads + workoutChanges} />}
+        {profile && <TargetsCard reloadKey={reloads + workoutChanges + targetChanges} />}
         <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
-          <WeightCard reloadKey={reloads} onLatestDay={setWeighedOn} headingRef={weightHeading} />
+          <WeightCard
+            reloadKey={reloads}
+            onLatestDay={setWeighedOn}
+            onChanged={weightChanged}
+            headingRef={weightHeading}
+          />
         </View>
         <HealthSyncCard onSynced={reload} />
         {!loading && !error && !profile && (
@@ -288,6 +331,7 @@ export function HomeScreen({
             currentWeightKg={profile.weight_kg}
             onCreated={() => {
               setAddingGoal(false);
+              targetsChanged();
               void load();
             }}
           />

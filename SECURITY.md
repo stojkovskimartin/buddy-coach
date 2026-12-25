@@ -29,7 +29,9 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
 - Encrypt in transit (TLS) and at rest; encrypt device tokens and health-screening answers at field level.
 - Users can export and delete all their data, including AI memory. The ZIP export (ADR-0019)
   decrypts the user's own photos only, streams them without writing them to disk, is limited to 3
-  per account an hour, and logs photos it cannot read by id only.
+  per account an hour, one at a time, and logs photos it cannot read by id only. A browser
+  downloads it with a random ticket that works once within 30 seconds and is only in an httpOnly,
+  SameSite=Strict cookie, never in an address or a log (ADR-0025).
 - Host in Switzerland or the EU; sign data processing agreements with every sub-processor (also
   the e-mail provider).
 
@@ -48,6 +50,8 @@ Under the Swiss revFADP and the EU GDPR this is sensitive personal data. Rules f
   `BUDDY_CORS_ORIGINS` (CSRF), and CORS allows credentials for those origins only, never `*`.
   Logout, a password reset and account deletion clear the cookie. The phone app keeps its tokens
   in the OS keychain/keystore (ADR-0014).
+- A refresh token used again after it was rotated ends every session; its row stays until the token
+  itself has expired, so this never lapses, and goes the night after (ADR-0024).
 - Two-step login with an authenticator app (TOTP, RFC 6238) is optional (ADR-0017). With it, a
   password alone gives no tokens: a 5-minute, single-use `mfa_token` (burned after 5 wrong codes)
   waits for a code from the app or a recovery code, and a password reset needs it too. An app code

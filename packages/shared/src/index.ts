@@ -10,6 +10,8 @@ export * from "./foods";
 export * from "./foodTable";
 export * from "./progress";
 export * from "./connections";
+export * from "./conversation";
+export * from "./diary";
 export * from "./format";
 export * from "./i18n";
 export * from "./refusals";

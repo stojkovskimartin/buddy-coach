@@ -7,6 +7,7 @@ import { BarChart, LineChart } from "../components/Charts";
 import { PhotoStrip } from "../components/PhotoStrip";
 import { Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
+import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
@@ -60,6 +61,10 @@ export function ProgressScreen({ active = true }: { active?: boolean }) {
   useEffect(() => {
     if (active) void load();
   }, [active, load]);
+
+  useForeground(() => {
+    if (active) void load(); // the period ends on another day by now
+  });
 
   const shown = data?.days === days ? data : null;
 
