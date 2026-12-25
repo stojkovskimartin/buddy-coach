@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
-- Amended by: ADR-0029 (accounts also sync by themselves)
+- Amended by: ADR-0029 (accounts also sync by themselves), ADR-0032 (single-use OAuth state)
 
 ## Context
 

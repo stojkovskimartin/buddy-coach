@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import jwt
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
@@ -27,7 +28,8 @@ from buddy_coach.integrations.domain import (
     RecoveryNotAllowedError,
 )
 from buddy_coach.integrations.fake import FakeClient
-from buddy_coach.maintenance import purge_recovery_days
+from buddy_coach.integrations.service import STATE_AUDIENCE
+from buddy_coach.maintenance import purge_attempts, purge_recovery_days
 from buddy_coach.recovery.domain import Night
 from tests.support import VALID_PROFILE, make_settings, register_and_login
 
@@ -738,3 +740,104 @@ async def test_values_older_than_30_days_are_deleted_and_check_ins_stay(
         assert (await conn.execute(text("SELECT count(*) FROM recovery_days"))).scalar_one() == 0
     kept = (await client.get(f"{API}/checkins/today", headers=headers)).json()
     assert (kept["sleep_hours"], kept["sleep_hours_source"]) == (7, "health_connect")
+
+
+async def test_oauth_state_can_be_used_only_once_sequentially_and_concurrently(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    exchanges = 0
+    original = watch.exchange
+
+    async def counting_exchange(code: str, now: datetime) -> Tokens:
+        nonlocal exchanges
+        exchanges += 1
+        return await original(code, now)
+
+    watch.exchange = counting_exchange  # type: ignore[method-assign]
+    headers = await _athlete(client)
+    started = await client.post(f"{URL}/whoop/connect", headers=headers)
+    query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
+
+    first, second = await asyncio.gather(
+        client.post(f"{URL}/whoop/callback", json=query, headers=headers),
+        client.post(f"{URL}/whoop/callback", json=query, headers=headers),
+    )
+    statuses = sorted([first.status_code, second.status_code])
+    assert statuses == [200, 422]
+    refused = first if first.status_code == 422 else second
+    assert refused.json()["reason"] == "connection_expired"
+    assert exchanges == 1
+
+    replay = await client.post(f"{URL}/whoop/callback", json=query, headers=headers)
+    assert replay.status_code == 422
+    assert replay.json()["reason"] == "connection_expired"
+    assert exchanges == 1
+
+
+async def test_starting_a_new_oauth_connect_replaces_the_previous_state(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    first = await client.post(f"{URL}/whoop/connect", headers=headers)
+    second = await client.post(f"{URL}/whoop/connect", headers=headers)
+    q1 = {k: v[0] for k, v in parse_qs(urlsplit(first.json()["authorize_url"]).query).items()}
+    q2 = {k: v[0] for k, v in parse_qs(urlsplit(second.json()["authorize_url"]).query).items()}
+
+    old = await client.post(f"{URL}/whoop/callback", json=q1, headers=headers)
+    assert old.status_code == 422
+    assert old.json()["reason"] == "connection_expired"
+    assert (await client.post(f"{URL}/whoop/callback", json=q2, headers=headers)).status_code == 200
+
+
+async def test_disconnect_invalidates_a_pending_oauth_state(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    started = await client.post(f"{URL}/whoop/connect", headers=headers)
+    query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
+
+    assert (await client.delete(f"{URL}/whoop", headers=headers)).status_code == 204
+    late = await client.post(f"{URL}/whoop/callback", json=query, headers=headers)
+    assert late.status_code == 422
+    assert late.json()["reason"] == "connection_expired"
+    assert (await _whoop(client, headers))["status"] == "not_connected"
+
+
+async def test_oauth_state_without_nonce_is_refused_with_422(
+    app: FastAPI, client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    me = (await client.get(f"{API}/users/me", headers=headers)).json()["id"]
+    state = jwt.encode(
+        {
+            "sub": me,
+            "provider": "whoop",
+            "aud": STATE_AUDIENCE,
+            "exp": int((NOW + timedelta(minutes=5)).timestamp()),
+        },
+        app.state.settings.jwt_secret.get_secret_value(),
+        algorithm=app.state.settings.jwt_algorithm,
+    )
+    response = await client.post(
+        f"{URL}/whoop/callback", json={"code": "c", "state": state}, headers=headers
+    )
+    assert response.status_code == 422
+    assert response.json()["reason"] == "connection_expired"
+
+
+async def test_purge_attempts_removes_only_expired_oauth_states(
+    app: FastAPI, client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    other = await _athlete(client, "other@example.com")
+    await client.post(f"{URL}/whoop/connect", headers=headers)
+    clock.now = NOW + timedelta(minutes=15)
+    await client.post(f"{URL}/whoop/connect", headers=other)
+
+    await purge_attempts(app.state.settings, app.state.db, clock)
+
+    async with app.state.db.engine.connect() as conn:
+        count = (
+            await conn.execute(text("SELECT count(*) FROM integrations_oauth_states"))
+        ).scalar_one()
+    assert count == 1

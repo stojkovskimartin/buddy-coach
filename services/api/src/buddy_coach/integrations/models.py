@@ -96,3 +96,23 @@ class SyncRun(Base):
     updated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_code: Mapped[str | None] = mapped_column(String(32))
+
+
+class OAuthState(Base):
+    """The pending OAuth sign-in state for one user and provider (no FK to identity, ADR-0002).
+
+    At most one active sign-in exists per ``(user_id, provider)`` so repeated ``/connect`` calls
+    cannot grow the table. Only the SHA-256 hash of the state's random nonce is stored, and the
+    callback deletes it atomically before exchanging the code.
+    """
+
+    __tablename__ = "integrations_oauth_states"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    provider: Mapped[Provider] = mapped_column(
+        _text_enum(Provider, "integration_provider", 32), primary_key=True
+    )
+    nonce_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
