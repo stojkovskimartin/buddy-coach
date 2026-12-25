@@ -63,6 +63,13 @@ class SyncRunOut(BaseModel):
     error_code: str | None
 
 
+class ConnectIn(BaseModel):
+    """What the athlete chose before connecting. ``recovery``: sleep and recovery too, so that
+    this sign-in asks for them. An account already connected keeps its own choice."""
+
+    recovery: bool = False
+
+
 class AuthorizeOut(BaseModel):
     """Where to send the browser to sign in at the provider."""
 

@@ -28,6 +28,7 @@ import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 
 import { failure, LocalizedError, useI18n, useMessage, type TextPick } from "../i18n";
+import { DateField } from "../lib/DateField";
 import { keepFocus, losesFocus } from "../lib/focus";
 import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
@@ -346,16 +347,13 @@ export function FoodPage() {
           >
             <span aria-hidden="true">‹</span>
           </button>
-          <label>
-            <span className="visually-hidden">{t.food.day}</span>
-            <input
-              type="date"
-              value={current}
-              min={oldest ?? undefined}
-              max={today ?? undefined}
-              onChange={(e) => show(e.target.value)}
-            />
-          </label>
+          <DateField
+            label={<span className="visually-hidden">{t.food.day}</span>}
+            value={current}
+            min={oldest ?? undefined}
+            max={today ?? undefined}
+            onChange={(e) => show(e.target.value)}
+          />
           <button
             type="button"
             className="secondary"

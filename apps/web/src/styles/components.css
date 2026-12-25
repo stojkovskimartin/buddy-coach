@@ -405,10 +405,13 @@ progress::-moz-progress-bar {
 .totals ~ p.small {
   margin-bottom: var(--space-4);
 }
+.date-field p {
+  margin: var(--space-1) 0 0;
+}
 .day-nav {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start; /* the buttons in line with the field, not with its words below */
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }

@@ -10,6 +10,7 @@ from buddy_coach.integrations.domain import Provider
 from buddy_coach.integrations.schemas import (
     AuthorizeOut,
     CallbackIn,
+    ConnectIn,
     ImportsIn,
     ProviderOut,
     SyncOut,
@@ -29,12 +30,17 @@ async def list_providers(
 
 @router.post("/{provider}/connect", response_model=AuthorizeOut)
 async def connect(
-    provider: Provider, current: CurrentUserDep, service: IntegrationsServiceDep
+    provider: Provider,
+    current: CurrentUserDep,
+    service: IntegrationsServiceDep,
+    body: ConnectIn | None = None,
 ) -> AuthorizeOut:
     """Start connecting (needs the health_data consent): send the browser to ``authorize_url``.
     The provider returns to the web app's /connections/callback page, which posts the code to
-    ``/callback``."""
-    return AuthorizeOut(authorize_url=await service.authorize_url(current.id, provider))
+    ``/callback``. The body is optional; without it sleep and recovery stay off."""
+    recovery = body is not None and body.recovery
+    url = await service.authorize_url(current.id, provider, recovery=recovery)
+    return AuthorizeOut(authorize_url=url)
 
 
 @router.post("/{provider}/callback", response_model=SyncOut)

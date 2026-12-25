@@ -206,8 +206,9 @@ its own (free) Withings developer app:
    ```
 4. Restart the API. In the web app, Connections → Accounts → Connect Withings.
 
-Time asleep comes in too once "Sleep and recovery" is switched on there; Withings then asks for the
-`user.activity` permission in a second sign-in.
+Time asleep comes in too when sleep and recovery are chosen: before connecting, then the sign-in also
+asks for the `user.activity` permission, or later in the hub, then Withings asks for it in a second
+sign-in.
 
 **WHOOP** works the same way for workouts: create an app at https://developer-dashboard.whoop.com
 with the redirect URL `http://localhost:5173/connections/callback` and the scopes `read:workout`,
@@ -238,7 +239,7 @@ BUDDY_FAKE_PROVIDERS=true
 and restart the API. Withings, WHOOP and Polar are then offered; "Connect" returns at once without
 a provider page, and the first sync brings 30 days of made-up weigh-ins (Withings) or a run or ride
 every other day (WHOOP, Polar). With "Sleep and recovery" switched on they also bring the last 14
-nights; WHOOP and Withings ask for a second sign-in first, like the real ones. Syncing again the same day updates those records. The API refuses to
+nights; switched on only after connecting, WHOOP and Withings ask for a second sign-in first, like the real ones. Syncing again the same day updates those records. The API refuses to
 start with this on unless `BUDDY_ENVIRONMENT` is `development` or `test`. Real keys, when set, win over the fake.
 
 Fake data counts like real data (weight trend, targets, training load), so use the demo athlete

@@ -439,6 +439,7 @@ const en = {
       whoop: "Time asleep, heart rate variability and resting heart rate fill in your check-in.",
       polar: "Time asleep and heart rate variability fill in your check-in.",
     } satisfies Record<IntegrationProvider, string>,
+    recoveryToo: (name: string) => `Also bring in sleep and recovery from ${name}`,
     recoveryNote:
       "You can change every value before you save. Kept for 30 days; switching this off deletes them at once.",
     permissionText: (name: string) =>
@@ -1339,6 +1340,7 @@ const mk: Messages = {
         "Времето на спиење, варијабилноста на срцевиот ритам и пулсот во мирување ја пополнуваат твојата проверка.",
       polar: "Времето на спиење и варијабилноста на срцевиот ритам ја пополнуваат твојата проверка.",
     },
+    recoveryToo: (name) => `Внеси ги и сонот и закрепнувањето од ${name}`,
     recoveryNote:
       "Секоја вредност можеш да ја промениш пред да зачуваш. Се чуваат 30 дена; ако го исклучиш ова, веднаш се бришат.",
     permissionText: (name) =>

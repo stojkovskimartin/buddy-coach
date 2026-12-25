@@ -7,7 +7,7 @@ import type {
   WorkoutSourceSummary,
 } from "@buddy/api-client";
 import { SOURCE_NAME, formatDateTime, syncedData, type Locale, type StartStep, type UnavailableSource } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -35,12 +35,51 @@ function when(iso: string, locale: Locale): string {
 }
 
 /** Leaves for the provider's sign-in; it sends the browser back to `/connections/callback`.
- * From the guided start, "Continue" on that page leads back to `startStep`. */
-export async function signIn(api: CoachApi, provider: IntegrationProvider, startStep?: StartStep): Promise<void> {
+ * `recovery`: sleep and recovery were chosen for an account not connected yet. From the guided
+ * start, "Continue" on that page leads back to `startStep`. */
+export async function signIn(
+  api: CoachApi,
+  provider: IntegrationProvider,
+  recovery: boolean,
+  startStep?: StartStep,
+): Promise<void> {
   if (startStep) sessionStorage.setItem(START_STEP, String(startStep));
   else sessionStorage.removeItem(START_STEP);
   sessionStorage.setItem(PENDING_PROVIDER, provider);
-  window.location.assign(await api.connectIntegration(provider));
+  window.location.assign(await api.connectIntegration(provider, recovery));
+}
+
+/** Sleep and recovery, off until ticked, chosen before connecting: the sign-in asks for them. */
+export function RecoveryChoice({
+  provider,
+  checked,
+  disabled,
+  onChange,
+}: {
+  provider: IntegrationProvider;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const note = useId();
+  return (
+    <>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          aria-describedby={note}
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        {t.connections.recoveryToo(SOURCE_NAME[provider])}
+      </label>
+      <p id={note} className="muted small">
+        {t.connections.recoveryWhat[provider]} {t.connections.recoveryNote}
+      </p>
+    </>
+  );
 }
 
 /** The QR code and the link that open the phone app. */
@@ -161,14 +200,14 @@ export function ConnectionsPage() {
     }
   }
 
-  async function act(provider: IntegrationProvider, action: "connect" | "sync" | "disconnect") {
+  async function act(provider: IntegrationProvider, action: "connect" | "sync" | "disconnect", recovery = false) {
     setBusy(true);
     setError(null);
     setConnected(null);
     setMessage(null);
     try {
       if (action === "connect") {
-        await signIn(api, provider);
+        await signIn(api, provider, recovery);
         return;
       }
       if (action === "sync") {
@@ -286,7 +325,7 @@ export function ConnectionsPage() {
               account={a}
               busy={busy || connecting !== null}
               historyVersion={historyVersion}
-              onAct={(action) => void act(a.provider, action)}
+              onAct={(action, recovery) => void act(a.provider, action, recovery)}
               onChoose={(kinds) => void choose(a.provider, kinds)}
             />
           ))}
@@ -320,10 +359,11 @@ function Account({
   account: ProviderStatus;
   busy: boolean;
   historyVersion: number;
-  onAct: (action: "connect" | "sync" | "disconnect") => void;
+  onAct: (action: "connect" | "sync" | "disconnect", recovery?: boolean) => void;
   onChoose: (kinds: DataKind[]) => void;
 }) {
   const { t, s, locale } = useI18n();
+  const [recovery, setRecovery] = useState(false);
   const name = SOURCE_NAME[a.provider];
   const linked = a.status !== "not_connected";
   const needsPermission = a.connected && (a.needs_permission ?? []).length > 0;
@@ -365,10 +405,13 @@ function Account({
           )}
         </fieldset>
       )}
+      {a.available && !linked && a.kinds.includes("recovery") && (
+        <RecoveryChoice provider={a.provider} checked={recovery} disabled={busy} onChange={setRecovery} />
+      )}
       {needsPermission && <p className="small notice">{t.connections.permissionText(name)}</p>}
       <div className="actions">
         {a.available && !linked && (
-          <button type="button" disabled={busy} onClick={() => onAct("connect")}>
+          <button type="button" disabled={busy} onClick={() => onAct("connect", recovery)}>
             {t.connections.connect(name)}
           </button>
         )}

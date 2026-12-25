@@ -195,19 +195,26 @@ class IntegrationsService:
             )
         return result
 
-    async def authorize_url(self, user_id: uuid.UUID, provider: Provider) -> str:
+    async def authorize_url(
+        self, user_id: uuid.UUID, provider: Provider, *, recovery: bool = False
+    ) -> str:
         """The provider's consent page; ``state`` binds the answer to this user for 10 minutes.
-        Sleep and recovery are asked for only when the athlete has switched them on."""
+        Sleep and recovery are asked for only when the athlete has switched them on: ``recovery``
+        for an account not connected yet, else the stored choice. The signed ``state`` keeps it."""
         await self._check_consent(user_id)
         connection = await self._repo.get(user_id, provider)
-        recovery = connection is not None and DataKind.RECOVERY in _chosen(connection)
+        if connection is not None:
+            recovery = DataKind.RECOVERY in _chosen(connection)
+        recovery = recovery and DataKind.RECOVERY in PROVIDER_KINDS[provider]
         state = self._state(user_id, provider, recovery=recovery)
         return self._client(provider).authorize_url(state, recovery=recovery)
 
     async def finish(
         self, user_id: uuid.UUID, provider: Provider, code: str, state: str
     ) -> SyncOut:
-        """Store the tokens for the code the provider sent back, then run the first sync. When
+        """Store the tokens for the code the provider sent back, then run the first sync. A new
+        connection starts with sleep and recovery on if this sign-in was started with them, also
+        when the provider did not allow them (the hub then asks to sign in again). When
         the provider names another account than the stored one, the old one's access is ended;
         when it names the same one, the sync goes on where it was, so records deleted in the app
         do not come back."""
@@ -232,7 +239,10 @@ class IntegrationsService:
             connection = await self._repo.get(user_id, provider, lock=True)
             if connection is None:
                 connection = Connection(
-                    user_id=user_id, provider=provider, excluded_kinds=[], opted_in_kinds=[]
+                    user_id=user_id,
+                    provider=provider,
+                    excluded_kinds=[],
+                    opted_in_kinds=[DataKind.RECOVERY.value] if asked_recovery else [],
                 )
                 self._repo.add(connection)
             if (

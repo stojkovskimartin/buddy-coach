@@ -15,6 +15,7 @@ import { useLocation } from "react-router-dom";
 
 import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { DateField } from "../lib/DateField";
 import { dayPart } from "../lib/greeting";
 import { keepFocus, losesFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
@@ -550,18 +551,14 @@ export function GoalForm({
             />
           </label>
         )}
-        <label>
-          {t.goalForm.targetDate}
-          {isEndurance ? "" : t.goalForm.optional}
-          <input
-            type="date"
-            min={dateMin}
-            max={bounds.max}
-            required={isEndurance}
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-          />
-        </label>
+        <DateField
+          label={`${t.goalForm.targetDate}${isEndurance ? "" : t.goalForm.optional}`}
+          min={dateMin}
+          max={bounds.max}
+          required={isEndurance}
+          value={targetDate}
+          onChange={(e) => setTargetDate(e.target.value)}
+        />
         {!goal && !guided && (
           <label className="checkbox span">
             <input type="checkbox" checked={main} onChange={(e) => setMakeMain(e.target.checked)} />
