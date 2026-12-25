@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
+from buddy_coach.body.domain import WeightSource
 from buddy_coach.body.schemas import WeightHistoryOut
 from buddy_coach.checkin.schemas import CheckinOut
 from buddy_coach.coach.contracts import AgentContract
@@ -46,7 +47,17 @@ class LoadReader(Protocol):
 class WeightReader(Protocol):
     """Reads body weights and their trend (implemented by the body module)."""
 
-    async def history(self, user_id: uuid.UUID, start: date, end: date) -> WeightHistoryOut: ...
+    async def history(
+        self,
+        user_id: uuid.UUID,
+        start: date,
+        end: date,
+        without: Collection[WeightSource] = (),
+    ) -> WeightHistoryOut: ...
+
+    async def has_weights(
+        self, user_id: uuid.UUID, start: date, end: date, sources: Collection[WeightSource]
+    ) -> bool: ...
 
 
 class MealReader(Protocol):

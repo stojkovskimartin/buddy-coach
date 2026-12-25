@@ -18,16 +18,26 @@ export function syncedData(imports: readonly DataKind[]): SyncedData {
   return imports.includes("weights") ? "weight" : "workout";
 }
 
+/** The counts of a sync and what did not come in although the rest did. */
+export interface SyncCounts {
+  synced: boolean;
+  created: number;
+  updated: number;
+  missing?: readonly DataKind[];
+}
+
 /** "2 new weights, 1 updated" after an account sync, or why nothing happened. */
 export function syncText(
-  result: { synced: boolean; created: number; updated: number },
+  result: SyncCounts,
   what: SyncedData,
 ): string {
   if (!result.synced) return "Synced less than 10 minutes ago, try again later";
   const many = what === "entry" ? "entries" : `${what}s`;
-  if (!result.created && !result.updated) return `No new ${many}`;
+  const withMissing = (text: string) =>
+    result.missing?.length ? `${text}. Sleep and recovery did not come in; try again later` : text;
+  if (!result.created && !result.updated) return withMissing(`No new ${many}`);
   const added = result.created === 1 ? `1 new ${what}` : `${result.created} new ${many}`;
-  return result.updated ? `${added}, ${result.updated} updated` : added;
+  return withMissing(result.updated ? `${added}, ${result.updated} updated` : added);
 }
 
 /** What an account can bring in (the API's `DataKind`). */
@@ -95,6 +105,7 @@ export const UNAVAILABLE_REASON: Record<UnavailableSource, string> = {
 
 const ERROR_TEXT: Record<string, string> = {
   provider_error: "the service did not answer as expected",
+  recovery_failed: "sleep and recovery did not come in, the rest did",
   reconnect_required: "the service refused the connection",
   consent_required: "the health-data consent is missing",
 };

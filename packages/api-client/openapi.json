@@ -374,6 +374,16 @@
             "description": "Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it",
             "title": "Hrv Ms"
           },
+          "hrv_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mood": {
             "description": "1 = very low, 5 = great",
             "maximum": 5.0,
@@ -401,6 +411,16 @@
             "description": "Beats per minute. Left out: the stored value stays; null clears it",
             "title": "Resting Hr"
           },
+          "resting_hr_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sleep_hours": {
             "anyOf": [
               {
@@ -413,6 +433,17 @@
               }
             ],
             "title": "Sleep Hours"
+          },
+          "sleep_hours_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -472,7 +503,7 @@
           "hrv_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -485,6 +516,11 @@
             "minimum": 1.0,
             "title": "Mood",
             "type": "integer"
+          },
+          "new_baseline": {
+            "default": false,
+            "title": "New Baseline",
+            "type": "boolean"
           },
           "pain": {
             "default": false,
@@ -512,7 +548,7 @@
           "resting_hr_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -535,12 +571,13 @@
           "sleep_hours_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -602,7 +639,7 @@
           "hrv_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -639,7 +676,7 @@
           "resting_hr_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -662,12 +699,13 @@
           "sleep_hours_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -3662,6 +3700,13 @@
             ],
             "title": "Last Sync At"
           },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "integer"
@@ -4062,6 +4107,19 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "ValueSource": {
+        "description": "The device a check-in value was taken from: a ``RecoverySource``, or a device whose name\nis not known (an older app did not say, or named one the athlete never had).",
+        "enum": [
+          "whoop",
+          "polar",
+          "withings",
+          "apple_health",
+          "health_connect",
+          "device"
+        ],
+        "title": "ValueSource",
+        "type": "string"
       },
       "VerifyRequest": {
         "description": "Confirm the e-mail address with the code sent to it and the password chosen at sign-up.",
@@ -8132,7 +8190,7 @@
     },
     "/api/v1/privacy/export.zip": {
       "get": {
-        "description": "The JSON export and every photo at its original size, decrypted, as one ZIP file\n(ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that\ncannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour.",
+        "description": "The JSON export and every photo at its original size, decrypted, as one ZIP file\n(ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that\ncannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour, one at\na time.",
         "operationId": "export_archive_api_v1_privacy_export_zip_get",
         "responses": {
           "200": {
@@ -8147,7 +8205,10 @@
             "description": "Downloaded as a ZIP file"
           },
           "429": {
-            "description": "too_many_attempts (Retry-After)"
+            "description": "too_many_attempts (Retry-After), or your previous export is still being sent (export_running)"
+          },
+          "503": {
+            "description": "Other exports take every place (export_unavailable)"
           }
         },
         "security": [
@@ -8156,6 +8217,68 @@
           }
         ],
         "summary": "Export Archive",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/export/download": {
+      "get": {
+        "description": "The ZIP export for a browser with a ticket (``POST /privacy/export/ticket``), saved\nstraight to disk. The ticket is used up.",
+        "operationId": "download_archive_api_v1_privacy_export_download_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Downloaded as a ZIP file"
+          },
+          "410": {
+            "description": "No valid ticket (export_ticket_expired)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Archive",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/export/ticket": {
+      "post": {
+        "description": "Let this browser download the ZIP export once, within 30 seconds, by opening\n``/privacy/export/download``. The ticket comes only as an httpOnly cookie for that address.\nCounts towards the 3 exports an hour.",
+        "operationId": "export_ticket_api_v1_privacy_export_ticket_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After), or your previous export is still being sent (export_running)"
+          },
+          "503": {
+            "description": "Other exports take every place (export_unavailable)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Ticket",
         "tags": [
           "privacy"
         ]

@@ -48,12 +48,33 @@ describe("CheckinCard", () => {
       mood: 5,
       pain: false,
       sleep_hours: 7.5,
+      sleep_hours_source: null, // typed in
     });
     expect(api.saveCheckin).not.toHaveBeenCalled();
     expect(await screen.findByText("Readiness 81/100")).toBeTruthy();
     expect(screen.getByText("Good to train as planned.")).toBeTruthy();
     expect(screen.getByText(/not medical advice/)).toBeTruthy();
     expect(announce).toHaveBeenCalledWith("Readiness 81 of 100. Good to train as planned.");
+  });
+
+  it.each([
+    ["7.3", "whoop"],
+    ["6", null],
+  ])("says whether the sleep hours are still the device's: %s", async (hours, source) => {
+    const today = {
+      ...checkin("2026-11-19", { sleep_quality: 4, soreness: 4, mood: 4, sleep_hours: 7.3 }),
+      sleep_hours_source: "whoop",
+      new_baseline: true,
+    };
+    const api = fakeApi({ getTodayCheckin: jest.fn().mockResolvedValue(today) });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Change today's answers" }));
+    await fireEvent.changeText(screen.getByLabelText("Hours of sleep (optional)"), hours);
+    await fireEvent.press(screen.getByRole("button", { name: "Save check-in" }));
+    expect(api.saveCheckin).toHaveBeenCalledWith(
+      "2026-11-19",
+      expect.objectContaining({ sleep_hours: Number(hours), sleep_hours_source: source }),
+    );
   });
 
   it("names the question in every option and marks the chosen one", async () => {

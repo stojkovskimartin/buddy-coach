@@ -133,6 +133,12 @@ class RecoveryNotAllowedError(ProviderError):
     asked for or not given). The rest of the connection works."""
 
 
+class RecoveryFailedError(ProviderError):
+    """Recorded in the sync history when only sleep and recovery did not come in."""
+
+    code = "recovery_failed"
+
+
 class ReconnectRequiredError(DomainError):
     """The provider no longer accepts the connection (revoked, expired or changed password)."""
 

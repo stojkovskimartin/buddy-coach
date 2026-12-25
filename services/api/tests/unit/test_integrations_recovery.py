@@ -17,7 +17,7 @@ from buddy_coach.integrations.domain import (
     RecoveryNotAllowedError,
 )
 from buddy_coach.integrations.polar import API_URL, PolarClient
-from buddy_coach.integrations.whoop import RECOVERY_URL, SLEEP_URL, WhoopClient
+from buddy_coach.integrations.whoop import RECOVERY_URL, SLEEP_URL, WORKOUTS_URL, WhoopClient
 from buddy_coach.integrations.withings import SLEEP_URL as WITHINGS_SLEEP_URL
 from buddy_coach.integrations.withings import WithingsClient
 
@@ -150,6 +150,16 @@ async def test_no_polar_nights_is_an_empty_pull() -> None:
     assert (pulled.nights, pulled.skipped) == ([], 0)
 
 
+async def test_a_whoop_401_for_sleep_alone_keeps_the_connection() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url.copy_with(query=None)) == WORKOUTS_URL:
+            return httpx.Response(200, json={"records": []})
+        return httpx.Response(401)
+
+    with pytest.raises(RecoveryNotAllowedError):
+        await _client(WhoopClient, handler).pull_recovery("token", NOW)
+
+
 def _status(code: int) -> httpx.Response:
     return httpx.Response(200, json={"status": code, "body": {}})
 
@@ -158,7 +168,7 @@ def _status(code: int) -> httpx.Response:
     ("kind", "response", "error"),
     [
         (WhoopClient, httpx.Response(403), RecoveryNotAllowedError),
-        (WhoopClient, httpx.Response(401), ReconnectRequiredError),
+        (WhoopClient, httpx.Response(401), ReconnectRequiredError),  # workouts too
         (WhoopClient, httpx.Response(429), ProviderError),
         (WhoopClient, httpx.Response(500), ProviderError),
         (WhoopClient, httpx.Response(200, json={"records": None}), ProviderError),

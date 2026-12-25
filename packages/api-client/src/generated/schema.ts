@@ -1093,11 +1093,55 @@ export interface paths {
          * Export Archive
          * @description The JSON export and every photo at its original size, decrypted, as one ZIP file
          *     (ADR-0019): ``data.json``, and each photo under ``photos/`` by kind and id. Photos that
-         *     cannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour.
+         *     cannot be read are listed in ``data.json`` under ``export_errors``. At most 3 an hour, one at
+         *     a time.
          */
         get: operations["export_archive_api_v1_privacy_export_zip_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/export/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Archive
+         * @description The ZIP export for a browser with a ticket (``POST /privacy/export/ticket``), saved
+         *     straight to disk. The ticket is used up.
+         */
+        get: operations["download_archive_api_v1_privacy_export_download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/privacy/export/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Ticket
+         * @description Let this browser download the ZIP export once, within 30 seconds, by opening
+         *     ``/privacy/export/download``. The ticket comes only as an httpOnly cookie for that address.
+         *     Counts towards the 3 exports an hour.
+         */
+        post: operations["export_ticket_api_v1_privacy_export_ticket_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1737,6 +1781,7 @@ export interface components {
              * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
@@ -1753,8 +1798,11 @@ export interface components {
              * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -1785,12 +1833,17 @@ export interface components {
              * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
-            hrv_source?: components["schemas"]["RecoverySource"] | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
              */
             mood: number;
+            /**
+             * New Baseline
+             * @default false
+             */
+            new_baseline?: boolean;
             /**
              * Pain
              * @description Pain (not normal muscle soreness) today
@@ -1803,10 +1856,11 @@ export interface components {
              * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
-            resting_hr_source?: components["schemas"]["RecoverySource"] | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
-            sleep_hours_source?: components["schemas"]["RecoverySource"] | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -1834,7 +1888,7 @@ export interface components {
              * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
-            hrv_source?: components["schemas"]["RecoverySource"] | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
@@ -1851,10 +1905,11 @@ export interface components {
              * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
-            resting_hr_source?: components["schemas"]["RecoverySource"] | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
-            sleep_hours_source?: components["schemas"]["RecoverySource"] | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -3192,6 +3247,8 @@ export interface components {
             created: number;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Missing */
+            missing?: components["schemas"]["DataKind"][];
             /** Skipped */
             skipped: number;
             /** Synced */
@@ -3388,6 +3445,13 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * ValueSource
+         * @description The device a check-in value was taken from: a ``RecoverySource``, or a device whose name
+         *     is not known (an older app did not say, or named one the athlete never had).
+         * @enum {string}
+         */
+        ValueSource: "whoop" | "polar" | "withings" | "apple_health" | "health_connect" | "device";
         /**
          * VerifyRequest
          * @description Confirm the e-mail address with the code sent to it and the password chosen at sign-up.
@@ -6170,8 +6234,83 @@ export interface operations {
                     "application/zip": string;
                 };
             };
-            /** @description too_many_attempts (Retry-After) */
+            /** @description too_many_attempts (Retry-After), or your previous export is still being sent (export_running) */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Other exports take every place (export_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    download_archive_api_v1_privacy_export_download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloaded as a ZIP file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description No valid ticket (export_ticket_expired) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_ticket_api_v1_privacy_export_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too_many_attempts (Retry-After), or your previous export is still being sent (export_running) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Other exports take every place (export_unavailable) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

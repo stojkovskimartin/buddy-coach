@@ -4,33 +4,15 @@
  * shape, so a missing Macedonian text fails the typecheck.
  */
 import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { formatNumber, mkCount } from "@buddy/shared";
+import { formatNumber, mkCount, waitText } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
 type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
 
-/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
- * "42 seconds", "14 minutes", "23 hours". */
-function enWait(seconds: number): string {
-  if (seconds < 60) return seconds === 1 ? "1 second" : `${seconds} seconds`;
-  if (seconds < 3600) {
-    const minutes = Math.ceil(seconds / 60);
-    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  }
-  const hours = Math.ceil(seconds / 3600);
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}
-
-function mkWait(seconds: number): string {
-  if (seconds < 60) return mkCount(seconds, "секунда", "секунди");
-  if (seconds < 3600) return mkCount(Math.ceil(seconds / 60), "минута", "минути");
-  return mkCount(Math.ceil(seconds / 3600), "час", "часа");
-}
-
 const en = {
   loading: "Loading…",
-  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${enWait(seconds)}.`,
+  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
   numberRange: (label: string, min: string, max: string) => `${label}: enter ${min} to ${max}.`,
   /** In place of the browser's own messages, which are in the browser's language. */
   fields: {
@@ -45,6 +27,16 @@ const en = {
     other: "This is not valid.",
   },
   tryAgain: "Try again",
+  /** A page that could not be drawn; its title and first words are shared with the phone. */
+  broken: {
+    hint: "Reload the page; that also helps after an update of Buddy Coach.",
+    reload: "Reload",
+    overview: "To the overview",
+  },
+  update: {
+    text: "A new version of Buddy Coach is ready. Reload the page to use it; save what you are typing first.",
+    later: "Not now",
+  },
   unavailable: {
     title: "Can't reach Buddy Coach",
     text: "You may be offline, or the server is not answering right now. Nothing is lost: try again in a moment.",
@@ -155,11 +147,13 @@ const en = {
     notNow: "Not now",
     readiness: (score: number) => `Readiness ${score}/100`,
     change: "Change today's answers",
+    forDay: (day: string) => `These answers are for ${day}, the day you began.`,
     sleepHours: "Hours of sleep (optional)",
     hrv: "Heart rate variability (ms)",
     restingHr: "Resting heart rate (beats per minute)",
     prefilled: "Filled in from your devices. Check it and change what is wrong; nothing is saved until you do.",
     from: (device: string) => `From ${device}`,
+    someDevice: "a device",
     use: (value: string, device: string) => `Use ${value} from ${device}`,
     hrvError: "Enter 1 to 300 ms.",
     restingHrError: "Enter 25 to 150 beats per minute.",
@@ -450,6 +444,7 @@ const en = {
     imports: (name: string) => `What to import from ${name}`,
     paused: "Nothing chosen: syncing is paused.",
     importsSaved: "Saved. The next sync brings in what is chosen.",
+    importsSavedSignIn: (name: string) => `Saved. Sign in to ${name} once more, then sleep and recovery come in.`,
     history: "Sync history",
     noHistory: "No syncs yet.",
     unavailableTitle: "Not available",
@@ -585,9 +580,9 @@ const en = {
     code: "Code from the e-mail",
     confirm: "Confirm",
     resend: "Send a new code",
-    resendIn: (seconds: number) => `Send a new code in ${enWait(seconds)}`,
+    resendIn: (seconds: number) => `Send a new code in ${waitText(seconds, "en")}`,
     resent: "If the address still needs confirming, a new code is on its way.",
-    retryIn: (seconds: number) => `Try again in ${enWait(seconds)}`,
+    retryIn: (seconds: number) => `Try again in ${waitText(seconds, "en")}`,
     back: "Back to log in",
   },
   reset: {
@@ -703,6 +698,7 @@ const en = {
       "download it 3 times an hour.",
     exportButton: "Download my data",
     exporting: "Preparing…",
+    exportStarted: "The download has started. Your browser shows when it is finished.",
     deleteTitle: "Delete account",
     deleteText: "This deletes your account and everything stored with it, for good:",
     deleteItems: [
@@ -831,8 +827,8 @@ const en = {
       `food totals, weight trend and health notes for supplement advice (e.g. pregnancy, medication), ` +
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
       `sent as written. Sleep and heart rate values taken from a device are not sent, only the ` +
-      `readiness calculated with them. Your answer about how much you move on an ordinary day is not sent ` +
-      `either, only the targets calculated with it.`,
+      `readiness calculated with them. Weights from a connected Withings account are not sent either. Your ` +
+      `answer about how much you move on an ordinary day is not sent, only the targets calculated with it.`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
     photoRecipient: (recipient: string) =>
       `Food recognition: the meal photo you choose, made smaller and without location or camera data, goes ` +
@@ -901,6 +897,8 @@ const en = {
     recovery_needs_account_address: "",
     provider_error: "",
     reconnect_required: "",
+    export_running: "",
+    export_unavailable: "",
     recognition_busy: "",
     recognition_unavailable: "",
     photo_quota_exceeded: "",
@@ -914,7 +912,7 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
-  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${mkWait(seconds)}.`,
+  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
   numberRange: (label, min, max) => `${label}: внеси од ${min} до ${max}.`,
   fields: {
     missing: "Пополни го ова поле.",
@@ -928,6 +926,15 @@ const mk: Messages = {
     other: "Ова не е важечко.",
   },
   tryAgain: "Обиди се повторно",
+  broken: {
+    hint: "Вчитај ја страницата повторно; тоа помага и по ажурирање на Buddy Coach.",
+    reload: "Вчитај повторно",
+    overview: "Кон прегледот",
+  },
+  update: {
+    text: "Има нова верзија на Buddy Coach. Вчитај ја страницата повторно за да ја користиш; прво зачувај го она што го пишуваш.",
+    later: "Не сега",
+  },
   unavailable: {
     title: "Buddy Coach не е достапен",
     text: "Можеби си офлајн или серверот моментално не одговара. Ништо не е изгубено: обиди се повторно за момент.",
@@ -1035,12 +1042,14 @@ const mk: Messages = {
     notNow: "Не сега",
     readiness: (score) => `Подготвеност ${score}/100`,
     change: "Промени ги денешните одговори",
+    forDay: (day) => `Овие одговори се за ${day}, денот кога почна.`,
     sleepHours: "Часови сон (по желба)",
     hrv: "Варијабилност на срцевиот ритам (ms)",
     restingHr: "Пулс во мирување (отчукувања во минута)",
     prefilled:
       "Пополнето од твоите уреди. Провери и промени што не е точно; ништо не се зачувува додека не зачуваш ти.",
     from: (device) => `Од ${device}`,
+    someDevice: "уред",
     use: (value, device) => `Користи ${value} од ${device}`,
     hrvError: "Внеси од 1 до 300 ms.",
     restingHrError: "Внеси од 25 до 150 отчукувања во минута.",
@@ -1339,6 +1348,7 @@ const mk: Messages = {
     imports: (name) => `Што да се внесува од ${name}`,
     paused: "Ништо не е избрано: синхронизацијата е паузирана.",
     importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",
+    importsSavedSignIn: (name) => `Зачувано. Најави се уште еднаш во ${name}, потоа ќе стигнат сонот и закрепнувањето.`,
     history: "Историја на синхронизации",
     noHistory: "Сè уште нема синхронизации.",
     unavailableTitle: "Не е достапно",
@@ -1480,9 +1490,9 @@ const mk: Messages = {
     code: "Код од пораката",
     confirm: "Потврди",
     resend: "Испрати нов код",
-    resendIn: (seconds) => `Испрати нов код за ${mkWait(seconds)}`,
+    resendIn: (seconds) => `Испрати нов код за ${waitText(seconds, "mk")}`,
     resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
-    retryIn: (seconds) => `Обиди се повторно за ${mkWait(seconds)}`,
+    retryIn: (seconds) => `Обиди се повторно за ${waitText(seconds, "mk")}`,
     back: "Назад кон најава",
   },
   reset: {
@@ -1604,6 +1614,7 @@ const mk: Messages = {
       "големина. Може да ја преземеш 3 пати на час.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
+    exportStarted: "Преземањето започна. Прелистувачот покажува кога е завршено.",
     deleteTitle: "Избриши ја сметката",
     deleteText: "Ова трајно ја брише твојата сметка и сè што е зачувано со неа:",
     deleteItems: [
@@ -1744,8 +1755,8 @@ const mk: Messages = {
       `за совети за додатоци (на пр. бременост, лекови), одат до: ${recipient}. Апликацијата не додава ` +
       `име, е-пошта, идентификатори или имиња на храна; она што ќе го напишеш се испраќа онака како ` +
       `што е напишано. Вредностите за сонот и пулсот преземени од уред не се испраќаат, туку само ` +
-      `подготвеноста пресметана со нив. Ни твојот одговор колку се движиш во обичен ден не се испраќа, туку ` +
-      `само целите пресметани со него.`,
+      `подготвеноста пресметана со нив. Ни мерењата на тежина од поврзана сметка Withings не се испраќаат. ` +
+      `Твојот одговор колку се движиш во обичен ден не се испраќа, туку само целите пресметани со него.`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
     photoRecipient: (recipient) =>
@@ -1819,6 +1830,8 @@ const mk: Messages = {
     recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
+    export_running: "Претходното преземање сè уште трае. Почекај да заврши.",
+    export_unavailable: "Во моментов има премногу преземања. Обиди се повторно за неколку минути.",
     recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
     recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     photo_quota_exceeded:

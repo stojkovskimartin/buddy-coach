@@ -7,21 +7,24 @@ accounts are ended at their providers where they offer that (best effort), then 
 module's rows are deleted in one transaction, the account last. Photo files go after that commit.
 If the second transaction fails, the account is unblocked again so the user can retry.
 
-The ZIP export (ADR-0019) reads the database before the response starts and then only the photo
-storage, one photo at a time, so its memory stays at about one photo and nothing decrypted is
-written to disk.
+The ZIP export (ADR-0019, ADR-0025) holds about one photo or one batch of rows at a time, however
+large the account is, and writes nothing decrypted to disk. What cannot grow without end (the
+account, the profile, the list of photos, ...) is read before the response starts; the check-ins,
+workouts, weights and meals are read through a cursor while they are sent.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 import zipfile
-from collections.abc import AsyncIterator, Buffer
+from collections.abc import AsyncIterator, Buffer, Callable, Mapping
 from datetime import datetime
 from typing import Protocol, TypeVar
 
 from anyio import CancelScope
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.schemas import WeightOut
@@ -41,9 +44,12 @@ from buddy_coach.workouts.schemas import WorkoutRecord
 logger = logging.getLogger(__name__)
 
 RecordT = TypeVar("RecordT")
+StreamedT = TypeVar("StreamedT", bound=BaseModel, covariant=True)
 
 ARCHIVE_DATA = "data.json"
 """The JSON export inside the ZIP; the images are ``photos/<kind>/<photo_id>.jpg``."""
+TEXT_PIECE = 64 * 1024
+"""Characters of ``data.json`` collected before they are compressed and sent."""
 
 
 class Erasable(Protocol):
@@ -56,6 +62,12 @@ class Records(Erasable, Protocol[RecordT]):
     """A module whose export is a list of records."""
 
     async def export_user(self, user_id: uuid.UUID) -> list[RecordT]: ...
+
+
+class Stream(Erasable, Protocol[StreamedT]):
+    """A module whose records can be too many to hold at once."""
+
+    def export_stream(self, user_id: uuid.UUID) -> AsyncIterator[StreamedT]: ...
 
 
 class Connections(Records[ConnectionRecord], Protocol):
@@ -97,11 +109,11 @@ class PrivacyService:
         *,
         accounts: Accounts,
         profiles: Profiles,
-        checkins: Records[CheckinRecord],
+        checkins: Stream[CheckinRecord],
         recovery: Records[RecoveryDayOut],
-        workouts: Records[WorkoutRecord],
-        weights: Records[WeightOut],
-        meals: Records[MealEntryOut],
+        workouts: Stream[WorkoutRecord],
+        weights: Stream[WeightOut],
+        meals: Stream[MealEntryOut],
         coach: Records[Turn],
         photos: Photos,
         connections: Connections,
@@ -122,17 +134,35 @@ class PrivacyService:
 
     async def export(self, user_id: uuid.UUID, now: datetime) -> DataExport:
         """Everything stored about the user."""
+        data = await self._export_without_streams(user_id, now)
+        return data.model_copy(
+            update={
+                name: [record async for record in stream(user_id)]
+                for name, stream in self._streams().items()
+            }
+        )
+
+    def _streams(self) -> dict[str, Callable[[uuid.UUID], AsyncIterator[BaseModel]]]:
+        """The export's lists that grow with every day of use, by field."""
+        return {
+            "checkins": self._checkins.export_stream,
+            "workouts": self._workouts.export_stream,
+            "weights": self._weights.export_stream,
+            "meals": self._meals.export_stream,
+        }
+
+    async def _export_without_streams(self, user_id: uuid.UUID, now: datetime) -> DataExport:
         profile = await self._profiles.export_user(user_id)
         return DataExport(
             exported_at=now,
             account=await self._accounts.export_user(user_id),
             profile=profile.profile,
             goals=profile.goals,
-            checkins=await self._checkins.export_user(user_id),
+            checkins=[],
             recovery=await self._recovery.export_user(user_id),
-            workouts=await self._workouts.export_user(user_id),
-            weights=await self._weights.export_user(user_id),
-            meals=await self._meals.export_user(user_id),
+            workouts=[],
+            weights=[],
+            meals=[],
             coach=[CoachTurnOut.of(t) for t in await self._coach.export_user(user_id)],
             photos=await self._photos.export_user(user_id),
             connections=await self._connections.export_user(user_id),
@@ -141,10 +171,10 @@ class PrivacyService:
 
     async def archive(self, user_id: uuid.UUID, now: datetime) -> AsyncIterator[bytes]:
         """The export as a ZIP, in pieces: every photo at its original size, decrypted, then
-        ``data.json`` (the JSON export and the photos that could not be read). The database is
-        read here and its transaction ended, so no connection sits in a transaction while the
-        pieces are sent; they read only the photo storage."""
-        data = await self.export(user_id, now)
+        ``data.json`` (the JSON export and the photos that could not be read). No connection
+        sits in a transaction while the photos are sent: the lists that stay small are read
+        here, the others at the end."""
+        data = await self._export_without_streams(user_id, now)
         await self._session.commit()
         return self._archive(user_id, data)
 
@@ -171,11 +201,27 @@ class PrivacyService:
                 archive.writestr(_entry(name, data.exported_at, zipfile.ZIP_STORED), image)
                 yield out.take()
             document = ArchiveData(**dict(data), export_errors=errors)
-            archive.writestr(
-                _entry(ARCHIVE_DATA, data.exported_at, zipfile.ZIP_DEFLATED),
-                document.model_dump_json(),
-            )
+            entry = _entry(ARCHIVE_DATA, data.exported_at, zipfile.ZIP_DEFLATED)
+            with archive.open(entry, "w") as file:
+                async for text in self._document(user_id, document):
+                    file.write(text.encode())
+                    if piece := out.take():
+                        yield piece
         yield out.take()
+
+    async def _document(self, user_id: uuid.UUID, document: ArchiveData) -> AsyncIterator[str]:
+        """``document`` as JSON in pieces, with the streamed lists read as they are written."""
+        streams = self._streams()
+        parts: list[str] = []
+        size = 0
+        async for part in _json_parts(document, streams, user_id):
+            parts.append(part)
+            size += len(part)
+            if size >= TEXT_PIECE:
+                yield "".join(parts)
+                parts.clear()
+                size = 0
+        yield "".join(parts)
 
     async def delete_account(self, user_id: uuid.UUID, password: str) -> None:
         """Delete the account and all its data. A wrong password changes nothing."""
@@ -218,6 +264,29 @@ class PrivacyService:
 
         await self._photos.delete_user_files(user_id)
         logger.info("account_deleted", extra={"user_id": str(user_id)})
+
+
+async def _json_parts(
+    document: BaseModel,
+    streams: Mapping[str, Callable[[uuid.UUID], AsyncIterator[BaseModel]]],
+    user_id: uuid.UUID,
+) -> AsyncIterator[str]:
+    """The model as JSON, field by field; a field in ``streams`` is a list written record by
+    record in place of the model's own value."""
+    opening = "{"
+    for name, value in document.model_dump(mode="json").items():
+        yield f"{opening}{json.dumps(name)}:"
+        opening = ","
+        if name not in streams:
+            yield json.dumps(value, ensure_ascii=False)
+            continue
+        yield "["
+        comma = ""
+        async for record in streams[name](user_id):
+            yield comma + record.model_dump_json()
+            comma = ","
+        yield "]"
+    yield "}"
 
 
 def _entry(name: str, at: datetime, compression: int) -> zipfile.ZipInfo:

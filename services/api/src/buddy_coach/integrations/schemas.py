@@ -75,6 +75,8 @@ class SyncOut(BaseModel):
     created: int
     updated: int
     skipped: int
+    missing: list[DataKind] = Field(default_factory=list)
+    """Chosen kinds that did not come in although the rest did; the next sync tries again."""
 
 
 class ConnectionRecord(BaseModel):

@@ -445,3 +445,58 @@ async def test_expired_codes_and_ended_windows_are_purged(
     later = now + timedelta(hours=25)  # past the longest window (a day)
     assert await purge_attempts(app.state.settings, app.state.db, lambda: later) == 3
     assert await counts() == (0, 0)
+
+
+async def test_expired_sessions_are_purged_and_a_stolen_rotated_token_is_still_recognised(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    """Rows go a day after their token expired, revoked or not (ADR-0024). A rotated token that
+    has not expired keeps its row however long ago it was rotated: used again, it still ends
+    every session."""
+    await register_and_login(client, EMAIL)
+    rotated = (await _login(client)).json()["refresh_token"]
+    answer = await client.post("/api/v1/auth/refresh", json={"refresh_token": rotated})
+    current = answer.json()["refresh_token"]
+    now = datetime.now(UTC)
+    old, fresh = now - timedelta(hours=25), now - timedelta(hours=23)
+    async with app.state.db.engine.begin() as conn:
+        # Rotated 29 days ago, still valid for hours: the case that must not be forgotten.
+        await conn.execute(
+            text("UPDATE identity_refresh_tokens SET revoked_at = :at WHERE revoked_at < now()"),
+            {"at": now - timedelta(days=29)},
+        )
+        for name, expires_at, reason in [
+            ("old-open", old, None),
+            ("old-rotated", old, "rotated"),
+            ("old-logout", old, "logout"),
+            ("fresh-open", fresh, None),
+            ("fresh-logout", fresh, "logout"),
+        ]:
+            await conn.execute(
+                text(
+                    "INSERT INTO identity_refresh_tokens "
+                    "(id, user_id, jti_hash, expires_at, revoked_at, revoked_reason) "
+                    "SELECT :id, id, :name, :expires_at, :revoked_at, :reason FROM identity_users"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "name": name,
+                    "expires_at": expires_at,
+                    "revoked_at": expires_at if reason else None,
+                    "reason": reason,
+                },
+            )
+
+    assert await purge_attempts(app.state.settings, app.state.db, lambda: now) == 3
+    assert await purge_attempts(app.state.settings, app.state.db, lambda: now) == 0
+
+    async with app.state.db.engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT jti_hash FROM identity_refresh_tokens"))).scalars()
+        names = set(rows)
+    assert {n for n in names if n.startswith(("old", "fresh"))} == {"fresh-open", "fresh-logout"}
+    assert len(names) == 2 + 3  # the sign-up's session, the rotated one and its successor
+
+    reuse = await client.post("/api/v1/auth/refresh", json={"refresh_token": rotated})
+    assert reuse.status_code == 401
+    after = await client.post("/api/v1/auth/refresh", json={"refresh_token": current})
+    assert after.status_code == 401

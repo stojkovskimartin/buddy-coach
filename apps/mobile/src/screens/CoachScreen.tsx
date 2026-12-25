@@ -1,53 +1,40 @@
-import { ApiError, newMessageId, type ChatReply, type CoachTurn, type RedFlag } from "@buddy/api-client";
-import { useEffect, useRef, useState } from "react";
+import { ApiError, newMessageId, type ChatReply, type RedFlag } from "@buddy/api-client";
+import { daySeparator, flagNumbers, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConsentCard } from "../components/ConsentCard";
 import { pausedText, RedFlagBar } from "../components/RedFlagBar";
-import { Button } from "../components/ui";
+import { Button, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
+import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
+import { useClearConversation } from "../lib/clearConversation";
+import { useForeground } from "../lib/phone";
 import { recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 
-interface Turn {
-  /** The exchange's id for the message; with "-reply" or "-failed" for what follows it. */
-  id: string;
-  from: "you" | "coach";
-  text: string;
-  agent?: ChatReply["agent"];
-  escalated?: boolean;
-  failed?: boolean;
-  degraded?: boolean;
-  /** From an earlier visit: shown, not announced. */
-  stored?: boolean;
-}
+type Turn = ChatTurn<ChatReply["agent"]>;
 
-/** Stored exchanges shown when the screen opens; the web app has the older ones too. */
-const STORED_TURNS = 30;
-
-/** The bubbles of a stored exchange: the message and, unless the coach could not answer, the reply. */
-function storedTurns({ id, message, reply }: CoachTurn): Turn[] {
-  const you: Turn = { id, from: "you", text: message };
-  if (!reply) return [you];
-  return [
-    you,
-    { id: `${id}-reply`, from: "coach", text: reply.text, agent: reply.agent, escalated: reply.escalated, stored: true },
-  ];
-}
+/** Stored exchanges loaded at a time. */
+const PAGE = 30;
+/** Closer to the end than this counts as reading the newest message. */
+const NEAR_END = 80;
 
 function aiRecipient(value: string | undefined, t: Messages): string {
   return value === undefined ? t.coach.recipientUnknown : recipientLabel(value, t);
@@ -56,9 +43,11 @@ function aiRecipient(value: string | undefined, t: Messages): string {
 /** Same limit as the API. */
 const MAX_MESSAGE_LENGTH = 2000;
 
+/** The conversation with the coach, like the web's: the stored one page by page, day by day, what
+ * is sent now, "Try again" under the same id for a message without an answer, and deleting it all. */
 export function CoachScreen() {
   const { api } = useSession();
-  const { t } = useI18n();
+  const { t, s, locale } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,36 +55,69 @@ export function CoachScreen() {
   const sending = useRef(false);
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<Turn>>(null);
+  const title = useRef<ComponentRef<typeof Text>>(null);
+  const focusLater = useMoveFocus();
+  /** Whether the list follows the newest message; not while the user reads further up. */
+  const follow = useRef(true);
+  const [loading, setLoading] = useState<"first" | "earlier" | null>("first");
+  const [hasMore, setHasMore] = useState(false);
+  /** The oldest stored exchange on the screen; earlier ones are asked for from here. */
+  const oldest = useRef<string | undefined>(undefined);
   const { consents, reload: loadConsents, set } = useConsents();
   /** Set when the server refused for want of consent. */
   const [refused, setRefused] = useState(false);
   const [allowError, setAllowError] = useState<string | null>(null);
+  /** A refused message that could not go back in the box, because another was typed meanwhile. */
+  const held = useRef<Turn | null>(null);
+  const typed = useRef(message);
+  typed.current = message;
   /** The stored conversation could not be loaded; sending still works. */
-  const [loadError, setLoadError] = useState<unknown>(null);
+  const [loadError, setLoadError] = useState<{ error: unknown } | null>(null);
 
   /** The red flag that pauses the coach. */
   const [flag, setFlag] = useState<RedFlag | null>(null);
-  /** The server has said more about the flag than the page that is still loading. */
-  const flagKnown = useRef(false);
+  /** Call before a request; the function it returns ignores an answer older than the one shown. */
+  const [flagRequest] = useState(() => newestOnly(setFlag));
+
+  const load = useCallback(async () => {
+    const showFlag = flagRequest();
+    const before = oldest.current;
+    if (before) follow.current = false; // what is loaded above does not move what is being read
+    setLoading(before ? "earlier" : "first");
+    setLoadError(null);
+    try {
+      const page = await api.coachConversation({ limit: PAGE, ...(before ? { before } : {}) });
+      oldest.current = page.turns[0]?.id ?? before;
+      setHasMore(page.has_more);
+      showFlag(page.flag);
+      setTurns((shown) => withStoredTurns(shown, page.turns));
+      if (before && !page.has_more) focusLater(() => title.current); // the button goes
+    } catch (error) {
+      setLoadError({ error });
+    } finally {
+      setLoading(null);
+    }
+  }, [api, flagRequest, focusLater]);
 
   useEffect(() => {
-    let active = true;
-    api.coachConversation({ limit: STORED_TURNS }).then(
-      (page) => {
-        if (!active) return;
-        if (!flagKnown.current) setFlag(page.flag);
-        setTurns((sent) => {
-          // A message sent while the page was loading may already be on it.
-          const known = new Set(sent.map((turn) => turn.id));
-          return [...page.turns.filter((turn) => !known.has(turn.id)).flatMap(storedTurns), ...sent];
-        });
-      },
-      (e: unknown) => active && setLoadError(e),
-    );
-    return () => {
-      active = false;
-    };
-  }, [api]);
+    void load();
+  }, [load]);
+
+  const [, redraw] = useState(0);
+  useForeground(() => redraw((n) => n + 1)); // "Today" between the messages may be yesterday by now
+
+  const loadErrorText = loadError ? `${t.coach.notLoaded} ${errorMessage(loadError.error, locale)}` : null;
+  const clear = useClearConversation(() => {
+    setTurns([]);
+    setHasMore(false);
+    setLoadError(null);
+    flagRequest()(null);
+    held.current = null;
+    oldest.current = undefined;
+    follow.current = true;
+    focusLater(() => title.current);
+  });
+  useAnnounced(clear.error);
 
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed =
@@ -111,52 +133,76 @@ export function CoachScreen() {
       setAllowError(errorMessage(e));
       return;
     }
-    if (message.trim()) await send(message); // the refused (or since edited) message
+    const refusedTurn = held.current;
+    held.current = null;
+    if (refusedTurn) await send(refusedTurn.message, refusedTurn);
+    else if (message.trim()) await send(message); // the refused (or since edited) message
   }
 
-  async function send(text: string) {
+  /** Send a new message, or one again that got no answer (it moves to the end). */
+  async function send(text: string, again?: Turn) {
     const trimmed = text.trim();
-    if (!trimmed || sending.current) return;
+    if (!trimmed || sending.current || clear.busy) return;
     sending.current = true;
-    const turnId = newMessageId();
-    setTurns((t) => [...t, { id: turnId, from: "you", text: trimmed }]);
-    setMessage("");
+    const id = again?.id ?? newMessageId();
+    const showFlag = flagRequest();
+    const turn: Turn = { id, message: trimmed, askedAt: new Date(), state: "sending", live: true };
+    const settle = (changes: Partial<Turn>) =>
+      setTurns((all) => all.map((other) => (other.id === id ? { ...other, ...changes } : other)));
+    follow.current = true;
+    setTurns((all) => [...all.filter((other) => other.id !== id), turn]);
+    if (!again) {
+      setMessage("");
+      typed.current = "";
+    }
     setBusy(true);
     try {
-      const reply = await api.chat(trimmed, turnId);
-      flagKnown.current = true;
-      setFlag(reply.flag);
-      setTurns((t) => [
-        ...t,
-        {
-          id: `${turnId}-reply`,
-          from: "coach",
-          text: reply.reply,
-          agent: reply.agent,
-          escalated: reply.escalated,
-          degraded: reply.degraded,
-        },
-      ]);
-      announce(reply.reply);
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "consent_required") {
-        // Put the message back in the box for after "Allow" and ask for consent, not an error.
-        setTurns((t) => t.filter((turn) => turn.id !== turnId));
-        setMessage(trimmed);
+      const reply = await api.chat(trimmed, id);
+      showFlag(reply.flag);
+      if (reply.degraded) {
+        settle({ state: "unanswered" });
+        announce(t.coach.unanswered);
+      } else {
+        settle({
+          state: "answered",
+          reply: { text: reply.reply, agent: reply.agent, language: reply.language, escalated: reply.escalated },
+        });
+        announce(reply.reply);
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "consent_required") {
+        // Ask for consent, not an error. A new message goes back in the box for after "Allow", or
+        // stays where it is when something else was typed meanwhile.
+        if (again) settle(again);
+        else if (typed.current.trim()) {
+          held.current = { ...turn, state: "failed", error }; // refused again, it is put back like this
+          settle(held.current);
+        } else {
+          setTurns((all) => all.filter((other) => other.id !== id));
+          setMessage(trimmed);
+        }
         setRefused(true);
         loadConsents();
         return;
       }
-      announce(errorMessage(e));
-      setTurns((t) => [
-        ...t,
-        { id: `${turnId}-failed`, from: "coach", text: errorMessage(e), failed: true },
-      ]);
+      settle({ state: "failed", error });
+      announce(`${limited(error) ? t.coach.limitReached : t.coach.unreachable}. ${errorMessage(error)}`);
     } finally {
       sending.current = false;
       setBusy(false);
     }
   }
+
+  const toEnd = (animated: boolean) => {
+    if (follow.current) list.current?.scrollToEnd({ animated });
+  };
+  // Only where the user stops scrolling counts, not where a scroll to the end passes by.
+  const stopped = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    follow.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR_END;
+  };
+
+  const bar = allowed && !busy ? flag : null;
+  const urgent = bar !== null && flagNumbers(bar) !== null; // an emergency or a crisis
 
   return (
     <KeyboardAvoidingView
@@ -164,15 +210,47 @@ export function CoachScreen() {
       keyboardVerticalOffset={insets.top}
       style={styles.screen}
     >
+      {/* Always in view, also with the keyboard open and the largest text: a message that never
+          reaches the server gets no reply. */}
+      <View style={styles.head}>
+        <Text ref={title} accessibilityRole="header" style={styles.title}>
+          {t.tabs.coach}
+        </Text>
+        {turns.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy || clear.busy || loading !== null }}
+            disabled={busy || clear.busy || loading !== null}
+            onPress={clear.ask}
+            style={styles.clear}
+          >
+            <Text style={styles.clearText}>{t.coach.clear}</Text>
+          </Pressable>
+        )}
+      </View>
+      <Text style={[styles.numbers, urgent && styles.urgent]}>{s.allNumbers}</Text>
+      {clear.error && (
+        <View style={styles.clearError}>
+          <ErrorBanner message={clear.error} />
+        </View>
+      )}
       <FlatList
         ref={list}
+        style={styles.list}
         data={turns}
         keyExtractor={(turn) => turn.id}
+        initialNumToRender={PAGE}
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+        // Earlier messages put above keep the place of the one being read.
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onContentSizeChange={() => toEnd(true)}
+        onLayout={() => toEnd(false)} // the keyboard, the consent card or a red flag's bar
+        onScrollBeginDrag={() => (follow.current = false)}
+        onScrollEndDrag={stopped}
+        onMomentumScrollEnd={stopped}
         ListEmptyComponent={
-          allowed ? (
+          allowed && loading !== "first" ? (
             <View style={styles.suggestions}>
               <Text style={styles.muted}>{t.coach.intro}</Text>
               {t.coach.suggestions.map((s) => (
@@ -189,13 +267,38 @@ export function CoachScreen() {
           ) : undefined
         }
         ListHeaderComponent={
-          loadError ? (
-            <Text style={styles.muted}>
-              {t.coach.notLoaded} {errorMessage(loadError)}
-            </Text>
+          loading === "first" ? (
+            <Text style={styles.muted}>{t.loading}</Text>
+          ) : loadErrorText ? (
+            <View style={styles.suggestions}>
+              <Text accessibilityLiveRegion="polite" style={styles.muted}>
+                {loadErrorText}
+              </Text>
+              <Button variant="secondary" label={t.tryAgain} onPress={() => void load()} />
+            </View>
+          ) : hasMore ? (
+            <Button
+              variant="secondary"
+              label={t.coach.loadEarlier}
+              busy={loading === "earlier"}
+              disabled={clear.busy}
+              onPress={() => void load()}
+            />
           ) : undefined
         }
-        renderItem={({ item }) => <Bubble turn={item} />}
+        renderItem={({ item, index }) => {
+          const day = daySeparator(item, turns[index - 1], locale, t.coach);
+          return (
+            <View style={styles.exchange}>
+              {day && (
+                <Text accessibilityRole="header" style={styles.day}>
+                  {day}
+                </Text>
+              )}
+              <Exchange turn={item} retry={busy || clear.busy || !allowed ? null : () => void send(item.message, item)} />
+            </View>
+          );
+        }}
         ListFooterComponent={
           busy ? (
             <Text accessibilityLiveRegion="polite" style={styles.muted}>
@@ -204,31 +307,36 @@ export function CoachScreen() {
           ) : undefined
         }
       />
-      {allowed && flag && !busy && (
-        <RedFlagBar
-          key={flag.turn_id + flag.safety_category}
-          flag={flag}
-          style={styles.consent}
-          release={async () => {
-            const next = await api.releaseRedFlag(flag);
-            // The bar disappears or changes; on Android too nothing else would say so.
-            AccessibilityInfo.announceForAccessibility(t.coach[next ? pausedText(next) : "released"]);
-            flagKnown.current = true;
-            setFlag(next);
-          }}
-        />
+      {bar && (
+        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+          <RedFlagBar
+            key={bar.turn_id + bar.safety_category}
+            flag={bar}
+            style={styles.panel}
+            release={async () => {
+              const showFlag = flagRequest();
+              const next = await api.releaseRedFlag(bar);
+              // The bar disappears or changes; on Android too nothing else would say so.
+              AccessibilityInfo.announceForAccessibility(t.coach[next ? pausedText(next) : "released"]);
+              showFlag(next);
+            }}
+          />
+        </ScrollView>
       )}
       {!allowed && (
-        <ConsentCard
-          style={styles.consent}
-          title={t.coach.consentTitle}
-          text={t.coach.consentText(aiRecipient(consents?.ai_recipient, t))}
-          allow={t.coach.allow}
-          notNow={t.coach.notNow}
-          stillOff={t.coach.stillOff}
-          error={allowError}
-          onAllow={() => void allow()}
-        />
+        // Scrolls on small screens, and leaves room for the conversation, which stays readable.
+        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+          <ConsentCard
+            style={styles.panel}
+            title={t.coach.consentTitle}
+            text={t.coach.consentText(aiRecipient(consents?.ai_recipient, t))}
+            allow={t.coach.allow}
+            notNow={t.coach.notNow}
+            stillOff={t.coach.stillOff}
+            error={allowError}
+            onAllow={() => void allow()}
+          />
+        </ScrollView>
       )}
       <View style={styles.composer}>
         <TextInput
@@ -244,54 +352,79 @@ export function CoachScreen() {
         <Button
           label={t.coach.send}
           onPress={() => void send(message)}
-          disabled={busy || !allowed || !message.trim()}
+          disabled={busy || clear.busy || !allowed || !message.trim()}
         />
       </View>
-      <Text style={[styles.muted, styles.disclaimer]}>
-        {t.coach.disclaimer}
-      </Text>
+      <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>
     </KeyboardAvoidingView>
   );
 }
 
-/** Android reads new bubbles through their live region; iOS needs an explicit announcement. */
-function announce(text: string) {
-  if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);
-}
+const limited = (error: unknown) => error instanceof ApiError && error.code === "too_many_attempts";
 
-function Bubble({ turn }: { turn: Turn }) {
-  const { t } = useI18n();
-  const alert = turn.escalated || turn.failed;
+/** The user's message and the coach's answer, or why there is none, with "Try again". Android reads
+ * what is sent now through its live region; a stored message is not announced. */
+function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
+  const { t, locale } = useI18n();
+  const { reply } = turn;
   return (
-    <View
-      testID={`turn-${turn.from}`}
-      accessible={alert}
-      accessibilityRole={alert && !turn.stored ? "alert" : undefined}
-      accessibilityLiveRegion={
-        turn.stored || turn.from === "you" ? "none" : alert ? "assertive" : "polite"
-      }
-      style={[
-        styles.bubble,
-        turn.from === "you" ? styles.you : styles.coach,
-        alert && styles.alertBubble,
-      ]}
-    >
-      {turn.escalated && <Text style={styles.flag}>{t.coach.important}</Text>}
-      {turn.failed && <Text style={styles.flag}>{t.coach.unreachable}</Text>}
-      {turn.agent && !turn.escalated && (
-        <Text style={styles.agent}>{t.coach.agents[turn.agent]}</Text>
+    <>
+      <View testID="turn-you" style={[styles.bubble, styles.you]}>
+        <Text style={styles.youText}>{turn.message}</Text>
+      </View>
+      {reply && (
+        <View
+          testID="turn-coach"
+          accessible={reply.escalated}
+          accessibilityRole={reply.escalated && turn.live ? "alert" : undefined}
+          accessibilityLiveRegion={!turn.live ? "none" : reply.escalated ? "assertive" : "polite"}
+          style={[styles.bubble, styles.coach, reply.escalated && styles.alertBubble]}
+        >
+          {reply.escalated ? (
+            <Text style={styles.flag}>{t.coach.important}</Text>
+          ) : (
+            <Text style={styles.agent}>{t.coach.agents[reply.agent]}</Text>
+          )}
+          <Text style={styles.coachText}>{reply.text}</Text>
+        </View>
       )}
-      <Text style={turn.from === "you" ? styles.youText : styles.coachText}>{turn.text}</Text>
-      {turn.degraded && (
-        <Text style={styles.note}>{t.coach.degraded}</Text>
+      {(turn.state === "failed" || turn.state === "unanswered") && (
+        <View testID="turn-unanswered" style={[styles.bubble, styles.coach, styles.alertBubble]}>
+          <View
+            accessible
+            accessibilityRole={turn.live ? "alert" : undefined}
+            accessibilityLiveRegion={turn.live ? "assertive" : "none"}
+          >
+            {turn.live && <Text style={styles.flag}>{limited(turn.error) ? t.coach.limitReached : t.coach.unreachable}</Text>}
+            <Text style={styles.coachText}>
+              {turn.state === "failed" ? errorMessage(turn.error, locale) : t.coach.unanswered}
+            </Text>
+          </View>
+          <Button variant="secondary" label={t.tryAgain} disabled={!retry} onPress={() => retry?.()} />
+        </View>
       )}
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.sm,
+    minHeight: TOUCH_TARGET,
+    paddingHorizontal: space.lg,
+  },
+  title: { fontSize: font.title, fontWeight: "700", color: colors.text },
+  clear: { minHeight: TOUCH_TARGET, justifyContent: "center", flexShrink: 1 },
+  clearText: { color: colors.primary, fontSize: font.small, fontWeight: "600", textAlign: "right" },
+  clearError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+  list: { flex: 1 },
   messages: { padding: space.lg, gap: space.sm, flexGrow: 1 },
+  exchange: { gap: space.sm },
+  day: { color: colors.muted, fontSize: font.small, fontWeight: "600", textAlign: "center" },
   suggestions: { gap: space.sm },
   chip: {
     minHeight: TOUCH_TARGET,
@@ -333,12 +466,21 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   muted: { color: colors.muted, fontSize: font.small },
-  consent: {
+  half: { flexGrow: 0, flexShrink: 1, maxHeight: "50%" },
+  panel: {
     padding: space.md,
     borderTopWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  note: { color: colors.muted, fontSize: font.small, fontStyle: "italic" },
-  disclaimer: { textAlign: "center", paddingBottom: space.sm, backgroundColor: colors.surface },
+  numbers: { color: colors.muted, fontSize: font.small, paddingHorizontal: space.lg, paddingBottom: space.sm },
+  urgent: { color: colors.text, fontSize: font.body, fontWeight: "700" },
+  disclaimer: {
+    color: colors.muted,
+    fontSize: font.small,
+    textAlign: "center",
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+    backgroundColor: colors.surface,
+  },
 });

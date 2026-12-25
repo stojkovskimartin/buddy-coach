@@ -18,6 +18,7 @@ type Load = { state: "loading" } | { state: "failed"; error: string } | { state:
 export function WeightCard({
   reloadKey = 0,
   onLatestDay,
+  onChanged,
   headingRef,
 }: {
   reloadKey?: number;
@@ -25,6 +26,8 @@ export function WeightCard({
   headingRef?: Ref<ComponentRef<typeof Text>>;
   /** The day of the newest measurement (null: none) after each load. */
   onLatestDay?: (day: string | null) => void;
+  /** After a weight was saved or deleted. */
+  onChanged?: () => void;
 }) {
   const { api } = useSession();
   const { t, s, num, locale } = useI18n();
@@ -57,6 +60,7 @@ export function WeightCard({
     setError(null);
     try {
       await action();
+      onChanged?.();
       await fetchHistory();
       return true;
     } catch (e) {

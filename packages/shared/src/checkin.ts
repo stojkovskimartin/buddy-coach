@@ -33,6 +33,11 @@ export const READINESS_TEXT: Record<ReadinessLevel, string> = {
   red: "Consider rest or light recovery today.",
 };
 
+/** Shown once, on the first check-in with heart values from another device. */
+export const NEW_BASELINE_NOTE =
+  "Your heart values come from another device now. They count towards readiness again after a few " +
+  "check-ins: 3 for resting heart rate, 7 for heart rate variability.";
+
 export const READINESS_NOTE = "A training guide based on your answers, not medical advice.";
 
 export const PAIN_NOTE =

@@ -33,6 +33,9 @@ export function DashboardPage() {
   const [now, setNow] = useState(() => new Date());
   const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionVersion, setSessionVersion] = useState(0);
+  /** Counts the changes on this page that move the food targets: goals and weights. */
+  const [targetsVersion, setTargetsVersion] = useState(0);
+  const targetsChanged = useCallback(() => setTargetsVersion((v) => v + 1), []);
   const [openCheckin, setOpenCheckin] = useState(0);
   const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
@@ -85,11 +88,11 @@ export function DashboardPage() {
             serverDay={serverToday}
           />
           <SessionCard version={sessionVersion} onDay={setServerToday} />
-          <TargetsCard />
+          <TargetsCard version={targetsVersion} />
         </div>
         <div className="stack">
-          <GoalsCard />
-          <WeightCard onLatestDay={setWeighedOn} />
+          <GoalsCard onChanged={targetsChanged} />
+          <WeightCard onLatestDay={setWeighedOn} onChanged={targetsChanged} />
           <HistoryCard version={historyVersion} today={serverToday} />
         </div>
       </div>
@@ -102,7 +105,7 @@ const editId = (goal: Goal) => `edit-goal-${goal.id}`;
 type GoalTab = "active" | "done";
 
 /** Active goals with Edit / Achieved / Abandon; done goals with Reactivate (edited once active). */
-function GoalsCard() {
+function GoalsCard({ onChanged }: { onChanged: () => void }) {
   const { api } = useSession();
   const { t } = useI18n();
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -143,6 +146,7 @@ function GoalsCard() {
     setError(null);
     try {
       await api.updateGoalStatus(goal.id, status);
+      onChanged();
       setConfirming(null);
       await load();
     } catch (e) {
@@ -212,6 +216,7 @@ function GoalsCard() {
                     goal={goal}
                     hasPrimary={hasPrimary}
                     onSaved={async () => {
+                      onChanged();
                       await load();
                       closeEdit(goal);
                     }}
@@ -298,6 +303,7 @@ function GoalsCard() {
           <GoalForm
             hasPrimary={hasPrimary}
             onSaved={async () => {
+              onChanged();
               await load();
               setTab("active");
               setAdding(false);
@@ -469,7 +475,7 @@ export function GoalForm({
   return (
     <>
       {!guided && <h3>{heading}</h3>}
-      <form onSubmit={submit} aria-label={heading} className="grid">
+      <form onSubmit={submit} onChange={() => setError(null)} aria-label={heading} className="grid">
         <label>
           {t.goalForm.type}
           <select

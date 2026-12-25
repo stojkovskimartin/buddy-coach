@@ -55,6 +55,8 @@ def test_other_files_are_refused() -> None:
         workouts_from_fit(b"<gpx></gpx>")
     with pytest.raises(FitUnreadableError, match="damaged"):
         workouts_from_fit(fit_file(RUN)[:-8])
+    with pytest.raises(FitUnreadableError, match="Export it again"):  # what to do
+        workouts_from_fit(b"<gpx></gpx>")
     with pytest.raises(FitNoActivityError, match="no activity"):
         workouts_from_fit(fit_file())
     with pytest.raises(ValidationFailedError, match="not plausible"):

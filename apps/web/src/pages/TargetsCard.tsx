@@ -1,4 +1,5 @@
 import type { MealDay, NutritionTargets } from "@buddy/api-client";
+import { dayMark } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -11,29 +12,37 @@ type Load =
   | { state: "failed"; error: TextPick }
   | { state: "ready"; targets: NutritionTargets | null; day: MealDay | null };
 
-/** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown again. */
-export function TargetsCard() {
+/** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown
+ * again and when `version` changes (something on the page moved the targets). */
+export function TargetsCard({ version }: { version: number }) {
   const { api } = useSession();
   const i18n = useI18n();
   const { t, s } = i18n;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const request = useRef(0);
+  const [loaded] = useState(dayMark);
 
   const fetchTargets = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
+    if (loaded.past()) setLoad({ state: "loading" }); // yesterday's numbers are not today's
     try {
       // The diary is optional here: without it the targets still show.
       const [targets, day] = await Promise.all([api.getTodayTargets(), api.getMealDay().catch(() => null)]);
-      if (id === request.current) setLoad({ state: "ready", targets, day });
+      if (id !== request.current) return;
+      loaded.set();
+      setLoad({ state: "ready", targets, day });
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
       if (id === request.current)
         setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: failure(e) }));
     }
-  }, [api]);
+  }, [api, loaded]);
 
   useEffect(() => {
     void fetchTargets();
+  }, [fetchTargets, version]);
+
+  useEffect(() => {
     // A dashboard left open overnight shows the new day's targets when the tab is visible again.
     const onVisible = () => {
       if (document.visibilityState === "visible") void fetchTargets();

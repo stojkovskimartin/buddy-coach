@@ -49,6 +49,13 @@ class RecoveryRepository:
         )
         return result.scalars().all()
 
+    async def sources(self, user_id: uuid.UUID) -> set[str]:
+        """The sources the user has values from."""
+        found = await self._session.execute(
+            select(RecoveryDay.source).where(RecoveryDay.user_id == user_id).distinct()
+        )
+        return {source.value for source in found.scalars()}
+
     def add(self, row: RecoveryDay) -> None:
         """Stage a new row."""
         self._session.add(row)

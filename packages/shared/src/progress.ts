@@ -21,6 +21,18 @@ export function localToday(now: Date = new Date()): string {
   return local.toISOString().slice(0, 10);
 }
 
+/** Remembers the day something was loaded on, to tell whether it is of another day by now: what a
+ * screen left open overnight still holds must not be shown as today's. */
+export function dayMark() {
+  let day: string | null = null;
+  return {
+    set: () => {
+      day = localToday();
+    },
+    past: () => day !== null && day !== localToday(),
+  };
+}
+
 /**
  * Today as an ISO day in a time zone (the profile's, as the server counts days); this device's
  * day when the zone is missing or unknown.

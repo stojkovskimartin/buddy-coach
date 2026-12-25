@@ -28,6 +28,7 @@ function server() {
         await state.logoutAnswer;
         return new Response(null, { status: 204 });
       }
+      if (path.startsWith("privacy/consents/")) state.valid = false; // ended just before this call
       if (!state.valid) return json(401, { code: "unauthenticated", detail: "No session." });
       if (path === "auth/web/session/refresh") return json(200, token);
       if (path === "privacy/consents") {
@@ -57,7 +58,6 @@ describe("a session the server ended", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
 
-    state.valid = false;
     await userEvent.click(await screen.findByRole("switch", { name: /health data/ })); // asks first
     await userEvent.click(screen.getByRole("button", { name: "Withdraw consent" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Your session has ended. Log in again");

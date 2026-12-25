@@ -45,6 +45,8 @@ class Profile(TimestampMixin, Base):
     sex: Mapped[Sex] = mapped_column(_enum(Sex, "sex"), nullable=False)
     height_cm: Mapped[float] = mapped_column(Float, nullable=False)
     weight_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    weight_source: Mapped[str | None] = mapped_column(String(32))
+    """The source of the weigh-in the weight comes from; None: typed into the profile."""
     experience: Mapped[ExperienceLevel] = mapped_column(
         _enum(ExperienceLevel, "experience_level"), nullable=False
     )

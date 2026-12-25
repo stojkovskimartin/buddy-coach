@@ -57,6 +57,13 @@ def test_a_nap_never_counts() -> None:
     assert _days(_night("10T06:00", 7, 400), _night("10T14:00", 1.5, 80))[TODAY].sleep_min == 400
 
 
+def test_a_nap_shortly_before_the_night_belongs_to_it() -> None:
+    """Dozing off before bed cannot be told from getting up in the night."""
+    nap = _night("09T19:00", 1, 50)
+    assert _days(nap, _night("10T05:00", 8.5, 480))[TODAY].sleep_min == 530  # from 20:30
+    assert _days(nap, _night("10T05:00", 7.5, 430))[TODAY].sleep_min == 430  # from 21:30
+
+
 def test_two_recordings_of_the_same_night_are_not_added() -> None:
     watch, mat = _night("10T06:00", 8, 430), _night("10T06:10", 8, 445)
     assert _days(watch, mat)[TODAY].sleep_min == 445

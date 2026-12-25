@@ -29,7 +29,8 @@ export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
 /** What the athlete's devices say about a day, to prefill the check-in. */
 export type DeviceValues = Schemas["DeviceValuesOut"];
-export type RecoverySource = Schemas["RecoverySource"];
+/** The device a check-in value was taken from; "device": one whose name is not known. */
+export type ValueSource = Schemas["ValueSource"];
 export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
 export type ImportedWorkout = Schemas["ImportedWorkout"];
@@ -808,6 +809,15 @@ export class BuddyClient {
   async exportArchive(): Promise<Blob> {
     const result = await this.raw.GET("/api/v1/privacy/export.zip", { parseAs: "blob" });
     return unwrap(result as Result<Blob>);
+  }
+
+  /** Prepares the ZIP export for the browser to save straight to disk: returns the address to open
+   * at once, which works a single time within 30 seconds. The right to it is an httpOnly cookie,
+   * never part of the address. Fails like `exportArchive`, before any download starts. */
+  async exportDownload(): Promise<string> {
+    const result = await this.raw.POST("/api/v1/privacy/export/ticket", WITH_COOKIE);
+    if (!result.response.ok) unwrap(result);
+    return `${this.options.baseUrl.replace(/\/+$/, "")}/api/v1/privacy/export/download`;
   }
 
   /** Every consent and who receives the AI coach's task context. */

@@ -118,7 +118,8 @@ def process_photo(data: bytes) -> ProcessedPhoto:
             )
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValidationFailedError(
-            "This photo cannot be read. Send a JPEG, PNG or WebP photo that is not damaged.",
+            "This photo cannot be read: it is damaged or not a JPEG, PNG or WebP. "
+            "Choose another one.",
             reason="photo_format",
         ) from exc
 

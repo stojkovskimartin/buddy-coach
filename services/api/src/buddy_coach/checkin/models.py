@@ -9,8 +9,9 @@ from enum import StrEnum
 from sqlalchemy import Boolean, CheckConstraint, Date, Enum, Float, SmallInteger, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
+from buddy_coach.checkin.domain import ValueSource
 from buddy_coach.core.db import Base, TimestampMixin
-from buddy_coach.recovery.domain import HrvMethod, RecoverySource
+from buddy_coach.recovery.domain import HrvMethod
 
 
 def _text_enum(cls: type[StrEnum], name: str, length: int) -> Enum:
@@ -46,13 +47,13 @@ class DailyCheckin(TimestampMixin, Base):
     hrv_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     resting_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
     pain: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    sleep_hours_source: Mapped[RecoverySource | None] = mapped_column(
-        _text_enum(RecoverySource, "sleep_hours_source", 16)
+    sleep_hours_source: Mapped[ValueSource | None] = mapped_column(
+        _text_enum(ValueSource, "sleep_hours_source", 16)
     )
-    hrv_source: Mapped[RecoverySource | None] = mapped_column(
-        _text_enum(RecoverySource, "hrv_source", 16)
+    hrv_source: Mapped[ValueSource | None] = mapped_column(
+        _text_enum(ValueSource, "hrv_source", 16)
     )
     hrv_method: Mapped[HrvMethod | None] = mapped_column(_text_enum(HrvMethod, "hrv_method", 8))
-    resting_hr_source: Mapped[RecoverySource | None] = mapped_column(
-        _text_enum(RecoverySource, "resting_hr_source", 16)
+    resting_hr_source: Mapped[ValueSource | None] = mapped_column(
+        _text_enum(ValueSource, "resting_hr_source", 16)
     )

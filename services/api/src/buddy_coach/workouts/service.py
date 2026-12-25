@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import date, datetime, timedelta
 from typing import Protocol
 
@@ -264,10 +264,11 @@ class WorkoutService:
             excluded_activities=sorted(a.value for a in LOW_INTENSITY_ACTIVITIES),
         )
 
-    async def export_user(self, user_id: uuid.UUID) -> list[WorkoutRecord]:
+    async def export_stream(self, user_id: uuid.UUID) -> AsyncIterator[WorkoutRecord]:
         """Every workout of the user, deleted ones included (still stored until the account is
         erased), for the data export."""
-        return [WorkoutRecord.model_validate(row) for row in await self._repo.all_of(user_id)]
+        async for row in self._repo.stream_of(user_id):
+            yield WorkoutRecord.model_validate(row)
 
     async def erase_user(self, user_id: uuid.UUID) -> None:
         """Delete every workout of the user. Joins the caller's transaction (no commit)."""

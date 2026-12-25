@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from datetime import date, datetime
 
 from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buddy_coach.core.db import stream_rows
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
 from buddy_coach.workouts.models import Workout
 
@@ -116,14 +117,14 @@ class WorkoutRepository:
         result = await self._session.execute(query.group_by(Workout.day))
         return {day: float(total) for day, total in result.all()}
 
-    async def all_of(self, user_id: uuid.UUID) -> Sequence[Workout]:
+    def stream_of(self, user_id: uuid.UUID) -> AsyncIterator[Workout]:
         """Every workout of a user, deleted ones included, oldest first (for the data export)."""
-        result = await self._session.execute(
+        return stream_rows(
+            self._session,
             select(Workout)
             .where(Workout.user_id == user_id)
-            .order_by(Workout.started_at, Workout.id)
+            .order_by(Workout.started_at, Workout.id),
         )
-        return result.scalars().all()
 
     async def erase(self, user_id: uuid.UUID) -> None:
         """Delete every workout of a user."""

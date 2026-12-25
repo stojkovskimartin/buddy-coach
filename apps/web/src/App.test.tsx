@@ -36,8 +36,19 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import { I18nProvider } from "./i18n";
+import { AppBoundary } from "./lib/ErrorBoundary";
 import { skipCheckinOn } from "./lib/greeting";
+import { reloadPage } from "./lib/reload";
 import type { CoachApi } from "./lib/session";
+
+/** The tab is shown again. First lets the page finish drawing, so that it listens. */
+async function showTab(): Promise<void> {
+  await act(async () => undefined);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
+
+vi.mock("./lib/reload", () => ({ reloadPage: vi.fn() }));
 
 const PROFILE: Profile = {
   user_id: "00000000-0000-0000-0000-000000000001",
@@ -206,7 +217,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     disconnectIntegration: vi.fn(async () => undefined),
     saveTodayCheckin: vi.fn(async (c: CheckinIn) => checkinFor("2026-11-19", c)),
     saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
-    exportArchive: vi.fn(async () => new Blob(["PK"], { type: "application/zip" })),
+    exportDownload: vi.fn(async () => "http://localhost:8000/api/v1/privacy/export/download"),
     deleteAccount: vi.fn(async () => undefined),
     getConsents: vi.fn(async () => consents()),
     setConsent: vi.fn(async (purpose, granted) => ({
@@ -1346,6 +1357,77 @@ describe("web app", () => {
     });
   });
 
+  describe("a page that cannot be drawn", () => {
+    // An answer the page cannot read, as an old tab gets after an update of the API.
+    const unreadable = () => vi.fn(async () => ({ day: "2026-11-19", note: "my knee hurts" }) as unknown as MealDay);
+    beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => undefined)); // React's own report
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.mocked(reloadPage).mockClear();
+      window.localStorage.clear(); // the language chosen
+    });
+
+    it("shows a message with Reload in its place and keeps the navigation", async () => {
+      renderAt("/food", fakeApi({ getMealDay: unreadable() }), true);
+      const title = await screen.findByRole("heading", { level: 1, name: "This page could not be shown" });
+      const page = screen.getByRole("main");
+      expect(page).toContainElement(title);
+      expect(page).toHaveFocus();
+      expect(within(page).getByRole("alert")).toHaveTextContent(/Reload the page/);
+      expect(document.body).not.toHaveTextContent(/my knee|TypeError|undefined/);
+      expect(reloadPage).not.toHaveBeenCalled(); // never by itself
+      await userEvent.click(within(page).getByRole("button", { name: "Reload" }));
+      expect(reloadPage).toHaveBeenCalledTimes(1);
+
+      await userEvent.click(within(page).getByRole("link", { name: "To the overview" }));
+      expect(await screen.findByRole("region", { name: "Your goals" })).toBeInTheDocument();
+      expect(screen.queryByText("This page could not be shown")).not.toBeInTheDocument();
+    });
+
+    it("draws the page afresh when it is opened again", async () => {
+      const good = fakeApi().getMealDay;
+      const getMealDay = unreadable();
+      renderAt("/food", fakeApi({ getMealDay }), true);
+      await screen.findByText("This page could not be shown");
+      getMealDay.mockImplementation(good as never);
+      const nav = screen.getByRole("navigation", { name: "Main" });
+      await userEvent.click(within(nav).getByRole("link", { name: "Food" }));
+      expect(await screen.findByRole("heading", { name: "Add food" })).toBeInTheDocument();
+    });
+
+    it("still logs out, to the login page", async () => {
+      renderAt("/food", fakeApi({ getMealDay: unreadable() }), true);
+      await screen.findByText("This page could not be shown");
+      await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+      expect(await screen.findByRole("form", { name: "Log in" })).toBeInTheDocument();
+    });
+
+    it("follows a language switch", async () => {
+      renderAt("/food", fakeApi({ getMealDay: unreadable() }), true);
+      await screen.findByText("This page could not be shown");
+      await userEvent.click(screen.getAllByRole("radio", { name: "Македонски" })[0]!);
+      expect(screen.getByRole("heading", { level: 1, name: "Оваа страница не може да се прикаже" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Вчитај повторно" })).toBeInTheDocument();
+    });
+
+    it("shows the message on its own when the app around the pages fails", () => {
+      const Fails = () => {
+        throw new Error("my knee hurts");
+      };
+      render(
+        <I18nProvider locale="en">
+          <AppBoundary>
+            <Fails />
+          </AppBoundary>
+        </I18nProvider>,
+      );
+      expect(screen.getByRole("main")).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "To the overview" })).toHaveAttribute("href", "/");
+      expect(document.body).not.toHaveTextContent("my knee");
+    });
+  });
+
   describe("dashboard", () => {
     afterEach(() => window.localStorage.clear());
 
@@ -1490,7 +1572,7 @@ describe("web app", () => {
       expect(screen.getByText(/Skipped for today/)).toBeInTheDocument();
       expect(window.localStorage.getItem("buddy-checkin-skipped")).toBeNull();
 
-      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       await waitFor(() => expect(window.localStorage.getItem("buddy-checkin-skipped")).toBe("2026-11-19"));
       expect(screen.getByText(/Skipped for today/)).toBeInTheDocument();
     });
@@ -1509,10 +1591,208 @@ describe("web app", () => {
       expect(await within(card).findByRole("list", { name: "Workouts logged today" })).toBeInTheDocument();
       expect(await within(await actions()).findByRole("button", { name: "Log weight" })).toBeInTheDocument();
 
-      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       expect(await within(card).findByRole("alert")).toHaveTextContent("offline");
       expect(within(card).queryByRole("list")).not.toBeInTheDocument();
       expect(within(await actions()).queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument();
+    });
+
+    describe("left open overnight", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date(2026, 10, 19, 23, 50));
+      });
+      afterEach(() => void vi.useRealTimers());
+      const answers = { sleep_quality: 4, soreness: 4, mood: 5 };
+
+      it("shows nothing of yesterday as today's when it cannot load", async () => {
+        const offline = new Error("offline");
+        const targets = { kcal: 2450, protein_g: 150, carbs_g: 300, fat_g: 80, goal: "maintain", reasons: [] } as never;
+        const api = fakeApi({
+          getTodayCheckin: vi.fn<CoachApi["getTodayCheckin"]>().mockResolvedValueOnce(checkinFor("2026-11-19", answers)).mockRejectedValue(offline),
+          getTodayTargets: vi.fn<CoachApi["getTodayTargets"]>().mockResolvedValueOnce(targets).mockRejectedValue(offline),
+          getTrainingLoad: vi.fn<CoachApi["getTrainingLoad"]>().mockResolvedValueOnce(LOAD).mockImplementation(() => new Promise(() => undefined)),
+          listWorkouts: vi.fn(async () => [workoutOf({ day: "2026-11-19" })]),
+        });
+        renderAt("/", api, true);
+        const change = { name: "Change today's answers" };
+        expect(await screen.findByRole("button", change)).toBeInTheDocument();
+        const card = screen.getByRole("region", { name: "Today's food targets" });
+        expect(await within(card).findByText("0 of 2,450 kcal")).toBeInTheDocument();
+        expect(await screen.findByRole("list", { name: "Workouts logged today" })).toBeInTheDocument();
+
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await showTab();
+        expect(await within(card).findByRole("button", { name: "Try again" })).toBeInTheDocument();
+        expect(within(card).queryByText(/2,450/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", change)).not.toBeInTheDocument();
+        expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(2); // the check-in too
+        expect(screen.queryByRole("list", { name: "Workouts logged today" })).not.toBeInTheDocument();
+      });
+
+      it("saves a check-in finished past midnight for the day it was begun", async () => {
+        const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
+        renderAt("/", api, true);
+        const form = within(await screen.findByRole("form", { name: "Daily check-in" }));
+        const [first, ...others] = form.getAllByRole("radio", { name: /^4 of 5/ });
+        await userEvent.click(first!);
+        vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        for (const radio of others) await userEvent.click(radio); // the first answer decides the day
+        expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+        const loads = vi.mocked(api.getTodayCheckin).mock.calls.length;
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ mood: 4 }));
+        expect(api.saveTodayCheckin).not.toHaveBeenCalled();
+        await waitFor(() => expect(vi.mocked(api.getTodayCheckin).mock.calls.length).toBe(loads + 1));
+      });
+
+      const checkinForm = async () => within(await screen.findByRole("form", { name: "Daily check-in" }));
+      const answerAll = async (form: Awaited<ReturnType<typeof checkinForm>>) => {
+        for (const radio of form.getAllByRole("radio", { name: /^4 of 5/ })) await userEvent.click(radio);
+      };
+
+      it("saves morning answers as today's in a tab left visible overnight", async () => {
+        const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await answerAll(form);
+        expect(form.queryByText(/^These answers are for/)).not.toBeInTheDocument();
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveTodayCheckin).toHaveBeenCalledOnce();
+        expect(api.saveCheckin).not.toHaveBeenCalled();
+      });
+
+      it("keeps a half-typed check-in over the night, with its day, then asks for the new one", async () => {
+        const api = fakeApi({
+          getTrainingLoad: vi.fn<CoachApi["getTrainingLoad"]>().mockResolvedValueOnce(LOAD).mockResolvedValue({ ...LOAD, today: { ...LOAD.today, day: "2026-11-20" } }),
+          saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
+        });
+        renderAt("/", api, true);
+        const hours = () => screen.getByLabelText("Hours of sleep (optional)");
+        const form = await checkinForm();
+        await userEvent.type(hours(), "7.5");
+        let answer: (c: null) => void = () => undefined;
+        vi.mocked(api.getTodayCheckin).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        const loads = vi.mocked(api.getTodayCheckin).mock.calls.length;
+        await showTab();
+        await waitFor(() => expect(vi.mocked(api.getTodayCheckin).mock.calls.length).toBe(loads + 1));
+        expect(hours()).toHaveValue("7.5"); // while loading, too
+        await act(async () => answer(null));
+        expect(hours()).toHaveValue("7.5");
+        expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ sleep_hours: 7.5 }));
+        await waitFor(() => expect(hours()).toHaveValue("")); // today's form
+      });
+
+      const night = (day: string, hours: number): DeviceValues => ({
+        day, sleep_hours: { value: hours, source: "withings" }, hrv_ms: null, resting_hr: null,
+      });
+      const sleepField = (form: Awaited<ReturnType<typeof checkinForm>>) =>
+        form.getByLabelText("Hours of sleep (optional)");
+      const twoNights = () =>
+        fakeApi({
+          deviceValues: vi
+            .fn<CoachApi["deviceValues"]>()
+            .mockResolvedValueOnce(night("2026-11-19", 7.2))
+            .mockResolvedValue(night("2026-11-20", 6.4)),
+          saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
+        });
+
+      it.each(["visible", "hidden"])("replaces last night's untouched device values in a tab left %s", async (tab) => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        await waitFor(async () => expect(sleepField(await checkinForm())).toHaveValue("7.2"));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        if (tab === "hidden") await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        const form = await checkinForm();
+        await answerAll(form);
+        await waitFor(() => expect(sleepField(form)).toHaveValue("6.4"));
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledExactlyOnceWith(
+          "2026-11-20",
+          expect.objectContaining({ sleep_hours: 6.4, sleep_hours_source: "withings" }),
+        );
+        expect(api.saveTodayCheckin).not.toHaveBeenCalled();
+      });
+
+      it("saves nothing of last night when today's device values cannot be loaded", async () => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        await waitFor(() => expect(sleepField(form)).toHaveValue("7.2"));
+        vi.mocked(api.deviceValues).mockRejectedValue(new Error("down"));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveTodayCheckin).toHaveBeenCalledWith(expect.not.objectContaining({ sleep_hours: 7.2 }));
+      });
+
+      it("keeps the device values of a check-in begun before midnight, for its day", async () => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        await waitFor(() => expect(sleepField(form)).toHaveValue("7.2"));
+        await userEvent.click(form.getAllByRole("radio", { name: /^4 of 5/ })[0]!);
+        vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        await answerAll(form);
+        expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ sleep_hours: 7.2 }));
+      });
+
+      it("does not put a night that arrives after midnight into the check-in of the day before", async () => {
+        const api = twoNights();
+        let arrive: (values: DeviceValues) => void = () => undefined;
+        vi.mocked(api.deviceValues).mockReset().mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        await userEvent.click(form.getAllByRole("radio", { name: /^4 of 5/ })[0]!);
+        vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        await act(async () => arrive(night("2026-11-20", 6.4)));
+        expect(sleepField(form)).toHaveValue("");
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.not.objectContaining({ sleep_hours: 6.4 }));
+      });
+
+      it("does not take the devices' values alone for an answer", async () => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        await waitFor(async () => expect(sleepField(await checkinForm())).toHaveValue("7.2"));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        expect(screen.queryByText(/^These answers are for/)).not.toBeInTheDocument();
+      });
+
+      it("loads today's instead of changing yesterday's answers in a tab left visible overnight", async () => {
+        const getTodayCheckin = vi.fn<CoachApi["getTodayCheckin"]>().mockResolvedValueOnce(checkinFor("2026-11-19", answers)).mockResolvedValue(null);
+        const api = fakeApi({ getTodayCheckin });
+        renderAt("/", api, true);
+        const change = await screen.findByRole("button", { name: "Change today's answers" });
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await userEvent.click(change);
+        const form = await checkinForm();
+        expect(form.queryAllByRole("radio", { checked: true })).toHaveLength(0); // empty: a new day
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveTodayCheckin).toHaveBeenCalledOnce();
+      });
+
+      it.each([
+        ["moves the date of an untouched workout form", "", "2026-11-20"],
+        ["keeps the date of a workout begun the evening before", "45", "2026-11-19"],
+      ])("%s", async (_, minutes, expected) => {
+        renderAt("/training", fakeApi(), true);
+        const field = await screen.findByLabelText("Minutes");
+        if (minutes) await userEvent.type(field, minutes);
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await showTab();
+        expect(screen.getByLabelText("Date")).toHaveValue(expected);
+      });
     });
 
     it("does not reload today's training when the check-in is saved", async () => {
@@ -1913,6 +2193,7 @@ describe("web app", () => {
         mood: 5,
         pain: false,
         sleep_hours: 7.5,
+        sleep_hours_source: null,
       });
       expect(api.saveCheckin).not.toHaveBeenCalled();
       expect(await screen.findByRole("status")).toHaveTextContent("Readiness 81/100");
@@ -1962,10 +2243,19 @@ describe("web app", () => {
       await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
 
       await waitFor(() =>
-        expect(api.saveTodayCheckin).toHaveBeenCalledWith(
-          expect.objectContaining({ sleep_hours: 6.5, hrv_ms: null, resting_hr: 48 }),
+        expect(api.saveCheckin).toHaveBeenCalledWith(
+          "2026-11-19", // the day the values belong to
+          expect.objectContaining({
+            sleep_hours: 6.5,
+            sleep_hours_source: null, // the athlete's own
+            hrv_ms: null,
+            hrv_source: null,
+            resting_hr: 48,
+            resting_hr_source: "polar",
+          }),
         ),
       );
+      expect(api.saveTodayCheckin).not.toHaveBeenCalled();
     });
 
     it("never overwrites what was typed before the devices' values arrived, and offers them", async () => {
@@ -2011,6 +2301,26 @@ describe("web app", () => {
       expect(within(form).getByLabelText(RESTING)).toHaveValue("51");
       expect(within(form).getByLabelText(RESTING)).toHaveAccessibleDescription("From WHOOP");
       expect(api.deviceValues).toHaveBeenCalledWith("2026-11-19");
+    });
+
+    it("says once that heart values from another device start a new comparison, and names no unknown device", async () => {
+      const today = {
+        ...checkinFor("2026-11-19", { sleep_quality: 4, soreness: 4, mood: 4, resting_hr: 51 }),
+        resting_hr_source: "device" as const,
+        new_baseline: true,
+      };
+      const api = fakeApi({ getTodayCheckin: vi.fn(async () => today) });
+      renderAt("/", api, true);
+      expect(await screen.findByText(/^Your heart values come from another device now\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Change today's answers" }));
+      expect(screen.getByLabelText(RESTING)).toHaveAccessibleDescription("From a device");
+      await userEvent.click(screen.getByRole("button", { name: "Save check-in" }));
+      await waitFor(() =>
+        expect(api.saveCheckin).toHaveBeenCalledWith(
+          "2026-11-19",
+          expect.objectContaining({ resting_hr: 51, resting_hr_source: "device" }),
+        ),
+      );
     });
 
     it.each([
@@ -2184,6 +2494,97 @@ describe("web app", () => {
       expect(await within(card).findByRole("alert")).toHaveTextContent("Network error");
       await userEvent.click(within(card).getByRole("button", { name: "Try again" }));
       expect(await within(card).findByText("0 of 2,450 kcal")).toBeInTheDocument();
+    });
+  });
+
+  describe("food targets after a change on the page", () => {
+    const TARGETS: NutritionTargets = {
+      day: "2026-11-19",
+      goal: "maintain",
+      kcal: 2900,
+      protein_g: 130,
+      carbs_g: 380,
+      fat_g: 80,
+      maintenance_kcal: 2900,
+      floor_applied: false,
+      training_kcal_estimated: false,
+      reasons: [],
+    };
+    const AFTER = { ...TARGETS, goal: "lose" as const, kcal: 2400 };
+    const ACHIEVED: Goal = { ...GOAL, id: "done", title: "First 10 km", priority: "secondary", status: "achieved" };
+    const card = () => screen.findByRole("region", { name: "Today's food targets" });
+
+    const changes: [string, () => Promise<void>][] = [
+      [
+        "a goal added",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "New goal" }));
+          await userEvent.type(screen.getByLabelText("Title"), "Feel fit");
+          await userEvent.click(screen.getByRole("button", { name: "Add goal" }));
+        },
+      ],
+      [
+        "a goal edited",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "Edit Half Ironman" }));
+          await userEvent.type(screen.getByLabelText("Title"), " 2027");
+          await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        },
+      ],
+      ["a goal achieved", async () => userEvent.click(await screen.findByRole("button", { name: /^Mark Half Ironman/ }))],
+      ["a goal abandoned", async () => userEvent.click(await screen.findByRole("button", { name: "Abandon Half Ironman" }))],
+      [
+        "a goal reactivated",
+        async () => {
+          await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+          await userEvent.click(await screen.findByRole("button", { name: "Reactivate First 10 km" }));
+        },
+      ],
+      [
+        "a weight saved",
+        async () => {
+          await userEvent.type(await screen.findByLabelText("Weight now (kg)"), "77");
+          await userEvent.click(screen.getByRole("button", { name: "Save weight" }));
+        },
+      ],
+      ["a weight deleted", async () => userEvent.click(await screen.findByRole("button", { name: /^Delete 80/ }))],
+    ];
+
+    it.each(changes)("shows the new targets after %s", async (_, change) => {
+      const getTodayTargets = vi.fn().mockResolvedValueOnce(TARGETS).mockResolvedValue(AFTER);
+      const api = fakeApi({
+        getTodayTargets,
+        listGoals: vi.fn(async () => [GOAL, ACHIEVED]),
+        listWeights: vi.fn(async () => ({ weights: [weightOf(80)], trend: [] })),
+      });
+      renderAt("/", api, true);
+      await within(await card()).findAllByText(/2,900/);
+      await change();
+      await within(await card()).findAllByText(/2,400/);
+      expect(getTodayTargets).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not let a late older answer replace the newer one", async () => {
+      let answerFirst: (targets: NutritionTargets) => void = () => undefined;
+      const getTodayTargets = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+        .mockResolvedValue(AFTER);
+      renderAt("/", fakeApi({ getTodayTargets, listGoals: vi.fn(async () => [GOAL]) }), true);
+      await userEvent.click(await screen.findByRole("button", { name: "Abandon Half Ironman" }));
+      await within(await card()).findAllByText(/2,400/);
+      await act(async () => answerFirst(TARGETS));
+      expect(within(await card()).getAllByText(/2,400/)).not.toHaveLength(0);
+      expect(within(await card()).queryByText(/2,900/)).not.toBeInTheDocument();
+    });
+
+    it("keeps the targets as they are when the change was refused", async () => {
+      const getTodayTargets = vi.fn(async () => TARGETS);
+      const updateGoalStatus = vi.fn(async () => Promise.reject(new ApiError(500, "internal_error", "No.")));
+      renderAt("/", fakeApi({ getTodayTargets, updateGoalStatus, listGoals: vi.fn(async () => [GOAL]) }), true);
+      await userEvent.click(await screen.findByRole("button", { name: "Abandon Half Ironman" }));
+      expect(await screen.findByText("No.")).toBeInTheDocument();
+      expect(getTodayTargets).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -2449,6 +2850,64 @@ describe("web app", () => {
       const pinned = path.includes("day=");
       expect(await screen.findByText(pinned ? "1 food added." : "1 food added on 18 Nov 2026.")).toBeInTheDocument();
       expect(screen.getByLabelText("Day")).toHaveValue(pinned ? "2026-11-18" : "2026-11-19");
+    });
+
+    it.each([
+      ["/food", "2026-11-19"],
+      ["/food?day=2026-11-17", "2026-11-17"],
+    ])("loads again when an old tab is shown, and food added before that goes to the right day: %s", async (path, expected) => {
+      let serverDay = "2026-11-18";
+      let answer: () => void = () => undefined;
+      let hold: Promise<void> | null = null;
+      const api = fakeApi({
+        getMealDay: vi.fn(async (day?: string): Promise<MealDay> => {
+          const result = { day: day ?? serverDay, entries: [], totals: ZERO };
+          if (hold) await hold;
+          return result;
+        }),
+        recentFoods: vi.fn(async () => [mealOf("Skyr")]),
+      });
+      renderAt(path, api, true);
+      const add = await screen.findByRole("button", { name: /^Add Skyr/ });
+      const loads = vi.mocked(api.getMealDay).mock.calls.length;
+      serverDay = "2026-11-19";
+      hold = new Promise((resolve) => (answer = resolve));
+      await showTab();
+      expect(vi.mocked(api.getMealDay).mock.calls.length).toBeGreaterThan(loads);
+      await userEvent.click(add); // the page still shows the day before
+      await act(async () => answer());
+      await waitFor(() => expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ day: expected })));
+      expect(await screen.findByText("1 food added.")).toBeInTheDocument();
+      expect(screen.getByLabelText("Day")).toHaveValue(expected);
+    });
+
+    it("adds a food handed over from yesterday's photo to that day, and says so first", async () => {
+      let serverDay = "2026-11-18";
+      URL.createObjectURL = vi.fn(() => "blob:photo");
+      URL.revokeObjectURL = vi.fn();
+      const api = fakeApi({
+        getMealDay: vi.fn(async (day?: string): Promise<MealDay> => ({ day: day ?? serverDay, entries: [], totals: ZERO })),
+        listPhotos: vi.fn(async () => [photoOf("p1")]),
+        recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: null })),
+        getConsents: vi.fn(async () => consents(GIVEN, GIVEN, "Anthropic (USA)", GIVEN)),
+      });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Type in values for Tomato sauce" }));
+      await userEvent.type(screen.getByLabelText("Calories (kcal)"), "60");
+      expect(screen.queryByText("Add food on 18 Nov 2026")).not.toBeInTheDocument(); // it is the day shown
+      serverDay = "2026-11-19";
+      await showTab();
+      expect(await screen.findByText("Add food on 18 Nov 2026")).toBeInTheDocument();
+      expect(screen.getByLabelText("Calories (kcal)")).toHaveValue("60");
+      await userEvent.click(within(screen.getByRole("form", { name: "Type in a food" })).getByRole("button", { name: /^Add to/ }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Tomato sauce", day: "2026-11-18" }));
+      expect(await screen.findByText("1 food added on 18 Nov 2026.")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Find Pasta in Open Food Facts" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Choose Pasta" }));
+      await userEvent.click(within(screen.getByRole("form", { name: "Portion" })).getByRole("button", { name: /^Add to/ }));
+      expect(api.logMeal).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Pasta", day: "2026-11-18" }));
     });
 
     it("names no day when food is added before the diary has loaded", async () => {
@@ -3058,6 +3517,22 @@ describe("web app", () => {
         expect(within(screen.getByRole("form", { name: "Type in a food" })).getByLabelText("Food")).toHaveValue("Pasta");
       });
 
+      it("marks the food that was saved, and leaves the next one's form open, when a save ends late", async () => {
+        let save: (e: MealEntry) => void = () => undefined;
+        const api = withPhoto({ logMeal: vi.fn(() => new Promise<MealEntry>((resolve) => (save = resolve))) });
+        const panel = await recognised(api);
+        const form = () => within(screen.getByRole("form", { name: "Type in a food" }));
+        await userEvent.click(panel.getByRole("button", { name: "Type in values for Tomato sauce" }));
+        await userEvent.type(form().getByLabelText("Calories (kcal)"), "60");
+        await userEvent.click(form().getByRole("button", { name: /^Add to/ }));
+        await userEvent.click(panel.getByRole("button", { name: "Type in values for Pasta" }));
+        await userEvent.type(form().getByLabelText("Calories (kcal)"), "250");
+        await act(async () => save(mealOf("Tomato sauce")));
+        expect((await panel.findByText("✓ Added")).closest("li")).toHaveTextContent("Tomato sauce");
+        expect(panel.getAllByText("✓ Added")).toHaveLength(1);
+        expect(form().getByLabelText("Calories (kcal)")).toHaveValue("250");
+      });
+
       it("marks no recognised food when another one was logged instead", async () => {
         vi.stubGlobal(
           "fetch",
@@ -3475,6 +3950,19 @@ describe("web app", () => {
       await userEvent.type(distance, limit);
       await userEvent.click(form.getByRole("button", { name: "Save changes" }));
       expect(api.updateGoal).toHaveBeenCalledWith(GOAL.id, { event_distance_km: 10000 });
+    });
+
+    it("clears an error of the form as soon as something is changed", async () => {
+      renderAt("/", fakeApi(), true);
+      const card = await screen.findByRole("region", { name: "Your goals" });
+      await userEvent.click(await within(card).findByRole("button", { name: "Edit Half Ironman" }));
+      const form = within(within(card).getByRole("form", { name: "Edit Half Ironman" }));
+      await userEvent.clear(form.getByLabelText("Distance (km)"));
+      await userEvent.type(form.getByLabelText("Distance (km)"), "99999");
+      await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+      expect(form.getByRole("alert")).toHaveTextContent("Distance (km)");
+      fireEvent.change(form.getByLabelText(/^Target date/), { target: { value: "" } });
+      expect(form.queryByRole("alert")).not.toBeInTheDocument();
     });
 
     it("leaves the focus with someone typing elsewhere while an edit is saved", async () => {
@@ -4298,6 +4786,8 @@ describe("web app", () => {
 
       expect(api.setIntegrationImports).toHaveBeenCalledWith("whoop", kinds);
       expect(await screen.findByText(/WHOOP has to allow this too/)).toBeInTheDocument();
+      expect(screen.getByText("Saved. Sign in to WHOOP once more, then sleep and recovery come in.")).toBeInTheDocument();
+      expect(screen.queryByText(/The next sync brings in/)).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Sign in to WHOOP again" })).toBeEnabled();
       // Nights and workouts are counted together.
       await userEvent.click(screen.getByRole("button", { name: "Sync WHOOP now" }));
@@ -4576,20 +5066,18 @@ describe("web app", () => {
       expect(api.logout).not.toHaveBeenCalled();
     });
 
-    it("downloads the data as a ZIP file", async () => {
+    it("lets the browser download the ZIP file, with nothing secret in the address", async () => {
       const api = fakeApi();
-      const saved: string[] = [];
-      Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:export") });
-      Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+      const opened: { href: string; download: boolean }[] = [];
       vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-        saved.push(this.download);
+        opened.push({ href: this.href, download: this.hasAttribute("download") });
       });
       await openSettings(api);
       await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
 
-      await waitFor(() => expect(saved).toHaveLength(1));
-      expect(api.exportArchive).toHaveBeenCalledTimes(1);
-      expect(saved[0]).toMatch(/^buddy-coach-export-\d{4}-\d{2}-\d{2}\.zip$/);
+      expect(await screen.findByText(/^The download has started\./)).toHaveAttribute("aria-live", "polite");
+      expect(api.exportDownload).toHaveBeenCalledTimes(1);
+      expect(opened).toEqual([{ href: "http://localhost:8000/api/v1/privacy/export/download", download: true }]);
     });
 
     it("turns the AI coach off and on in the privacy section", async () => {
@@ -4633,18 +5121,19 @@ describe("web app", () => {
 
     it("shows why the download failed", async () => {
       const api = fakeApi({
-        exportArchive: vi.fn(async () => {
+        exportDownload: vi.fn(async () => {
           throw new ApiError(500, "internal_error", "Something went wrong on our side.");
         }),
       });
       await openSettings(api);
       await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+      expect(screen.queryByText(/^The download has started/)).not.toBeInTheDocument();
     });
 
     it("says to wait after three downloads in an hour", async () => {
       const api = fakeApi({
-        exportArchive: vi.fn(async () => {
+        exportDownload: vi.fn(async () => {
           throw new ApiError(429, "too_many_attempts", "Too many attempts. Please wait a few minutes and try again.");
         }),
       });

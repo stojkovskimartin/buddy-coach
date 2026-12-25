@@ -1,8 +1,8 @@
 """guided start: daily movement outside training, whether the web's setup is still open
 
-Revision ID: 0017
-Revises: 0016
-Create Date: 2026-12-24 23:30:00.000000+00:00
+Revision ID: 0018
+Revises: 0017
+Create Date: 2026-12-25 04:00:00.000000+00:00
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0017"
-down_revision: str | None = "0016"
+revision: str = "0018"
+down_revision: str | None = "0017"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

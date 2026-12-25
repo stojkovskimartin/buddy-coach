@@ -6,6 +6,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from buddy_coach.checkin.domain import ValueSource
 from buddy_coach.recovery.domain import HrvMethod, RecoverySource
 from buddy_coach.science.training import ReadinessLevel
 
@@ -31,6 +32,13 @@ class CheckinIn(BaseModel):
         description="Beats per minute. Left out: the stored value stays; null clears it",
     )
     pain: bool = Field(default=False, description="Pain (not normal muscle soreness) today")
+    sleep_hours_source: ValueSource | None = Field(
+        default=None,
+        description="The device this value was shown with, for each value taken over unchanged; "
+        "null: typed in. Left out (older apps): in doubt it counts as from a device",
+    )
+    hrv_source: ValueSource | None = None
+    resting_hr_source: ValueSource | None = None
 
 
 class ReadinessOut(BaseModel):
@@ -41,17 +49,7 @@ class ReadinessOut(BaseModel):
     limiting_factors: list[str]
 
 
-class CheckinSources(BaseModel):
-    """The device each value was taken from; null: typed in, or no value. ``hrv_method`` says
-    how the HRV value was computed; the two methods are never compared."""
-
-    sleep_hours_source: RecoverySource | None = None
-    hrv_source: RecoverySource | None = None
-    hrv_method: HrvMethod | None = None
-    resting_hr_source: RecoverySource | None = None
-
-
-class CheckinOut(CheckinSources, CheckinIn):
+class CheckinOut(CheckinIn):
     """A saved check-in with the readiness for that day.
 
     Readiness is computed when read, not stored: a late check-in for an earlier day can change
@@ -61,15 +59,21 @@ class CheckinOut(CheckinSources, CheckinIn):
     model_config = ConfigDict(from_attributes=True)
 
     day: date
+    hrv_method: HrvMethod | None = None
+    """How the HRV value was computed; the two methods are never compared."""
     readiness: ReadinessOut
+    new_baseline: bool = False
+    """The first check-in with heart values from another device: they count towards readiness
+    again after a few check-ins."""
 
 
-class CheckinRecord(CheckinSources, CheckinIn):
+class CheckinRecord(CheckinIn):
     """A stored check-in as saved, without readiness (for the data export)."""
 
     model_config = ConfigDict(from_attributes=True)
 
     day: date
+    hrv_method: HrvMethod | None = None
 
 
 class DeviceReadingOut(BaseModel):

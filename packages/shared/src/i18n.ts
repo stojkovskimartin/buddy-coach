@@ -7,6 +7,7 @@ import {
   CHECKIN_QUESTIONS,
   PAIN_LABEL,
   PAIN_NOTE,
+  NEW_BASELINE_NOTE,
   READINESS_NOTE,
   READINESS_TEXT,
   SLEEP_HOURS_ERROR,
@@ -25,9 +26,11 @@ import {
   type ConnectionStatus,
   type DataKind,
   type SyncRunSummary,
+  type SyncCounts,
   type SyncedData,
   type UnavailableSource,
 } from "./connections";
+import { ALL_NUMBERS } from "./conversation";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
 import { formatDate, formatNumber } from "./format";
 import {
@@ -84,6 +87,16 @@ export function mkCount(n: number, one: string, other: string): string {
   return `${n} ${mkPlural(n) === "one" ? one : other}`;
 }
 
+/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
+ * "42 seconds", "14 minutes", "23 hours" / "42 секунди", "14 минути", "23 часа". */
+export function waitText(seconds: number, locale: Locale): string {
+  const count = (n: number, en: string, mkOne: string, mkOther: string) =>
+    locale === "mk" ? mkCount(n, mkOne, mkOther) : n === 1 ? `1 ${en}` : `${n} ${en}s`;
+  if (seconds < 60) return count(seconds, "second", "секунда", "секунди");
+  if (seconds < 3600) return count(Math.ceil(seconds / 60), "minute", "минута", "минути");
+  return count(Math.ceil(seconds / 3600), "hour", "час", "часа");
+}
+
 export type Meal = keyof typeof MEAL_LABEL;
 export type WeightSource = keyof typeof WEIGHT_SOURCE_LABEL;
 export type RangeDays = 28 | 90 | 365;
@@ -93,18 +106,22 @@ export interface SharedText {
   scaleOptionLabel: (value: number, question: { low: string; high: string }) => string;
   readinessText: Record<ReadinessLevel, string>;
   readinessNote: string;
+  newBaseline: string;
   painNote: string;
   painLabel: string;
   limitingText: (factors: readonly string[]) => string | null;
   sleepHoursError: string;
   energyGoalText: Record<EnergyGoal, string>;
   macroLabels: Record<"protein_g" | "carbs_g" | "fat_g", string>;
+  /** A page or screen that could not be drawn. */
+  brokenTitle: string;
+  brokenText: string;
   noTargets: string;
   targetReasons: (reasons: readonly TargetReason[]) => string[];
   dailyMovement: typeof DAILY_MOVEMENT_TEXT;
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
-    result: { synced: boolean; created: number; updated: number },
+    result: SyncCounts,
     what: SyncedData,
   ) => string;
   dataKindLabel: Record<DataKind, string>;
@@ -116,6 +133,8 @@ export interface SharedText {
   trendChangeText: (trend: readonly { day: string; weight_kg: number }[]) => string | null;
   weightSourceLabel: Record<WeightSource, string>;
   offAttribution: string;
+  /** The numbers to call, always on the coach's screen. */
+  allNumbers: string;
   mealLabel: Record<Meal, string>;
   rangeLabel: Record<RangeDays, string>;
   foodSummary: (
@@ -134,12 +153,15 @@ const en: SharedText = {
   scaleOptionLabel,
   readinessText: READINESS_TEXT,
   readinessNote: READINESS_NOTE,
+  newBaseline: NEW_BASELINE_NOTE,
   painNote: PAIN_NOTE,
   painLabel: PAIN_LABEL,
   limitingText,
   sleepHoursError: SLEEP_HOURS_ERROR,
   energyGoalText: ENERGY_GOAL_TEXT,
   macroLabels: { protein_g: "Protein", carbs_g: "Carbs", fat_g: "Fat" },
+  brokenTitle: "This page could not be shown",
+  brokenText: "Something went wrong here. What you have saved is not affected.",
   noTargets: NO_TARGETS_TEXT,
   targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
   dailyMovement: DAILY_MOVEMENT_TEXT,
@@ -154,6 +176,7 @@ const en: SharedText = {
   trendChangeText,
   weightSourceLabel: WEIGHT_SOURCE_LABEL,
   offAttribution: OFF_ATTRIBUTION,
+  allNumbers: ALL_NUMBERS,
   mealLabel: MEAL_LABEL,
   rangeLabel: { 28: "4 weeks", 90: "3 months", 365: "1 year" },
   foodSummary,
@@ -238,6 +261,9 @@ const mk: SharedText = {
     red: "Размисли за одмор или лесно закрепнување денес.",
   },
   readinessNote: "Насока за тренингот според твоите одговори, не медицински совет.",
+  newBaseline:
+    "Вредностите на пулсот сега доаѓаат од друг уред. Повторно ќе влијаат на подготвеноста по неколку " +
+    "проверки: 3 за пулсот во мирување, 7 за варијабилноста на срцевиот ритам.",
   painNote:
     "Кажа дека имаш болка. Ако не поминува, оди на лекар или физиотерапевт. Ако болката е силна " +
     "или ненадејна, или имаш болка во градите, веднаш побарај медицинска помош.",
@@ -247,6 +273,8 @@ const mk: SharedText = {
   sleepHoursError: "Внеси од 0 до 16 часа.",
   energyGoalText: { lose: "Слабеење", maintain: "Одржување на тежината", gain: "Зголемување на тежината" },
   macroLabels: { protein_g: "Протеини", carbs_g: "Јаглехидрати", fat_g: "Масти" },
+  brokenTitle: "Оваа страница не може да се прикаже",
+  brokenText: "Нешто тргна наопаку тука. Она што го имаш зачувано не е засегнато.",
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
   targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
   dailyMovement: MK_DAILY_MOVEMENT,
@@ -267,8 +295,10 @@ const mk: SharedText = {
   },
   syncText: (result, what) => {
     if (!result.synced) return "Синхронизирано пред помалку од 10 минути, обиди се подоцна";
+    const withMissing = (text: string) =>
+      result.missing?.length ? `${text}. Сонот и закрепнувањето не стигнаа; обиди се подоцна` : text;
     if (!result.created && !result.updated)
-      return { weight: "Нема нови мерења", workout: "Нема нови тренинзи", entry: "Нема нови записи" }[what];
+      return withMissing({ weight: "Нема нови мерења", workout: "Нема нови тренинзи", entry: "Нема нови записи" }[what]);
     const one = mkPlural(result.created) === "one";
     const words = {
       weight: ["ново мерење", "нови мерења"],
@@ -276,7 +306,7 @@ const mk: SharedText = {
       entry: ["нов запис", "нови записи"],
     }[what];
     const added = `${result.created} ${one ? words[0] : words[1]}`;
-    return result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added;
+    return withMissing(result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added);
   },
   dataKindLabel: { weights: "Тежина", workouts: "Тренинзи", recovery: "Сон и закрепнување" },
   connectionStatusLabel: {
@@ -304,6 +334,7 @@ const mk: SharedText = {
     if (run.outcome === "failed") {
       const reasons: Record<string, string> = {
         provider_error: "сервисот не одговори како што се очекува",
+        recovery_failed: "сонот и закрепнувањето не стигнаа, другото стигна",
         reconnect_required: "сервисот ја одби врската",
         consent_required: "недостасува согласноста за здравствени податоци",
       };
@@ -333,6 +364,9 @@ const mk: SharedText = {
     withings: "Withings",
   },
   offAttribution: "Податоци за храна од Open Food Facts (ODbL).",
+  allNumbers:
+    "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). " +
+    "За разговор во секое време: 143 (Швајцарија).",
   mealLabel: { breakfast: "Појадок", lunch: "Ручек", dinner: "Вечера", snack: "Ужина" },
   rangeLabel: { 28: "4 недели", 90: "3 месеци", 365: "1 година" },
   foodSummary: (days, target) => {

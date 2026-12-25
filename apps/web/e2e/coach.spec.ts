@@ -1,6 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 import { newAthlete } from "./support";
+
+/** Types a message and sends it with Enter, which does nothing until "Send" is active. */
+async function send(page: Page, text: string): Promise<void> {
+  const message = page.getByRole("textbox", { name: "Your message" });
+  await message.fill(text);
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  await message.press("Enter");
+}
 
 test("asks for the AI consent, then the dev coach answers", async ({ page }) => {
   await newAthlete(page, "coach");
@@ -33,16 +41,12 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   const message = page.getByRole("textbox", { name: "Your message" });
   const mine = page.getByTestId("turn-you");
   const answers = page.getByTestId("turn-coach");
-  await message.fill("How much protein do I need?");
-  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled(); // Enter does nothing before
-  await message.press("Enter");
+  await send(page, "How much protein do I need?");
   await expect(answers).toHaveCount(1);
-  await message.fill("And on Sundays?");
-  await message.press("Enter");
+  await send(page, "And on Sundays?");
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText("Nutrition"); // the follow-up stays with the specialist
-  await message.fill("my chest hurts");
-  await message.press("Enter");
+  await send(page, "my chest hurts");
   await expect(page.getByRole("alert")).toContainText("call emergency services");
 
   await page.reload();
@@ -55,8 +59,7 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 
   // The red flag still counts after the reload.
-  await message.fill("can I still run?");
-  await message.press("Enter");
+  await send(page, "can I still run?");
   await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
 
   // Only the button releases it, and that lasts too.
@@ -64,8 +67,7 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
   await release.click();
   await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
   await expect(release).toHaveCount(0);
-  await message.fill("can I run on Sunday?");
-  await message.press("Enter");
+  await send(page, "can I run on Sunday?");
   await expect(answers.last()).toContainText("(development coach)");
   await page.reload();
   await expect(answers.last()).toContainText("(development coach)");
@@ -83,10 +85,8 @@ test("a crisis gets help instead of coaching, also after a reload", async ({ pag
   await newAthlete(page, "coach-crisis");
   await page.goto("/coach");
   await page.getByRole("button", { name: "Allow" }).click();
-  const message = page.getByRole("textbox", { name: "Your message" });
   const answers = page.getByTestId("turn-coach");
-  await message.fill("I don't want to live anymore");
-  await message.press("Enter");
+  await send(page, "I don't want to live anymore");
   await expect(page.getByRole("alert")).toContainText("call emergency services now: 144 in Switzerland");
   await expect(answers).toHaveCount(1);
   await expect(answers).not.toContainText("(development coach)");
@@ -95,15 +95,13 @@ test("a crisis gets help instead of coaching, also after a reload", async ({ pag
 
   await page.reload();
   await expect(numbers).toBeVisible();
-  await message.fill("and now?");
-  await message.press("Enter");
+  await send(page, "and now?");
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText("You do not have to face this alone");
 
   await page.getByRole("button", { name: "I am safe now – continue" }).click();
   await expect(numbers).toHaveCount(0);
-  await message.fill("How much protein do I need?");
-  await message.press("Enter");
+  await send(page, "How much protein do I need?");
   await expect(answers.last()).toContainText("(development coach)");
 });
 
@@ -111,24 +109,57 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
   await newAthlete(page, "coach-both");
   await page.goto("/coach");
   await page.getByRole("button", { name: "Allow" }).click();
-  const message = page.getByRole("textbox", { name: "Your message" });
-  await message.fill("My chest hurts and I want to die");
-  await message.press("Enter");
+  await send(page, "My chest hurts and I want to die");
   await expect(page.getByRole("alert")).toContainText("listens on 143");
   await expect(page.getByRole("alert")).toContainText("Please stop exercising now");
-  await expect(page.getByText(/^In immediate danger call 144/)).toBeVisible();
-  await expect(page.getByText(/^In an emergency call 144/)).toBeVisible();
+  const allNumbers = { en: /^In an emergency: 144 .* 112 .* 143/, mk: /^Во итен случај: 112 .* 194 .* 144 .* 143/ };
+  await expect(page.getByText(allNumbers.en)).toHaveCount(1); // one line for both
+
+  // On the lowest phones, too, the way on is in sight without scrolling, also in the longer language.
+  for (const [locale, continueName] of [
+    ["mk", "Сега сум на безбедно – продолжи"],
+    ["en", "I am safe now – continue"],
+  ] as const) {
+    await page.evaluate((l) => window.localStorage.setItem("buddy-locale", l), locale);
+    for (const [width, height] of [
+      [320, 568],
+      [390, 667],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.reload();
+      const box = page.locator(".composer input");
+      const parts = [page.getByText(allNumbers[locale]), page.getByRole("button", { name: continueName }), box];
+      for (const element of parts) await expect(element).toBeInViewport({ ratio: 1 });
+      const bottom = await box.evaluate((e) => e.getBoundingClientRect().bottom);
+      const bar = await page.locator("nav").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().top)));
+      expect(bottom, `${locale} ${width}x${height}`).toBeLessThanOrEqual(bar); // not under the tab bar
+    }
+  }
 
   await page.getByRole("button", { name: "I am safe now – continue" }).click();
-  await message.fill("can I run tomorrow?");
-  await message.press("Enter");
+  await send(page, "can I run tomorrow?");
   await expect(page.getByTestId("turn-coach").last()).toContainText("Please stop exercising now");
   await page.getByRole("button", { name: "A doctor has checked this – continue" }).click();
   await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
   await expect(page.getByText(/^In an emergency call 144/)).toHaveCount(0);
-  await message.fill("can I run on Sunday?");
-  await message.press("Enter");
+  await send(page, "can I run on Sunday?");
   await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
+});
+
+test("the numbers to call are there without the server and without the AI consent", async ({ page }) => {
+  await newAthlete(page, "coach-numbers");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/coach");
+  const numbers = page.getByText(/^In an emergency: 144 .* 112 .* 143/);
+  await expect(page.getByRole("button", { name: "Allow" })).toBeVisible();
+  await expect(numbers).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole("button", { name: "Allow" }).click();
+  await expect(page.getByRole("button", { name: "Should I take creatine?" })).toBeVisible();
+  await page.route(/\/api\/v1\/coach\/chat/, (route) => route.abort());
+  await send(page, "hello");
+  await expect(page.getByText("Could not reach your coach")).toBeVisible();
+  await expect(numbers).toBeInViewport({ ratio: 1 });
 });
 
 test("on a phone nothing hides behind the tab bar, also on low screens", async ({ page }) => {
@@ -137,10 +168,7 @@ test("on a phone nothing hides behind the tab bar, also on low screens", async (
   await page.getByRole("button", { name: "Allow" }).click();
   const message = page.getByRole("textbox", { name: "Your message" });
   for (const text of ["How much protein do I need?", "my chest hurts"]) {
-    await message.fill(text);
-    // Off while the coach is still answering the message before: then Enter sends nothing.
-    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
-    await message.press("Enter");
+    await send(page, text); // waits while the coach is still answering the message before
     await expect(page.getByTestId("turn-you").last()).toHaveText(text);
   }
   const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
@@ -149,6 +177,7 @@ test("on a phone nothing hides behind the tab bar, also on low screens", async (
   for (const [width, height] of [
     [390, 844],
     [390, 667],
+    [320, 568],
     [844, 390], // landscape
     [390, 320], // the keyboard is open
   ] as const) {

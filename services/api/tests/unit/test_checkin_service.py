@@ -29,6 +29,9 @@ class NoDevices:
     async def device_day(self, user_id: uuid.UUID, day: date) -> DeviceDay:
         raise AssertionError("local_today never asks the devices")
 
+    async def sources(self, user_id: uuid.UUID) -> set[str]:
+        raise AssertionError("local_today never asks the devices")
+
 
 def _service(timezone: str | None, now: datetime) -> CheckinService:
     session = cast(AsyncSession, object())  # local_today never touches the database

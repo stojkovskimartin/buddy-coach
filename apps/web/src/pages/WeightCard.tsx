@@ -11,7 +11,14 @@ const RECENT = 5;
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready"; history: WeightHistory };
 
 /** Latest weight, its 90-day trend, quick entry and the last few measurements. */
-export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null) => void } = {}) {
+export function WeightCard({
+  onLatestDay,
+  onChanged,
+}: {
+  onLatestDay?: (day: string | null) => void;
+  /** After a weight was saved or deleted. */
+  onChanged?: () => void;
+} = {}) {
   const { api } = useSession();
   const i18n = useI18n();
   const { t, s, locale } = i18n;
@@ -50,6 +57,7 @@ export function WeightCard({ onLatestDay }: { onLatestDay?: (day: string | null)
     setError(null);
     try {
       await action();
+      onChanged?.();
       await fetchHistory();
       return true;
     } catch (e) {
