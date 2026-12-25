@@ -201,15 +201,20 @@ async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def _unhandled_error_handler(_: Request, exc: Exception) -> JSONResponse:
-    # Never leak internals to clients; the full trace goes to the logs with the request id.
-    logger.error("unhandled_error", exc_info=exc)
+def internal_error_response() -> JSONResponse:
+    """RFC 9457 problem response for an unexpected server error, without leaking internals."""
     return _problem(
         status.HTTP_500_INTERNAL_SERVER_ERROR,
         "Internal server error",
         "Something went wrong on our side.",
         "internal_error",
     )
+
+
+async def _unhandled_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    # Never leak internals to clients; the full trace goes to the logs with the request id.
+    logger.error("unhandled_error", exc_info=exc)
+    return internal_error_response()
 
 
 def register_error_handlers(app: FastAPI) -> None:

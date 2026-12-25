@@ -24,7 +24,7 @@ from buddy_coach.core.errors import register_error_handlers
 from buddy_coach.core.events import EventBus, InProcessEventBus
 from buddy_coach.core.logging import configure_logging
 from buddy_coach.core.mail import Mailer, build_mailer
-from buddy_coach.core.middleware import RequestContextMiddleware
+from buddy_coach.core.middleware import RequestContextMiddleware, UnhandledErrorMiddleware
 from buddy_coach.health.router import router as health_router
 from buddy_coach.identity.router import router as identity_router
 from buddy_coach.integrations.router import router as integrations_router
@@ -84,6 +84,8 @@ def create_app(
     install_recognition(app, settings, vision_provider)
     app.state.export_gate = ExportGate()
 
+    # Added first (innermost) so 500 answers flow back through CORS and RequestContextMiddleware.
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

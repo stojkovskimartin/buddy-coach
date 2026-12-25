@@ -317,18 +317,29 @@ async def test_a_browser_that_leaves_frees_the_place(
 
 @pytest.mark.parametrize("limit", ["SEND_TIMEOUT_S", "EXPORT_LIMIT_S"])
 async def test_a_browser_that_takes_nothing_or_too_long_is_cut_off(
-    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, limit: str
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    limit: str,
 ) -> None:
     headers = await _athlete(client, "a@example.com")
+    sent: list[Message] = []
 
     async def blocked(message: Message) -> None:
+        sent.append(message)
         await asyncio.Event().wait()
 
+    caplog.set_level(logging.WARNING)
     with monkeypatch.context() as patch:
         patch.setattr(f"buddy_coach.privacy.router.{limit}", 0)
-        with pytest.raises(TimeoutError):
-            await app(asgi_request(ZIP_URL, headers), _stays, blocked)
+        await app(asgi_request(ZIP_URL, headers), _stays, blocked)
 
+    assert not any(m["type"] == "http.response.body" and not m.get("more_body", True) for m in sent)
+    aborted = [r for r in caplog.records if r.message == "export_stream_aborted"]
+    assert len(aborted) == 1
+    assert aborted[0].exc_info is None
+    assert not any(r.message == "unhandled_error" for r in caplog.records)
     await _export_works(client, headers)
 
 
