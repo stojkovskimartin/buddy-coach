@@ -302,9 +302,10 @@ const SEARCH_NAMES: Readonly<Record<number, string>> = {
 /** Whole words only: "ham" is not the hamburger, "water" not the watermelon. */
 const NOT_A_BEGINNING = new Set(["ham", "water"]);
 
-/** "100 g rice", "ориз 150 г": the grams at the start or the end of a search, and what is left. */
+/** An amount in grams at the start or at the end. */
 const GRAMS = /^\s*(\d+(?:[.,]\d+)?)\s*(?:g|gr|grams?|г|гр|грама?)(?:\s+(?:of\s+)?|$)|(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:g|gr|grams?|г|гр|грама?)\s*$/i;
 
+/** "100 g rice", "ориз 150 г": the food searched for and the grams typed with it (null without). */
 export function splitGrams(query: string): { text: string; grams: string | null } {
   const found = GRAMS.exec(query);
   const text = query.replace(GRAMS, "").trim();

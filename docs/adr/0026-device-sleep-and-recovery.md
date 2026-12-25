@@ -61,7 +61,9 @@ foreground sync. Asleep is what the store calls asleep: on iPhones core, deep, R
 sleep, not "in bed"; on Android the light, deep, REM and sleeping stages, not "unknown", and a
 session without stages as a whole. HRV is the average of the readings during the night, from one app:
 the one that recorded the sleep, else the one with the most readings; HRV measured while awake is
-left out, so without sleep there is none. Resting heart rate goes as a measurement of its own day.
+left out, so without sleep there is none. Resting heart rate goes as a measurement of its own day:
+of each app the first plausible one (25 to 120) of each day in the profile's time zone, which is the one the
+server takes for the day, so an app that writes all day does not push older days out of the request.
 Switching off, or stopping the sync, calls `DELETE /recovery/{source}`, which needs no consent. The
 choice is kept on the phone and, like the connection to the health store, ends with the session.
 
