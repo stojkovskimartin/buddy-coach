@@ -26,6 +26,9 @@ The same held for single foods: after a lost answer, trying again could store th
   (`foods_already_there`).
 - **The client names entries, never values.** The server copies its own (name, grams, nutrients,
   source, barcode) under the rules of adding, all or none, at most 50 foods of one meal of one day.
+- **A lost answer is made good at once** for "Same as yesterday": when the diary, loaded again, shows
+  the foods, the client sends the same request again, which adds nothing and names the entries, so the page
+  says that they were added and offers Undo.
 - **Undo deletes the entries the copy answered**, by id and in one request; those gone already are
   passed over, so it can be repeated.
 
