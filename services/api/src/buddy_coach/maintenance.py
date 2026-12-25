@@ -17,6 +17,9 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   (nightly).
 - ``purge-attempts`` deletes expired e-mail codes, second-factor challenges and login sessions
   (refresh tokens) and attempt counts whose window has ended (nightly).
+- ``sync-accounts`` syncs the connected accounts that are due (``BUDDY_AUTO_SYNC_HOURS``,
+  ``BUDDY_AUTO_SYNC_PROVIDERS``, ADR-0029) (hourly, by its own timer); does nothing while another
+  run is at work; exits with 1 when an account failed for a reason on our side.
 - ``encrypt-photos`` brings every photo file to the current media key: encrypts files stored
   before encryption at rest (ADR-0013) and re-encrypts those of the previous key;
   run by every deploy, safe to repeat; exits with 1 when a file opens with no configured key.
@@ -43,6 +46,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from functools import partial
 
+import httpx
 from sqlalchemy import Table, delete, exists, select, tuple_
 
 from buddy_coach.coach.service import ConversationService
@@ -55,6 +59,8 @@ from buddy_coach.core.logging import configure_logging
 from buddy_coach.core.security import media_keyring
 from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
 from buddy_coach.identity.service import IdentityService
+from buddy_coach.integrations.auto_sync import INTERNAL_ERROR, sync_due_accounts
+from buddy_coach.integrations.deps import build_provider_clients
 from buddy_coach.media.repository import PhotoRepository
 from buddy_coach.media.service import PhotoService
 from buddy_coach.media.storage import EncryptedPhotoStorage, LocalPhotoStorage, PhotoStorage
@@ -72,11 +78,13 @@ COMMANDS = (
     "sweep-orphans",
     "purge-unverified",
     "purge-attempts",
+    "sync-accounts",
     "encrypt-photos",
     "rotate-media-key",
     "drop-old-recovery-codes",
 )
 
+PROVIDER_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 PHOTO_OUTCOMES = ("encrypted", "reencrypted", "already", "skipped", "unreadable")
 KEY_PROBLEM = (
     "PROBLEM: some of these open with no configured key. If a media key or its id was removed or "
@@ -237,6 +245,21 @@ async def encrypt_photos(
     return counts
 
 
+async def sync_accounts(settings: Settings, database: Database, now: Clock) -> tuple[str, bool]:
+    """Sync the connected accounts that are due; the report holds only counts and, for an
+    error on our side, its type. False when an
+    account failed for a reason on our side."""
+    if not settings.auto_sync_hours:
+        return "turned off (BUDDY_AUTO_SYNC_HOURS=0)", True
+    async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as http:
+        clients = build_provider_clients(settings, http, now)
+        counts = await sync_due_accounts(settings, database, clients, now)
+    if counts is None:
+        return "another run is still at work", True
+    report = ", ".join(f"{n} {name}" for name, n in sorted(counts.items())) or "no accounts"
+    return report, not any(name.startswith(INTERNAL_ERROR) for name in counts)
+
+
 def _per_outcome(counts: Counter[str], outcomes: tuple[str, ...]) -> str:
     return ", ".join(f"{counts[outcome]} {outcome}" for outcome in outcomes)
 
@@ -360,14 +383,15 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
         "purge-unverified": unverified,
         "purge-attempts": attempts,
     }
-    key_jobs: dict[str, Callable[[], Awaitable[tuple[str, bool]]]] = {
+    checked_jobs: dict[str, Callable[[], Awaitable[tuple[str, bool]]]] = {
         "encrypt-photos": encrypt,
+        "sync-accounts": partial(sync_accounts, settings, database, get_clock()),
         "rotate-media-key": partial(rotate_media_key, settings, database, storage),
         "drop-old-recovery-codes": drop_codes,
     }
     try:
-        if command in key_jobs:
-            return await key_jobs[command]()
+        if command in checked_jobs:
+            return await checked_jobs[command]()
         return await jobs[command](), True
     finally:
         await database.dispose()

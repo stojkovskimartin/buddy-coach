@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { importText, runText, syncText, syncedData } from "./connections";
+import { autoSyncText, importText, runText, syncText, syncedData } from "./connections";
 import { SHARED_TEXT } from "./i18n";
 
 describe("importText", () => {
@@ -55,6 +55,8 @@ describe("runText", () => {
   it("counts a finished sync and names what started it", () => {
     expect(runText(run)).toBe("Sync now · 3 new, 1 updated, 0 skipped");
     expect(runText({ ...run, trigger: "connect" })).toMatch(/^On connecting · /);
+    expect(runText({ ...run, trigger: "auto" })).toMatch(/^Automatic · 3 new/);
+    expect(SHARED_TEXT.mk.runText({ ...run, trigger: "auto" })).toMatch(/^Автоматски · 3 нови/);
   });
 
   it("says why a sync failed by its code only", () => {
@@ -67,5 +69,20 @@ describe("runText", () => {
     expect(runText({ ...run, outcome: "reauth", error_code: "reconnect_required" })).toBe(
       "Sync now · refused: sign in again",
     );
+  });
+});
+
+describe("autoSyncText", () => {
+  it("says how often, for whom, in both languages", () => {
+    expect(autoSyncText({ every_hours: 6, active_days: 14 })).toBe(
+      "Syncs by itself about every 6 hours if you used Buddy Coach in the last 14 days.",
+    );
+    expect(autoSyncText({ every_hours: 1, active_days: 3 })).toMatch(/about every hour if/);
+    const mk = SHARED_TEXT.mk.autoSyncText;
+    expect(mk({ every_hours: 6, active_days: 3 })).toBe(
+      "Се синхронизира само, приближно на секои 6 часа, ако си го користел(а) Buddy Coach во последните 3 дена.",
+    );
+    expect(mk({ every_hours: 1, active_days: 3 })).toMatch(/на секој час,/);
+    expect(mk({ every_hours: 21, active_days: 3 })).toMatch(/на секои 21 час,/);
   });
 });

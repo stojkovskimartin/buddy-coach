@@ -5018,6 +5018,23 @@ describe("web app", () => {
       expect(await within(accounts).findByText(/Saved\. The next sync/)).toBeInTheDocument();
     });
 
+    it("says that an account syncs by itself only when it does", async () => {
+      const auto_sync = { every_hours: 6, active_days: 3 };
+      const connected = { status: "connected", connected: true, auto_sync } as const;
+      const api = fakeApi({
+        integrations: vi.fn(async () => [
+          account(connected),
+          account({ ...connected, provider: "whoop", imports: [] }), // paused
+          account({ provider: "polar", status: "needs_reauth", auto_sync }),
+          account({ ...connected, provider: "whoop", imports: ["recovery"], needs_permission: ["recovery"] }),
+        ]),
+      });
+      renderAt("/connections", api, true);
+      const said = await screen.findAllByText(/^Syncs by itself about every 6 hours/);
+      expect(said).toHaveLength(1);
+      expect(said[0]!.closest("li")).toHaveTextContent("Withings");
+    });
+
     it("shows the sync history with counts and failures, newest first", async () => {
       const run = { trigger: "manual" as const, outcome: "ok" as const, created: 3, updated: 1, skipped: 0, error_code: null };
       const api = fakeApi({

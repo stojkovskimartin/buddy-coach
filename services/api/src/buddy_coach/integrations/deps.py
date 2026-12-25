@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Annotated
 
 import httpx
@@ -18,7 +19,7 @@ from buddy_coach.integrations.clients import ProviderClient
 from buddy_coach.integrations.domain import Provider
 from buddy_coach.integrations.fake import FakeClient
 from buddy_coach.integrations.polar import PolarClient
-from buddy_coach.integrations.service import IntegrationsService
+from buddy_coach.integrations.service import ConsentCheck, IntegrationsService
 from buddy_coach.integrations.whoop import WhoopClient
 from buddy_coach.integrations.withings import WithingsClient
 from buddy_coach.profile.service import ProfileService
@@ -31,9 +32,15 @@ def get_provider_clients(
     settings: Annotated[Settings, Depends(get_app_settings)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> dict[Provider, ProviderClient]:
+    """The provider clients of the running app."""
+    return build_provider_clients(settings, request.app.state.http, clock)
+
+
+def build_provider_clients(
+    settings: Settings, http: httpx.AsyncClient, clock: Clock
+) -> dict[Provider, ProviderClient]:
     """The providers this server has an app (client id and secret) for, plus stand-ins for the
     others when ``fake_providers`` is on."""
-    http: httpx.AsyncClient = request.app.state.http
     redirect = settings.oauth_redirect_url
     clients: dict[Provider, ProviderClient] = {}
     if settings.withings_client_id and settings.withings_client_secret:
@@ -72,7 +79,19 @@ def get_integrations_service(
     clients: Annotated[dict[Provider, ProviderClient], Depends(get_provider_clients)],
     consents: ConsentServiceDep,
 ) -> IntegrationsService:
-    """Build the service for one request; data goes through the owning modules' services."""
+    """The service for one request."""
+    return build_integrations_service(session, events, clock, settings, clients, consents)
+
+
+def build_integrations_service(
+    session: AsyncSession,
+    events: EventBus,
+    clock: Clock,
+    settings: Settings,
+    clients: Mapping[Provider, ProviderClient],
+    consents: ConsentCheck,
+) -> IntegrationsService:
+    """Build the service; data goes through the owning modules' services."""
     profiles = ProfileService(session, events)
     body = BodyService(session, events, profiles, now=clock)
     workouts = WorkoutService(session, events, profiles, now=clock)

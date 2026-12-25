@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-24
+- Amended by: ADR-0029 (accounts sync by themselves)
 - Extends: ADR-0007 (phone health stores), ADR-0008 and ADR-0015 (connected accounts), ADR-0009 (consent)
 
 ## Context
@@ -134,6 +135,6 @@ do not come from the API and are treated like any other. Conversations stored ea
 
 - The first HRV baseline takes 7 check-ins, although a provider has older nights.
 - With an older app, an athlete who has a device gets hours typed in there stored as "some device".
-- Accounts still sync only on request, so the athlete presses "Sync now" for last night's values.
-  An automatic sync is the next step (backlog).
+- Accounts sync a few times a day by themselves where the owner turned that on (ADR-0029); "Sync now" brings last night's values at
+  once.
 - What to ask WHOOP and Withings before going live is listed in `docs/hosting.md`, step 14.

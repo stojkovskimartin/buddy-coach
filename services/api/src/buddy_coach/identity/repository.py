@@ -65,6 +65,15 @@ class IdentityRepository:
         )
         return result.scalar_one_or_none()
 
+    async def newest_session_expiry(self, user_id: uuid.UUID) -> datetime | None:
+        """When the newest refresh token of an active account expires (revoked or not)."""
+        result = await self._session.execute(
+            select(func.max(RefreshToken.expires_at))
+            .join(User, User.id == RefreshToken.user_id)
+            .where(RefreshToken.user_id == user_id, User.is_active.is_(True))
+        )
+        return result.scalar_one()
+
     async def revoke_all_for_user(
         self, user_id: uuid.UUID, at: datetime, reason: str = "reuse"
     ) -> None:

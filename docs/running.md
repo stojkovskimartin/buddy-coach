@@ -152,7 +152,7 @@ halfway). Nothing is dated after the moment you run it.
 
 ## Clean-up and photo jobs
 
-The server runs `encrypt-photos` on every deploy and the others every night
+The server runs `encrypt-photos` on every deploy and the others every night, `sync-accounts` every hour
 (docs/hosting.md); locally they run by hand in `services/api`
 (`uv run --env-file .env python -m buddy_coach.maintenance ...`):
 
@@ -168,6 +168,9 @@ The server runs `encrypt-photos` on every deploy and the others every night
 - `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
 - `purge-attempts` deletes expired e-mail codes, second-factor challenges and login sessions (a day
   after they expired, ADR-0024) and attempt counts whose window has ended.
+- `sync-accounts` syncs the connected accounts that are due (ADR-0029; on the server every hour). It
+  prints how many accounts were `synced`, `not_due` (or not allowed: consent, choice, not seen lately),
+  `left` for the next run, and how many failed per error code; exits with 1 on `internal_error`, whose type is on stderr.
 - `encrypt-photos` encrypts photo files stored as plain JPEGs before encryption at rest and
   re-encrypts those of the previous media key, for photos that still have a record (files without one are left to the jobs above). Each file is
   written encrypted to a temporary file, synced and swapped in. Safe to repeat; it prints counts
@@ -370,6 +373,8 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |
 | `BUDDY_WHOOP_CLIENT_ID`, `BUDDY_WHOOP_CLIENT_SECRET` | – | from your WHOOP developer app |
 | `BUDDY_POLAR_CLIENT_ID`, `BUDDY_POLAR_CLIENT_SECRET` | – | from your Polar AccessLink API client |
+| `BUDDY_AUTO_SYNC_HOURS` | 0 | off; 1 to 24: connected accounts sync by themselves about this often and the hub says so. Set it only where `sync-accounts` runs every hour (6 on the server, docs/hosting.md, step 12). "Sync now" always works |
+| `BUDDY_AUTO_SYNC_PROVIDERS` | `whoop,polar` | the providers that may sync by themselves; the others sync only on request. `withings` only after Withings agreed (docs/hosting.md, step 14) |
 | `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings, WHOOP and Polar without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
 | `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); `true` in staging and production needs the SMTP settings below with a real provider and TLS |
 | `BUDDY_SMTP_HOST`, `BUDDY_SMTP_PORT` | `localhost`, `1025` | the mail server; Mailpit in development (Docker: `mail`) |

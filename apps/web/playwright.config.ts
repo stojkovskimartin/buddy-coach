@@ -43,6 +43,7 @@ export const apiEnv: Record<string, string> = {
   BUDDY_JWT_SECRET: "e2e-only-secret-that-is-long-enough-0123456789",
   BUDDY_LLM_PROVIDER: "dev",
   BUDDY_FAKE_PROVIDERS: "true",
+  BUDDY_AUTO_SYNC_HOURS: "6", // off by default; the test runs the job itself
   BUDDY_VISION_PROVIDER: "dev", // food recognition with a fixed result, no model
   BUDDY_INTEGRATIONS_KEY: process.env.E2E_INTEGRATIONS_KEY,
   BUDDY_MEDIA_DIR: join(WORK_DIR, "media"),

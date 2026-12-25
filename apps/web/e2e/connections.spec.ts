@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { newAthlete } from "./support";
+import { newAthlete, runAutomaticSync } from "./support";
 
 test("connects the fake Withings, chooses imports, syncs, shows the history and disconnects", async ({ page }) => {
   await newAthlete(page, "connections");
@@ -59,6 +59,26 @@ test("connects the fake WHOOP and syncs its workouts", async ({ page }) => {
   const list = page.getByRole("region", { name: /^Workouts in / });
   await list.getByRole("group", { name: "Month" }).getByRole("button", { name: "Previous month" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "WHOOP" }).first()).toBeVisible();
+});
+
+test("syncs a connected account by itself and says so", async ({ page }) => {
+  const email = await newAthlete(page, "auto-sync");
+  await page.goto("/connections");
+  const whoop = page.getByRole("region", { name: "Accounts" }).locator("li.account").filter({ hasText: "WHOOP" });
+  await expect(whoop).toContainText("Not connected");
+  await expect(whoop).not.toContainText("Syncs by itself");
+  await whoop.getByRole("button", { name: "Connect WHOOP" }).click();
+  await expect(whoop).toContainText("Syncs by itself about every 6 hours if you used Buddy Coach in the last 14 days.");
+
+  // Other accounts of this run have just synced, so only this one is due.
+  expect(runAutomaticSync(email)).toMatch(/^sync-accounts: (\d+ not_due, )?1 synced\n$/);
+
+  await page.reload();
+  await whoop.getByText("Sync history").click();
+  const runs = whoop.locator("ol.runs > li");
+  await expect(runs).toHaveCount(2);
+  await expect(runs.first()).toContainText(/Automatic · \d+ new, \d+ updated, 0 skipped/);
+  await expect(whoop.locator(".badge")).toHaveText("Connected");
 });
 
 test("connects the fake Polar and lists Garmin, Strava and Oura as not available", async ({ page }) => {

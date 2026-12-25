@@ -1,0 +1,9 @@
+[Unit]
+Description=Buddy Coach sync of connected accounts, every hour (each account when it is due)
+
+[Timer]
+OnCalendar=*-*-* *:45:00
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

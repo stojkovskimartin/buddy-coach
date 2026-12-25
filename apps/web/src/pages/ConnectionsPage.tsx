@@ -330,6 +330,9 @@ function Account({
         {t.connections.what[a.provider]}
         {a.last_sync_at && ` · ${t.connections.lastSync(when(a.last_sync_at, locale))}`}
       </p>
+      {a.connected && a.auto_sync && a.imports.some((kind) => !a.needs_permission?.includes(kind)) && (
+        <p className="muted small">{s.autoSyncText(a.auto_sync)}</p>
+      )}
       {a.status === "needs_reauth" && <p className="small">{t.connections.reauthText}</p>}
       {linked && (
         <fieldset className="imports">

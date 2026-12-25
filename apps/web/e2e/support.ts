@@ -189,3 +189,17 @@ export function ageTwoStep(email: string, what: "factor" | "recovery" = "factor"
     stdio: ["ignore", "inherit", "inherit"],
   });
 }
+
+/** Let 7 hours pass for the athlete's connected accounts, then run the job that the server's timer
+ * starts every hour (ADR-0029). Returns its report. */
+export function runAutomaticSync(email: string): string {
+  const uv = (...args: string[]) =>
+    execFileSync("uv", ["run", "--project", API_DIR, "python", ...args], {
+      cwd: WORK_DIR,
+      env: { ...process.env, ...apiEnv },
+      stdio: ["ignore", "pipe", "inherit"],
+      encoding: "utf8",
+    });
+  uv(join(dirname(fileURLToPath(import.meta.url)), "age_syncs.py"), email);
+  return uv("-m", "buddy_coach.maintenance", "sync-accounts");
+}

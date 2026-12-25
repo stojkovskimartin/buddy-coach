@@ -12,6 +12,7 @@ import pytest
 
 from buddy_coach.integrations.domain import (
     RECOVERY_WINDOW,
+    ProviderBusyError,
     ProviderError,
     ReconnectRequiredError,
     RecoveryNotAllowedError,
@@ -169,16 +170,16 @@ def _status(code: int) -> httpx.Response:
     [
         (WhoopClient, httpx.Response(403), RecoveryNotAllowedError),
         (WhoopClient, httpx.Response(401), ReconnectRequiredError),  # workouts too
-        (WhoopClient, httpx.Response(429), ProviderError),
+        (WhoopClient, httpx.Response(429), ProviderBusyError),
         (WhoopClient, httpx.Response(500), ProviderError),
         (WhoopClient, httpx.Response(200, json={"records": None}), ProviderError),
         (PolarClient, httpx.Response(403), RecoveryNotAllowedError),
         (PolarClient, httpx.Response(401), ReconnectRequiredError),
-        (PolarClient, httpx.Response(429), ProviderError),
+        (PolarClient, httpx.Response(429), ProviderBusyError),
         (PolarClient, httpx.Response(200, json={"nights": {}}), ProviderError),
         (WithingsClient, _status(2555), RecoveryNotAllowedError),
         (WithingsClient, _status(401), ReconnectRequiredError),
-        (WithingsClient, _status(601), ProviderError),
+        (WithingsClient, _status(601), ProviderBusyError),
         (WithingsClient, _status(2556), ProviderError),
         (WithingsClient, _status(0), ProviderError),  # no list of nights
     ],
