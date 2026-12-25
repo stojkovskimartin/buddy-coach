@@ -39,7 +39,7 @@ import { announce, isTyping, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { useBackButton, useForeground } from "../lib/phone";
 import { useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, space } from "../theme";
+import { TOUCH_TARGET, font, space, themed } from "../theme";
 
 /** What was done: a text, or how many foods were added and to which day. */
 type Said = string | { count: number; day: string };
@@ -58,6 +58,7 @@ export function FoodScreen({
   active?: boolean;
   start?: { action: MealAction } | null;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, num, locale } = useI18n();
   const insets = useSafeAreaInsets();
@@ -700,7 +701,7 @@ export function FoodScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1 },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
@@ -735,4 +736,4 @@ const styles = StyleSheet.create({
   entryActions: { flexDirection: "row", gap: space.md, marginLeft: "auto" },
   linkButton: { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, justifyContent: "center" },
   link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
-});
+}));

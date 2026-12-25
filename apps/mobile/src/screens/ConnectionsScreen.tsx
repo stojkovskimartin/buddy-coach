@@ -8,12 +8,12 @@ import type {
 } from "@buddy/api-client";
 import { SOURCE_NAME, formatDateTime, syncedData, type SharedText, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { Button, Card, ErrorBanner, InfoBanner } from "../components/ui";
+import { Button, Card, ErrorBanner, InfoBanner, Switch } from "../components/ui";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 
@@ -35,6 +35,7 @@ const BRANDS: Omit<Record<WorkoutSourceSummary["source"], string>, keyof SharedT
  * to import, history, sync and disconnect), sources that are not available and why, files and
  * typed-in entries. Loads each time the tab is shown. */
 export function ConnectionsScreen({ active = true }: { active?: boolean }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { locale, t, s } = useI18n();
   const when = (iso: string) => formatDateTime(new Date(iso), locale);
@@ -193,6 +194,7 @@ function Account({
   onDisconnect: () => void;
   onChoose: (kinds: DataKind[]) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { locale, t, s } = useI18n();
   const [runs, setRuns] = useState<SyncRun[] | null>(null);
@@ -270,7 +272,7 @@ function Account({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
@@ -280,4 +282,4 @@ const styles = StyleSheet.create({
   account: { gap: space.sm },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   warn: { fontSize: font.small, color: colors.danger },
-});
+}));

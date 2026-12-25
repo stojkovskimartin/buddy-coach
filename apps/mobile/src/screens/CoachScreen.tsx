@@ -27,7 +27,7 @@ import { useClearConversation } from "../lib/clearConversation";
 import { useForeground } from "../lib/phone";
 import { recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed, useColors } from "../theme";
 
 type Turn = ChatTurn<ChatReply["agent"]>;
 
@@ -46,6 +46,8 @@ const MAX_MESSAGE_LENGTH = 2000;
 /** The conversation with the coach, like the web's: the stored one page by page, day by day, what
  * is sent now, "Try again" under the same id for a message without an answer, and deleting it all. */
 export function CoachScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -365,6 +367,7 @@ const limited = (error: unknown) => error instanceof ApiError && error.code === 
 /** The user's message and the coach's answer, or why there is none, with "Try again". Android reads
  * what is sent now through its live region; a stored message is not announced. */
 function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
+  const styles = useStyles();
   const { t, locale } = useI18n();
   const { reply } = turn;
   return (
@@ -407,7 +410,7 @@ function Exchange({ turn, retry }: { turn: Turn; retry: (() => void) | null }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   head: {
     flexDirection: "row",
@@ -458,7 +461,7 @@ const styles = StyleSheet.create({
     minHeight: TOUCH_TARGET,
     maxHeight: 120,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.sm,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
@@ -483,4 +486,4 @@ const styles = StyleSheet.create({
     paddingBottom: space.sm,
     backgroundColor: colors.surface,
   },
-});
+}));
