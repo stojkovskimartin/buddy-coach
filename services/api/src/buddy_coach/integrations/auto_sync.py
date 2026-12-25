@@ -11,7 +11,6 @@ error on our side.
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import timedelta
@@ -28,8 +27,6 @@ from buddy_coach.identity.service import IdentityService
 from buddy_coach.integrations.clients import ProviderClient
 from buddy_coach.integrations.deps import build_integrations_service
 from buddy_coach.integrations.domain import Provider, ProviderBusyError
-
-logger = logging.getLogger(__name__)
 
 LOCK = "integrations:auto-sync"
 RUN_LIMIT = timedelta(minutes=20)
@@ -53,7 +50,8 @@ async def sync_due_accounts(
 ) -> Counter[str] | None:
     """Sync every account that is due; None when another run is still at work. Counts accounts:
     ``synced``, ``not_due`` (or not allowed), ``left`` for the next run (out of time, or the
-    provider asked for fewer requests) and one per error code."""
+    provider asked for fewer requests) and one per error code; an error on our side also names its
+    type."""
     async with database.engine.connect() as connection:
         lock = await connection.execution_options(isolation_level="AUTOCOMMIT")
         key = {"key": LOCK}
@@ -101,7 +99,6 @@ async def _sync_all(
             if isinstance(exc, ProviderBusyError):
                 busy.add(provider)
         except Exception as exc:  # never its text: it may hold data of the account
-            counts[INTERNAL_ERROR] += 1
-            logger.error("auto_sync_failed", extra={"error": type(exc).__name__})
+            counts[f"{INTERNAL_ERROR} ({type(exc).__name__})"] += 1
         await pause(PAUSE_SECONDS)
     return counts

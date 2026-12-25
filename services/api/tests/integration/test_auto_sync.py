@@ -5,7 +5,6 @@ the login sessions, which tell when an athlete was last seen, use the real clock
 from __future__ import annotations
 
 import asyncio
-import json
 import uuid
 from collections import Counter
 from collections.abc import Iterator
@@ -21,7 +20,6 @@ from sqlalchemy import func, select, text
 
 from buddy_coach.body.models import BodyWeight
 from buddy_coach.core.deps import get_clock
-from buddy_coach.core.logging import JsonFormatter
 from buddy_coach.integrations import service as integrations_service
 from buddy_coach.integrations.auto_sync import PAUSE_SECONDS, RUN_LIMIT, sync_due_accounts
 from buddy_coach.integrations.clients import Pulled, PulledNights
@@ -301,7 +299,11 @@ async def test_a_failing_account_does_not_stop_the_others(server: Server) -> Non
     server.providers[Provider.WHOOP].next = [ProviderError("down"), RuntimeError("bug"), None]
     server.now += 6 * HOUR
 
-    assert await server.run() == {"provider_error": 1, "internal_error": 1, "synced": 1}
+    assert await server.run() == {
+        "provider_error": 1,
+        "internal_error (RuntimeError)": 1,
+        "synced": 1,
+    }
     assert server.pauses == [PAUSE_SECONDS] * 3
 
 
@@ -469,13 +471,5 @@ async def test_the_report_and_the_log_name_no_account_and_no_data(
         server.app.state.settings, server.app.state.db, lambda: server.now
     )
 
-    assert (report, ok) == ("1 internal_error, 1 synced", False)
-    [record] = [r for r in caplog.records if r.name.startswith("buddy_coach")]
-    line = json.loads(JsonFormatter().format(record))
-    assert line.pop("ts")
-    assert line == {
-        "level": "ERROR",
-        "logger": "buddy_coach.integrations.auto_sync",
-        "msg": "auto_sync_failed",
-        "error": "RuntimeError",
-    }
+    assert (report, ok) == ("1 internal_error (RuntimeError), 1 synced", False)
+    assert [r for r in caplog.records if r.name.startswith("buddy_coach")] == []
