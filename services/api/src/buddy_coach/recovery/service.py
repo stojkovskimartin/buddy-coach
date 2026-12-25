@@ -37,8 +37,8 @@ class TimezoneLookup(Protocol):
 
 
 class RecoveryService:
-    """``import_nights`` and ``purge_expired`` commit; ``forget`` and ``erase_user`` join the
-    caller's transaction."""
+    """``import_nights``, ``delete_nights`` and ``purge_expired`` commit; ``forget`` and
+    ``erase_user`` join the caller's transaction."""
 
     def __init__(self, session: AsyncSession, profiles: TimezoneLookup, now: Clock) -> None:
         self._session = session
@@ -105,6 +105,12 @@ class RecoveryService:
     async def forget(self, user_id: uuid.UUID, source: RecoverySource) -> None:
         """Delete what a source brought (switched off or disconnected). Saved check-ins stay."""
         await self._repo.forget(user_id, source)
+
+    async def delete_nights(self, user_id: uuid.UUID, source: RecoverySource) -> None:
+        """Delete what a phone's health store brought, after an import still running."""
+        await self._repo.lock_user(user_id)
+        await self._repo.forget(user_id, source)
+        await self._session.commit()
 
     async def purge_expired(self) -> int:
         """Delete every user's values older than ``KEEP_DAYS``; returns how many days."""

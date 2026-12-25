@@ -75,6 +75,7 @@ OPEN = {
     ("DELETE", f"{V1}/workouts/{{workout_id}}"),
     ("DELETE", f"{V1}/photos/{{photo_id}}"),
     ("DELETE", f"{V1}/integrations/{{provider}}"),
+    ("DELETE", f"{V1}/recovery/{{source}}"),
     ("GET", f"{V1}/integrations"),
 }
 

@@ -8356,6 +8356,54 @@
         ]
       }
     },
+    "/api/v1/recovery/{source}": {
+      "delete": {
+        "description": "Delete what one phone health store brought (\"Sleep and recovery\" switched off on the\nphone). Safe to repeat; saved check-ins stay. Connected accounts are switched off under\n``/integrations``.",
+        "operationId": "delete_nights_api_v1_recovery__source__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "apple_health",
+                "health_connect"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Nights",
+        "tags": [
+          "recovery"
+        ]
+      }
+    },
     "/api/v1/training/load": {
       "get": {
         "description": "Fitness, fatigue and form for the last ``days`` days, and this week's ramp check.",
