@@ -575,3 +575,19 @@ journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days 
 - **Legal:** the privacy notice still lacks the controller, contact and hosting details, and a
   legal review; a data processing agreement with every provider that receives data is needed
   before others use the server (`SECURITY.md`).
+- **Ask before going live: WHOOP and Withings.** Their terms (read on 25 December 2026; read them again
+  then) leave questions only they can answer. Until they have, leave their client ids out of `.env`.
+  - **Withings, number of users:** at most ten active users until Withings has reviewed the app (5.5).
+    Ask for the review in time.
+  - **Withings, AI:** its data may not be given to an AI model without its agreement (11.2). The coach
+    gets no Withings weight and no sleep; ask whether calorie and protein targets calculated from such a
+    weight may go to it (ADR-0026).
+  - **WHOOP, copies:** no permanent copies of its data (4.2). Sleep and heart values are deleted after 30
+    days, but workouts and the values in saved check-ins stay. Ask whether that is allowed for data the
+    member chose to keep.
+  - **WHOOP, AI:** its data may not be used to create, train or improve a language model (4.2). The coach
+    does none of that, but an AI provider that trains on what it receives would. Choose one that does not,
+    and ask WHOOP whether workouts and readiness may go to a coach at all.
+  - **Both, encryption at rest:** both ask for it (WHOOP 2.4, Withings 10.1). Photos, access tokens and
+    backups are encrypted by the app; the database tables are not. Check that the server's disk is
+    encrypted by the hosting provider, and who holds the key.
