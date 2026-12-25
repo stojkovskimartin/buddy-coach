@@ -1,5 +1,5 @@
 """Turns an athlete's profile, main goal and workouts into today's targets with the nutrition
-engine. The rule for training energy is ADR-0023."""
+engine. The rule for training energy is ADR-0023, for daily movement ADR-0027."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
-from buddy_coach.profile.domain import AthleteSnapshot, GoalType, age_on
+from buddy_coach.profile.domain import AthleteSnapshot, DailyMovement, GoalType, age_on
 from buddy_coach.science.nutrition import (
     MAX_TRAINING_KCAL,
     PLAUSIBLE_TDEE_RANGE,
@@ -34,9 +34,6 @@ GOAL_TO_ENERGY: dict[GoalType | None, EnergyGoal] = {
     GoalType.GAIN_WEIGHT: EnergyGoal.GAIN,
 }
 """Weight goals change intake; every other goal (and no goal) eats at maintenance."""
-
-DEFAULT_LIFESTYLE = Lifestyle.LIGHT
-"""Until the profile asks about daily movement, assume light activity outside training."""
 
 TRAINING_MET = 6.0
 """Average intensity assumed for planned sessions (moderate running, cycling, gym: about 5-8 MET).
@@ -107,6 +104,16 @@ class TrainingNote(StrEnum):
     WORKOUT_KCAL_CAPPED = "workout_kcal_capped"
 
 
+class MovementNote(StrEnum):
+    """The daily movement outside training in the targets: the athlete's choice, or assumed."""
+
+    ASSUMED = "movement_assumed"
+    MOSTLY_SITTING = "movement_mostly_sitting"
+    PARTLY_ON_FEET = "movement_partly_on_feet"
+    MOSTLY_ON_FEET = "movement_mostly_on_feet"
+    PHYSICAL_WORK = "movement_physical_work"
+
+
 @dataclass(frozen=True, slots=True)
 class TargetReason:
     """One reason behind the targets as a code with its numbers; the apps hold the wording.
@@ -114,7 +121,7 @@ class TargetReason:
     ``kcal`` is the training energy the target includes, after the 75% and the daily maximum.
     ``minutes`` are the planned minutes a day on average, or the minutes logged today."""
 
-    code: TrainingNote | TargetNote
+    code: TrainingNote | MovementNote | TargetNote
     kcal: int | None = None
     minutes: int | None = None
 
@@ -132,6 +139,13 @@ class TodayTargets:
 def energy_goal(goal: GoalType | None) -> EnergyGoal:
     """The direction of body-mass change a goal implies."""
     return GOAL_TO_ENERGY.get(goal, EnergyGoal.MAINTAIN)
+
+
+def daily_movement(choice: DailyMovement | None) -> tuple[Lifestyle, MovementNote]:
+    """The engine's factor and the reason for the athlete's daily movement (None: not answered)."""
+    if choice is None:
+        return Lifestyle.UNKNOWN, MovementNote.ASSUMED
+    return Lifestyle(choice.value), MovementNote(f"movement_{choice.value}")
 
 
 def _kcal_per_min(met: float, weight_kg: float) -> float:
@@ -305,14 +319,21 @@ def targets_for(
         sex=Sex(athlete.sex.value),
     )
     training_kcal, estimated, (energy, *notes) = _training(athlete, today, sessions)
-    room = PLAUSIBLE_TDEE_RANGE[1] - maintenance_kcal(body, DEFAULT_LIFESTYLE, 0.0)
+    lifestyle, movement = daily_movement(athlete.daily_movement)
+    # A very heavy athlete with physical work can reach the maximum without training.
+    room = max(PLAUSIBLE_TDEE_RANGE[1] - maintenance_kcal(body, lifestyle, 0.0), 0.0)
     if energy.code is not TrainingNote.PLAN_DONE:
         included = min(training_kcal * WATCH_ENERGY_DISCOUNT, room)
         energy = replace(energy, kcal=round(included))
-    targets = daily_targets(body, DEFAULT_LIFESTYLE, goal, training_kcal=training_kcal)
+    targets = daily_targets(body, lifestyle, goal, training_kcal=training_kcal)
     return TodayTargets(
         goal=goal,
         targets=targets,
         training_estimated=estimated,
-        reasons=(energy, *notes, *(TargetReason(note) for note in targets.reasons)),
+        reasons=(
+            energy,
+            *notes,
+            TargetReason(movement),
+            *(TargetReason(note) for note in targets.reasons),
+        ),
     )
