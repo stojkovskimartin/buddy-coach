@@ -1,4 +1,4 @@
-import { formatDate } from "@buddy/shared";
+import { formatDate, parseWorkoutDay } from "@buddy/shared";
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 
 import { useI18n } from "../i18n";
@@ -8,19 +8,22 @@ import { useI18n } from "../i18n";
 export function DateField({
   label,
   value,
+  "aria-describedby": describedBy,
   ...input
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> & { label: ReactNode; value: string }) {
   const { locale } = useI18n();
   const words = useId();
+  const day = parseWorkoutDay(value);
+  const descriptions = [describedBy, day ? words : undefined].filter(Boolean).join(" ") || undefined;
   return (
     <div className="date-field">
       <label>
         {label}
-        <input {...input} type="date" value={value} aria-describedby={value ? words : undefined} />
+        <input {...input} type="date" value={value} aria-describedby={descriptions} />
       </label>
-      {value && (
+      {day && (
         <p id={words} className="muted small">
-          {formatDate(value, locale, "full")}
+          {formatDate(day, locale, "full")}
         </p>
       )}
     </div>

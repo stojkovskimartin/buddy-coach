@@ -230,6 +230,23 @@ async def test_recovery_chosen_before_connecting_but_not_allowed_there_asks_agai
     )
 
 
+async def test_withdrawing_consent_between_connect_and_callback_refuses_connection(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    started = await client.post(f"{URL}/whoop/connect", json={"recovery": True}, headers=headers)
+    query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
+    await client.put(
+        f"{API}/privacy/consents/health_data", json={"granted": False}, headers=headers
+    )
+
+    callback = await client.post(f"{URL}/whoop/callback", json=query, headers=headers)
+    assert callback.status_code == 403
+    assert callback.json()["code"] == "consent_required"
+    assert (await _whoop(client, headers))["status"] == "not_connected"
+    assert watch.recovery_pulls == 0
+
+
 async def test_the_callback_cannot_choose_recovery(
     client: httpx.AsyncClient, clock: Clock, watch: Watch
 ) -> None:

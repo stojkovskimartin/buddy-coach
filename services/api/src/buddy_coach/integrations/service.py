@@ -205,6 +205,7 @@ class IntegrationsService:
         connection = await self._repo.get(user_id, provider)
         if connection is not None:
             recovery = DataKind.RECOVERY in _chosen(connection)
+        recovery = recovery and DataKind.RECOVERY in PROVIDER_KINDS[provider]
         state = self._state(user_id, provider, recovery=recovery)
         return self._client(provider).authorize_url(state, recovery=recovery)
 

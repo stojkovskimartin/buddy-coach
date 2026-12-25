@@ -39,3 +39,24 @@ it("says nothing without a date and keeps the browser's own field with its limit
   expect(field).not.toHaveAttribute("aria-describedby");
   expect(document.querySelector("p")).toBeNull();
 });
+
+it.each(["20266-04-03", "2026-04", "2026-02-30"])(
+  "says nothing for an invalid or incomplete date (%s)",
+  (value) => {
+    show("en", value);
+    const field = screen.getByLabelText("Day");
+    expect(field).not.toHaveAttribute("aria-describedby");
+    expect(document.querySelector("p")).toBeNull();
+  },
+);
+
+it("keeps an existing aria-describedby alongside the words", () => {
+  render(
+    <I18nProvider locale="en">
+      <p id="hint">Must be in the future.</p>
+      <DateField label="Day" value="2026-04-03" aria-describedby="hint" onChange={() => undefined} />
+    </I18nProvider>,
+  );
+  const field = screen.getByLabelText("Day");
+  expect(field).toHaveAccessibleDescription("Must be in the future. 3 April 2026");
+});
