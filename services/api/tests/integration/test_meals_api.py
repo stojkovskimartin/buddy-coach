@@ -315,6 +315,8 @@ async def test_correcting_a_food_to_a_huge_portion_names_the_limit(
         ("POST", URL),
         ("DELETE", f"{URL}/00000000-0000-0000-0000-000000000000"),
         ("PATCH", f"{URL}/00000000-0000-0000-0000-000000000000"),
+        ("DELETE", f"{URL}?id=00000000-0000-0000-0000-000000000000"),
+        ("POST", "/api/v1/meals/copies"),
         ("GET", "/api/v1/meals/recent"),
         ("GET", "/api/v1/meals/daily"),
     ],
