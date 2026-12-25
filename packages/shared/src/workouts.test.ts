@@ -10,7 +10,10 @@ import {
   parseWorkoutDay,
   parseWorkoutMinutes,
   parseWorkoutTime,
+  readWorkoutForm,
+  sameWorkoutForm,
   workoutChanges,
+  workoutForm,
 } from "./workouts";
 
 describe("workout minutes", () => {
@@ -136,5 +139,63 @@ describe("workout edit changes", () => {
       duration_min: 45,
       distance_km: null,
     });
+  });
+});
+
+describe("the workout form", () => {
+  const form = { activity: "running", minutes: "40", day: "2026-11-18", time: "07:00", distance: "", avgHr: "" };
+
+  it("reads what was typed", () => {
+    expect(readWorkoutForm({ ...form, minutes: "45,5", time: "7.05", distance: "8,2", avgHr: "150" })).toEqual({
+      data: {
+        activity: "running",
+        started_at: localStartedAt("2026-11-18", "07:05"),
+        duration_min: 45.5,
+        distance_km: 8.2,
+        avg_hr: 150,
+      },
+    });
+    expect(readWorkoutForm(form)).toEqual({
+      data: { activity: "running", started_at: localStartedAt("2026-11-18", "07:00"), duration_min: 40 },
+    });
+  });
+
+  it("tells whether anything was changed", () => {
+    expect(sameWorkoutForm({ ...form }, form)).toBe(true);
+    for (const key of Object.keys(form)) expect(sameWorkoutForm({ ...form, [key]: "x" }, form)).toBe(false);
+  });
+
+  it("names the rule that is broken", () => {
+    for (const [change, error] of [
+      [{ minutes: "0,5" }, "minutesError"],
+      [{ day: "2026-02-30" }, "dateError"],
+      [{ time: "25:00" }, "timeError"],
+      [{ day: "2999-01-01" }, "future"],
+      [{ distance: "1001" }, "distanceError"],
+      [{ avgHr: "20" }, "avgHrError"],
+    ] as const) {
+      expect(readWorkoutForm({ ...form, ...change })).toEqual({ error });
+    }
+  });
+
+  it("accepts under a minute when correcting, but not 0", () => {
+    expect(readWorkoutForm({ ...form, minutes: "0,5" }, { correcting: true })).toMatchObject({
+      data: { duration_min: 0.5 },
+    });
+    expect(readWorkoutForm({ ...form, minutes: "0" }, { correcting: true })).toEqual({ error: "minutesEditError" });
+  });
+
+  it("shows a stored workout so that saving it untouched changes nothing", () => {
+    const stored = {
+      activity: "running",
+      started_at: "2026-11-18T06:00:20Z",
+      duration_min: 40.25,
+      distance_km: 8.125,
+      avg_hr: null,
+    };
+    const shown = workoutForm(stored, "mk");
+    expect(shown).toMatchObject({ minutes: "40,25", distance: "8,125", avgHr: "" });
+    const read = readWorkoutForm(shown, { correcting: true });
+    expect("data" in read && workoutChanges(stored, read.data)).toEqual({});
   });
 });

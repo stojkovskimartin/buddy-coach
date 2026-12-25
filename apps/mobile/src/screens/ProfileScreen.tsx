@@ -121,6 +121,8 @@ export function ProfileScreen({
   const { t, locale, num } = useI18n();
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState<ProfileForm>(() => toForm(initial, num));
+  /** The weight the form was opened with; `initial` can change while it is open. */
+  const [openedWith] = useState(form.weight_kg);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const p = t.profile;
@@ -144,7 +146,10 @@ export function ProfileScreen({
     setError(null);
     setBusy(true);
     try {
-      onSaved(await api.saveProfile(checked.profile));
+      // A weight not touched here may have been measured since the form was opened: keep the newest.
+      const untouched = initial !== null && form.weight_kg === openedWith;
+      const now = untouched ? await api.getProfile() : null;
+      onSaved(await api.saveProfile(now ? { ...checked.profile, weight_kg: now.weight_kg } : checked.profile));
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);

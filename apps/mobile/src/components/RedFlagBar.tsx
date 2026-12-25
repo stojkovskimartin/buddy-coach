@@ -18,9 +18,8 @@ export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pa
   return flag.safety_category === "mental_health" ? "pausedCrisis" : "pausedOther";
 }
 
-/** Says that the coach pauses because of a red flag, with the button to go on, like the web's.
- * An emergency and a crisis always show the numbers to call, both when a message named both; each
- * is released on its own, and an emergency's button asks once more. */
+/** Says that the coach pauses because of a red flag, with the button to go on, like the web's. The
+ * numbers to call are at the top of the screen, always; an emergency and a crisis are each released on its own, and an emergency's button asks once more. */
 export function RedFlagBar({
   flag,
   release,
@@ -36,7 +35,6 @@ export function RedFlagBar({
   const [error, setError] = useState<string | null>(null);
   const emergency = flag.safety_category === "emergency";
   const crisis = flag.safety_category === "mental_health";
-  const inForce = [flag.safety_category, ...(flag.also ?? [])];
 
   async function go() {
     setBusy(true);
@@ -55,8 +53,6 @@ export function RedFlagBar({
       <Text accessibilityLiveRegion="polite" style={styles.text}>
         {confirming ? t.coach.releaseConfirm : t.coach[pausedText(flag)]}
       </Text>
-      {inForce.includes("emergency") && <Text style={styles.numbers}>{t.coach.emergencyNumbers}</Text>}
-      {inForce.includes("mental_health") && <Text style={styles.numbers}>{t.coach.crisisNumbers}</Text>}
       <ErrorBanner message={error} />
       {confirming ? (
         <>
@@ -89,5 +85,4 @@ export function RedFlagBar({
 const styles = StyleSheet.create({
   bar: { gap: space.sm },
   text: { fontSize: font.body, color: colors.text },
-  numbers: { fontSize: font.body, fontWeight: "700", color: colors.text },
 });

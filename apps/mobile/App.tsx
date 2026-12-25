@@ -78,6 +78,7 @@ function Root() {
 function LoggedIn() {
   const [tab, setTab] = useState<Tab>("home");
   const [mealAction, setMealAction] = useState<{ action: MealAction } | null>(null);
+  const [coachRun, setCoachRun] = useState(0); // the coach starts anew once Settings deleted its conversation
   const { t } = useI18n();
   return (
     <SafeAreaView style={styles.fill} edges={["top", "left", "right", "bottom"]}>
@@ -86,6 +87,7 @@ function LoggedIn() {
           <HomeScreen
             active={tab === "home"}
             onOpenCoach={() => setTab("coach")}
+            onConversationCleared={() => setCoachRun((n) => n + 1)}
             onLogMeal={(action) => {
               setMealAction({ action }); // a new object each time, so the same action works again
               setTab("food");
@@ -104,7 +106,7 @@ function LoggedIn() {
         </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "coach" && styles.hidden]}>
-        <ErrorBoundary>
+        <ErrorBoundary key={coachRun}>
           <CoachScreen />
         </ErrorBoundary>
       </View>

@@ -19,6 +19,7 @@ import { SecurityCard } from "../components/SecurityCard";
 import { Button, Card, ErrorBanner, Field, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
+import { useClearConversation } from "../lib/clearConversation";
 import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession, webBaseUrl } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
@@ -37,10 +38,13 @@ export const MAX_SHARED_EXPORT_CHARS = 150_000;
 export function SettingsScreen({
   onClose,
   onProfileSaved,
+  onConversationCleared,
 }: {
   onClose: () => void;
   /** Gets the profile after the language switch saved the new language in it. */
   onProfileSaved?: (profile: Profile) => void;
+  /** After the conversation with the coach was deleted here. */
+  onConversationCleared?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
@@ -64,7 +68,7 @@ export function SettingsScreen({
           </Text>
           <LanguageSwitch onProfileSaved={onProfileSaved} />
         </Card>
-        <PrivacyCard />
+        <PrivacyCard onConversationCleared={onConversationCleared} />
         <SecurityCard />
         <ExportCard />
         <DeleteCard />
@@ -126,11 +130,12 @@ function ConsentSwitch({
   );
 }
 
-/** The health-data, AI coach and food-photo consents and the privacy notice, as on the web.
+/** The health-data, AI coach and food-photo consents, deleting the conversation with the coach (also
+ * without any consent) and the privacy notice, as on the web.
  * Withdrawing the health-data consent asks first; the consent screen then takes over. The
  * food-photo switch shows where the server recognises food, or while the consent is given (so it
  * can always be withdrawn). */
-function PrivacyCard() {
+function PrivacyCard({ onConversationCleared }: { onConversationCleared: (() => void) | undefined }) {
   const { t, locale } = useI18n();
   const v = t.settings;
   const status = useRecognitionStatus();
@@ -139,6 +144,11 @@ function PrivacyCard() {
   const [error, setError] = useState<string | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const link = useWebLink();
+  const [cleared, setCleared] = useState(false);
+  const clear = useClearConversation(() => {
+    setCleared(true);
+    onConversationCleared?.();
+  });
 
   // The question appears below the switch: the screen reader reads it out at once.
   useEffect(() => {
@@ -215,6 +225,17 @@ function PrivacyCard() {
           )}
         </>
       )}
+      <ErrorBanner message={clear.error} />
+      <Button
+        variant="secondary"
+        label={v.clearCoach}
+        busy={clear.busy}
+        onPress={() => {
+          setCleared(false);
+          clear.ask();
+        }}
+      />
+      <InfoBanner message={cleared ? t.coach.cleared : null} />
       <Pressable
         accessibilityRole="link"
         accessibilityHint={v.opensBrowser}

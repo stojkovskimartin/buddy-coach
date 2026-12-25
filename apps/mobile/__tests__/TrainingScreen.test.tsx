@@ -1,11 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { ApiError, type Workout } from "@buddy/api-client";
 import { localToday } from "@buddy/shared";
 import { getLocales } from "expo-localization";
 import { AccessibilityInfo, Alert, BackHandler } from "react-native";
 
 import App from "../App";
 import { appProps, fakeApi, trainingLoad, workout } from "../test/fakeApi";
+import { setPhoneDate, watchForeground } from "../test/foreground";
 
 /** The phone's day `days` from today. */
 function phoneDay(days: number): string {
@@ -305,6 +307,177 @@ describe("Training: Android back button and focus", () => {
     await render(<App {...appProps(fakeApi(), true)} />);
     await screen.findByLabelText("Quick actions");
     expect(add).not.toHaveBeenCalledWith("hardwareBackPress", expect.any(Function));
+  });
+});
+
+describe("Training: correct a workout logged by hand", () => {
+  const typed = (overrides: Partial<Workout> = {}) =>
+    workout({
+      id: "m1",
+      source: "manual",
+      started_at: new Date(2026, 10, 18, 7, 0, 20).toISOString(),
+      day: "2026-11-18",
+      duration_min: 40,
+      distance_km: 8,
+      avg_hr: null,
+      ...overrides,
+    });
+  const EDIT = "Edit Running on Wed 18 Nov";
+
+  async function openEdit(api: ReturnType<typeof fakeApi>) {
+    await openTraining(api);
+    await fireEvent.press(await screen.findByRole("button", { name: EDIT }));
+    const form = within(screen.getByLabelText(EDIT));
+    return {
+      ...form,
+      type: (label: string, text: string) => fireEvent.changeText(form.getByLabelText(label), text),
+      save: () => fireEvent.press(form.getByRole("button", { name: "Save changes" })),
+    };
+  }
+  const withTyped = (overrides: Parameters<typeof fakeApi>[0] = {}) =>
+    fakeApi({ listWorkouts: jest.fn().mockResolvedValue([typed()]), ...overrides });
+
+  it("shows what is stored and sends only what changed, null for a cleared field", async () => {
+    const api = withTyped();
+    const form = await openEdit(api);
+    expect(form.getByRole("radio", { name: "Running", checked: true })).toBeTruthy();
+    for (const [label, value] of [
+      ["Minutes", "40"],
+      ["Date (YYYY-MM-DD)", "2026-11-18"],
+      ["Time (HH:MM)", "07:00"],
+      ["Distance (km) – optional", "8"],
+    ] as const) {
+      expect(form.getByLabelText(label).props.value).toBe(value);
+    }
+    expect(form.queryByRole("radio", { name: "Effort 7 of 10" })).toBeNull(); // feedback stays
+    const lists = api.listWorkouts.mock.calls.length;
+    const targets = api.getTodayTargets.mock.calls.length;
+
+    await fireEvent.press(form.getByRole("radio", { name: "Cycling" }));
+    await form.type("Minutes", "45,5");
+    await form.type("Distance (km) – optional", "");
+    await form.type("Average heart rate – optional", "142");
+    await form.save();
+    expect(api.editWorkout).toHaveBeenCalledWith("m1", {
+      activity: "cycling",
+      duration_min: 45.5,
+      distance_km: null,
+      avg_hr: 142,
+    });
+    await waitFor(() => expect(api.listWorkouts.mock.calls.length).toBeGreaterThan(lists));
+    expect(api.getTodayTargets.mock.calls.length).toBe(targets + 1); // Today follows
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("sends a moved start with this phone's offset, and less than a minute", async () => {
+    const api = withTyped();
+    const form = await openEdit(api);
+    await form.type("Date (YYYY-MM-DD)", "2026-11-17");
+    await form.type("Time (HH:MM)", "18.15");
+    await form.type("Minutes", "0,5");
+    await form.save();
+    const [id, sent] = api.editWorkout.mock.calls[0]!;
+    expect(id).toBe("m1");
+    expect(Object.keys(sent).sort()).toEqual(["duration_min", "started_at"]);
+    expect(sent.duration_min).toBe(0.5);
+    expect(Date.parse(sent.started_at!)).toBe(new Date(2026, 10, 17, 18, 15).getTime());
+  });
+
+  it.each([
+    ["Minutes", "0", "Enter the minutes (more than 0, at most 1440)."],
+    ["Minutes", "1441", "Enter the minutes (more than 0, at most 1440)."],
+    ["Date (YYYY-MM-DD)", "2026-02-30", "Enter the date as YYYY-MM-DD."],
+    ["Time (HH:MM)", "25:00", "Enter the time as HH:MM."],
+    ["Date (YYYY-MM-DD)", "2999-01-01", "A workout cannot start in the future."],
+    ["Distance (km) – optional", "1001", "Enter the distance in km (0–1000)."],
+    ["Average heart rate – optional", "20", "Enter the average heart rate (30–230)."],
+  ])("refuses %s = %s before sending", async (label, value, message) => {
+    const api = withTyped();
+    const form = await openEdit(api);
+    await form.type(label, value);
+    await form.save();
+    expect(form.getByRole("alert")).toHaveTextContent(message);
+    expect(api.editWorkout).not.toHaveBeenCalled();
+    await form.type(label, "1");
+    expect(form.queryByRole("alert")).toBeNull(); // the next check says
+  });
+
+  it("closes only the form with Android's back button", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    await openEdit(withTyped());
+    await act(async () => void (add.mock.calls.at(-1)![1] as () => boolean)());
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.getByRole("header", { name: "Training" })).toBeTruthy();
+  });
+
+  it("closes an unchanged edit without a request, back at its button", async () => {
+    const api = withTyped();
+    const form = await openEdit(api);
+    const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+    focus.mockClear();
+    await form.save();
+    expect(screen.getByRole("button", { name: EDIT })).toBeTruthy();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(api.editWorkout).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal and keeps the form", async () => {
+    const api = withTyped({
+      editWorkout: jest
+        .fn()
+        .mockRejectedValue(new ApiError(409, "workout_synced", "Only workouts logged by hand can be edited.")),
+    });
+    const form = await openEdit(api);
+    await form.type("Minutes", "41");
+    await form.save();
+    expect(await form.findByRole("alert")).toHaveTextContent(/logged by hand/);
+    expect(form.getByLabelText("Minutes").props.value).toBe("41");
+  });
+
+  it("offers no edit of a synced workout (its next sync would undo it)", async () => {
+    await openTraining(fakeApi({ listWorkouts: jest.fn().mockResolvedValue([typed({ source: "garmin" })]) }));
+    expect(await screen.findByRole("button", { name: "Feedback for Running on Wed 18 Nov" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: EDIT })).toBeNull();
+  });
+});
+
+describe("Training: the app comes back the next day", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ["moves an untouched date to today", null, "2026-11-20"],
+    ["keeps a date the athlete typed", "2026-11-15", "2026-11-15"],
+  ])("%s", async (_, typedDay, expected) => {
+    setPhoneDate(new Date(2026, 10, 19, 21, 0));
+    const back = watchForeground();
+    const api = fakeApi();
+    await openTraining(api);
+    const date = () => screen.getByLabelText("Date (YYYY-MM-DD)");
+    expect(date().props.value).toBe("2026-11-19");
+    if (typedDay) await fireEvent.changeText(date(), typedDay);
+    const lists = api.listWorkouts.mock.calls.length;
+    jest.setSystemTime(new Date(2026, 10, 20, 7, 30));
+    await back();
+    expect(date().props.value).toBe(expected);
+    if (!typedDay) expect(screen.getByLabelText("Time (HH:MM)").props.value).toBe("07:30");
+    expect(api.listWorkouts.mock.calls.length).toBe(lists + 2); // Today's card below and this list
+  });
+
+  it.each([
+    ["minutes", () => fireEvent.changeText(screen.getByLabelText("Minutes"), "45")],
+    ["an activity", () => fireEvent.press(screen.getByRole("radio", { name: "Cycling" }))],
+    ["a distance", () => fireEvent.changeText(screen.getByLabelText("Distance (km) – optional"), "8")],
+    ["a heart rate", () => fireEvent.changeText(screen.getByLabelText("Average heart rate – optional"), "142")],
+    ["an effort", () => fireEvent.press(screen.getByRole("radio", { name: "Effort 7 of 10" }))],
+  ])("keeps the day of a workout begun the evening before: %s", async (_, begin) => {
+    setPhoneDate(new Date(2026, 10, 19, 21, 0));
+    const back = watchForeground();
+    await openTraining(fakeApi());
+    await begin();
+    jest.setSystemTime(new Date(2026, 10, 20, 7, 30));
+    await back();
+    expect(screen.getByLabelText("Date (YYYY-MM-DD)").props.value).toBe("2026-11-19");
+    expect(screen.getByLabelText("Time (HH:MM)").props.value).toBe("21:00");
   });
 });
 

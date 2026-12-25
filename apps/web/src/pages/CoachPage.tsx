@@ -1,5 +1,5 @@
-import { ApiError, newMessageId, type ChatReply, type CoachTurn, type RedFlag } from "@buddy/api-client";
-import { daysBefore, formatDate, localToday } from "@buddy/shared";
+import { ApiError, newMessageId, type ChatReply, type RedFlag } from "@buddy/api-client";
+import { daySeparator, flagNumbers, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
 import {
   Fragment,
   useCallback,
@@ -15,41 +15,17 @@ import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { AiConsentCard, findConsent, useConsents } from "./Consent";
-import { flagNumbers, pausedText, RedFlagBar } from "./RedFlagBar";
+import { pausedText, RedFlagBar } from "./RedFlagBar";
 
 const PAGE = 20;
 /** Closer to the end than this counts as reading the newest message. */
 const NEAR_END_PX = 80;
 
-/** One exchange on the page: a stored one, or one just sent. */
-interface Turn {
-  /** Also the id the server stores it under, so sending it again never adds it twice. */
-  id: string;
-  message: string;
-  language?: string;
-  askedAt: Date;
-  /** `unanswered`: stored, but the coach could not answer. `failed`: the request failed (`error`). */
-  state: "sending" | "answered" | "unanswered" | "failed";
-  reply?: { text: string; agent: ChatReply["agent"]; language?: string; escalated: boolean };
-  error?: unknown;
-  /** Sent on this page: its answer is announced; a stored one is not. */
-  live?: boolean;
-}
-
-function stored(turn: CoachTurn): Turn {
-  const { id, message, language, reply } = turn;
-  return {
-    id,
-    message,
-    language,
-    askedAt: new Date(turn.asked_at),
-    ...(reply ? { state: "answered", reply } : { state: "unanswered" }),
-  };
-}
+type Turn = ChatTurn<ChatReply["agent"]>;
 
 export function CoachPage() {
   const { api } = useSession();
-  const { t, locale } = useI18n();
+  const { t, s, locale } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,6 +42,11 @@ export function CoachPage() {
   /** Height of the list before earlier messages are put above, to keep the place. */
   const heightBefore = useRef<number | null>(null);
   const { consents, reload, set } = useConsents();
+  /** A refused message that could not go back in the box, because another was typed meanwhile. */
+  const held = useRef<Turn | null>(null);
+  const typed = useRef(message);
+  typed.current = message;
+  const [clearing, setClearing] = useState(false);
   /** Set when the server refused for want of consent after the page thought it was given. */
   const [refused, setRefused] = useState(false);
   /** What a button that is gone now did, for screen readers. */
@@ -76,16 +57,8 @@ export function CoachPage() {
 
   /** The red flag that pauses the coach, from the newest answer of the server. */
   const [flag, setFlag] = useState<RedFlag | null>(null);
-  const requests = useRef({ sent: 0, shown: 0 });
   /** Call before a request; the function it returns ignores an answer older than the one shown. */
-  const flagRequest = useCallback(() => {
-    const number = ++requests.current.sent;
-    return (next: RedFlag | null) => {
-      if (number < requests.current.shown) return;
-      requests.current.shown = number;
-      setFlag(next);
-    };
-  }, []);
+  const [flagRequest] = useState(() => newestOnly(setFlag));
 
   const load = useCallback(async () => {
     const showFlag = flagRequest();
@@ -98,10 +71,7 @@ export function CoachPage() {
       setHasMore(page.has_more);
       showFlag(page.flag);
       heightBefore.current = before ? (list.current?.scrollHeight ?? null) : null;
-      setTurns((shown) => {
-        const known = new Set(shown.map((turn) => turn.id)); // sent while the page was loading
-        return [...page.turns.filter((turn) => !known.has(turn.id)).map(stored), ...shown];
-      });
+      setTurns((shown) => withStoredTurns(shown, page.turns));
       if (before && !page.has_more) keepFocus(list.current); // the button goes
     } catch (error) {
       setLoadError({ error });
@@ -136,10 +106,18 @@ export function CoachPage() {
     return () => observer.disconnect();
   }, []);
 
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    // "Today" between the messages may be yesterday by now.
+    const onVisible = () => redraw((n) => n + 1);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
   /** Send a new message, or one again that got no answer (it moves to the end). */
   async function send(text: string, again?: Turn) {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || clearing) return;
     const id = again?.id ?? newMessageId();
     const showFlag = flagRequest();
     const turn: Turn = { id, message: trimmed, askedAt: new Date(), state: "sending", live: true };
@@ -148,7 +126,10 @@ export function CoachPage() {
     follow.current = true;
     setDone(null);
     setTurns((all) => [...all.filter((other) => other.id !== id), turn]);
-    if (!again) setMessage("");
+    if (!again) {
+      setMessage("");
+      typed.current = "";
+    }
     setBusy(true);
     try {
       const reply = await api.chat(trimmed, id);
@@ -161,9 +142,13 @@ export function CoachPage() {
         });
     } catch (error) {
       if (error instanceof ApiError && error.code === "consent_required") {
-        // Ask for consent, not an error. A new message goes back in the box for after "Allow".
+        // Ask for consent, not an error. A new message goes back in the box for after "Allow", or
+        // stays where it is when something else was typed meanwhile.
         if (again) settle(again);
-        else {
+        else if (typed.current.trim()) {
+          held.current = { ...turn, state: "failed", error }; // refused again, it is put back like this
+          settle(held.current);
+        } else {
           setTurns((all) => all.filter((other) => other.id !== id));
           setMessage(trimmed);
         }
@@ -180,7 +165,10 @@ export function CoachPage() {
   async function allow() {
     await set("ai_coach", true);
     setRefused(false);
-    if (message.trim()) await send(message); // the refused (or since edited) message
+    const refusedTurn = held.current;
+    held.current = null;
+    if (refusedTurn) await send(refusedTurn.message, refusedTurn);
+    else if (message.trim()) await send(message); // the refused (or since edited) message
   }
 
   function submit(event: FormEvent) {
@@ -194,6 +182,7 @@ export function CoachPage() {
     setHasMore(false);
     setLoadError(null);
     flagRequest()(null);
+    held.current = null;
     oldest.current = undefined;
     keepFocus(input.current);
   }
@@ -206,7 +195,7 @@ export function CoachPage() {
   const note = (
     <div className="coach-note muted small" ref={end}>
       {/* First, so the smallest phones show them whole above the tab bar. */}
-      {barNumbers !== "allNumbers" && barNumbers !== "crisisNumbers" && <p>{t.coach.allNumbers}</p>}
+      {barNumbers !== "allNumbers" && barNumbers !== "crisisNumbers" && <p>{s.allNumbers}</p>}
       <p>{t.coach.disclaimer}</p>
     </div>
   );
@@ -221,7 +210,7 @@ export function CoachPage() {
       <div className="chat-head">
         <h1>{t.coach.title}</h1>
         {turns.length > 0 && (
-          <ClearConversation label={t.coach.clear} disabled={busy || loading !== null} onCleared={cleared} />
+          <ClearConversation label={t.coach.clear} disabled={busy || loading !== null} onBusy={setClearing} onCleared={cleared} />
         )}
       </div>
       <div
@@ -251,7 +240,7 @@ export function CoachPage() {
           <button
             type="button"
             className="secondary small-button earlier"
-            disabled={loading !== null}
+            disabled={loading !== null || clearing}
             onClick={() => void load()}
           >
             {loading === "earlier" ? t.loading : t.coach.loadEarlier}
@@ -302,7 +291,7 @@ export function CoachPage() {
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
-        <button type="submit" disabled={busy || !allowed || !message.trim()}>
+        <button type="submit" disabled={busy || clearing || !allowed || !message.trim()}>
           {t.coach.send}
         </button>
       </form>
@@ -311,21 +300,13 @@ export function CoachPage() {
   );
 
   function exchange(turn: Turn, index: number) {
-    const day = localToday(turn.askedAt);
-    const previous = turns[index - 1];
+    const day = daySeparator(turn, turns[index - 1], locale, t.coach);
     return (
       <Fragment key={turn.id}>
-        {(!previous || localToday(previous.askedAt) !== day) && <h2 className="chat-day">{dayLabel(day)}</h2>}
-        <Exchange turn={turn} retry={busy || !allowed ? null : () => void send(turn.message, turn)} />
+        {day && <h2 className="chat-day">{day}</h2>}
+        <Exchange turn={turn} retry={busy || clearing || !allowed ? null : () => void send(turn.message, turn)} />
       </Fragment>
     );
-  }
-
-  function dayLabel(day: string): string {
-    const today = localToday();
-    if (day === today) return t.coach.today;
-    if (day === daysBefore(today, 1)) return t.coach.yesterday;
-    return formatDate(day, locale, "long");
   }
 }
 

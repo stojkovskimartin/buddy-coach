@@ -1,0 +1,145 @@
+/** Rules of the food diary, the same on the web and the phone. */
+import { matchFood, searchFoodTable, type TableFood } from "./foodTable";
+import { parseAmount, parseGrams, portion, type Food, type Per100g } from "./foods";
+import { editableNumber } from "./format";
+import type { Locale } from "./i18n";
+import { daysBefore } from "./progress";
+
+/** How far back food can be added (the server's rule). */
+export const FOOD_DAYS_BACK = 365;
+
+/** Estimated portions are not exact enough to speak of less. */
+const CLEARLY_ABOVE = 1.05;
+
+/** Whether a day's calories are clearly above the target. */
+export function aboveTarget(eatenKcal: number, targetKcal: number): boolean {
+  return eatenKcal > targetKcal * CLEARLY_ABOVE;
+}
+
+/** The diary's day from the one picked ("" = today) and the athlete's today (null until the server
+ * has said it): the day itself ("" while unknown), the oldest one to go back to, and whether food
+ * can be added. */
+export function diaryDay(picked: string, today: string | null) {
+  const isToday = !picked || picked === today;
+  const oldest = today && daysBefore(today, FOOD_DAYS_BACK);
+  const canAdd = isToday || (today !== null && oldest !== null && picked >= oldest && picked < today);
+  return { current: picked || today || "", oldest, isToday, canAdd };
+}
+
+/** A food picked in the search: a product, or one of the built-in table (no barcode). */
+export type FoodChoice = Omit<Food, "barcode"> & { barcode: string | null };
+
+/** The built-in foods matching a search, shown before the products of Open Food Facts. */
+export function commonFoods(query: string, locale: Locale): FoodChoice[] {
+  return searchFoodTable(query, locale).map((f) => ({
+    name: f.name[locale],
+    brand: null,
+    barcode: null,
+    per100g: f.per100g,
+  }));
+}
+
+/** The diary entry for a portion of a food picked in the search. */
+export function portionEntry(food: FoodChoice, grams: number) {
+  return {
+    name: food.name,
+    grams,
+    ...portion(food.per100g, grams),
+    ...(food.barcode === null
+      ? { source: "food_table" as const }
+      : { source: "open_food_facts" as const, barcode: food.barcode }),
+  };
+}
+
+/** The fields of the typed-in form, as typed. */
+export interface TypedFood {
+  name: string;
+  grams: string;
+  kcal: string;
+  protein_g: string;
+  carbs_g: string;
+  fat_g: string;
+}
+
+/** A typed-in food as a diary entry (empty protein, carbs and fat are 0), or null when the name,
+ * the grams or the calories are missing or something is no number. */
+export function typedEntry(fields: TypedFood): ({ name: string; grams: number } & Per100g) | null {
+  const name = fields.name.trim();
+  const grams = parseGrams(fields.grams);
+  const kcal = parseAmount(fields.kcal);
+  const protein_g = parseAmount(fields.protein_g || "0");
+  const carbs_g = parseAmount(fields.carbs_g || "0");
+  const fat_g = parseAmount(fields.fat_g || "0");
+  if (!name || grams === null || kcal === null || protein_g === null || carbs_g === null || fat_g === null) return null;
+  return { name, grams, kcal, protein_g, carbs_g, fat_g };
+}
+
+/** A recognised food's row: the table's food with its values for the grams, or null when it cannot
+ * be added like this (a name the table does not know, or grams that are no amount). */
+export function valuedFood(row: {
+  name: string;
+  grams: string;
+}): { food: TableFood; grams: number; values: Per100g } | null {
+  const food = matchFood(row.name);
+  const grams = parseGrams(row.grams);
+  return food && grams !== null ? { food, grams, values: portion(food.per100g, grams) } : null;
+}
+
+export const NUTRIENTS = ["kcal", "protein_g", "carbs_g", "fat_g"] as const;
+export type Nutrient = (typeof NUTRIENTS)[number];
+
+const rounded = (value: number) => Math.round(value * 10) / 10;
+
+/** Several foods together, rounded to 0.1. */
+export function sumValues(values: readonly Per100g[]): Per100g {
+  const sum = (key: Nutrient) => values.reduce((total, v) => rounded(total + v[key]), 0);
+  return { kcal: sum("kcal"), protein_g: sum("protein_g"), carbs_g: sum("carbs_g"), fat_g: sum("fat_g") };
+}
+
+type StoredEntry<Meal extends string> = { meal: Meal; name: string; grams: number; source: string } & Per100g;
+
+/** An entry's grams for the text field that edits them. */
+export function entryGramsText(entry: { grams: number }, locale: Locale): string {
+  return editableNumber(rounded(entry.grams), locale);
+}
+
+/** The grams typed. The text not touched stands for the stored grams, also when they are finer
+ * than shown; null when it is no amount. */
+export function entryGrams(entry: { grams: number }, text: string, untouched: string): number | null {
+  return text === untouched ? entry.grams : parseGrams(text);
+}
+
+/** A stored value for other grams (the server works it out in the same way). */
+export function scaledValue(entry: { grams: number } & Per100g, key: Nutrient, grams: number | null): number {
+  return rounded((entry[key] * (grams ?? entry.grams)) / entry.grams);
+}
+
+/**
+ * What an edit of a diary entry changes; only the fields changed are sent. Name and nutrients count
+ * for a typed-in food only, and nutrients only when typed over: the others follow the grams. Or
+ * which rule was broken: `grams` are no amount, or a typed-in food misses its name or a number.
+ */
+export function entryChanges<Meal extends string>(
+  entry: StoredEntry<Meal>,
+  edited: { meal: Meal; name: string; grams: string; typed: Partial<Record<Nutrient, string>> },
+  untouched: string,
+  locale: Locale,
+): { changes: { meal?: Meal; name?: string; grams?: number } & Partial<Per100g> } | { error: "grams" | "manual" } {
+  const changes: { meal?: Meal; name?: string; grams?: number } & Partial<Per100g> = {};
+  const grams = entryGrams(entry, edited.grams, untouched);
+  if (edited.meal !== entry.meal) changes.meal = edited.meal;
+  if (grams === null) return { error: "grams" };
+  if (grams !== entry.grams) changes.grams = grams;
+  if (entry.source !== "manual") return { changes };
+  const name = edited.name.trim();
+  if (!name) return { error: "manual" };
+  if (name !== entry.name) changes.name = name;
+  for (const key of NUTRIENTS) {
+    const text = edited.typed[key];
+    if (text === undefined || text === editableNumber(scaledValue(entry, key, grams), locale)) continue;
+    const value = parseAmount(text);
+    if (value === null) return { error: "manual" };
+    changes[key] = value;
+  }
+  return { changes };
+}

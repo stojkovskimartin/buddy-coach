@@ -4,33 +4,15 @@
  * shape, so a missing Macedonian text fails the typecheck.
  */
 import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { formatNumber, mkCount } from "@buddy/shared";
+import { formatNumber, mkCount, waitText } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
 type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
 
-/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
- * "42 seconds", "14 minutes", "23 hours". */
-function enWait(seconds: number): string {
-  if (seconds < 60) return seconds === 1 ? "1 second" : `${seconds} seconds`;
-  if (seconds < 3600) {
-    const minutes = Math.ceil(seconds / 60);
-    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  }
-  const hours = Math.ceil(seconds / 3600);
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}
-
-function mkWait(seconds: number): string {
-  if (seconds < 60) return mkCount(seconds, "секунда", "секунди");
-  if (seconds < 3600) return mkCount(Math.ceil(seconds / 60), "минута", "минути");
-  return mkCount(Math.ceil(seconds / 3600), "час", "часа");
-}
-
 const en = {
   loading: "Loading…",
-  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${enWait(seconds)}.`,
+  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
   numberRange: (label: string, min: string, max: string) => `${label}: enter ${min} to ${max}.`,
   /** In place of the browser's own messages, which are in the browser's language. */
   fields: {
@@ -165,6 +147,7 @@ const en = {
     notNow: "Not now",
     readiness: (score: number) => `Readiness ${score}/100`,
     change: "Change today's answers",
+    forDay: (day: string) => `These answers are for ${day}, the day you began.`,
     sleepHours: "Hours of sleep (optional)",
     save: "Save check-in",
     saving: "Saving…",
@@ -501,8 +484,6 @@ const en = {
     emergencyNumbers: "In an emergency call 144 (Switzerland) or 112 (Europe).",
     crisisNumbers:
       "In immediate danger call 144 (Switzerland) or 112 (Europe). To talk to someone at any time: 143 (Switzerland).",
-    /** Always on the coach's page, and in the bar when a message named an emergency and a crisis. */
-    allNumbers: "In an emergency: 144 (Switzerland) or 112 (Europe). To talk at any time: 143 (Switzerland).",
     released: "The coach continues.",
     clear: "Delete the conversation",
     clearConfirm: "Delete the whole conversation with your coach? This cannot be undone.",
@@ -578,9 +559,9 @@ const en = {
     code: "Code from the e-mail",
     confirm: "Confirm",
     resend: "Send a new code",
-    resendIn: (seconds: number) => `Send a new code in ${enWait(seconds)}`,
+    resendIn: (seconds: number) => `Send a new code in ${waitText(seconds, "en")}`,
     resent: "If the address still needs confirming, a new code is on its way.",
-    retryIn: (seconds: number) => `Try again in ${enWait(seconds)}`,
+    retryIn: (seconds: number) => `Try again in ${waitText(seconds, "en")}`,
     back: "Back to log in",
   },
   reset: {
@@ -878,7 +859,7 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
-  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${mkWait(seconds)}.`,
+  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
   numberRange: (label, min, max) => `${label}: внеси од ${min} до ${max}.`,
   fields: {
     missing: "Пополни го ова поле.",
@@ -1008,6 +989,7 @@ const mk: Messages = {
     notNow: "Не сега",
     readiness: (score) => `Подготвеност ${score}/100`,
     change: "Промени ги денешните одговори",
+    forDay: (day) => `Овие одговори се за ${day}, денот кога почна.`,
     sleepHours: "Часови сон (по желба)",
     save: "Зачувај",
     saving: "Се зачувува…",
@@ -1356,9 +1338,6 @@ const mk: Messages = {
     crisisNumbers:
       "Во непосредна опасност јави се на 112 или 194 (Северна Македонија) или на 144 (Швајцарија). " +
       "За разговор во секое време: 143 (Швајцарија).",
-    allNumbers:
-      "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). " +
-      "За разговор во секое време: 143 (Швајцарија).",
     released: "Тренерот продолжува.",
     clear: "Избриши го разговорот",
     clearConfirm: "Да се избрише целиот разговор со тренерот? Ова не може да се поништи.",
@@ -1434,9 +1413,9 @@ const mk: Messages = {
     code: "Код од пораката",
     confirm: "Потврди",
     resend: "Испрати нов код",
-    resendIn: (seconds) => `Испрати нов код за ${mkWait(seconds)}`,
+    resendIn: (seconds) => `Испрати нов код за ${waitText(seconds, "mk")}`,
     resent: "Ако адресата сè уште треба да се потврди, нов код е на пат.",
-    retryIn: (seconds) => `Обиди се повторно за ${mkWait(seconds)}`,
+    retryIn: (seconds) => `Обиди се повторно за ${waitText(seconds, "mk")}`,
     back: "Назад кон најава",
   },
   reset: {

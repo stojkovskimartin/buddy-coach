@@ -9,6 +9,8 @@ import {
   type Goal,
   type GoalIn,
   type IntegrationProvider,
+  type MealDay,
+  type MealEntry,
   type Profile,
   type ProfileIn,
   type Recognition,
@@ -18,6 +20,7 @@ import {
   type Weight,
   type WeightIn,
   type Workout,
+  type WorkoutEdit,
   type WorkoutFeedback,
   type WorkoutIn,
 } from "@buddy/api-client";
@@ -166,6 +169,25 @@ export function recognition(overrides: Partial<Recognition> = {}): Recognition {
   };
 }
 
+/** A diary entry, typed in unless `source` says otherwise. */
+export function meal(name: string, changes: Partial<MealEntry> = {}): MealEntry {
+  return {
+    id: `m-${name}`,
+    meal: "breakfast",
+    name,
+    grams: 80,
+    kcal: 300,
+    protein_g: 10.4,
+    carbs_g: 47.2,
+    fat_g: 5.6,
+    day: "2026-11-19",
+    eaten_at: "2026-11-19T07:00:00Z",
+    source: "manual",
+    barcode: null,
+    ...changes,
+  };
+}
+
 /** The API calls the app uses (`CoachApi`). */
 type FakeKeys = keyof CoachApi;
 
@@ -224,6 +246,7 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     chat: jest.fn().mockResolvedValue(reply()),
     releaseRedFlag: jest.fn().mockResolvedValue(null),
     coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag: null }),
+    clearCoachConversation: jest.fn().mockResolvedValue(undefined),
     getTodayCheckin: jest.fn().mockResolvedValue(null),
     getTodayTargets: jest.fn().mockResolvedValue(null),
     logWeight: jest.fn(async (w: WeightIn) => weight(w.weight_kg)),
@@ -233,12 +256,14 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     saveCheckin: jest.fn(async (day: string, c: CheckinIn) => checkin(day, c)),
     importWorkouts: jest.fn().mockResolvedValue({ created: 0, updated: 0 }),
     importWeights: jest.fn().mockResolvedValue({ created: 0, updated: 0, skipped: 0 }),
-    getMealDay: jest.fn().mockResolvedValue({
-      day: "2026-11-19",
+    getMealDay: jest.fn(async (day?: string): Promise<MealDay> => ({
+      day: day ?? "2026-11-19",
       entries: [],
       totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
-    }),
+    })),
     logMeal: jest.fn().mockResolvedValue({}),
+    editMeal: jest.fn().mockResolvedValue({}),
+    recentFoods: jest.fn().mockResolvedValue([]),
     deleteMeal: jest.fn().mockResolvedValue(undefined),
     listDailyTotals: jest.fn().mockResolvedValue([]),
     getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
@@ -259,6 +284,9 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
         load: 0,
         load_source: w.rpe ? "rpe" : "typical",
       }),
+    ),
+    editWorkout: jest.fn(async (id: string, changes: WorkoutEdit) =>
+      workout({ id, source: "manual", ...(changes as Partial<Workout>) }),
     ),
     workoutFeedback: jest.fn(async (id: string, f: WorkoutFeedback) => workout({ id, ...f, pain: f.pain ?? false })),
     deleteWorkout: jest.fn().mockResolvedValue(undefined),

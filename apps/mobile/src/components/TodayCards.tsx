@@ -1,5 +1,5 @@
 import type { TrainingLoad, Workout } from "@buddy/api-client";
-import { rampKey } from "@buddy/shared";
+import { dayMark, rampKey } from "@buddy/shared";
 import { useEffect, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -81,14 +81,17 @@ export function SessionCard({
   const { api } = useSession();
   const { t, s } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
+  const [loaded] = useState(dayMark);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    if (loaded.past()) setSession(null); // yesterday's workouts are not today's
     // The default list (last 28 days) always holds today; the load says which day that is.
     Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
       ([load, recent]) => {
         if (!active) return;
+        loaded.set();
         setSession({ load, workouts: recent.filter((w) => w.day === load.today.day) });
         setError(null);
         onDay(load.today.day);
@@ -103,7 +106,7 @@ export function SessionCard({
     return () => {
       active = false;
     };
-  }, [api, reloadKey, onDay]);
+  }, [api, reloadKey, onDay, loaded]);
 
   const ramp = session?.load.ramp;
   const rampColors = LEVEL_COLORS[ramp?.verdict === "too_steep" ? "amber" : "green"];

@@ -27,6 +27,7 @@ import {
   type SyncRunSummary,
   type UnavailableSource,
 } from "./connections";
+import { ALL_NUMBERS } from "./conversation";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
 import { formatDate, formatNumber } from "./format";
 import {
@@ -81,6 +82,16 @@ export function mkCount(n: number, one: string, other: string): string {
   return `${n} ${mkPlural(n) === "one" ? one : other}`;
 }
 
+/** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
+ * "42 seconds", "14 minutes", "23 hours" / "42 секунди", "14 минути", "23 часа". */
+export function waitText(seconds: number, locale: Locale): string {
+  const count = (n: number, en: string, mkOne: string, mkOther: string) =>
+    locale === "mk" ? mkCount(n, mkOne, mkOther) : n === 1 ? `1 ${en}` : `${n} ${en}s`;
+  if (seconds < 60) return count(seconds, "second", "секунда", "секунди");
+  if (seconds < 3600) return count(Math.ceil(seconds / 60), "minute", "минута", "минути");
+  return count(Math.ceil(seconds / 3600), "hour", "час", "часа");
+}
+
 export type Meal = keyof typeof MEAL_LABEL;
 export type WeightSource = keyof typeof WEIGHT_SOURCE_LABEL;
 export type RangeDays = 28 | 90 | 365;
@@ -115,6 +126,8 @@ export interface SharedText {
   trendChangeText: (trend: readonly { day: string; weight_kg: number }[]) => string | null;
   weightSourceLabel: Record<WeightSource, string>;
   offAttribution: string;
+  /** The numbers to call, always on the coach's screen. */
+  allNumbers: string;
   mealLabel: Record<Meal, string>;
   rangeLabel: Record<RangeDays, string>;
   foodSummary: (
@@ -154,6 +167,7 @@ const en: SharedText = {
   trendChangeText,
   weightSourceLabel: WEIGHT_SOURCE_LABEL,
   offAttribution: OFF_ATTRIBUTION,
+  allNumbers: ALL_NUMBERS,
   mealLabel: MEAL_LABEL,
   rangeLabel: { 28: "4 weeks", 90: "3 months", 365: "1 year" },
   foodSummary,
@@ -308,6 +322,9 @@ const mk: SharedText = {
     withings: "Withings",
   },
   offAttribution: "Податоци за храна од Open Food Facts (ODbL).",
+  allNumbers:
+    "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). " +
+    "За разговор во секое време: 143 (Швајцарија).",
   mealLabel: { breakfast: "Појадок", lunch: "Ручек", dinner: "Вечера", snack: "Ужина" },
   rangeLabel: { 28: "4 недели", 90: "3 месеци", 365: "1 година" },
   foodSummary: (days, target) => {

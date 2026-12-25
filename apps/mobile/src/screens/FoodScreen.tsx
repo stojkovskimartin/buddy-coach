@@ -1,21 +1,11 @@
-import type { MealDay, MealEntry, NutritionTargets } from "@buddy/api-client";
-import {
-  MACROS,
-  MEAL_LABEL,
-  daysBefore,
-  foodByBarcode,
-  formatDate,
-  formatNumber,
-  mealForHour,
-  parseAmount,
-  parseGrams,
-  portion,
-  searchFoods,
-  type Food,
-} from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { MealDay, MealEntry, NutritionTargets, Photo } from "@buddy/api-client";
+import { dayMark, daysBefore, diaryDay, formatDate, mealForHour } from "@buddy/shared";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -24,33 +14,30 @@ import {
   View,
   type ScrollViewInstance,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BarcodeScanner } from "../components/BarcodeScanner";
+import { AddFood, type NewEntry, type Prefill } from "../components/AddFood";
+import { DayTotals } from "../components/DayTotals";
+import { EditEntry } from "../components/EditEntry";
+import { MEALS, type Meal } from "../components/MealChoice";
 import { PhotoRecognition } from "../components/PhotoRecognition";
-import { PhotoStrip } from "../components/PhotoStrip";
+import { PhotoButtons, PhotoStrip } from "../components/PhotoStrip";
 import type { MealAction } from "../components/TodayCards";
-import { Button, Card, ErrorBanner, Field } from "../components/ui";
-import { LocalizedError, useI18n } from "../i18n";
+import { Button, Card, ErrorBanner, InfoBanner } from "../components/ui";
+import { useI18n } from "../i18n";
+import { announce, isTyping, useAnnounced, useMoveFocus } from "../lib/a11y";
+import { useBackButton, useForeground } from "../lib/phone";
 import { useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, colors, font, space } from "../theme";
 
-type Meal = MealEntry["meal"];
-const MEALS = Object.keys(MEAL_LABEL) as Meal[];
+/** What was done: a text, or how many foods were added and to which day. */
+type Said = string | { count: number; day: string };
 
-/** A recognised food handed to "Add food": searched in Open Food Facts or typed in. */
-interface Prefill {
-  mode: "search" | "manual";
-  name: string;
-  grams: string;
-  /** Changes on every hand-over, so the same food can be handed over twice. */
-  id: number;
-}
-
-/** The food diary of one day: totals against today's targets, entries per meal, and adding food
- * from Open Food Facts (search or barcode scan) or typed in; where the server has it on, the food
- * on today's meal photos can be recognised and handed to "Add food". Loads when first shown. A new
- * `start` (a quick action on Today) goes to today and opens the camera, the search or the scanner. */
+/** The food diary of one day, today or up to a year back, like the web: what was eaten against the
+ * targets, food from a photo, entries per meal to correct or delete, and adding food. Loads when
+ * first shown. A new `start` (a quick action on Today) goes to today and opens the camera, the
+ * search or the scanner. */
 export function FoodScreen({
   active = true,
   start = null,
@@ -60,533 +47,534 @@ export function FoodScreen({
 }) {
   const { api } = useSession();
   const { t, s, num, locale } = useI18n();
-  const [picked, setPicked] = useState<string | null>(null); // null = today on the server
+  const insets = useSafeAreaInsets();
+  const [picked, setPicked] = useState(""); // "" = today in the athlete's time zone
+  const [today, setToday] = useState<string | null>(null); // the athlete's today, from the server
   const [day, setDay] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
-  const [today, setToday] = useState<string | null>(null); // the athlete's today, from the server
+  const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  /** What was done, said once and where the user is: in the diary, or in "Add food" below it. */
+  const [done, setDone] = useState<Said | null>(null);
+  const [added, setAdded] = useState<Said | null>(null);
+  const [refreshing, setRefreshing] = useState(false); // pulled down by hand
   const request = useRef(0);
-  const shown = useRef(false);
-  const scroll = useRef<ScrollViewInstance>(null);
+  const shownOnce = useRef(false);
   const status = useRecognitionStatus();
-  const [recognising, setRecognising] = useState<string | null>(null);
-  const [prefill, setPrefill] = useState<Prefill | null>(null);
-  const handOver = (mode: Prefill["mode"]) => (name: string, grams: string) => {
-    setPrefill((p) => ({ mode, name, grams, id: (p?.id ?? 0) + 1 }));
-    scroll.current?.scrollToEnd({ animated: true }); // "Add food" is the last card
+  const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
+  const mealChosen = useRef(false); // by the user, since the app came back
+  const chooseMeal = (next: Meal) => {
+    mealChosen.current = true;
+    setMeal(next);
   };
+  /** The photo whose food is shown and the day it belongs to; `run` changes each time a panel
+   * opens; `focus`: go there. */
+  const [recognising, setRecognising] = useState<{
+    photo: string;
+    day: string;
+    run: number;
+    focus: boolean;
+  } | null>(null);
+  const runs = useRef(0); // a food saved late marks no row of a panel opened later
+  /** Counts the changes of the day, so what ends late knows whether its day is still shown. */
+  const [visit, setVisit] = useState(0);
+  const visits = useRef(0);
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const [addedRows, setAddedRows] = useState<readonly number[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const formOpen = useRef<string | null>(null); // `editing` for a save that ends later
   const [pending, setPending] = useState<MealAction | null>(null);
   const started = useCallback(() => setPending(null), []);
 
-  useEffect(() => {
-    if (!start) return;
-    setPicked(null);
-    setPending(start.action);
-  }, [start]);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const title = useRef<ComponentRef<typeof Text>>(null);
+  const editButtons = useRef(new Map<string, ComponentRef<typeof Pressable>>());
+  const focusLater = useMoveFocus();
+  /** Where "Add food" is, and whether it stays in view when the diary above it grows by the food. */
+  const addFoodY = useRef(0);
+  const keepAddFood = useRef(false);
+  const goToPanel = useRef(false); // scroll to the recognition panel once it has its place
+
+  /** The app was away: the server's today may be another one than the screen says. */
+  const stale = useRef(false);
+  const [loaded] = useState(dayMark);
+  /** The app was away overnight: what is on the screen is not today's until it has loaded again. */
+  const [outdated, setOutdated] = useState(false);
+  /** The day of the food logged last, for the message that says so. */
+  const loggedOn = useRef("");
 
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the screen
-    setLoading(true);
     try {
-      // Targets are optional here: without them the diary still shows.
-      const [d, t] = await Promise.all([
-        api.getMealDay(picked ?? undefined),
+      // Targets and recent foods are optional here: without them the diary still shows.
+      const [d, t, r, now] = await Promise.all([
+        api.getMealDay(picked || undefined),
         api.getTodayTargets().catch(() => null),
+        api.recentFoods().catch(() => []),
+        picked && stale.current ? api.getMealDay().then((other) => other.day) : null,
       ]);
       if (id !== request.current) return;
+      stale.current = false;
+      loaded.set();
+      setOutdated(false);
       setDay(d);
       setTargets(t);
-      if (picked === null) setToday(d.day);
+      setRecent(r);
+      if (!picked) setToday(d.day);
+      else if (now) setToday(now);
       setError(null);
     } catch (e) {
       if (id !== request.current) return;
       setError(errorMessage(e));
       setPending(null); // a quick action must not fire later, on a day the athlete did not ask for
-    } finally {
-      if (id === request.current) setLoading(false);
     }
-  }, [api, picked]);
+  }, [api, picked, loaded]);
 
+  // After something was saved: the day shown by then, which may be another than the one saved on.
+  const latest = useRef(load);
   useEffect(() => {
-    if (!active && !shown.current) return;
-    shown.current = true;
+    latest.current = load;
+    if (!active && !shownOnce.current) return;
+    shownOnce.current = true;
     void load();
   }, [active, load]);
+  const reload = () => latest.current();
+  useForeground(() => {
+    if (!shownOnce.current) return;
+    stale.current = true;
+    mealChosen.current = false;
+    setOutdated(loaded.past());
+    void reload();
+  });
 
-  const isToday = picked === null || picked === today;
-  const canRecognise = isToday && status?.enabled === true;
-  // Page from the day asked for, not the one shown, so quick taps are not lost while loading.
-  const page = (step: number) => {
-    // Coming back to today never sends a photo again, nor repeats an earlier hand-over.
-    setRecognising(null);
+  const { current, oldest, isToday, canAdd } = diaryDay(picked, today);
+  /** The day asked for once it is loaded, never another day's food under its date. */
+  const shown = day !== null && day.day === current && (picked || !outdated) ? day : null;
+  const canRecognise = canAdd && status?.enabled === true;
+
+  /** Another day ("" = today): what was open belongs to the day left. */
+  function show(next: string) {
+    const to = next === today ? "" : next;
+    if (to === picked) return;
+    visits.current += 1;
+    setVisit(visits.current);
+    setPicked(to);
+    recognise(null);
+    edit(null);
+    nothingDone();
+    setError(null);
+    announce(to ? formatDate(to, locale, "medium") : t.food.today);
+  }
+
+  useEffect(() => {
+    if (!start) return;
+    show("");
+    setPending(start.action);
+  }, [start]); // only a new quick action counts (`show` changes every render)
+
+  // Today became another day while it was shown: what was open belongs to the day before.
+  const todayBefore = useRef(today);
+  useEffect(() => {
+    const before = todayBefore.current;
+    todayBefore.current = today;
+    if (before === null || before === today || picked) return;
+    if (recognising && recognising.day !== today) {
+      // The panel goes; a food handed over from it stays in its form, with the photo's day.
+      runs.current += 1;
+      setRecognising(null);
+    }
+    edit(null);
+    if (!mealChosen.current) setMeal(mealForHour(new Date().getHours()));
+  }, [today]); // only a new day counts
+
+  function nothingDone() {
+    setDone(null);
+    setAdded(null);
+    keepAddFood.current = false;
+  }
+
+  /** The day is named when the screen shows another one: the user has moved on, or loading the
+   * diary again past midnight has. */
+  function said(what: Said | null): string | null {
+    if (what === null || typeof what === "string") return what;
+    return what.day === current
+      ? t.food.entriesAdded(what.count)
+      : t.food.entriesAddedOn(what.count, formatDate(what.day, locale, "medium"));
+  }
+  const doneText = said(done);
+  const addedText = said(added);
+  useAnnounced(doneText);
+  useAnnounced(addedText);
+  useAnnounced(error);
+
+  function edit(entryId: string | null) {
+    formOpen.current = entryId;
+    setEditing(entryId);
+  }
+
+  function recognise(photo: { id: string; day: string } | null, focus = true) {
+    runs.current += 1;
+    goToPanel.current = photo !== null && focus;
+    setRecognising(photo === null ? null : { photo: photo.id, day: photo.day, run: runs.current, focus });
+    setAddedRows([]);
     setPrefill(null);
-    setPicked((current) => {
-      const next = daysBefore(current ?? today ?? day!.day, -step);
-      return today !== null && next >= today ? null : next;
-    });
+  }
+
+  function uploaded(photo: Photo) {
+    setPhotoVersion((v) => v + 1);
+    // On another day by now: the photo is kept, but its food must not go to that day.
+    if (visits.current === visit) recognise(photo, !isTyping());
+  }
+
+  /** An error of something that ended when its place on the screen was gone. */
+  function unseen(message: string) {
+    void reload().then(() => setError(message));
+  }
+
+  const scrollTo = (y: number) => scroll.current?.scrollTo({ y, animated: true });
+
+  const handOver = (mode: Prefill["mode"], photoDay: string) => (row: number, name: string, query: string, grams: string) => {
+    Keyboard.dismiss();
+    setPrefill((p) => ({ mode, name, query, grams, row, day: photoDay, id: (p?.id ?? 0) + 1 }));
+    scrollTo(addFoodY.current);
   };
 
   function remove(entry: MealEntry) {
     Alert.alert(t.food.confirmDelete(entry.name), undefined, [
       { text: t.cancel, style: "cancel" },
-      {
-        text: t.delete,
-        style: "destructive",
-        onPress: () =>
-          void api.deleteMeal(entry.id).then(load, (e: unknown) => setError(errorMessage(e))),
-      },
+      { text: t.delete, style: "destructive", onPress: () => void removeNow(entry) },
     ]);
   }
 
-  return (
-    <ScrollView
-      ref={scroll}
-      contentContainerStyle={styles.screen}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
-    >
-      <Text accessibilityRole="header" style={styles.title}>
-        {t.food.title}
-      </Text>
-      <ErrorBanner message={error} />
-      {day && (
-        <View style={styles.dayRow}>
-          <Button variant="secondary" label={t.food.previous} onPress={() => page(-1)} />
-          <Text style={styles.dayText}>{isToday ? t.food.today : formatDate(day.day, locale, "medium")}</Text>
-          <Button variant="secondary" label={t.food.next} disabled={isToday} onPress={() => page(1)} />
-        </View>
-      )}
-      {day && (
-        <Card>
-          <Totals day={day} targets={isToday ? targets : null} />
-          {MEALS.map((meal) => {
-            const entries = day.entries.filter((e) => e.meal === meal);
-            if (entries.length === 0) return null;
-            return (
-              <View key={meal} style={styles.meal}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {s.mealLabel[meal]}
-                </Text>
-                {entries.map((e) => (
-                  <View key={e.id} style={styles.entry}>
-                    <Text style={styles.body}>
-                      {e.name}{" "}
-                      <Text style={styles.muted}>
-                        · {num(e.grams)} {t.units.g} · {num(Math.round(e.kcal))} {t.units.kcal}
-                      </Text>
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t.food.deleteEntry(e.name)}
-                      onPress={() => remove(e)}
-                      style={styles.linkButton}
-                    >
-                      <Text style={styles.link}>{t.delete}</Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            );
-          })}
-          {day.entries.length === 0 && <Text style={styles.muted}>{t.food.nothing}</Text>}
-        </Card>
-      )}
-      {day && (
-        <Card>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {t.food.mealPhotos}
-          </Text>
-          <PhotoStrip
-            kind="meal"
-            title={t.food.mealPhotos}
-            one={t.food.oneMealPhoto}
-            range={{ from: day.day, to: day.day }}
-            canAdd={isToday}
-            action={
-              canRecognise
-                ? (photo, n) => (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t.recognition.recogniseEntry(n)}
-                      onPress={() => setRecognising(photo.id)}
-                      style={styles.linkButton}
-                    >
-                      <Text style={styles.link}>{t.recognition.recognise}</Text>
-                    </Pressable>
-                  )
-                : undefined
-            }
-            takePhoto={pending === "photo"}
-            onTakePhoto={started}
-          />
-          {recognising && canRecognise && (
-            <PhotoRecognition
-              key={recognising}
-              photoId={recognising}
-              recipient={status.provider_label}
-              onFind={handOver("search")}
-              onType={handOver("manual")}
-              onClose={() => setRecognising(null)}
-            />
-          )}
-          <Text style={styles.muted}>{t.food.photosNote}</Text>
-        </Card>
-      )}
-      {day && isToday && (
-        <AddFood
-          onAdded={load}
-          prefill={prefill}
-          start={pending === "photo" ? null : pending}
-          onStarted={started}
-        />
-      )}
-    </ScrollView>
-  );
-}
-
-function Totals({ day, targets }: { day: MealDay; targets: NutritionTargets | null }) {
-  const { locale, t, s } = useI18n();
-  const amount = (n: number) => formatNumber(n, locale);
-  const rows = [
-    { key: "kcal" as const, label: t.food.calories, unit: t.units.kcal },
-    ...MACROS.map(({ key }) => ({ key, label: s.macroLabels[key], unit: t.units.g })),
-  ];
-  return (
-    <View style={styles.totals}>
-      {rows.map((r) => {
-        const eaten = Math.round(day.totals[r.key]);
-        const target = targets?.[r.key];
-        const text = target ? t.food.ofTarget(amount(eaten), amount(target), r.unit) : `${amount(eaten)} ${r.unit}`;
-        return (
-          <View key={r.key} accessible accessibilityLabel={`${r.label}: ${text}`} style={styles.total}>
-            <View style={styles.totalRow}>
-              <Text style={styles.body}>{r.label}</Text>
-              <Text style={styles.body}>{text}</Text>
-            </View>
-            {target ? (
-              <View style={styles.bar}>
-                <View style={[styles.fill, { width: `${Math.min(100, (eaten / target) * 100)}%` }]} />
-              </View>
-            ) : null}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function AddFood({
-  onAdded,
-  prefill,
-  start,
-  onStarted,
-}: {
-  onAdded: () => Promise<void>;
-  prefill: Prefill | null;
-  start: "search" | "scan" | null;
-  onStarted: () => void;
-}) {
-  const { api } = useSession();
-  const { t, s, num } = useI18n();
-  const [meal, setMeal] = useState<Meal>(() => mealForHour(new Date().getHours()));
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Food[] | null>(null);
-  const [food, setFood] = useState<Food | null>(null);
-  const [grams, setGrams] = useState("100");
-  const [manual, setManual] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [searchFocus, setSearchFocus] = useState(0);
-
-  useEffect(() => {
-    if (!start) return;
-    onStarted();
-    setManual(false);
-    if (start === "scan") setScanning(true);
-    else setSearchFocus((n) => n + 1); // a new field with the keyboard open
-  }, [start, onStarted]);
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
+  async function removeNow(entry: MealEntry) {
+    nothingDone();
     try {
-      await action();
+      await api.deleteMeal(entry.id);
+      setDone(t.food.entryDeleted(entry.name));
+      focusLater(() => title.current); // the entry goes, and its button with it
+      await reload();
     } catch (e) {
       setError(errorMessage(e));
-    } finally {
-      setBusy(false);
     }
   }
 
-  const find = (text: string) =>
-    run(async () => {
-      setFood(null);
-      setResults(await searchFoods(text, fetch));
-    });
+  function closeEdit(entry: MealEntry) {
+    if (formOpen.current !== entry.id) return; // saved late: another entry's form is open by now
+    edit(null);
+    focusLater(() => editButtons.current.get(entry.id));
+  }
 
-  const search = () => {
-    if (!query.trim()) return;
-    void find(query);
-  };
+  function closePanel() {
+    recognise(null);
+    focusLater(() => title.current); // the panel and its buttons are gone
+  }
 
-  // A recognised food: search for its name, or open the typed-in form with name and grams.
-  const handled = useRef<number | null>(null);
-  useEffect(() => {
-    if (!prefill || handled.current === prefill.id) return;
-    handled.current = prefill.id;
-    // Grams that are no amount leave the field empty, not with the previous food's grams.
-    setGrams(parseGrams(prefill.grams) !== null ? prefill.grams : "");
-    if (prefill.mode === "manual") {
-      setManual(true);
-    } else {
-      setManual(false);
-      setQuery(prefill.name);
-      void find(prefill.name);
-    }
-  }, [prefill]); // only a new hand-over counts (`find` changes every render)
-
-  const scanned = (code: string) => {
-    setScanning(false);
-    void run(async () => {
-      // iPhones report a UPC-A code as EAN-13 with a leading 0.
-      const found =
-        (await foodByBarcode(code, fetch)) ??
-        (code.length === 13 && code.startsWith("0") ? await foodByBarcode(code.slice(1), fetch) : null);
-      if (!found) throw new LocalizedError(t.food.noBarcode);
-      setResults(null);
-      setFood(found);
-    });
-  };
-
-  const add = () => {
-    const g = parseGrams(grams);
-    if (!food || g === null) return setError(t.food.gramsError);
-    void run(async () => {
-      await api.logMeal({
-        meal,
-        name: food.name,
-        grams: g,
-        ...portion(food.per100g, g),
-        source: "open_food_facts",
-        barcode: food.barcode,
-      });
-      setFood(null);
-      setResults(null);
-      setQuery("");
-      await onAdded();
-    });
-  };
-
-  const g = parseGrams(grams);
-  const preview = food && g !== null ? portion(food.per100g, g) : null;
-
-  return (
-    <Card>
-      <Text accessibilityRole="header" style={styles.heading}>
-        {t.food.add}
-      </Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel={t.food.meal} style={styles.meals}>
-        {MEALS.map((m) => (
-          <Pressable
-            key={m}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: m === meal }}
-            onPress={() => setMeal(m)}
-            style={[styles.chip, m === meal && styles.chipOn]}
-          >
-            <Text style={[styles.chipText, m === meal && styles.chipTextOn]}>{s.mealLabel[m]}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <ErrorBanner message={error} />
-      {manual ? (
-        <ManualFood
-          key={prefill?.mode === "manual" ? prefill.id : 0}
-          initial={prefill?.mode === "manual" ? prefill : undefined}
-          meal={meal}
-          onDone={async () => {
-            setManual(false);
-            await onAdded();
-          }}
-          onCancel={() => setManual(false)}
-        />
-      ) : (
-        <>
-          <Field
-            key={searchFocus}
-            autoFocus={searchFocus > 0}
-            label={t.food.search}
-            placeholder={t.food.placeholder}
-            value={query}
-            returnKeyType="search"
-            onChangeText={setQuery}
-            onSubmitEditing={search}
-          />
-          <Button label={t.food.searchButton} busy={busy} disabled={!query.trim()} onPress={search} />
-          <Button variant="secondary" label={t.food.scan} disabled={busy} onPress={() => setScanning(true)} />
-          {results && results.length === 0 && (
-            <Text style={styles.muted}>{t.food.noMatch}</Text>
-          )}
-          {results?.map((f) => (
-            <View key={f.barcode} style={styles.entry}>
-              <Text style={styles.body}>
-                {f.name}{" "}
-                <Text style={styles.muted}>
-                  {f.brand ? `· ${f.brand} ` : ""}· {Math.round(f.per100g.kcal)} {t.food.per100g}
-                </Text>
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.food.chooseEntry(f.name)}
-                onPress={() => {
-                  setFood(f);
-                  setResults(null);
-                }}
-                style={styles.linkButton}
-              >
-                <Text style={styles.link}>{t.food.choose}</Text>
-              </Pressable>
-            </View>
-          ))}
-          {food && (
-            <View style={styles.portion}>
-              <Text style={styles.body}>
-                <Text style={styles.strong}>{food.name}</Text>
-                {food.brand ? <Text style={styles.muted}> · {food.brand}</Text> : null}
-              </Text>
-              <Field label={t.food.gramsEaten} keyboardType="decimal-pad" value={grams} onChangeText={setGrams} />
-              {preview && (
-                <Text style={styles.muted}>
-                  {t.food.preview(
-                    Math.round(preview.kcal),
-                    num(preview.protein_g),
-                    num(preview.carbs_g),
-                    num(preview.fat_g),
-                  )}
-                </Text>
-              )}
-              <Button
-                label={t.food.addTo(s.mealLabel[meal])}
-                busy={busy}
-                disabled={!preview}
-                onPress={add}
-              />
-            </View>
-          )}
-          <Button variant="secondary" label={t.food.typeInstead} onPress={() => setManual(true)} />
-          <Text style={styles.muted}>{s.offAttribution}</Text>
-          <BarcodeScanner visible={scanning} onScanned={scanned} onClose={() => setScanning(false)} />
-        </>
-      )}
-    </Card>
-  );
-}
-
-function ManualFood({
-  initial,
-  meal,
-  onDone,
-  onCancel,
-}: {
-  /** A recognised food's name and grams. */
-  initial?: { name: string; grams: string } | undefined;
-  meal: Meal;
-  onDone: () => Promise<void>;
-  onCancel: () => void;
-}) {
-  const { api } = useSession();
-  const { t, s } = useI18n();
-  const [fields, setFields] = useState({
-    name: initial?.name ?? "",
-    grams: initial?.grams ?? "",
-    kcal: "",
-    protein_g: "",
-    carbs_g: "",
-    fat_g: "",
+  useBackButton(active && (editing !== null || recognising !== null), () => {
+    const entry = shown?.entries.find((e) => e.id === editing);
+    if (entry) closeEdit(entry);
+    else closePanel();
   });
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  async function submit() {
-    const grams = parseGrams(fields.grams);
-    const values = {
-      kcal: parseAmount(fields.kcal),
-      protein_g: parseAmount(fields.protein_g || "0"),
-      carbs_g: parseAmount(fields.carbs_g || "0"),
-      fat_g: parseAmount(fields.fat_g || "0"),
-    };
-    if (!fields.name.trim() || grams === null || Object.values(values).some((v) => v === null)) {
-      return setError(t.food.manualError);
-    }
-    setBusy(true);
-    setError(null);
+  /** Logs a food on the day shown, also today: the server's day may be the next one by now, on a
+   * screen left open over midnight. When the app was away and the diary has not loaded since, the
+   * server is asked which day it is (no answer, nothing added). A food of a photo goes to the
+   * photo's day. After a failure the diary is loaded again, because the server
+   * may have stored the food before the connection was lost; the caller shows the error, or the
+   * screen does when the athlete has gone to another day. */
+  async function log(entry: NewEntry, photoDay?: string) {
+    nothingDone();
     try {
-      await api.logMeal({ meal, name: fields.name.trim(), grams, ...(values as Record<keyof typeof values, number>) });
-      await onDone();
+      const day = photoDay ?? (!picked && stale.current ? (await api.getMealDay()).day : current);
+      const logged = await api.logMeal({ ...entry, day });
+      loggedOn.current = day;
+      return logged;
     } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
+      const reloaded = reload();
+      if (visits.current !== visit) void reloaded.then(() => setError(errorMessage(e)));
+      throw e;
     }
   }
 
-  const field = (key: keyof typeof fields, label: string) => (
-    <Field
-      label={label}
-      keyboardType={key === "name" ? "default" : "decimal-pad"}
-      maxLength={key === "name" ? 120 : 8}
-      value={fields[key]}
-      onChangeText={(text) => setFields({ ...fields, [key]: text })}
-    />
-  );
-
   return (
-    <View style={styles.portion}>
-      <ErrorBanner message={error} />
-      {field("name", t.food.foodName)}
-      {field("grams", t.food.gramsEaten)}
-      <Text style={styles.muted}>{t.food.forPortion}</Text>
-      {field("kcal", t.food.kcalField)}
-      {field("protein_g", t.food.proteinField)}
-      {field("carbs_g", t.food.carbsField)}
-      {field("fat_g", t.food.fatField)}
-      <Button label={t.food.addTo(s.mealLabel[meal])} busy={busy} onPress={() => void submit()} />
-      <Button variant="secondary" label={t.food.back} onPress={onCancel} />
-    </View>
+    // iPhones move the field typed in above the keyboard themselves; Android needs the room.
+    <KeyboardAvoidingView
+      enabled={Platform.OS === "android"}
+      behavior="padding"
+      keyboardVerticalOffset={insets.top}
+      style={styles.fill}
+    >
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.screen}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => (keepAddFood.current = false)}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load().finally(() => setRefreshing(false));
+            }}
+          />
+        }
+      >
+        <Text ref={title} accessibilityRole="header" style={styles.title}>
+          {t.food.title}
+        </Text>
+        <View style={styles.dayRow}>
+          <Button
+            variant="secondary"
+            label="‹"
+            accessibilityLabel={t.food.previous}
+            disabled={!current || current === oldest}
+            onPress={() => show(daysBefore(current, 1))}
+          />
+          <View style={styles.day}>
+            {current !== "" && (
+              <Text accessibilityLiveRegion="polite" style={styles.dayText}>
+                {isToday ? (outdated ? t.food.today : `${t.food.today} · `) : ""}
+                {isToday && outdated ? "" : formatDate(current, locale, "medium")}
+              </Text>
+            )}
+            {!isToday && (
+              <Pressable accessibilityRole="button" onPress={() => show("")} style={styles.linkButton}>
+                <Text style={styles.link}>{t.food.today}</Text>
+              </Pressable>
+            )}
+          </View>
+          <Button
+            variant="secondary"
+            label="›"
+            accessibilityLabel={t.food.next}
+            disabled={isToday}
+            onPress={() => show(daysBefore(current, -1))}
+          />
+        </View>
+        <ErrorBanner message={error} />
+        {error && !shown && <Button variant="secondary" label={t.tryAgain} onPress={() => void load()} />}
+        {!error && !shown && (
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            {t.loading}
+          </Text>
+        )}
+        {shown && (
+          <Card>
+            <DayTotals eaten={shown.totals} targets={targets} />
+            {!isToday && targets && <Text style={styles.muted}>{t.food.todaysTargets}</Text>}
+            {isToday && canRecognise && (
+              <View style={styles.photoStart}>
+                <Text accessibilityRole="header" style={styles.label}>
+                  {t.recognition.start}
+                </Text>
+                <Text style={styles.muted}>{t.recognition.startHint}</Text>
+                <PhotoButtons kind="meal" purpose={t.recognition.start} onUploaded={uploaded} onUnseen={unseen} />
+              </View>
+            )}
+          </Card>
+        )}
+        {(shown || outdated) && recognising && canRecognise && (
+          <View
+            onLayout={(e) => {
+              if (goToPanel.current) scrollTo(e.nativeEvent.layout.y);
+              goToPanel.current = false;
+            }}
+          >
+            <PhotoRecognition
+              key={recognising.run}
+              photoId={recognising.photo}
+              takeFocus={recognising.focus}
+              recipient={status.provider_label}
+              meal={meal}
+              onMeal={chooseMeal}
+              addedRows={addedRows}
+              onAdd={async (row, entry) => {
+                await log(entry, recognising.day);
+                setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
+              }}
+              onAdded={async (count, unseen) => {
+                if (count > 0) setDone({ count, day: loggedOn.current });
+                await reload();
+                if (unseen) setError(unseen);
+              }}
+              onFind={handOver("search", recognising.day)}
+              onType={handOver("manual", recognising.day)}
+              onClose={closePanel}
+            />
+          </View>
+        )}
+        <InfoBanner message={doneText} />
+        {shown && (
+          <Card>
+            {MEALS.map((slot) => {
+              const entries = shown.entries.filter((e) => e.meal === slot);
+              if (entries.length === 0) return null;
+              return (
+                <View key={slot} style={styles.meal}>
+                  <Text accessibilityRole="header" style={styles.heading}>
+                    {s.mealLabel[slot]}
+                  </Text>
+                  {entries.map((e) =>
+                    editing === e.id ? (
+                      <EditEntry
+                        key={e.id}
+                        entry={e}
+                        onSaved={async () => {
+                          await reload();
+                          closeEdit(e);
+                          setDone(t.food.entrySaved);
+                        }}
+                        onCancel={() => closeEdit(e)}
+                      />
+                    ) : (
+                      <View key={e.id} style={styles.entry}>
+                        <Text style={styles.entryText}>
+                          {e.name}{" "}
+                          <Text style={styles.muted}>
+                            · {num(e.grams)} {t.units.g} · {num(Math.round(e.kcal))} {t.units.kcal}
+                          </Text>
+                        </Text>
+                        <View style={styles.entryActions}>
+                          <Pressable
+                            ref={(button) => {
+                              if (button) editButtons.current.set(e.id, button);
+                              else editButtons.current.delete(e.id);
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={t.food.editEntry(e.name)}
+                            onPress={() => {
+                              nothingDone();
+                              edit(e.id);
+                            }}
+                            style={styles.linkButton}
+                          >
+                            <Text style={styles.link}>{t.food.edit}</Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t.food.deleteEntry(e.name)}
+                            onPress={() => remove(e)}
+                            style={styles.linkButton}
+                          >
+                            <Text style={styles.link}>{t.delete}</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ),
+                  )}
+                </View>
+              );
+            })}
+            {shown.entries.length === 0 && <Text style={styles.muted}>{t.food.nothing}</Text>}
+          </Card>
+        )}
+        {shown && (
+          <Card>
+            <Text accessibilityRole="header" style={styles.heading}>
+              {t.food.mealPhotos}
+            </Text>
+            <PhotoStrip
+              key={shown.day} // a photo uploaded late never lists its day under another one
+              kind="meal"
+              title={t.food.mealPhotos}
+              one={t.food.oneMealPhoto}
+              range={{ from: shown.day, to: shown.day }}
+              canAdd={isToday}
+              reloadKey={photoVersion}
+              action={
+                canRecognise
+                  ? (photo, n) => (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t.recognition.recogniseEntry(n)}
+                        onPress={() => {
+                          // Its panel is open already: keep it as it is.
+                          if (photo.id !== recognising?.photo) recognise({ id: photo.id, day: shown.day });
+                        }}
+                        style={styles.linkButton}
+                      >
+                        <Text style={styles.link}>{t.recognition.recognise}</Text>
+                      </Pressable>
+                    )
+                  : undefined
+              }
+              takePhoto={pending === "photo"}
+              onTakePhoto={started}
+              onUnseen={unseen}
+            />
+            <Text style={styles.muted}>{t.food.photosNote}</Text>
+          </Card>
+        )}
+        {current !== "" && canAdd && (
+          <View
+            onLayout={(e) => {
+              const { y } = e.nativeEvent.layout;
+              if (y === addFoodY.current) return;
+              addFoodY.current = y;
+              if (keepAddFood.current) scrollTo(y);
+              keepAddFood.current = false;
+            }}
+          >
+            <AddFood
+              key={picked}
+              day={current}
+              title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
+              meal={meal}
+              onMeal={chooseMeal}
+              recent={recent}
+              log={log}
+              added={addedText}
+              onAdded={() => {
+                if (visits.current !== visit) {
+                  setDone({ count: 1, day: loggedOn.current });
+                } else {
+                  setAdded({ count: 1, day: loggedOn.current });
+                  if (!isTyping()) {
+                    keepAddFood.current = true; // also once the diary above shows the new entry
+                    scrollTo(addFoodY.current);
+                  }
+                }
+                return reload();
+              }}
+              prefill={prefill}
+              // Of the panel it was handed over from, not of one opened later.
+              onPrefillAdded={(row) =>
+                setAddedRows((rows) => (runs.current === recognising?.run ? [...rows, row] : rows))
+              }
+              start={pending === "photo" ? null : pending}
+              onStarted={started}
+            />
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
-  body: { fontSize: font.body, color: colors.text, flexShrink: 1 },
-  strong: { fontWeight: "700" },
+  label: { fontSize: font.body, fontWeight: "600", color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-  dayRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  dayText: { fontSize: font.body, fontWeight: "600", color: colors.text },
-  totals: { gap: space.sm },
-  total: { gap: space.xs },
-  totalRow: { flexDirection: "row", justifyContent: "space-between" },
-  bar: { height: 6, borderRadius: radius.pill, backgroundColor: colors.border, overflow: "hidden" },
-  fill: { height: 6, backgroundColor: colors.primary },
-  meal: { gap: space.xs },
-  entry: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  linkButton: { minHeight: TOUCH_TARGET, justifyContent: "center" },
-  link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
-  meals: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  chip: {
-    minHeight: TOUCH_TARGET,
-    paddingHorizontal: space.md,
+  dayRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  day: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    columnGap: space.md,
   },
-  chipOn: { backgroundColor: colors.primary },
-  chipText: { color: colors.primary, fontSize: font.body },
-  chipTextOn: { color: colors.primaryText, fontWeight: "600" },
-  portion: { gap: space.md },
+  dayText: { fontSize: font.body, fontWeight: "600", color: colors.text },
+  photoStart: { gap: space.sm },
+  meal: { gap: space.xs },
+  entry: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm },
+  // On narrow screens the actions go below the name instead of squeezing it.
+  entryText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, fontSize: font.body, color: colors.text },
+  entryActions: { flexDirection: "row", gap: space.md, marginLeft: "auto" },
+  linkButton: { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, justifyContent: "center" },
+  link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
 });

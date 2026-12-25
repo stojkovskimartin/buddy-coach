@@ -92,6 +92,17 @@ pnpm e2e --headed        # watch the browser
 
 PowerShell: `$env:E2E_DATABASE_URL = "..."; pnpm e2e`. bash / zsh: `E2E_DATABASE_URL=... pnpm e2e`.
 
+## Phone app
+
+`apps/mobile/__tests__` renders the whole app with a fake API (`test/fakeApi.ts`). Late answers are
+promises the test settles itself, so nothing depends on timing. Rules shared with the web
+(`diary.ts`, `conversation.ts`, `workouts.ts` in `@buddy/shared`) are tested there once.
+
+Tests do not draw anything. Check on a real iPhone and Android phone: the keyboard never covers the
+field being typed in (Food, Training, Coach), VoiceOver and TalkBack say what was saved and go on from
+there, "Load earlier messages" keeps the place, the numbers to call stay in view
+with the keyboard open, and the largest text size in Macedonian.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
