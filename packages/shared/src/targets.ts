@@ -17,9 +17,31 @@ export const MACROS = [
 
 export const NO_TARGETS_TEXT = "Complete your profile to see today's calorie and macro targets.";
 
+/** An ordinary day outside training, as the profile stores it, in the order the apps show it. */
+export const DAILY_MOVEMENTS = ["mostly_sitting", "partly_on_feet", "mostly_on_feet", "physical_work"] as const;
+
+export type DailyMovement = (typeof DAILY_MOVEMENTS)[number];
+
+/** The choices and the examples under them. */
+export const DAILY_MOVEMENT_TEXT: Record<DailyMovement, { label: string; example: string }> = {
+  mostly_sitting: { label: "Mostly sitting", example: "For example at a desk, studying or driving" },
+  partly_on_feet: {
+    label: "On your feet part of the day",
+    example: "Sitting, with walking and standing in between, for example in a laboratory",
+  },
+  mostly_on_feet: {
+    label: "On your feet most of the day",
+    example: "For example in a shop, a restaurant or a workshop",
+  },
+  physical_work: { label: "Physical work", example: "For example on a building site, on a farm or in a forest" },
+};
+
 type ReasonText = (kcal: string, minutes: string) => string;
 
-/** The text of each reason code of the API (ADR-0023) from its calories and minutes, formatted. */
+const movementReason = (choice: DailyMovement) =>
+  `Includes your ordinary day outside training: ${DAILY_MOVEMENT_TEXT[choice].label.toLowerCase()}.`;
+
+/** The text of each reason code of the API (ADR-0023, ADR-0027) from its calories and minutes, formatted. */
 export const TARGET_REASON_TEXT = {
   training_planned: (kcal: string, minutes: string) =>
     `No training logged today yet: the target includes about ${kcal} kcal for it, estimated from your available ` +
@@ -34,6 +56,12 @@ export const TARGET_REASON_TEXT = {
     `${minutes} min of training logged today. That is less energy than the planned estimate, so the target keeps ` +
     `the estimate of about ${kcal} kcal for training.`,
   walking_included: () => "Walks are part of your daily movement, which the target already includes.",
+  movement_assumed: () =>
+    "Assumes little movement outside training, because your profile does not say yet what an ordinary day looks like.",
+  movement_mostly_sitting: () => movementReason("mostly_sitting"),
+  movement_partly_on_feet: () => movementReason("partly_on_feet"),
+  movement_mostly_on_feet: () => movementReason("mostly_on_feet"),
+  movement_physical_work: () => movementReason("physical_work"),
   same_workout: () => "Two entries look like the same workout, so it is counted once.",
   workout_kcal_capped: () => "The calories reported for a workout are implausibly high, so they are limited.",
   maintenance_capped: () => "The calories burned today are limited to the highest plausible value for a day.",
