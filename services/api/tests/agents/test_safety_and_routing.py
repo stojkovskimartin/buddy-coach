@@ -127,6 +127,102 @@ def test_routing_word_boundaries(message: str, agent: AgentName) -> None:
     assert router.route(message) is agent
 
 
+@pytest.mark.parametrize(
+    ("agent", "messages"),
+    [
+        (
+            AgentName.TRAINING,
+            [
+                "Can I train today?",
+                "Can I train hard today?",
+                "Should I train today?",
+                "Can I work out today?",
+                "How ready am I today?",
+                "Am I ready for a hard session?",
+                "Kann ich heute trainieren?",
+                "Kann ich heute hart trainieren?",
+                "Soll ich heute trainieren?",
+                "Wie fit bin ich heute?",
+                "Bin ich heute bereit?",
+                "Дали да тренирам денес?",
+                "Можам ли силно да тренирам денес?",
+                "Колку сум подготвен денес?",
+                "Дали сум спремна денес?",
+                "Dali da treniram denes?",
+                "Mozam li silno da treniram denes?",
+                "Kolku sum podgotvena denes?",
+            ],
+        ),
+        (
+            AgentName.NUTRITION,
+            [
+                "What should I eat before I train?",
+                "How much protein do I need?",
+                "Was soll ich vor dem Training essen?",
+                "Што да јадам пред да тренирам?",
+                "Kolku proteini mi trebaat?",
+                "Što da jadam posle trening?",
+            ],
+        ),
+        (
+            AgentName.RECOVERY,
+            [
+                "I slept badly, should I train?",
+                "I'm tired, can I train today?",
+                "Ich habe schlecht geschlafen, soll ich trainieren?",
+                "Спиев лошо, дали да тренирам?",
+                "Spiev loso, dali da treniram?",
+                "Umorna sum denes",
+            ],
+        ),
+        (
+            AgentName.PROGRESS,
+            [
+                "How is my weight this month?",
+                "Wie ist mein Fortschritt?",
+                "Како напредувам?",
+                "Kako napreduvam?",
+            ],
+        ),
+        (
+            AgentName.MOTIVATION,
+            [
+                "I feel lazy today",
+                "Ich habe keine Lust",
+                "Немам мотивација",
+                "Nemam motivacija",
+            ],
+        ),
+        (
+            AgentName.HEAD_COACH,
+            [
+                "I'm glad you are here",
+                "Is the train late?",
+                "I go to work by train",
+                "Are you ready to help me?",
+                "Wann ist das Spiel?",
+                "Danke dir!",
+                "Како си?",
+                "Kako si?",
+            ],
+        ),
+    ],
+)
+def test_ordinary_questions_reach_their_specialist(agent: AgentName, messages: list[str]) -> None:
+    assert {m: router.route(m) for m in messages} == dict.fromkeys(messages, agent)
+
+
+def test_the_words_for_readiness_change_nothing_about_a_red_flag_in_force() -> None:
+    for message in ("Can I train today?", "Bin ich heute fit?", "Kolku proteini mi trebaat?"):
+        assert router.topics(message) == {AgentName.HEAD_COACH}  # no clear topic: held back
+    assert router.topics("I slept badly, should I train?") == {AgentName.RECOVERY}
+    assert router.topics("food and sleep") == {
+        AgentName.NUTRITION,
+        AgentName.RECOVERY,
+        AgentName.HEAD_COACH,
+    }
+
+
 def test_german_escalation_message() -> None:
     verdict = guard.check_input("Ich habe Brustschmerzen", language="de")
     assert verdict.message is not None
