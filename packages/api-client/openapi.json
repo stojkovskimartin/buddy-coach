@@ -131,6 +131,25 @@
         "title": "AuthorizeOut",
         "type": "object"
       },
+      "AutoSync": {
+        "description": "How an account syncs by itself on this server: about every ``every_hours``, while the\nathlete used the app in the last ``active_days``.",
+        "properties": {
+          "active_days": {
+            "title": "Active Days",
+            "type": "integer"
+          },
+          "every_hours": {
+            "title": "Every Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "every_hours",
+          "active_days"
+        ],
+        "title": "AutoSync",
+        "type": "object"
+      },
       "BackupEmailIn": {
         "description": "Add or replace the backup address: the password, and a code from the app or a recovery\ncode while two-step login is on.",
         "properties": {
@@ -2145,6 +2164,53 @@
         "title": "LoginTokensOut",
         "type": "object"
       },
+      "MealCopyIn": {
+        "description": "Foods of one meal in the diary to add to the same meal of another day.",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to: today (the default) or up to 365 days back in the profile's time zone",
+            "title": "Day"
+          },
+          "entries": {
+            "description": "The entries to copy, as the user saw them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Entries",
+            "type": "array"
+          },
+          "id": {
+            "description": "An id the client makes for this request. Sent again under the same id, nothing is added twice: the answer is what was stored the first time",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "only_if_empty": {
+            "default": false,
+            "description": "Refuse when that meal already has food on `day`",
+            "title": "Only If Empty",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "entries"
+        ],
+        "title": "MealCopyIn",
+        "type": "object"
+      },
       "MealDayOut": {
         "description": "One day of the diary: entries in the order eaten and their totals.",
         "properties": {
@@ -2319,6 +2385,19 @@
             "minimum": 0.1,
             "title": "Grams",
             "type": "number"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An id the client makes for this request. Sent again under the same id, the food is not added twice: the answer is the entry stored the first time",
+            "title": "Id"
           },
           "kcal": {
             "minimum": 0.0,
@@ -3032,8 +3111,18 @@
         "type": "string"
       },
       "ProviderOut": {
-        "description": "An account type: offered on this server (set up by the operator), its status, what it can\nbring in (``kinds``) and what the athlete imports (``imports``; all kinds when not\nconnected). ``connected`` is true when the connection is usable (status connected or error);\n``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:\nchosen kinds the current sign-in does not cover, so the athlete must connect again.",
+        "description": "An account type: offered on this server (set up by the operator), its status, what it can\nbring in (``kinds``) and what the athlete imports (``imports``; all kinds when not\nconnected). ``connected`` is true when the connection is usable (status connected or error);\n``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:\nchosen kinds the current sign-in does not cover, so the athlete must connect again.\n``auto_sync``: null when this provider syncs only on request.",
         "properties": {
+          "auto_sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoSync"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "available": {
             "title": "Available",
             "type": "boolean"
@@ -3794,7 +3883,8 @@
         "description": "What started a sync.",
         "enum": [
           "connect",
-          "manual"
+          "manual",
+          "auto"
         ],
         "title": "SyncTrigger",
         "type": "string"
@@ -7354,6 +7444,63 @@
         ]
       }
     },
+    "/api/v1/meals/copies": {
+      "post": {
+        "description": "Add foods of a meal to the same meal of another day, all or none, with the values stored\nfor them. Answers the new entries.",
+        "operationId": "copy_meal_api_v1_meals_copies_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealCopyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MealEntryOut"
+                  },
+                  "title": "Response Copy Meal Api V1 Meals Copies Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "Not yours or gone"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Copy Meal",
+        "tags": [
+          "meals"
+        ]
+      }
+    },
     "/api/v1/meals/daily": {
       "get": {
         "description": "Calories and macros per day with entries (default: the last 28 days). Max 366 days.",
@@ -7435,6 +7582,54 @@
       }
     },
     "/api/v1/meals/entries": {
+      "delete": {
+        "description": "Delete several diary entries together (undo a copied meal). Those already gone, or not\nyours, are passed over, so it can be sent again.",
+        "operationId": "delete_meals_api_v1_meals_entries_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Id",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Meals",
+        "tags": [
+          "meals"
+        ]
+      },
       "get": {
         "description": "One day of the diary (default: today in the athlete's time zone) with its totals.",
         "operationId": "meal_day_api_v1_meals_entries_get",

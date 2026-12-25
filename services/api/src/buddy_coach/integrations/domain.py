@@ -26,6 +26,16 @@ RUN_RETENTION = timedelta(days=90)
 MAX_RUNS = 50
 """Sync history kept per connection: the newest 50 runs, none older than 90 days."""
 
+AUTO_SLACK = timedelta(minutes=15)
+"""An automatic sync may come this much early, so the hourly timer's random delay does not push an
+account to the next hour."""
+AUTO_RETRY = timedelta(hours=1)
+AUTO_RETRY_MAX = timedelta(hours=24)
+"""After a failed sync the next automatic one waits 1 hour, doubled per further failure, up to a
+day."""
+AUTO_CALL_LIMIT = timedelta(minutes=2)
+"""Longest one step at the provider (tokens, records, sleep) may take in an automatic sync."""
+
 WITHINGS_WEIGHT = 1
 WITHINGS_AMBIGUOUS = 1
 """``attrib`` of a weigh-in the scale could not assign to one person (a guest on the scale)."""
@@ -54,6 +64,14 @@ PROVIDER_KINDS: dict[Provider, tuple[DataKind, ...]] = {
     Provider.POLAR: (DataKind.WORKOUTS, DataKind.RECOVERY),
 }
 
+AUTO_ACTIVE_DAYS: dict[Provider, int] = {
+    Provider.WITHINGS: 3,
+    Provider.WHOOP: 14,
+    Provider.POLAR: 14,
+}
+"""Accounts sync by themselves only for athletes who used the app in the last days: nobody else
+needs the data. Withings allows calls only for a purpose, so its limit is short (ADR-0029)."""
+
 OPT_IN_KINDS = frozenset({DataKind.RECOVERY})
 """Off until the athlete chooses them; every other kind is on until switched off."""
 
@@ -74,6 +92,7 @@ class SyncTrigger(StrEnum):
 
     CONNECT = "connect"
     MANUAL = "manual"
+    AUTO = "auto"
 
 
 class SyncOutcome(StrEnum):
@@ -95,6 +114,32 @@ def connection_status(
     if last_outcome is SyncOutcome.FAILED:
         return ConnectionStatus.ERROR
     return ConnectionStatus.CONNECTED
+
+
+def in_use(provider: Provider, last_seen: datetime | None, now: datetime) -> bool:
+    """Whether the athlete used the app recently enough for this provider's automatic sync. A
+    time in the future (the session lifetime was shortened) says nothing, so it does not count."""
+    if last_seen is None:
+        return False
+    return timedelta(0) <= now - last_seen <= timedelta(days=AUTO_ACTIVE_DAYS[provider])
+
+
+def auto_sync_due(
+    runs: Sequence[tuple[datetime, SyncOutcome, str | None]], interval: timedelta, now: datetime
+) -> bool:
+    """Whether the next automatic sync is due, from the connection's runs (start, outcome,
+    error code), newest first: one ``interval`` after the last run, or after failures 1 h, 2 h,
+    4 h ... up to a day. When only the sleep failed, the rest came in, so that is no failure here.
+    A sync that was cut off left no run, so it is due again at once."""
+    if not runs:
+        return True
+    failures = 0
+    for _, outcome, error_code in runs:
+        if outcome is not SyncOutcome.FAILED or error_code == RecoveryFailedError.code:
+            break
+        failures += 1
+    wait = min(AUTO_RETRY * 2 ** min(failures - 1, 10), AUTO_RETRY_MAX) if failures else interval
+    return now - runs[0][0] >= wait - AUTO_SLACK
 
 
 def rereads_on_resume(before: list[DataKind], after: Sequence[DataKind]) -> bool:
@@ -126,6 +171,10 @@ class ProviderError(DomainError):
     status_code = 502
     code = "provider_error"
     title = "The connected service did not answer as expected"
+
+
+class ProviderBusyError(ProviderError):
+    """The provider asked for fewer requests: the automatic sync leaves it alone for this run."""
 
 
 class RecoveryNotAllowedError(ProviderError):

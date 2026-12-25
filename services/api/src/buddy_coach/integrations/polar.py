@@ -25,6 +25,7 @@ from buddy_coach.integrations.clients import Pulled, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
     FUTURE_TOLERANCE,
     RECOVERY_WINDOW,
+    ProviderBusyError,
     ProviderError,
     ReconnectRequiredError,
     RecoveryNotAllowedError,
@@ -141,6 +142,7 @@ class PolarClient:
         """Exercises uploaded in the last 30 days after the newest upload already seen (``cursor``:
         Polar's upload time in milliseconds), so a sync never counts the same exercises again."""
         response = await self._call("GET", "/exercises", access_token)
+        _refuse_busy(response)
         if response.status_code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
             raise ReconnectRequiredError("Polar no longer accepts this connection.")
         if response.status_code == httpx.codes.NO_CONTENT:
@@ -223,7 +225,13 @@ class PolarClient:
         )
 
 
+def _refuse_busy(response: httpx.Response) -> None:
+    if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
+        raise ProviderBusyError("Polar could not answer right now. Try again later.")
+
+
 def _json(response: httpx.Response) -> dict[str, Any]:
+    _refuse_busy(response)
     if response.status_code != httpx.codes.OK:
         raise ProviderError("Polar could not answer right now. Try again later.")
     try:

@@ -48,7 +48,7 @@ export type ConnectionStatus = "not_connected" | "connected" | "error" | "needs_
 export type UnavailableSource = "garmin" | "strava" | "oura";
 /** One sync of an account: counts and an error code only. */
 export interface SyncRunSummary {
-  trigger: "connect" | "manual";
+  trigger: "connect" | "manual" | "auto";
   outcome: "ok" | "failed" | "reauth";
   created: number;
   updated: number;
@@ -110,9 +110,27 @@ const ERROR_TEXT: Record<string, string> = {
   consent_required: "the health-data consent is missing",
 };
 
+/** How an account syncs by itself on this server (the API's `AutoSync`). */
+export interface AutoSync {
+  every_hours: number;
+  active_days: number;
+}
+
+/** That an account syncs by itself, how often and for whom. */
+export function autoSyncText({ every_hours: hours, active_days: days }: AutoSync): string {
+  const often = hours === 1 ? "about every hour" : `about every ${hours} hours`;
+  return `Syncs by itself ${often} if you used Buddy Coach in the last ${days} days.`;
+}
+
+const TRIGGER_TEXT: Record<SyncRunSummary["trigger"], string> = {
+  connect: "On connecting",
+  manual: "Sync now",
+  auto: "Automatic",
+};
+
 /** "Sync now · 3 new, 1 updated, 2 skipped" or why it failed, for the sync history. */
 export function runText(run: SyncRunSummary): string {
-  const how = run.trigger === "connect" ? "On connecting" : "Sync now";
+  const how = TRIGGER_TEXT[run.trigger];
   if (run.outcome === "reauth") return `${how} · refused: sign in again`;
   if (run.outcome === "failed")
     return `${how} · failed: ${ERROR_TEXT[run.error_code ?? ""] ?? "an error on our side"}`;

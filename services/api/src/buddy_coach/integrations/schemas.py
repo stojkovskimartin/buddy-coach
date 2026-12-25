@@ -15,12 +15,21 @@ from buddy_coach.integrations.domain import (
 )
 
 
+class AutoSync(BaseModel):
+    """How an account syncs by itself on this server: about every ``every_hours``, while the
+    athlete used the app in the last ``active_days``."""
+
+    every_hours: int
+    active_days: int
+
+
 class ProviderOut(BaseModel):
     """An account type: offered on this server (set up by the operator), its status, what it can
     bring in (``kinds``) and what the athlete imports (``imports``; all kinds when not
     connected). ``connected`` is true when the connection is usable (status connected or error);
     ``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:
-    chosen kinds the current sign-in does not cover, so the athlete must connect again."""
+    chosen kinds the current sign-in does not cover, so the athlete must connect again.
+    ``auto_sync``: null when this provider syncs only on request."""
 
     provider: Provider
     available: bool
@@ -31,6 +40,7 @@ class ProviderOut(BaseModel):
     kinds: list[DataKind]
     imports: list[DataKind]
     needs_permission: list[DataKind] = Field(default_factory=list)
+    auto_sync: AutoSync | None = None
 
 
 class ImportsIn(BaseModel):

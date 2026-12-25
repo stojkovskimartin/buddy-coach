@@ -337,7 +337,7 @@ chmod 600 .env.backup
 nano .env.backup   # bucket name, keyID, key, and the PUBLIC key age1...
 sudo cp systemd/buddy-* /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer
+sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer buddy-sync.timer
 sudo systemctl start buddy-backup.service      # a first backup now
 journalctl -u buddy-backup.service --since today
 ```
@@ -346,6 +346,10 @@ The last line should say `Backup uploaded: buddy-....tar.age`, and the file appe
 bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
 backup at 03:15, server time UTC). The clean-up removes meal photos, messages to the coach and device sleep values past their retention period
 and photo folders and rows of deleted accounts.
+
+`buddy-sync.timer` starts the sync of connected accounts every hour; it does nothing until you turn
+the automatic sync on (step 12). `journalctl -u buddy-sync.service` shows how many accounts were
+synced, never whose.
 
 ## 11. Restore drill (on your laptop)
 
@@ -433,6 +437,20 @@ configured key, the deploy ends with "PROBLEM" after the new version has started
 and the new API does not start without it). Once a deploy prints `encrypt-photos: 0 encrypted`,
 add `BUDDY_MEDIA_READ_PLAINTEXT=false` to `.env` and deploy again: from then on a plain photo file
 on the server is refused instead of shown.
+
+**Turning on the automatic sync of connected accounts (WHOOP, Polar):** it is off until you do this
+once, after a `deploy.sh`. First the timer:
+
+```bash
+sudo cp ~/buddy-coach/infra/production/systemd/buddy-sync.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now buddy-sync.timer
+```
+
+Then set `BUDDY_AUTO_SYNC_HOURS=6` in `infra/production/.env` and apply it with
+`docker compose -f ~/buddy-coach/infra/production/compose.prod.yml up -d`. Each account then syncs about
+every 6 hours and the app says so, so never set it without the timer; `0` turns it off again.
+`BUDDY_AUTO_SYNC_PROVIDERS` names the providers (default `whoop,polar`); add `withings` only once
+Withings has answered the question in step 14.
 
 Every change to `main` has passed the CI job "Deploy setup (scripts, Caddy, images)": `shellcheck`
 on the scripts in `infra/production/scripts`, `caddy validate` on the Caddyfile with the Caddy
@@ -559,7 +577,7 @@ c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
 $c ps                         # what runs, and whether it is healthy
 $c logs --tail 100 api        # the API (also: caddy, db)
 journalctl -t buddy-coach-prod-api-1 --since "1 hour ago"
-journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days ago"
+journalctl -u buddy-backup.service -u buddy-maintenance.service -u buddy-sync.service --since "2 days ago"
 ```
 
 ## 14. What is not included
@@ -582,6 +600,9 @@ journalctl -u buddy-backup.service -u buddy-maintenance.service --since "2 days 
   - **Withings, AI:** its data may not be given to an AI model without its agreement (11.2). The coach
     gets no Withings weight and no sleep; ask whether calorie and protein targets calculated from such a
     weight may go to it (ADR-0026).
+  - **Withings, automatic sync:** calls are allowed only for an action of the user or an identified
+    functional need (13.2). Ask: is a sync every 6 hours for athletes seen in the last 3 days a functional
+    need? Until then Withings syncs only on request (step 12, ADR-0029).
   - **WHOOP, copies:** no permanent copies of its data (4.2). Sleep and heart values are deleted after 30
     days, but workouts and the values in saved check-ins stay. Ask whether that is allowed for data the
     member chose to keep.

@@ -103,10 +103,82 @@ test("switches the day: food goes on the day shown and today comes back", async 
   await diary.getByRole("button", { name: "Delete Rice" }).click();
   await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible();
 
-  await diary.getByRole("button", { name: "Today" }).click();
+  await diary.getByRole("button", { name: "Today", exact: true }).click();
   await expect(dayInput).toHaveValue(today);
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
   await expect(add).toBeVisible();
+});
+
+test("logs yesterday's meal again with one tap, once also after a lost answer, and undoes it", async ({ page }) => {
+  await newAthlete(page, "food-copy");
+  await page.goto("/food");
+  const diary = page.getByRole("region", { name: "Food", exact: true });
+  const add = page.getByRole("region", { name: /^Add food/ });
+  const dayInput = diary.getByLabel("Day", { exact: true });
+  await expect(dayInput).not.toHaveValue("");
+  const today = await dayInput.inputValue();
+  await diary.getByRole("button", { name: "Previous day" }).click();
+  await add.getByLabel("Meal").selectOption("lunch");
+  for (const [name, grams, kcal] of [["Rice", "150", "195"], ["Tofu", "120", "150"]] as const) {
+    await add.getByRole("button", { name: "Type in a food instead" }).click();
+    const form = add.getByRole("form", { name: "Type in a food" });
+    await form.getByLabel("Food", { exact: true }).fill(name);
+    await form.getByLabel("Grams eaten").fill(grams);
+    await form.getByLabel("Calories (kcal)").fill(kcal);
+    await form.getByRole("button", { name: "Add to lunch" }).click();
+    await expect(diary.getByRole("listitem").filter({ hasText: name })).toBeVisible();
+  }
+
+  await diary.getByRole("button", { name: "Today", exact: true }).click();
+  const offer = diary.getByRole("button", { name: "Same as yesterday: add 2 foods to lunch" });
+  await expect(diary.getByText("Rice 150 g · Tofu 120 g – 345 kcal")).toBeVisible();
+  // The connection breaks after the server has stored it: no answer, and no diary to look at either.
+  let offline = true;
+  const stored: number[] = [];
+  await page.route("**/api/v1/meals/**", async (route) => {
+    if (!offline) return route.fallback();
+    if (route.request().method() === "POST") stored.push((await route.fetch()).status());
+    await route.abort();
+  });
+  await offer.click();
+  await expect(diary.getByRole("alert")).toBeVisible();
+  expect(stored).toEqual([201]);
+  offline = false;
+  await offer.click();
+  await expect(diary.getByText("2 foods added.")).toBeVisible();
+  const lunch = diary.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Edit / }) });
+  await expect(lunch).toHaveText([/Rice.*150 g · 195 kcal/, /Tofu.*120 g · 150 kcal/]);
+
+  await diary.getByRole("button", { name: "Undo: remove the 2 foods just added" }).click();
+  await expect(diary.getByText("The 2 foods just added are removed.")).toBeVisible();
+  await expect(lunch).toHaveCount(0);
+
+  // From yesterday's page to today; a second time there is nothing left to add.
+  await diary.getByRole("button", { name: "Previous day" }).click();
+  await diary.getByRole("button", { name: "Copy to today: lunch" }).click();
+  await expect(diary.getByText(/^2 foods added on /)).toBeVisible();
+  await expect(async () => {
+    // A second tap counts once the diary has loaded again.
+    await diary.getByRole("button", { name: "Copy to today: lunch" }).click();
+    await expect(diary.getByRole("alert")).toHaveText(/^These foods are already in this meal/, { timeout: 1000 });
+  }).toPass();
+  await diary.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(dayInput).toHaveValue(today);
+  await expect(lunch).toHaveCount(2);
+
+  // On the smallest phone "Undo" comes into view, clear of the bottom bar: it can be tapped where it is.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: "Delete Rice" }).click();
+  await page.getByRole("button", { name: "Delete Tofu" }).click();
+  await offer.click();
+  const undo = diary.getByRole("button", { name: /^Undo/ });
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  const inFront = () =>
+    undo.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === button;
+    });
+  await expect.poll(inFront).toBe(true);
 });
 
 test("recognises the food on a meal photo after consent and logs only what the user adds", async ({ page }) => {
@@ -227,6 +299,6 @@ test("the day's totals fit a 320 px screen in Macedonian", async ({ page }) => {
   expect(cut).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole("button", { name: "Претходен ден" }).click(); // now with the "Today" button
-  await expect(page.getByRole("button", { name: "Денес" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Денес", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

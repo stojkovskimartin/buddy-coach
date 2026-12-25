@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MAX_COPIED,
+  SAME_REQUEST_MS,
   aboveTarget,
+  addingOnce,
   commonFoods,
+  copyable,
   diaryDay,
   entryChanges,
   entryGramsText,
   portionEntry,
+  sameAsBefore,
   scaledValue,
   sumValues,
   typedEntry,
@@ -116,5 +121,69 @@ describe("editing a diary entry", () => {
     expect(entryChanges(oats, { ...same, grams: "0" }, "80", "en")).toEqual({ error: "grams" });
     expect(entryChanges(oats, { ...same, name: " " }, "80", "en")).toEqual({ error: "manual" });
     expect(entryChanges(oats, { ...same, typed: { fat_g: "x" } }, "80", "en")).toEqual({ error: "manual" });
+  });
+});
+
+describe("copying a meal", () => {
+  const food = (meal: string, n = 0) => ({ meal, name: `Food ${n}` });
+
+  it("offers a meal of the day before only where the day shown has none", () => {
+    const before = [food("lunch", 1), food("lunch", 2), food("dinner")];
+    expect(sameAsBefore([food("dinner")], before, "lunch")).toEqual([food("lunch", 1), food("lunch", 2)]);
+    expect(sameAsBefore([food("lunch")], before, "lunch")).toEqual([]);
+    expect(sameAsBefore([], before, "snack")).toEqual([]);
+  });
+
+  it("copies no more foods than the server takes at once", () => {
+    const meal = Array.from({ length: MAX_COPIED }, (_, n) => food("lunch", n));
+    expect(copyable(meal, "lunch")).toHaveLength(MAX_COPIED);
+    expect(copyable([...meal, food("lunch")], "lunch")).toEqual([]);
+  });
+});
+
+describe("requests that add food", () => {
+  const RICE = { day: "2026-11-19", meal: "lunch", name: "Rice", grams: 100 };
+  function requests() {
+    let made = 0;
+    const clock = { now: 0 };
+    const once = addingOnce(() => `id-${++made}`, () => clock.now);
+    const sent: string[] = [];
+    return {
+      clock,
+      sent,
+      send: (food: typeof RICE, works = true) =>
+        once(food, async (id) => {
+          sent.push(id);
+          if (!works) throw new Error("lost");
+        }).catch(() => undefined),
+    };
+  }
+
+  it("keeps the id of a request sent again after a failure, until it worked", async () => {
+    const { sent, send } = requests();
+    await send(RICE, false);
+    await send(RICE, false);
+    await send(RICE);
+    await send(RICE); // wanted twice
+    expect(sent).toEqual(["id-1", "id-1", "id-1", "id-2"]);
+  });
+
+  it("gives another request an id of its own, and keeps those of several failed ones", async () => {
+    const { sent, send } = requests();
+    await send(RICE, false);
+    await send({ ...RICE, grams: 150 }, false);
+    await send(RICE);
+    await send({ ...RICE, grams: 150 });
+    expect(sent).toEqual(["id-1", "id-2", "id-1", "id-2"]);
+  });
+
+  it("is a new request two minutes after the failure", async () => {
+    const { clock, sent, send } = requests();
+    await send(RICE, false);
+    clock.now = SAME_REQUEST_MS - 1;
+    await send(RICE, false);
+    clock.now += SAME_REQUEST_MS;
+    await send(RICE);
+    expect(sent).toEqual(["id-1", "id-1", "id-2"]);
   });
 });

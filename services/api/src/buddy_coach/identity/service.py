@@ -739,6 +739,16 @@ class IdentityService:
         """Those of the given ids that belong to an account (blocked ones included)."""
         return await self._repo.existing_ids(user_ids) if user_ids else set()
 
+    async def last_seen(self, user_id: uuid.UUID) -> datetime | None:
+        """When the athlete last used an app, to within the 15 minutes or so an access token
+        lives: a login or refresh issues a refresh token, whose expiry tells when. None for a
+        blocked account or without a session. A changed ``refresh_token_ttl_days`` moves it until
+        the next refresh."""
+        expires_at = await self._repo.newest_session_expiry(user_id)
+        if expires_at is None:
+            return None
+        return expires_at - timedelta(days=self._settings.refresh_token_ttl_days)
+
     async def reseal_totp_secrets(self) -> Counter[str]:
         """Bring every authenticator secret to the current media key (ADR-0020), one account per
         transaction with its row locked. Returns counts: ``resealed``, ``already``,

@@ -6,7 +6,7 @@ import uuid
 from collections.abc import AsyncIterator, Sequence
 from datetime import date
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.core.db import stream_rows
@@ -22,6 +22,29 @@ class MealRepository:
     def add(self, entry: MealEntry) -> None:
         """Stage a new entry."""
         self._session.add(entry)
+
+    async def lock_user(self, user_id: uuid.UUID) -> None:
+        """Serialise adding food of one user until the transaction ends, so the same request sent
+        twice, or the same meal copied in two tabs, is stored once."""
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"meals_entries:{user_id}"},
+        )
+
+    async def by_ids(self, user_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> Sequence[MealEntry]:
+        """Those of the entries that exist and belong to the user, in the order eaten."""
+        result = await self._session.execute(
+            select(MealEntry)
+            .where(MealEntry.user_id == user_id, MealEntry.id.in_(ids))
+            .order_by(MealEntry.eaten_at, MealEntry.created_at, MealEntry.id)
+        )
+        return result.scalars().all()
+
+    async def remove_all(self, user_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> None:
+        """Delete those of the entries that belong to the user."""
+        await self._session.execute(
+            delete(MealEntry).where(MealEntry.user_id == user_id, MealEntry.id.in_(ids))
+        )
 
     async def get(self, user_id: uuid.UUID, entry_id: uuid.UUID) -> MealEntry | None:
         """An entry, only if it belongs to the user, locked for update until the transaction

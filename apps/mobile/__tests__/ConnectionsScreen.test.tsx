@@ -81,6 +81,20 @@ describe("ConnectionsScreen", () => {
     expect(await screen.findByText("Nothing chosen: syncing is paused.")).toBeTruthy();
   });
 
+  it("says that an account syncs by itself only when it does", async () => {
+    const auto_sync = { every_hours: 6, active_days: 14 };
+    const api = fakeApi({
+      integrations: jest.fn().mockResolvedValue([
+        account({ auto_sync }),
+        account({ provider: "polar", auto_sync, imports: [] }),
+        account({ provider: "withings", auto_sync: null }),
+        account({ provider: "withings", auto_sync, imports: ["recovery"], needs_permission: ["recovery"] }),
+      ]),
+    });
+    await openConnections(api);
+    expect(await screen.findAllByText(/^Syncs by itself about every 6 hours/)).toHaveLength(1);
+  });
+
   it("shows the sync history when asked", async () => {
     const api = fakeApi({
       integrations: jest.fn().mockResolvedValue([account({ status: "error", last_error: "provider_error" })]),

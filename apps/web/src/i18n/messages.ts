@@ -259,6 +259,15 @@ const en = {
     todaysTargets: "Compared with today's targets; that day's may have been different.",
     notYet: "This day is still to come. Food can be added today and on earlier days.",
     outOfRange: "Food can be added on days up to a year back.",
+    sameAsYesterday: "Same as yesterday",
+    sameAsDayBefore: "Same as the day before",
+    addSame: (label: string, n: number, meal: string) =>
+      `${label}: add ${n === 1 ? "1 food" : `${n} foods`} to ${meal.toLowerCase()}`,
+    copyToday: "Copy to today",
+    copyMealToday: (meal: string) => `Copy to today: ${meal.toLowerCase()}`,
+    undo: "Undo",
+    undoAdded: (n: number) => (n === 1 ? "Undo: remove the food just added" : `Undo: remove the ${n} foods just added`),
+    undone: (n: number) => (n === 1 ? "The food just added is removed." : `The ${n} foods just added are removed.`),
     addOn: (day: string) => `Add food on ${day}`,
     recent: "Recently used",
     addRecent: (name: string, grams: string, meal: string) => `Add ${name}, ${grams} g, to ${meal.toLowerCase()}`,
@@ -823,7 +832,9 @@ const en = {
       "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
       "your weigh-ins or workouts from them, only the kinds you choose, and your sleep, heart rate variability " +
       "and resting heart rate only once you switch that on. The phone app does the same with Apple Health and " +
-      "Health Connect. For each sync it keeps the time and how " +
+      "Health Connect. Accounts may sync by themselves a few times a day while " +
+      "you use the app (Connections shows how often); whether you do is seen from your newest login session. " +
+      "With nothing chosen to import, nothing is read. For each sync it keeps the time and how " +
       "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
       "deletes this history. When you disconnect or delete your account, Buddy Coach tries to end its access " +
       "at Withings, WHOOP and Polar; you can check and remove it in your account there. For Withings and " +
@@ -1138,6 +1149,15 @@ const mk: Messages = {
     todaysTargets: "Споредено со денешните цели; за тој ден можеби биле поинакви.",
     notYet: "Овој ден допрва доаѓа. Храна може да се додава за денес и за претходни денови.",
     outOfRange: "Храна може да се додава за денови до една година наназад.",
+    sameAsYesterday: "Исто како вчера",
+    sameAsDayBefore: "Исто како претходниот ден",
+    addSame: (label, n, meal) => `${label}: додади ${mkCount(n, "намирница", "намирници")} во ${meal.toLowerCase()}`,
+    copyToday: "Копирај за денес",
+    copyMealToday: (meal) => `Копирај за денес: ${meal.toLowerCase()}`,
+    undo: "Поништи",
+    undoAdded: (n) => `Поништи: отстрани ${mkCount(n, "штотуку додадена намирница", "штотуку додадени намирници")}`,
+    undone: (n) =>
+      `${mkCount(n, "штотуку додадена намирница е отстранета", "штотуку додадени намирници се отстранети")}.`,
     addOn: (day) => `Додади храна за ${day}`,
     recent: "Неодамна внесено",
     addRecent: (name, grams, meal) => `Додади ${name}, ${grams} г, во ${meal.toLowerCase()}`,
@@ -1735,7 +1755,10 @@ const mk: Messages = {
       "Поврзани сметки (Withings, WHOOP, Polar): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата " +
       "на тежина или тренинзите од нив, само видовите што ќе ги избереш, а сонот, варијабилноста на срцевиот " +
       "ритам и пулсот во мирување само откако ќе го вклучиш тоа. Апликацијата за телефон го прави истото со " +
-      "Apple Health и Health Connect. За секоја синхронизација го чува " +
+      "Apple Health и Health Connect. Сметките може да се синхронизираат и сами " +
+      "неколку пати на ден додека ја користиш апликацијата (во „Поврзувања“ пишува колку често); дали ја " +
+      "користиш се гледа од твојата последна сесија на најава. Ако не е избрано ништо за внесување, ништо не " +
+      "се чита. За секоја синхронизација го чува " +
       "времето и колку записи стигнале, никогаш вредностите, најмногу 90 дена (последните 50 " +
       "синхронизации); исклучувањето ја брише оваа историја. Кога ќе исклучиш или ќе ја избришеш сметката, " +
       "Buddy Coach се обидува да го прекине својот пристап кај Withings, WHOOP и Polar; можеш да го провериш " +

@@ -23,7 +23,7 @@ import { MealChoice, type Meal } from "./MealChoice";
 import { Button, Card, ErrorBanner, Field, InfoBanner } from "./ui";
 
 /** A food to add; the screen puts the day it shows on it. */
-export type NewEntry = Omit<MealEntryIn, "day" | "eaten_at">;
+export type NewEntry = Omit<MealEntryIn, "id" | "day" | "eaten_at">;
 
 /** A recognised food handed to "Add food": searched in Open Food Facts or typed in. */
 export interface Prefill {

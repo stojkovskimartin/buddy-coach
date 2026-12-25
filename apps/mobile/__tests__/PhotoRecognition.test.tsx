@@ -383,7 +383,7 @@ describe("Adding recognised foods", () => {
     await press("Add Tomato sauce to dinner");
     expect(api.logMeal).toHaveBeenCalledTimes(1);
     expect(api.logMeal).toHaveBeenCalledWith({
-      day: "2026-11-19", meal: "dinner", name: "Tomato sauce", grams: 120, kcal: 36, protein_g: 1.4, carbs_g: 8.8, fat_g: 0, source: "food_table",
+      id: expect.any(String), day: "2026-11-19", meal: "dinner", name: "Tomato sauce", grams: 120, kcal: 36, protein_g: 1.4, carbs_g: 8.8, fat_g: 0, source: "food_table",
     });
     expect(await screen.findAllByText(/✓ Added$/)).toHaveLength(1);
     expect(screen.getByText("1 food added.")).toBeTruthy();

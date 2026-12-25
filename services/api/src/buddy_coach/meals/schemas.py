@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from buddy_coach.meals.domain import MAX_GRAMS, MIN_GRAMS, FoodSource, MealSlot
+from buddy_coach.meals.domain import MAX_COPIED, MAX_GRAMS, MIN_GRAMS, FoodSource, MealSlot
 
 
 def _storable(name: str) -> str:
@@ -40,6 +40,11 @@ class MealEntryIn(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    id: uuid.UUID | None = Field(
+        default=None,
+        description="An id the client makes for this request. Sent again under the same id, the "
+        "food is not added twice: the answer is the entry stored the first time",
+    )
     meal: MealSlot
     name: FoodName
     grams: float = Field(ge=MIN_GRAMS, le=MAX_GRAMS)
@@ -63,6 +68,26 @@ class MealEntryIn(BaseModel):
         if self.day is not None and self.eaten_at is not None:
             raise ValueError("Send either day or eaten_at, not both.")
         return self
+
+
+class MealCopyIn(BaseModel):
+    """Foods of one meal in the diary to add to the same meal of another day."""
+
+    id: uuid.UUID = Field(
+        description="An id the client makes for this request. Sent again under the same id, "
+        "nothing is added twice: the answer is what was stored the first time"
+    )
+    entries: list[uuid.UUID] = Field(
+        min_length=1, max_length=MAX_COPIED, description="The entries to copy, as the user saw them"
+    )
+    day: date | None = Field(
+        default=None,
+        description="Where to: today (the default) or up to 365 days back in the profile's time "
+        "zone",
+    )
+    only_if_empty: bool = Field(
+        default=False, description="Refuse when that meal already has food on `day`"
+    )
 
 
 class MealEntryEdit(BaseModel):
