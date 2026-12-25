@@ -131,7 +131,7 @@ such refusal so the apps can show their consent screen.
 | POST | `/users/me/mfa/totp/confirm` | Turn it on with the app's first code (`{code}` → ten recovery codes, shown once); ends every session |
 | POST | `/users/me/mfa/totp/disable` | Turn it off (`{password, code}`, a code from the app or a recovery code; 204); ends every session |
 | POST | `/users/me/mfa/recovery-codes` | Ten new recovery codes (`{password, code}`; the old ones stop working) |
-| GET | `/profile` | Body data and preferences (404 before onboarding). `daily_movement`: an ordinary day outside training (`mostly_sitting`, `partly_on_feet`, `mostly_on_feet`, `physical_work`; null: not answered). `setup_open`: true while the web's guided start is not finished |
+| GET | `/profile` | Body data and preferences (404 before onboarding). `daily_movement`: an ordinary day outside training (`mostly_sitting`, `partly_on_feet`, `mostly_on_feet`, `physical_work`; null: not answered). `setup_open`: true while the guided start (web and phone) is not finished |
 | PUT | `/profile` | Create or replace the profile (adults only). `daily_movement` and `setup_open` keep the stored value when left out (installed phone apps do not know them); `daily_movement: null` clears it (ADR-0027) |
 | GET | `/goals?status=active` | Goals, newest first |
 | POST | `/goals` | Create a goal; a new primary goal demotes the old one |

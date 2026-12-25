@@ -51,14 +51,15 @@ Man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, nothing logged, keeping his w
 | on your feet most of the day | 3,226 | 3,449 | 3,014 |
 | physical work | 3,585 | 3,807 | 3,373 |
 
-**The guided start** on the web: about you, the ordinary day, the main goal, a connection. Only the
+**The guided start** on the web and the phone: about you, the ordinary day, the main goal, a connection. Only the
 first is needed; the others can be skipped. The step shown on coming back is the first whose answer
 is not stored, so no step number is stored.
 
 **One stored flag, `setup_open`.** "Profile without daily movement" describes both a new athlete who
 left after the first step and every athlete from before. Only the start itself sets the flag, with
 the first save, and clears it on the way to the overview. It is false for all existing profiles and
-for those made on the phone, so none of them is ever sent into the start.
+for those made by phone apps without the start, so none of them is ever sent into it. Web and phone read
+the same flag, so a start begun on one goes on on the other.
 
 **Fields left out are kept.** `PUT /profile` replaces the profile, but installed phone apps do not
 know the two fields; without them the stored values stay. `daily_movement: null` clears the answer.
@@ -86,7 +87,8 @@ know the two fields; without them the stored values stay. `daily_movement: null`
 - The coach can say that daily movement is included, but not which answer was given.
 - Around the safe minimum or the daily maximum an answer can leave the target as it was, although the
   texts say that every answer raises it.
-- The question is asked on the web only; the phone shows the reason (backlog).
+- The phone's last step offers its own health app, with sleep and recovery as a choice of its own
+  (ADR-0026); accounts are connected on the web.
 
 ## Sources
 

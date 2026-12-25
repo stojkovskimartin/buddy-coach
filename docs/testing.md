@@ -122,6 +122,18 @@ Sleep and recovery need an installed build, a watch and a real night (Today, "Wa
 - Log out and in again: the switch is off.
 - VoiceOver and TalkBack read the switch with what it does, and each value with its source.
 
+The guided start, with a new account on the phone (and once in Macedonian at 320 pt with large text):
+
+- Each step begins at its top; VoiceOver and TalkBack go to its heading and read it.
+- The keyboard never covers the field typed in (weight, target date), and closes with the next step.
+- Android's back button goes one step back with everything still filled in; on the first step it leaves
+  the app. With another tab open it does not move the start.
+- Connect the health app in the last step: "Sleep and recovery" is off, and only switching it on asks
+  for it. The app goes on in the same step after the system's question.
+- "Go to Today": "First: how are you today?" is at the top, and its button leads to the check-in.
+- Close the app in the second step and open the website: it goes on there; the same the other way
+  round. An account from before never sees the start.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:

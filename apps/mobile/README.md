@@ -19,9 +19,13 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   editing, rating or deleting refreshes today's training card and the food targets; "Back to Today" or
   Android's back button returns to where you were (the back button also closes the profile and
   Settings).
-- **Profile** (from Today: "Set up your profile", later "Edit profile") – body data and weekly
+- **Guided start** (in place of Today for a new athlete, ADR-0027) – about you, the ordinary day, the
+  main goal, Apple Health or Health Connect; then Today with the check-in first. "Back" and Android's
+  back button go one step back and keep what was typed; everything but the first step can be
+  skipped; a start begun on the web goes on here and the other way round.
+- **Profile** (from Today: "Edit profile") – body data, an ordinary day outside training and weekly
   time with the web's fields and limits, adults only; the time zone comes from the phone and the
-  language from the app; editing keeps both. "Settings" under the form leads to Settings.
+  language from the app; editing keeps both, and a weight or an answer saved elsewhere meanwhile. "Settings" under the form leads to Settings.
 - **Settings** (from Today, from the profile form and from the consent screen) – the language;
   the health-data, AI coach and food-photo consents as switches, with the date each was given and
   who receives the data (withdrawing the health-data consent asks first; the consent screen then

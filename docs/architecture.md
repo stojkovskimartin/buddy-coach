@@ -25,7 +25,8 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    other sections. A route change sets the title, scrolls to the top and focuses the content.
    New athletes start in four steps on `/onboarding` (`pages/GuidedStart.tsx`, ADR-0027): the step is
    derived from what is stored, `setup_open` in the profile says whether the start is finished, and the
-   browser stores nothing about it. Everyone else gets the profile form there.
+   browser stores nothing about it. Everyone else gets the profile form there. The phone shows the same steps in
+   place of Today (`screens/StartScreen.tsx`); their order, words and saving are in `@buddy/shared` (`start.ts`).
    Languages: English and Macedonian. Shared wording lives in `@buddy/shared` (`SHARED_TEXT`), each app's
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
