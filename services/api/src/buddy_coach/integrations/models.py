@@ -42,6 +42,7 @@ class Connection(TimestampMixin, Base):
     "changed since" mark of the last complete sync. ``needs_reauth``: the provider refused the
     tokens (they are blanked) until the athlete connects again. ``excluded_kinds``: data kinds the
     athlete switched off; ``opted_in_kinds``: kinds that are off until switched on.
+    ``recent_kinds``: kinds read by the last sync and those less than 10 minutes before it.
     ``recovery_granted``: this sign-in covers sleep and recovery. ``provider_user_id``: the
     account's id at the provider, where revoking needs it (Polar, Withings)."""
 
@@ -66,6 +67,9 @@ class Connection(TimestampMixin, Base):
     )
     provider_user_id: Mapped[str | None] = mapped_column(String(64))
     opted_in_kinds: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), nullable=False, default=list, server_default=text("'{}'")
+    )
+    recent_kinds: Mapped[list[str]] = mapped_column(
         ARRAY(String(16)), nullable=False, default=list, server_default=text("'{}'")
     )
     recovery_granted: Mapped[bool] = mapped_column(

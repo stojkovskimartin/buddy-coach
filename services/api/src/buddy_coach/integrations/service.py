@@ -260,11 +260,11 @@ class IntegrationsService:
     async def sync(
         self, user_id: uuid.UUID, provider: Provider, trigger: SyncTrigger = SyncTrigger.MANUAL
     ) -> SyncOut:
-        """Bring in what changed since the last sync, of the kinds the athlete chose; at most one
-        sync every 10 minutes. An automatic sync gives each step at the provider a time limit and
-        raises ``ProviderBusyError`` also when only the sleep was refused for too many requests.
-        After the claim, the connection is changed again only while it holds the same tokens (a
-        reconnect in between wins)."""
+        """Bring in what changed since the last sync, of the kinds the athlete chose; each kind at
+        most once every 10 minutes, so one just switched on comes in at once. An automatic sync
+        gives each step at the provider a time limit and raises ``ProviderBusyError`` also when
+        only the sleep was refused for too many requests. After the claim, the connection is
+        changed again only while it holds the same tokens (a reconnect in between wins)."""
         await self._check_consent(user_id)
         client = self._client(provider)
         now = self._now()
@@ -275,11 +275,14 @@ class IntegrationsService:
             await self._session.rollback()
             raise ReconnectRequiredError("Connect the account again.")
         previous = connection.last_sync_at
-        if previous is not None and now - previous < SYNC_INTERVAL:
+        recent = previous is not None and now - previous < SYNC_INTERVAL
+        read_before = connection.recent_kinds if recent else []
+        kinds = [k for k in _readable(connection) if k not in read_before]
+        if recent and not kinds:
             await self._session.rollback()
             return SyncOut(synced=False, last_sync_at=previous, created=0, updated=0, skipped=0)
+        kinds_previous = connection.recent_kinds
         cursor = connection.cursor
-        kinds = _readable(connection)
         limit = AUTO_CALL_LIMIT if trigger is SyncTrigger.AUTO else None
         busy: ProviderBusyError | None = None
         others = any(k is not DataKind.RECOVERY for k in kinds)
@@ -303,6 +306,7 @@ class IntegrationsService:
             raise
         claimed = connection.access_token
         connection.last_sync_at = now  # claims this sync; the lock ends with the commit
+        connection.recent_kinds = [*read_before, *(k.value for k in kinds)]
         await self._session.commit()
         try:
             result, new_cursor = await self._import(
@@ -335,6 +339,7 @@ class IntegrationsService:
             await self._session.rollback()
             if connection := await self._claimed(user_id, provider, claimed):
                 connection.last_sync_at = previous
+                connection.recent_kinds = kinds_previous
                 code = exc.code if isinstance(exc, DomainError) else "internal_error"
                 await self._run(connection, now, trigger, SyncOutcome.FAILED, error_code=code)
             await self._session.commit()
