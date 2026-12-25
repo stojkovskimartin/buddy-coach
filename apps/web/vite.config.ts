@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: "jsdom",
       globals: true,
+      env: { TZ: "Europe/Zurich" }, // the test athlete's zone, on every machine
       setupFiles: ["./src/test-setup.ts"],
       exclude: [...configDefaults.exclude, "e2e/**"], // Playwright runs those (pnpm e2e)
     },
