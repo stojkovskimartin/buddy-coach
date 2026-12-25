@@ -133,6 +133,7 @@ pull request numbers.
 | #97 | CI: the backend tests run in three parallel parts (every file in exactly one), about 3 minutes instead of 8; browser and web tests that depended on timing wait for a state instead | full suite |
 | #93 | A guided start on the web [3.2.1, 3.2.5, 3.2.6]: a new athlete is led through four short steps (about you, the ordinary day outside training, the main goal, a watch, account or the phone app by QR code) to the overview, which opens with the check-in as the first thing to do; "Step 2 of 4", Back (also the browser's) keeps what was typed, everything but the first step can be skipped, coming back goes on at the first step whose answer is not stored. Existing athletes are never sent into it (`setup_open`, false for every stored profile). Daily movement (mostly sitting, on your feet part or most of the day, physical work) replaces the fixed factor 1.3 of the targets with 1.4 / 1.6 / 1.8 / 2.0 (lower ends of the DGE's ranges); until it is answered in the start or the profile, 1.3 stays, the reason says so and a link under the targets leads to the question. Installed phone apps keep working and never clear the answer; the phone gets the same reason, the coach only the numbers: the answer is not sent to the AI provider. Safe minimum and limits unchanged; migration 0018; English and Macedonian – ADR-0027 | +17, +25 frontend (shared 9, web 16), +7 e2e |
 | #96 | The phone brings sleep and recovery from Apple Health and Health Connect: time asleep (never time in bed), heart rate variability (SDNN on iPhone, RMSSD on Android) and resting heart rate of the last 8 days, with the sync that runs when the app opens, comes back or on "Sync now". "Sleep and recovery" is a choice of its own on the phone, off until switched on, and only then the system asks; what is refused is not read, a failure never stops workouts or weights, switching off deletes what the phone sent (`DELETE /recovery/{source}`), logging out ends the choice. The phone's check-in is filled in like the web's: the source is shown, the athlete's own value wins, nothing is saved without them, and a night stays with its day over midnight. English and Macedonian – ADR-0026 | +2, +48 frontend (client 1, mobile 47) |
+| #94 | A usual meal with one tap, on web and phone: an empty meal offers that of the day before ("Same as yesterday") with its foods, grams and calories in view; a meal of an earlier day has "Copy to today". One request adds all foods or none, with the values the server has stored, under the rules of adding; "Undo" right after removes exactly what was added. Food is added once after a second tap, a lost answer or in two tabs: the client sends an id with each request, also for a single food, and an installed app without one keeps working (ADR-0028). Phone: a check-in begun last night can be put aside ("Start today's instead"), and one saved late is confirmed with its day. No migration | +24, +25 frontend (shared 4, client 1, web 10, mobile 10), +1 e2e |
 
 Totals: backend 2177 tests, frontend 1092 tests (shared 151, client 85, web 447, mobile 409), e2e 73; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
@@ -142,15 +143,13 @@ Totals: backend 2177 tests, frontend 1092 tests (shared 151, client 85, web 447,
 
 ## Next
 
-The owner's priorities of 20 Nov 2026, challenged by an agent; one at a time, each challenged
-before coding and reviewed after (tracker 12.x):
+One at a time, each challenged before coding and reviewed after (tracker 12.x):
 
-1. Second factor: passkeys next; device list waits for an owner decision [12.9]. Part 1
-   (authenticator app and recovery codes) is #72, part 2 (backup e-mail and recovery) #73.
-2. Connections hub [12.12]: done (#68), sleep and recovery from connected accounts too (#92). Next:
-   accounts that sync by themselves (backlog); sleep and HRV from the phone's health store are done (#96).
+1. Automatic sync of connected accounts, only for users with the current health-data consent (#95).
+2. What waits for the owner: the decisions below and the rows marked "Product decision" in
+   [backlog.md](backlog.md), e.g. the device list [12.9] and favourite meals.
 
-Quick actions and today's training card done (#69); workouts logged by hand on the phone (#74). Latest stack versions [4.2.4, 1.2.4] done (#75).
+Passkeys as a second factor on the web [12.9] come after these.
 
 ## Open decisions for the product owner
 

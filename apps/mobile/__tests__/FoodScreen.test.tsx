@@ -125,7 +125,7 @@ describe("FoodScreen", () => {
 
     expect(fetchSpy.mock.calls[0]![0]).toContain("search_terms=oat");
     expect(api.logMeal).toHaveBeenCalledWith({
-      day: "2026-11-19",
+      id: expect.any(String), day: "2026-11-19",
       meal: "lunch",
       name: "Oat flakes",
       grams: 80,

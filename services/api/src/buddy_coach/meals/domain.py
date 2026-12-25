@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Hashable, Iterable
 from datetime import date, timedelta
 from enum import StrEnum
 
@@ -14,6 +16,8 @@ MAX_GRAMS = 5000.0
 MAX_KCAL = 10_000.0
 MAX_DAYS_BACK = 365
 """How far back food can be added: a typing mistake in the year is refused."""
+MAX_COPIED = 50
+"""Foods copied or removed with one request."""
 ROUNDING_TOLERANCE = 1.05
 """Labels round their values; a few percent over the physical limit is still plausible."""
 
@@ -73,6 +77,23 @@ def check_day(day: date, today: date) -> None:
         raise ValidationFailedError(
             f"Food can be added up to {MAX_DAYS_BACK} days back, not on {day}.",
             reason="food_too_old",
+        )
+
+
+def check_copy_target(
+    copied: Iterable[Hashable], present: Iterable[Hashable], *, only_if_empty: bool
+) -> None:
+    """A meal is not copied to where all of its foods already are (a second tab, another phone),
+    nor, when only an empty meal was meant, to one that has food by now."""
+    there = Counter(present)
+    if only_if_empty and there:
+        raise ValidationFailedError(
+            "There is already food in this meal. Nothing was added.", reason="meal_not_empty"
+        )
+    if not Counter(copied) - there:
+        raise ValidationFailedError(
+            "These foods are already in this meal on that day. Nothing was added.",
+            reason="foods_already_there",
         )
 
 

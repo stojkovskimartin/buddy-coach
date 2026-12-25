@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 
 import App from "../App";
 import { setPhoneDate, watchForeground } from "../test/foreground";
@@ -277,6 +277,51 @@ describe("Today: the app comes back the next day", () => {
       );
       await waitFor(() => expect(hours().props.value).toBe("")); // today's form
       expect(screen.queryByText("Readiness 81/100")).toBeNull(); // that was yesterday's
+    });
+
+    /** A check-in begun in the evening and still open after midnight. */
+    async function begunLastNight() {
+      setPhoneDate(evening);
+      jest.replaceProperty(Platform, "OS", "ios");
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+      const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent").mockImplementation(() => undefined);
+      const api = fakeApi({ getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([TODAY])) });
+      await render(<App {...appProps(api, true)} />);
+      await screen.findByRole("button", { name: "Save check-in" });
+      await screen.findByText(/No workout today yet/);
+      const [first] = screen.getAllByRole("radio", { name: / 4 of 5/ });
+      await fireEvent.press(first!);
+      expect(screen.queryByRole("button", { name: "Start today's instead" })).toBeNull(); // it is today's
+      jest.setSystemTime(morning);
+      await fireEvent.press(screen.getAllByRole("radio", { name: / 4 of 5/ })[1]!);
+      return { api, announce, focus };
+    }
+
+    it("puts a check-in begun last night aside for today's", async () => {
+      const { api, focus } = await begunLastNight();
+      await fireEvent.press(screen.getByRole("button", { name: "Start today's instead" }));
+      expect(await screen.findByRole("button", { name: "Save check-in" })).toBeDisabled(); // new and empty
+      expect(screen.queryByText(/^These answers are for/)).toBeNull();
+      expect(focus).toHaveBeenCalledTimes(1); // the card's heading: the button is gone
+      expect(api.saveCheckin).not.toHaveBeenCalled();
+      await answerAll();
+      await save();
+      await waitFor(() => expect(api.saveTodayCheckin).toHaveBeenCalledTimes(1));
+      expect(api.saveCheckin).not.toHaveBeenCalled();
+    });
+
+    it("names the day of a check-in saved late, on the screen and announced", async () => {
+      const { announce } = await begunLastNight();
+      await answerAll();
+      await save();
+      const text = "Check-in for 19 Nov 2026 saved: readiness 81 of 100 on that day.";
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(announce).toHaveBeenLastCalledWith(text);
+      expect(await screen.findByRole("button", { name: "Save check-in" })).toBeDisabled(); // today's
+      await answerAll();
+      await save();
+      await waitFor(() => expect(announce).toHaveBeenLastCalledWith("Readiness 81 of 100. Good to train as planned."));
+      expect(screen.queryByText(text)).toBeNull();
     });
 
     it("loads today's instead of changing yesterday's answers on a screen left open overnight", async () => {

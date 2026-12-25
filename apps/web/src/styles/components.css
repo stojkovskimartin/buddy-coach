@@ -381,6 +381,10 @@ progress::-moz-progress-bar {
 .entries li:last-child {
   border-bottom: 0;
 }
+.entries li,
+.same-meal {
+  overflow-wrap: anywhere;
+}
 .entry-values {
   display: block;
 }
@@ -414,6 +418,22 @@ progress::-moz-progress-bar {
   padding: 0;
   font-size: var(--text-xl);
   line-height: 1;
+}
+.meal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+}
+.meal-head button {
+  min-height: var(--tap);
+}
+.same-meal {
+  margin-bottom: var(--space-5);
+}
+.undo {
+  margin-bottom: var(--space-4);
 }
 .photo-start {
   margin-bottom: var(--space-5);
