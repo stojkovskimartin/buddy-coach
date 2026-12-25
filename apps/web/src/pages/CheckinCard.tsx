@@ -1,5 +1,5 @@
 import type { Checkin, CheckinIn } from "@buddy/api-client";
-import { SCALE_VALUES, dayMark, formatDate, localToday, type CheckinScale } from "@buddy/shared";
+import { SCALE_VALUES, athleteDay, dayMark, formatDate, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
@@ -46,18 +46,20 @@ export function CheckinCard({
   const [saveError, setSaveError] = useMessage();
   const request = useRef(0);
   const [loaded] = useState(dayMark);
-  /** The day a new check-in is for: the one on which its first answer was given (`on`: that day on
-   * this device). Null while nothing is answered. */
-  const draft = useRef<{ on: string; day: string } | null>(null);
+  /** The day a new check-in is for: the one on which its first answer was given (`over`:
+   * whether that is over by now). Null while nothing is answered. */
+  const draft = useRef<{ over: () => boolean; day: string } | null>(null);
   const begin = (answered: boolean, deviceDay?: string) => {
     // What the page knows of the server's day may be from the day before. The day of the devices'
     // values on screen is the server's too.
     const day = deviceDay ?? (loaded.past() ? null : serverDay);
-    draft.current = answered ? { on: localToday(), day: day ?? localToday() } : null;
+    const begun = dayMark();
+    begun.set();
+    draft.current = answered ? { over: begun.past, day: day ?? athleteDay() } : null;
   };
   const [forms, setForms] = useState(0); // a new number is a new, empty form
   /** Its day once that is over, else undefined: the server then picks today. */
-  const lateDay = () => (draft.current && draft.current.on !== localToday() ? draft.current.day : undefined);
+  const lateDay = () => (draft.current?.over() ? draft.current.day : undefined);
   const card = useRef<HTMLElement>(null);
   const [focusForm, setFocusForm] = useState(false);
 

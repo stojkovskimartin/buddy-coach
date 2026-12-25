@@ -771,6 +771,63 @@ describe("Food diary: the morning after", () => {
     expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
   });
 
+  describe("never skips a day", () => {
+    /** The evening's diary, the next morning before the server has answered. */
+    async function stillLoading(from: string[] = []) {
+      setPhoneDate(evening);
+      const back = watchForeground();
+      const { api, state } = server();
+      await openFood(api);
+      await screen.findByText("Today · 18 Nov 2026");
+      for (const name of from) await press(name);
+      jest.setSystemTime(morning);
+      state.offline = true;
+      await back();
+      return { api, online: () => (state.offline = false) };
+    }
+
+    it("with Next day pressed while the new day is loading", async () => {
+      const { api, online } = await stillLoading(["Previous day"]);
+      online();
+      await press("Next day");
+      expect(await screen.findByRole("button", { name: "Edit Rice" })).toBeTruthy();
+      expect(screen.getByText("18 Nov 2026")).toBeTruthy();
+      expect(api.getMealDay).toHaveBeenCalledWith("2026-11-18");
+      await press("Next day");
+      expect(await screen.findByText("Today · 19 Nov 2026")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
+    });
+
+    it("with Next day pressed offline, and goes no further until it knows today", async () => {
+      await stillLoading(["Previous day"]);
+      await press("Next day");
+      expect(screen.getByText("18 Nov 2026")).toBeTruthy(); // not as today's
+      expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
+    });
+
+    it("on a screen left open past midnight without the app going away", async () => {
+      setPhoneDate(evening);
+      await openFood(server().api);
+      await screen.findByText("Today · 18 Nov 2026");
+      await press("Previous day");
+      await screen.findByText("17 Nov 2026");
+      jest.setSystemTime(morning);
+      await press("Previous day");
+      await screen.findByText("Nothing logged for this day yet.");
+      for (const day of ["17 Nov 2026", "18 Nov 2026", "Today · 19 Nov 2026"]) {
+        await press("Next day");
+        expect(await screen.findByText(day)).toBeTruthy();
+      }
+    });
+
+    it("with Previous day pressed while the new day is loading", async () => {
+      const { online } = await stillLoading();
+      online();
+      await press("Previous day");
+      expect(await screen.findByText("18 Nov 2026")).toBeTruthy();
+    });
+  });
+
   it("keeps what was typed for a food of yesterday's photo, says its day and adds it there", async () => {
     setPhoneDate(evening);
     const back = watchForeground();

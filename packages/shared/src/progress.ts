@@ -21,16 +21,16 @@ export function localToday(now: Date = new Date()): string {
   return local.toISOString().slice(0, 10);
 }
 
-/** Remembers the day something was loaded on, to tell whether it is of another day by now: what a
- * screen left open overnight still holds must not be shown as today's. */
-export function dayMark() {
-  let day: string | null = null;
-  return {
-    set: () => {
-      day = localToday();
-    },
-    past: () => day !== null && day !== localToday(),
-  };
+/** Tells the ISO day of a moment in a time zone, for many moments; see `todayIn`. */
+function dayIn(timeZone: string | null | undefined): (at: Date) => string {
+  if (!timeZone) return localToday;
+  try {
+    // en-CA formats as YYYY-MM-DD.
+    const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    return (at) => format.format(at);
+  } catch {
+    return localToday;
+  }
 }
 
 /**
@@ -38,13 +38,33 @@ export function dayMark() {
  * day when the zone is missing or unknown.
  */
 export function todayIn(timeZone: string | null | undefined, now: Date = new Date()): string {
-  if (!timeZone) return localToday(now);
-  try {
-    // en-CA formats as YYYY-MM-DD.
-    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  } catch {
-    return localToday(now);
-  }
+  return dayIn(timeZone)(now);
+}
+
+let athleteDayOf = dayIn(null);
+
+/** The apps set the profile's time zone here once it is loaded; null (no profile yet, another
+ * account) means this device's. */
+export function setAthleteZone(timeZone: string | null | undefined): void {
+  athleteDayOf = dayIn(timeZone);
+}
+
+/** The athlete's day of a moment, as the server counts days: in the profile's time zone. */
+export function athleteDay(at: Date = new Date()): string {
+  return athleteDayOf(at);
+}
+
+/** Remembers when something was loaded, to tell whether that was on another day of the athlete's:
+ * what a screen left open overnight still holds must not be shown as today's. The moment is kept,
+ * not its day, because the time zone may become known only later. */
+export function dayMark() {
+  let at: Date | null = null;
+  return {
+    set: () => {
+      at = new Date();
+    },
+    past: () => at !== null && athleteDay(at) !== athleteDay(),
+  };
 }
 
 const amount = (value: number | null) => formatNumber(value ?? 0, "en");

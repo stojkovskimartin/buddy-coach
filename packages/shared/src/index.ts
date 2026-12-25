@@ -1,6 +1,7 @@
 /**
  * Wording and small rules shared by the web and mobile apps, so every app says the
- * same thing. No UI code and no dependencies: plain data and pure functions.
+ * same thing. No UI code and no dependencies: plain data and pure functions; the only state is the
+ * athlete's time zone (`setAthleteZone`).
  */
 export * from "./checkin";
 export * from "./targets";

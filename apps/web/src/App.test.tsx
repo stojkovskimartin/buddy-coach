@@ -1653,6 +1653,36 @@ describe("web app", () => {
         expect(screen.queryByRole("list", { name: "Workouts logged today" })).not.toBeInTheDocument();
       });
 
+      it.each([
+        ["Zurich", -60, "Pacific/Auckland", "2026-11-19T10:50:00Z", "2026-11-19T11:05:00Z"],
+        ["Auckland", -780, "Europe/Zurich", "2026-11-19T22:50:00Z", "2026-11-19T23:05:00Z"],
+      ])("goes by the profile's midnight on a device in %s", async (_, offset, timezone, before, after) => {
+        const zone = vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(offset);
+        try {
+          vi.setSystemTime(new Date(before));
+          const targets = { kcal: 2450, protein_g: 150, carbs_g: 300, fat_g: 80, goal: "maintain", reasons: [] } as never;
+          const api = fakeApi({
+            getProfile: vi.fn(async () => ({ ...PROFILE, timezone })),
+            getTodayTargets: vi.fn<CoachApi["getTodayTargets"]>().mockResolvedValueOnce(targets).mockRejectedValue(new Error("offline")),
+            saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
+          });
+          renderAt("/", api, true);
+          expect(await screen.findByText("0 of 2,450 kcal")).toBeInTheDocument();
+          const form = within(await screen.findByRole("form", { name: "Daily check-in" }));
+          const [first, ...others] = form.getAllByRole("radio", { name: /^4 of 5/ });
+          await userEvent.click(first!);
+          vi.setSystemTime(new Date(after));
+          await showTab();
+          await waitFor(() => expect(screen.queryByText("0 of 2,450 kcal")).not.toBeInTheDocument());
+          for (const radio of others) await userEvent.click(radio);
+          expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+          await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+          expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ mood: 4 }));
+        } finally {
+          zone.mockRestore();
+        }
+      });
+
       it("saves a check-in finished past midnight for the day it was begun", async () => {
         const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
         renderAt("/", api, true);

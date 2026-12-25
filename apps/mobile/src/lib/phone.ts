@@ -16,16 +16,19 @@ export function useForeground(back: () => void): void {
   }, []);
 }
 
-/** While `open`, Android's back button runs `close` instead of leaving the screen. */
-export function useBackButton(open: boolean, close: () => void): void {
-  const latest = useRef(close);
+/** While `open`, Android's back button runs `close` instead of leaving the screen, if its tab is
+ * `active`. It stays registered while another tab is shown: Android asks the newest first, so what
+ * was opened last closes first, also after coming back. */
+export function useBackButton(open: boolean, active: boolean, close: () => void): void {
+  const latest = useRef({ active, close });
   useEffect(() => {
-    latest.current = close;
+    latest.current = { active, close };
   });
   useEffect(() => {
     if (!open) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      latest.current();
+      if (!latest.current.active) return false;
+      latest.current.close();
       return true;
     });
     return () => subscription.remove();

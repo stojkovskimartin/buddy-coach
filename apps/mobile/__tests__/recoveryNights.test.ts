@@ -1,3 +1,5 @@
+import { setAthleteZone, todayIn } from "@buddy/shared";
+
 import { MAX_NIGHTS, toNights, type AsleepTime, type Reading } from "../src/health/recovery";
 import appConfig from "../app.json";
 
@@ -79,6 +81,27 @@ describe("toNights", () => {
     ]);
   });
 
+  it("sends each app's first plausible resting heart rate of a day, the one the server takes", () => {
+    setAthleteZone("Pacific/Auckland"); // midnight there is 11:00 UTC
+    const often = Array.from({ length: 8 * 24 * 12 }, (_, i) => ({ app: "ring", at: NOW.getTime() - 120_000 - i * 300_000, value: 60 }));
+    const found = nights([], [], [
+      ...often,
+      reading("2026-11-18T11:01", 20, "ring"), // no resting heart rate: not the day's
+      reading("2026-11-18T11:02", 48, "ring"),
+      reading("2026-11-18T10:59", 47, "ring"), // still the 18th in Auckland
+      reading("2026-11-18T12:00", 55, "watch"),
+    ]);
+    setAthleteZone(null);
+    expect(found.length).toBeLessThanOrEqual(2 * 9);
+    const days = new Set(found.map((n) => todayIn("Pacific/Auckland", new Date(n.ended_at))));
+    expect(days.size).toBe(9); // none pushed out
+    const of19 = found.filter((n) => todayIn("Pacific/Auckland", new Date(n.ended_at)) === "2026-11-19");
+    expect(of19).toEqual([
+      { ended_at: "2026-11-18T12:00:00.000Z", resting_hr: 55 },
+      { ended_at: "2026-11-18T11:02:00.000Z", resting_hr: 48 },
+    ]);
+  });
+
   it("leaves out what is older than a check-in can use, and what the server would refuse", () => {
     expect(
       nights(
@@ -96,7 +119,7 @@ describe("toNights", () => {
   });
 
   it("never sends more than one request takes: every night, then the newest heart rates", () => {
-    const hearts = Array.from({ length: 150 }, (_, i) => ({ app: "a", at: NOW.getTime() - i * 60_000, value: 50 }));
+    const hearts = Array.from({ length: 150 }, (_, i) => ({ app: `app ${i}`, at: NOW.getTime() - i * 60_000, value: 50 }));
     const found = nights([asleep("2026-11-19T00:00", "2026-11-19T06:00")], [], hearts);
     expect(found).toHaveLength(MAX_NIGHTS);
     expect(found[0]).toHaveProperty("sleep_min", 360);

@@ -1,6 +1,7 @@
 import { newMessageId, type MealDay, type MealEntry, type NutritionTargets, type Photo } from "@buddy/api-client";
 import {
   addingOnce,
+  athleteDay,
   copyable,
   dayMark,
   daysBefore,
@@ -147,7 +148,7 @@ export function FoodScreen({
         api.getMealDay(picked || undefined),
         api.getTodayTargets().catch(() => null),
         api.recentFoods().catch(() => []),
-        picked && stale.current ? api.getMealDay().then((other) => other.day) : null,
+        picked && (stale.current || loaded.past()) ? api.getMealDay().then((other) => other.day) : null,
       ]);
       if (id !== request.current) return;
       stale.current = false;
@@ -193,8 +194,11 @@ export function FoodScreen({
 
   /** Another day ("" = today): what was open belongs to the day left. */
   function show(next: string) {
-    const to = next === today ? "" : next;
+    // Past midnight, until the new day has loaded, `today` is the day before: a day like others.
+    const past = loaded.past();
+    const to = next === today && !past ? "" : next;
     if (to === picked) return;
+    if (to && past) setToday(null);
     visits.current += 1;
     setVisit(visits.current);
     setPicked(to);
@@ -363,7 +367,7 @@ export function FoodScreen({
     focusLater(() => title.current); // the panel and its buttons are gone
   }
 
-  useBackButton(active && (editing !== null || recognising !== null), () => {
+  useBackButton(editing !== null || recognising !== null, active, () => {
     const entry = shown?.entries.find((e) => e.id === editing);
     if (entry) closeEdit(entry);
     else closePanel();
@@ -423,7 +427,7 @@ export function FoodScreen({
             label="‹"
             accessibilityLabel={t.food.previous}
             disabled={!current || current === oldest}
-            onPress={() => show(daysBefore(current, 1))}
+            onPress={() => show(daysBefore(!picked && loaded.past() ? athleteDay() : current, 1))}
           />
           <View style={styles.day}>
             {current !== "" && (
@@ -442,7 +446,7 @@ export function FoodScreen({
             variant="secondary"
             label="›"
             accessibilityLabel={t.food.next}
-            disabled={isToday}
+            disabled={isToday || today === null}
             onPress={() => show(daysBefore(current, -1))}
           />
         </View>

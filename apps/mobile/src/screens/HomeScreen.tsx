@@ -1,11 +1,10 @@
 import type { Checkin, Goal, Profile } from "@buddy/api-client";
-import { daysUntil, localToday, weighedToday } from "@buddy/shared";
+import { daysUntil, localToday, setAthleteZone, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Alert,
-  BackHandler,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -28,7 +27,7 @@ import { Button, Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { useMoveFocus } from "../lib/a11y";
-import { useForeground } from "../lib/phone";
+import { useBackButton, useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { font, space, themed, useColors } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
@@ -57,6 +56,7 @@ export function HomeScreen({
   const { t, s } = useI18n();
   /** Undefined until the server answered: only its "no profile" (null) means a new athlete. */
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  useEffect(() => setAthleteZone(profile?.timezone), [profile]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [tried, setTried] = useState(false); // the first load has ended, well or not
@@ -173,14 +173,7 @@ export function HomeScreen({
   // Android's back button closes an open screen on top of Today instead of leaving the app.
   const closeProfile = useCallback(() => setEditingProfile(false), []);
   const overlay = training ? closeTraining : settings ? closeSettings : editingProfile ? closeProfile : null;
-  useEffect(() => {
-    if (!overlay || !active) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      overlay();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [overlay, active]);
+  useBackButton(overlay !== null, active, () => overlay?.());
 
   /** Achieved or abandoned, after the user confirms; the goal then leaves the active list. */
   function changeStatus(goal: Goal, status: "achieved" | "abandoned") {
