@@ -801,6 +801,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meals/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Meal
+         * @description Add foods of a meal to the same meal of another day, all or none, with the values stored
+         *     for them. Answers the new entries.
+         */
+        post: operations["copy_meal_api_v1_meals_copies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals/daily": {
         parameters: {
             query?: never;
@@ -839,7 +860,12 @@ export interface paths {
          * @description Add a food and the nutrients of the portion eaten, today or up to 365 days back.
          */
         post: operations["log_meal_api_v1_meals_entries_post"];
-        delete?: never;
+        /**
+         * Delete Meals
+         * @description Delete several diary entries together (undo a copied meal). Those already gone, or not
+         *     yours, are passed over, so it can be sent again.
+         */
+        delete: operations["delete_meals_api_v1_meals_entries_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2415,6 +2441,34 @@ export interface components {
             token_type?: string;
         };
         /**
+         * MealCopyIn
+         * @description Foods of one meal in the diary to add to the same meal of another day.
+         */
+        MealCopyIn: {
+            /**
+             * Day
+             * @description Where to: today (the default) or up to 365 days back in the profile's time zone
+             */
+            day?: string | null;
+            /**
+             * Entries
+             * @description The entries to copy, as the user saw them
+             */
+            entries: string[];
+            /**
+             * Id
+             * Format: uuid
+             * @description An id the client makes for this request. Sent again under the same id, nothing is added twice: the answer is what was stored the first time
+             */
+            id: string;
+            /**
+             * Only If Empty
+             * @description Refuse when that meal already has food on `day`
+             * @default false
+             */
+            only_if_empty?: boolean;
+        };
+        /**
          * MealDayOut
          * @description One day of the diary: entries in the order eaten and their totals.
          */
@@ -2471,6 +2525,11 @@ export interface components {
             fat_g: number;
             /** Grams */
             grams: number;
+            /**
+             * Id
+             * @description An id the client makes for this request. Sent again under the same id, the food is not added twice: the answer is the entry stored the first time
+             */
+            id?: string | null;
             /** Kcal */
             kcal: number;
             meal: components["schemas"]["MealSlot"];
@@ -5361,6 +5420,53 @@ export interface operations {
             };
         };
     };
+    copy_meal_api_v1_meals_copies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MealCopyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealEntryOut"][];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not yours or gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     daily_totals_api_v1_meals_daily_get: {
         parameters: {
             query?: {
@@ -5459,6 +5565,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MealEntryOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_meals_api_v1_meals_entries_delete: {
+        parameters: {
+            query: {
+                id: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {

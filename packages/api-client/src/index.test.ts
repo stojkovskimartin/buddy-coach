@@ -368,6 +368,22 @@ describe("BuddyClient", () => {
       await expect(client.deleteMeal("m1")).resolves.toBeUndefined();
     });
 
+    it("copies a meal, removes several entries, and reads the day before", async () => {
+      const api = fakeApi({
+        "POST /api/v1/meals/copies": () => json(201, [{ id: "c1" }, { id: "c2" }]),
+        "DELETE /api/v1/meals/entries": () => new Response(null, { status: 204 }),
+        "GET /api/v1/meals/entries": () => json(200, { day: "2026-02-28", entries: [] }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+      const copy = { id: "r1", entries: ["m1", "m2"], day: "2026-11-19", only_if_empty: true };
+      expect((await client.copyMeal(copy)).map((e) => e.id)).toEqual(["c1", "c2"]);
+      expect(await api.calls[0]?.json()).toEqual(copy);
+      await expect(client.deleteMeals(["c1", "c2"])).resolves.toBeUndefined();
+      expect(new URL(api.calls[1]!.url).searchParams.getAll("id")).toEqual(["c1", "c2"]);
+      await client.getMealDayBefore("2026-03-01");
+      expect(new URL(api.calls[2]!.url).searchParams.get("day")).toBe("2026-02-28");
+    });
+
     it("corrects an entry, reports one that is not yours, and reads the recent foods", async () => {
       const api = fakeApi({
         "PATCH /api/v1/meals/entries/m1": () => json(200, { id: "m1", grams: 120 }),

@@ -45,6 +45,7 @@ export type WeightImportResult = Schemas["WeightImportResult"];
 export type MealEntryIn = Schemas["MealEntryIn"];
 export type MealEntry = Schemas["MealEntryOut"];
 export type MealEntryEdit = Schemas["MealEntryEdit"];
+export type MealCopyIn = Schemas["MealCopyIn"];
 export type MealDay = Schemas["MealDayOut"];
 export type DailyTotals = Schemas["DailyTotalsOut"];
 export type TrainingLoad = Schemas["LoadOut"];
@@ -235,8 +236,8 @@ type RefreshOutcome = "refreshed" | "expired" | "unavailable";
  * reached or failed). */
 export type SessionRestore = "active" | "none" | "unavailable";
 
-/** An id for a new message to the coach (a version 4 UUID). It only has to be unique among one
- * user's messages, so where `crypto.randomUUID` is missing (React Native, plain http)
+/** An id for a new message to the coach or a request to add food (a version 4 UUID). It only has to
+ * be unique among those of one user, so where `crypto.randomUUID` is missing (React Native, plain http)
  * `Math.random` is enough. */
 export function newMessageId(): string {
   const web = globalThis.crypto as Crypto | undefined;
@@ -620,7 +621,8 @@ export class BuddyClient {
     return unwrap(await this.raw.POST("/api/v1/body/weights/import", { body: { weights } }));
   }
 
-  /** Add a food with the nutrients of the portion eaten, now or on an earlier `day`. */
+  /** Add a food with the nutrients of the portion eaten, now or on an earlier `day`. With an `id`
+   * the same request can be sent again after a lost answer: the food is added once. */
   async logMeal(entry: MealEntryIn): Promise<MealEntry> {
     return unwrap(await this.raw.POST("/api/v1/meals/entries", { body: entry }));
   }
@@ -630,6 +632,25 @@ export class BuddyClient {
     return unwrap(
       await this.raw.GET("/api/v1/meals/entries", { params: { query: day ? { day } : {} } }),
     );
+  }
+
+  /** The diary of the day before `day` (ISO date), for "same as yesterday". */
+  async getMealDayBefore(day: string): Promise<MealDay> {
+    return this.getMealDay(new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10));
+  }
+
+  /**
+   * Add foods of one meal to the same meal of today or `day`, all or none, with the values stored
+   * for them; answers the new entries. The same `id` sent again adds nothing twice.
+   */
+  async copyMeal(copy: MealCopyIn): Promise<MealEntry[]> {
+    return unwrap(await this.raw.POST("/api/v1/meals/copies", { body: copy }));
+  }
+
+  /** Delete several diary entries together (undo a copied meal); those already gone are fine. */
+  async deleteMeals(ids: string[]): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/meals/entries", { params: { query: { id: ids } } });
+    if (!result.response.ok) unwrap(result);
   }
 
   /**
