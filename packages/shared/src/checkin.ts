@@ -33,10 +33,13 @@ export const READINESS_TEXT: Record<ReadinessLevel, string> = {
   red: "Consider rest or light recovery today.",
 };
 
-/** Shown once, on the first check-in with heart values from another device. */
-export const NEW_BASELINE_NOTE =
-  "Your heart values come from another device now. They count towards readiness again after a few " +
-  "check-ins: 3 for resting heart rate, 7 for heart rate variability.";
+/** Shown once per value, on the first check-in in which it comes from another source. */
+export const NEW_BASELINE_NOTE: Record<"hrv_ms" | "resting_hr", string> = {
+  hrv_ms:
+    "Your heart rate variability comes from another source now. It counts towards readiness again after 7 check-ins.",
+  resting_hr:
+    "Your resting heart rate comes from another source now. It counts towards readiness again after 3 check-ins.",
+};
 
 export const READINESS_NOTE = "A training guide based on your answers, not medical advice.";
 

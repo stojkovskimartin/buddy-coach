@@ -402,6 +402,36 @@ async def test_an_older_app_that_names_no_source_is_not_believed_to_be_typed(
     assert said["sleep_hours_source"] is None
 
 
+async def test_a_kind_just_chosen_is_read_at_once_but_only_once(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "workouts")
+    assert (await _sync(client, headers, clock))["synced"] is True
+    read = (len(watch.cursors), watch.recovery_pulls)
+
+    async def sync_now() -> httpx.Response:
+        clock.now += timedelta(seconds=30)
+        return await client.post(f"{URL}/whoop/sync", headers=headers)
+
+    assert (await sync_now()).json()["synced"] is False
+    await _choose(client, headers, "workouts", "recovery")
+    watch.fail = ProviderError("The service is down.")
+    assert (await sync_now()).status_code == 502
+    watch.fail = None
+    assert (await sync_now()).json()["synced"] is True  # a failed read does not count
+    assert (await _offered(client, headers))["sleep_hours"] is not None
+    # The workouts were read a minute ago, so they are not asked for again.
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0], read[1] + 2)
+
+    for kinds in (["recovery"], ["workouts"], ["workouts", "recovery"]):  # off and on again
+        await _choose(client, headers, *kinds)
+        assert (await sync_now()).json()["synced"] is False
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0], read[1] + 2)
+    assert (await _sync(client, headers, clock))["synced"] is True
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0] + 1, read[1] + 3)
+
+
 async def test_the_first_check_in_with_another_device_says_so_once(
     client: httpx.AsyncClient, clock: Clock, watch: Watch
 ) -> None:
@@ -409,16 +439,18 @@ async def test_the_first_check_in_with_another_device_says_so_once(
     watch.nights = [_night(n) for n in range(3)]
     await _sync(client, headers, clock)
 
-    async def save(days_ago: int, **values: Any) -> bool:
+    async def save(days_ago: int, **values: Any) -> list[str]:
         day = TODAY - timedelta(days=days_ago)
         body = {**GOOD, "resting_hr": 48, **values}
         response = await client.put(f"{API}/checkins/{day}", json=body, headers=headers)
-        return bool(response.json()["new_baseline"])
+        named = response.json()["new_baseline_values"]
+        assert response.json()["new_baseline"] is bool(named)
+        return list(named)
 
-    assert await save(3, resting_hr_source=None) is False  # the first value ever
-    assert await save(2, resting_hr_source="whoop") is True
-    assert await save(1, resting_hr_source="whoop") is False
-    assert await save(0, resting_hr=51, resting_hr_source=None) is False  # typed in for once
+    assert await save(3, resting_hr_source=None) == []  # the first value ever
+    assert await save(2, resting_hr_source="whoop") == ["resting_hr"]
+    assert await save(1, resting_hr_source="whoop") == []
+    assert await save(0, resting_hr=51, resting_hr_source=None) == []  # typed in for once
 
 
 async def test_the_phone_sends_day_values_with_their_method(
