@@ -103,7 +103,7 @@ test("switches the day: food goes on the day shown and today comes back", async 
   await diary.getByRole("button", { name: "Delete Rice" }).click();
   await expect(diary.getByText("Nothing logged for this day yet.")).toBeVisible();
 
-  await diary.getByRole("button", { name: "Today" }).click();
+  await diary.getByRole("button", { name: "Today", exact: true }).click();
   await expect(dayInput).toHaveValue(today);
   await expect(diary.getByRole("listitem").filter({ hasText: "Rice" })).toBeVisible();
   await expect(add).toBeVisible();
@@ -296,6 +296,6 @@ test("the day's totals fit a 320 px screen in Macedonian", async ({ page }) => {
   expect(cut).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole("button", { name: "Претходен ден" }).click(); // now with the "Today" button
-  await expect(page.getByRole("button", { name: "Денес" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Денес", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
