@@ -7,11 +7,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { dataUri, pickPhoto, type PhotoSource } from "../lib/photos";
-import { colors, font, radius, space } from "../theme";
+import { font, radius, space, themed } from "../theme";
 import { Button, ErrorBanner } from "./ui";
 
 /** A private photo: downloaded with the session and shown from memory, never by URL. */
 function PhotoImage({ photo, size, label }: { photo: Photo; size: "full" | "thumb"; label: string }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
   const [uri, setUri] = useState<string | "failed" | null>(null);
@@ -58,6 +59,7 @@ export function PhotoButtons({
   takePhoto?: boolean;
   onTakePhoto?: (() => void) | undefined;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
   const [busy, setBusy] = useState<PhotoSource | null>(null);
@@ -148,6 +150,7 @@ export function PhotoStrip({
   /** Gets the error of an upload that failed after the strip was gone. */
   onUnseen?: (message: string) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [photos, setPhotos] = useState<Photo[] | null>(null); // null until loaded
@@ -240,7 +243,7 @@ export function PhotoStrip({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   strip: { gap: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   item: { width: 96, gap: space.xs },
@@ -252,4 +255,4 @@ const styles = StyleSheet.create({
   day: { fontSize: font.body, color: colors.text, textAlign: "center" },
   none: { fontSize: font.small, color: colors.muted },
   state: { margin: space.lg, fontSize: font.body, color: colors.text },
-});
+}));

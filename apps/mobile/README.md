@@ -26,7 +26,8 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 - **Profile** (from Today: "Edit profile") – body data, an ordinary day outside training and weekly
   time with the web's fields and limits, adults only; the time zone comes from the phone and the
   language from the app; editing keeps both, and a weight or an answer saved elsewhere meanwhile. "Settings" under the form leads to Settings.
-- **Settings** (from Today, from the profile form and from the consent screen) – the language;
+- **Settings** (from Today, from the profile form and from the consent screen) – the language; the
+  theme (light, dark or the phone's, kept on the phone);
   the health-data, AI coach and food-photo consents as switches, with the date each was given and
   who receives the data (withdrawing the health-data consent asks first; the consent screen then
   takes over, and giving it again there loads the tabs again; the food-photo switch shows where

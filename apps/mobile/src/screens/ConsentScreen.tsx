@@ -5,7 +5,7 @@ import { Button, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { saveInProfile } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { SettingsScreen } from "./SettingsScreen";
 
 /**
@@ -15,6 +15,7 @@ import { SettingsScreen } from "./SettingsScreen";
  * (giving the health-data consent there works too). Android's back button closes Settings.
  */
 export function ConsentScreen() {
+  const styles = useStyles();
   const { api, healthConsentChanged, logout } = useSession();
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -72,9 +73,9 @@ export function ConsentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   page: { padding: space.lg, gap: space.md },
   title: { fontSize: font.title, fontWeight: "700", color: colors.text },
   text: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));

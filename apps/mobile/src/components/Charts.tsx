@@ -3,14 +3,14 @@ import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 import { useI18n } from "../i18n";
-import { colors, font, space } from "../theme";
+import { font, space, themed, useColors } from "../theme";
 
 const WIDTH = 320;
 const HEIGHT = 150;
 const PAD = 30;
 const DAY_MS = 86_400_000;
 
-export const TONE = { accent: colors.primary, warm: "#c2410c", muted: "#9ca3af" } as const;
+export const TONE = { accent: "primary", warm: "chartWarm", muted: "muted" } as const;
 
 export interface Series {
   name: string;
@@ -19,6 +19,7 @@ export interface Series {
 }
 
 function Axes({ days, top, bottom, unit }: { days: readonly [string, string]; top: number; bottom?: number; unit: string }) {
+  const colors = useColors();
   const { locale } = useI18n();
   const dates = days[0].slice(0, 4) === days[1].slice(0, 4) ? "short" : "medium"; // the year when it changes
   const precise = bottom !== undefined && top - bottom < 5;
@@ -57,6 +58,8 @@ export function LineChart({
   unit: string;
   values?: readonly [number, number];
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const all = series.flatMap((s) => s.points.map((p) => p.value));
   if (all.length === 0) return null;
   const range = values ?? ([Math.min(...all), Math.max(...all)] as const);
@@ -75,11 +78,11 @@ export function LineChart({
       >
         <Axes days={days} top={max} bottom={min} unit={unit} />
         {scaled.map((s) => (
-          <Path key={s.name} d={s.path} stroke={TONE[s.tone]} strokeWidth={2} fill="none" />
+          <Path key={s.name} d={s.path} stroke={colors[TONE[s.tone]]} strokeWidth={2} fill="none" />
         ))}
         {scaled.map((s) =>
           s.points.length <= 60
-            ? s.points.map((p) => <Circle key={`${s.name}${p.day}`} cx={p.x} cy={p.y} r={2.5} fill={TONE[s.tone]} />)
+            ? s.points.map((p) => <Circle key={`${s.name}${p.day}`} cx={p.x} cy={p.y} r={2.5} fill={colors[TONE[s.tone]]} />)
             : null,
         )}
       </Svg>
@@ -87,7 +90,7 @@ export function LineChart({
         <View style={styles.legend} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {series.map((s) => (
             <Text key={s.name} style={styles.legendText}>
-              <Text style={{ color: TONE[s.tone] }}>―</Text> {s.name}
+              <Text style={{ color: colors[TONE[s.tone]] }}>―</Text> {s.name}
             </Text>
           ))}
         </View>
@@ -110,6 +113,7 @@ export function BarChart({
   target: number | null;
   unit: string;
 }) {
+  const colors = useColors();
   if (points.length === 0) return null;
   const top = Math.max(1, target ?? 0, ...points.map((p) => p.value));
   const options = { padding: PAD, days, values: [0, top] as const };
@@ -129,17 +133,17 @@ export function BarChart({
     >
       <Axes days={days} top={top} unit={unit} />
       {scaled.points.map((p) => (
-        <Rect key={p.day} x={p.x - barWidth / 2} y={p.y} width={barWidth} height={base - p.y} fill={TONE.accent} />
+        <Rect key={p.day} x={p.x - barWidth / 2} y={p.y} width={barWidth} height={base - p.y} fill={colors[TONE.accent]} />
       ))}
       {targetY !== null && (
-        <Line x1={PAD} x2={WIDTH - PAD} y1={targetY} y2={targetY} stroke={TONE.warm} strokeWidth={1.5} strokeDasharray="4 3" />
+        <Line x1={PAD} x2={WIDTH - PAD} y1={targetY} y2={targetY} stroke={colors[TONE.warm]} strokeWidth={1.5} strokeDasharray="4 3" />
       )}
     </Svg>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   figure: { gap: space.xs },
   legend: { flexDirection: "row", gap: space.lg },
   legendText: { fontSize: font.small, fontWeight: "600", color: colors.text },
-});
+}));

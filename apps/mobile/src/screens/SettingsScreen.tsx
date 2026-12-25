@@ -9,20 +9,19 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SecurityCard } from "../components/SecurityCard";
-import { Button, Card, ErrorBanner, Field, InfoBanner } from "../components/ui";
+import { Button, Card, Choices, ErrorBanner, Field, InfoBanner, Switch } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { useClearConversation } from "../lib/clearConversation";
 import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession, webBaseUrl } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { THEMES, TOUCH_TARGET, font, radius, space, setTheme, themed, useTheme } from "../theme";
 
 /** The largest export, in characters, handed to the share menu as text. Android refuses larger
  * payloads between apps (about 1 MB per transaction, for everything in it, and a character can
@@ -30,7 +29,7 @@ import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 export const MAX_SHARED_EXPORT_CHARS = 150_000;
 
 /**
- * The phone's Settings, like the web's: language, the health-data, AI coach and food-photo
+ * The phone's Settings, like the web's: language, theme, the health-data, AI coach and food-photo
  * consents, the account's security, a copy of all data, deleting the account and the privacy
  * notice. Opened from Today, from the profile and from the consent screen (so data can be
  * downloaded or the account deleted without agreeing). `onClose` goes back to where it was opened.
@@ -46,8 +45,10 @@ export function SettingsScreen({
   /** After the conversation with the coach was deleted here. */
   onConversationCleared?: (() => void) | undefined;
 }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
   const heading = useRef<ComponentRef<typeof Text>>(null);
 
   // The screen replaces the one it was opened from: the screen reader starts at its heading.
@@ -67,6 +68,14 @@ export function SettingsScreen({
             {t.language}
           </Text>
           <LanguageSwitch onProfileSaved={onProfileSaved} />
+        </Card>
+        <Card>
+          <Choices
+            label={t.theme}
+            options={THEMES.map((value) => ({ value, label: t.themes[value] }))}
+            value={theme}
+            onChange={setTheme}
+          />
         </Card>
         <PrivacyCard onConversationCleared={onConversationCleared} />
         <SecurityCard />
@@ -108,6 +117,7 @@ function ConsentSwitch({
   onChange: (on: boolean) => void;
   note: string;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.consent}>
       <View style={styles.switchRow}>
@@ -121,7 +131,6 @@ function ConsentSwitch({
           accessibilityState={{ checked: value, disabled }}
           value={value}
           disabled={disabled}
-          trackColor={{ true: colors.primary, false: colors.border }}
           onValueChange={onChange}
         />
       </View>
@@ -136,6 +145,7 @@ function ConsentSwitch({
  * food-photo switch shows where the server recognises food, or while the consent is given (so it
  * can always be withdrawn). */
 function PrivacyCard({ onConversationCleared }: { onConversationCleared: (() => void) | undefined }) {
+  const styles = useStyles();
   const { t, locale } = useI18n();
   const v = t.settings;
   const status = useRecognitionStatus();
@@ -266,6 +276,7 @@ function blobText(blob: Blob): Promise<string> {
  * the JSON goes as text; an export too large for that, or one the share menu refuses, is
  * downloaded in the web app's Settings. */
 function ExportCard() {
+  const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
   const v = t.settings;
@@ -323,6 +334,7 @@ function ExportCard() {
 /** Deletes the account with the password after a confirmation tick; the session then ends, the
  * stored tokens are removed and the login screen says so. */
 function DeleteCard() {
+  const styles = useStyles();
   const { deleteAccount, logout } = useSession();
   const { t } = useI18n();
   const v = t.settings;
@@ -394,7 +406,7 @@ function DeleteCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
@@ -425,4 +437,4 @@ const styles = StyleSheet.create({
   boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   tick: { color: colors.primaryText, fontWeight: "700" },
   checkText: { flex: 1, fontSize: font.small, color: colors.text },
-});
+}));

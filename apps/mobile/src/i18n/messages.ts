@@ -15,6 +15,8 @@ const en = {
   close: "Close",
   units: { kg: "kg", g: "g", kcal: "kcal" },
   language: "Language",
+  theme: "Theme",
+  themes: { light: "Light", dark: "Dark", system: "System" },
   tabs: { home: "Today", food: "Food", progress: "Progress", coach: "Coach", connections: "Connect" },
   login: {
     welcome: "Welcome back",
@@ -759,6 +761,8 @@ const mk: Messages = {
   close: "Затвори",
   units: { kg: "кг", g: "г", kcal: "ккал" },
   language: "Јазик",
+  theme: "Изглед",
+  themes: { light: "Светол", dark: "Темен", system: "Според уредот" },
   tabs: { home: "Денес", food: "Исхрана", progress: "Напредок", coach: "Тренер", connections: "Поврзувања" },
   login: {
     welcome: "Добредојде повторно",

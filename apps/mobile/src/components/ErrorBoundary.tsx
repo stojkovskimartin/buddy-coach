@@ -2,7 +2,7 @@ import { Component, useEffect, useRef, type ComponentRef, type ReactNode } from 
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { Button } from "./ui";
 
 /** Shows a short message instead of a screen that failed while it was drawn, so the tabs stay
@@ -21,6 +21,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 }
 
 function Broken({ onRetry }: { onRetry: () => void }) {
+  const styles = useStyles();
   const { t, s } = useI18n();
   const title = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
@@ -39,8 +40,8 @@ function Broken({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   box: { flex: 1, justifyContent: "center", gap: space.md, padding: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.title, fontWeight: "700", color: colors.text },
   text: { fontSize: font.body, color: colors.text },
-});
+}));

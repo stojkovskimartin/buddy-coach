@@ -16,7 +16,7 @@ import { FoodScreen } from "./src/screens/FoodScreen";
 import { ProgressScreen } from "./src/screens/ProgressScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
-import { TOUCH_TARGET, colors, font, space } from "./src/theme";
+import { TOUCH_TARGET, font, space, themed, useColors, useScheme } from "./src/theme";
 
 const TABS = ["home", "food", "progress", "coach", "connections"] as const;
 type Tab = (typeof TABS)[number];
@@ -31,11 +31,13 @@ export default function App({
   tokens?: TokenStore;
   restore?: () => Promise<boolean>;
 }) {
+  const colors = useColors();
+  const scheme = useScheme();
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ backgroundColor: colors.background }}>
       <I18nProvider>
         <SessionProvider createApi={createApi} tokens={tokens} restore={restore}>
-          <StatusBar style="dark" />
+          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <ErrorBoundary>
             <Root />
           </ErrorBoundary>
@@ -46,6 +48,8 @@ export default function App({
 }
 
 function Root() {
+  const colors = useColors();
+  const styles = useStyles();
   const { status, healthConsent, consentEpoch } = useSession();
   const { t } = useI18n();
   if (status === "loading") {
@@ -76,6 +80,7 @@ function Root() {
 /** Tabs stay mounted, so the chat survives switching tabs; logging out resets them. Screens load
  * when first shown. */
 function LoggedIn() {
+  const styles = useStyles();
   const [tab, setTab] = useState<Tab>("home");
   const [mealAction, setMealAction] = useState<{ action: MealAction } | null>(null);
   const [coachRun, setCoachRun] = useState(0); // the coach starts anew once Settings deleted its conversation
@@ -133,6 +138,7 @@ function TabButton({
   active: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="tab"
@@ -147,7 +153,7 @@ function TabButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
   hidden: { display: "none" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
@@ -160,4 +166,4 @@ const styles = StyleSheet.create({
   tab: { flex: 1, minHeight: TOUCH_TARGET + space.sm, alignItems: "center", justifyContent: "center" },
   tabText: { fontSize: font.body, color: colors.muted },
   tabActive: { color: colors.primary, fontWeight: "700" },
-});
+}));

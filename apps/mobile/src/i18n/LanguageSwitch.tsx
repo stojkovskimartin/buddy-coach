@@ -3,7 +3,7 @@ import { LOCALES, LOCALE_NAMES, type Locale } from "@buddy/shared";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useSession, type CoachApi } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { useI18n } from ".";
 
 /** In each language's own script. */
@@ -23,6 +23,7 @@ export async function saveInProfile(api: CoachApi, locale: Locale): Promise<Prof
 /** English or Macedonian, each read out in its own name; the choice is remembered on the phone
  * and, when logged in, in the profile. `onProfileSaved` gets the profile with the new language. */
 export function LanguageSwitch({ onProfileSaved }: { onProfileSaved?: (profile: Profile) => void }) {
+  const styles = useStyles();
   const { locale, setLocale, t } = useI18n();
   const { api, status } = useSession();
 
@@ -51,7 +52,7 @@ export function LanguageSwitch({ onProfileSaved }: { onProfileSaved?: (profile: 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   row: { flexDirection: "row", gap: space.sm, alignSelf: "center" },
   option: {
     minHeight: TOUCH_TARGET,
@@ -65,4 +66,4 @@ const styles = StyleSheet.create({
   on: { backgroundColor: colors.primary },
   text: { color: colors.primary, fontSize: font.body },
   textOn: { color: colors.primaryText, fontWeight: "600" },
-});
+}));

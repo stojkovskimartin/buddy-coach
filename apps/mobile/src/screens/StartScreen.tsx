@@ -11,7 +11,7 @@ import { useI18n } from "../i18n";
 import { moveFocus } from "../lib/a11y";
 import { useBackButton } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { ProfileForm } from "./ProfileScreen";
 
 /**
@@ -48,6 +48,7 @@ export function StartScreen({
   /** Under every step: language, settings, log out. */
   children: ReactNode;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s } = useI18n();
   const [asked, setAsked] = useState<StartStep>(() => firstOpenStep(profile, goal !== null));
@@ -218,7 +219,7 @@ export function StartScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   hidden: { display: "none" },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   step: { gap: space.lg },
@@ -229,4 +230,4 @@ const styles = StyleSheet.create({
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));

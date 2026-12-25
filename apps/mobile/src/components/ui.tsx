@@ -2,15 +2,18 @@
 import type { ComponentRef, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
+  Switch as NativeSwitch,
   Text,
   TextInput,
   View,
+  type SwitchProps,
   type TextInputProps,
 } from "react-native";
 
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed, useColors } from "../theme";
 
 export function Button({
   ref,
@@ -34,6 +37,8 @@ export function Button({
   /** `danger` for actions that cannot be undone (withdrawing a consent, deleting the account). */
   variant?: "primary" | "secondary" | "danger";
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const inactive = disabled || busy;
   return (
     <Pressable
@@ -65,6 +70,8 @@ export function Button({
 
 /** A labelled text input; the visible label is not read twice by screen readers. */
 export function Field({ label, ...input }: { label: string } & TextInputProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.field}>
       <Text accessible={false} importantForAccessibility="no" style={styles.label}>
@@ -80,6 +87,21 @@ export function Field({ label, ...input }: { label: string } & TextInputProps) {
   );
 }
 
+/** The system's switch in the app's colours: the knob stands out from the track, on and off. Android
+ * does not dim a disabled switch that has colours of its own. */
+export function Switch(props: SwitchProps) {
+  const colors = useColors();
+  return (
+    <NativeSwitch
+      trackColor={{ true: colors.primary, false: colors.borderStrong }}
+      ios_backgroundColor={colors.borderStrong}
+      thumbColor={colors.surface}
+      style={Platform.OS === "android" && props.disabled && { opacity: 0.5 }}
+      {...props}
+    />
+  );
+}
+
 /** A labelled single choice as a row of chips (radio buttons for screen readers). */
 export function Choices<T extends string>({
   label,
@@ -92,6 +114,7 @@ export function Choices<T extends string>({
   value: T | null;
   onChange: (value: T) => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.field}>
       <Text accessible={false} importantForAccessibility="no" style={styles.label}>
@@ -119,6 +142,7 @@ export function Choices<T extends string>({
 }
 
 export function ErrorBanner({ message }: { message: string | null }) {
+  const styles = useStyles();
   if (!message) return null;
   return (
     <View
@@ -134,6 +158,7 @@ export function ErrorBanner({ message }: { message: string | null }) {
 
 /** Info message, e.g. "Your session expired". Announced politely. */
 export function InfoBanner({ message }: { message: string | null }) {
+  const styles = useStyles();
   if (!message) return null;
   return (
     <View accessible accessibilityLiveRegion="polite" style={styles.info}>
@@ -143,10 +168,11 @@ export function InfoBanner({ message }: { message: string | null }) {
 }
 
 export function Card({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <View style={styles.card}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   button: {
     minHeight: TOUCH_TARGET,
     minWidth: TOUCH_TARGET,
@@ -168,7 +194,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: TOUCH_TARGET,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.sm,
     paddingHorizontal: space.md,
     fontSize: font.body,
@@ -182,7 +208,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
@@ -202,4 +228,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-});
+}));

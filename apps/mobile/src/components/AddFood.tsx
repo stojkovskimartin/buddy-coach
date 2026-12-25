@@ -17,7 +17,7 @@ import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { LocalizedError, useI18n } from "../i18n";
 import { isTyping, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { errorMessage } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { MealChoice, type Meal } from "./MealChoice";
 import { Button, Card, ErrorBanner, Field, InfoBanner } from "./ui";
@@ -75,6 +75,7 @@ export function AddFood({
   start: "search" | "scan" | null;
   onStarted: () => void;
 }) {
+  const styles = useStyles();
   const { t, s, num, locale } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodChoice[] | null>(null);
@@ -413,6 +414,7 @@ function ManualFood({
   log: (entry: NewEntry) => Promise<() => Promise<void>>;
   onCancel: () => void;
 }) {
+  const styles = useStyles();
   const { t, s } = useI18n();
   const [fields, setFields] = useState<TypedFood>({
     name: initial?.name ?? "",
@@ -473,7 +475,7 @@ function ManualFood({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text, flexShrink: 1 },
   strong: { fontSize: font.body, color: colors.text, fontWeight: "700" },
@@ -497,4 +499,4 @@ const styles = StyleSheet.create({
   linkButton: { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, justifyContent: "center" },
   link: { color: colors.primary, fontWeight: "600", fontSize: font.body },
   portion: { gap: space.md },
-});
+}));

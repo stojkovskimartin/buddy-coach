@@ -30,7 +30,7 @@ import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { useMoveFocus } from "../lib/a11y";
 import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { font, space, themed, useColors } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
 import { SettingsScreen } from "./SettingsScreen";
 import { StartScreen } from "./StartScreen";
@@ -51,6 +51,8 @@ export function HomeScreen({
   onConversationCleared?: () => void;
   active?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { api, logout } = useSession();
   const { t, s } = useI18n();
   /** Undefined until the server answered: only its "no profile" (null) means a new athlete. */
@@ -429,6 +431,7 @@ export function HomeScreen({
 }
 
 function Countdown({ date }: { date: string }) {
+  const styles = useStyles();
   const { t } = useI18n();
   const days = daysUntil(date);
   const text =
@@ -446,7 +449,7 @@ function Countdown({ date }: { date: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
   hidden: { display: "none" },
   actions: { flexDirection: "row", gap: space.sm },
@@ -458,4 +461,4 @@ const styles = StyleSheet.create({
   body: { fontSize: font.body, color: colors.text },
   countdown: { alignSelf: "flex-start" },
   countdownText: { color: colors.primary, fontWeight: "700", fontSize: font.body },
-});
+}));

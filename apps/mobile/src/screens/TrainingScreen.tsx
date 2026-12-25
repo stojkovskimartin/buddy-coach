@@ -20,17 +20,16 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
 
-import { Button, Card, Choices, ErrorBanner, Field, InfoBanner } from "../components/ui";
+import { Button, Card, Choices, ErrorBanner, Field, InfoBanner, Switch } from "../components/ui";
 import { useI18n } from "../i18n";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { useBackButton, useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 
 /**
  * Log a workout by hand and look back over the last 4 weeks: feedback and delete per workout, and
@@ -47,6 +46,7 @@ export function TrainingScreen({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
@@ -130,6 +130,7 @@ function emptyForm(): WorkoutFormValue {
 
 /** Activity, minutes, date and time: logging and editing alike. */
 function WorkoutFields({ value, onChange }: { value: WorkoutFormValue; onChange: (value: WorkoutFormValue) => void }) {
+  const styles = useStyles();
   const { t, s } = useI18n();
   const activities = (Object.keys(s.activityLabel) as ActivityType[]).map((activity) => ({
     value: activity,
@@ -195,6 +196,7 @@ function WorkoutNumbers({ value, onChange }: { value: WorkoutFormValue; onChange
 }
 
 function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
   const [fields, setFields] = useState<WorkoutFormValue>(emptyForm);
@@ -290,6 +292,7 @@ function LogWorkoutForm({ onLogged }: { onLogged: (workout: Workout) => void }) 
 }
 
 function EffortScale({ value, onChange }: { value: number | null; onChange: (value: number) => void }) {
+  const styles = useStyles();
   const { t } = useI18n();
   return (
     <View style={styles.question}>
@@ -317,6 +320,7 @@ function EffortScale({ value, onChange }: { value: number | null; onChange: (val
 }
 
 function FeelingScale({ value, onChange }: { value: number | null; onChange: (value: number) => void }) {
+  const styles = useStyles();
   const { t, s } = useI18n();
   const question = t.training.feeling;
   return (
@@ -358,6 +362,7 @@ function ScaleOption({
   /** Ten options wrap into two rows of five. */
   wide?: boolean;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -373,6 +378,7 @@ function ScaleOption({
 
 /** The whole row is one switch: tapping the text toggles it, and it is read once. */
 function PainSwitch({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+  const styles = useStyles();
   const { t, s } = useI18n();
   return (
     <>
@@ -389,7 +395,6 @@ function PainSwitch({ value, onChange }: { value: boolean; onChange: (value: boo
           importantForAccessibility="no"
           value={value}
           onValueChange={onChange}
-          trackColor={{ true: colors.primary, false: colors.border }}
         />
       </Pressable>
       {value && <Text style={styles.muted}>{s.painNote}</Text>}
@@ -410,6 +415,7 @@ function WorkoutItem({
   onEdited: () => void;
   onDeleted: () => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, locale, num } = useI18n();
   const [mode, setMode] = useState<"view" | "edit" | "feedback">("view");
@@ -535,6 +541,7 @@ function FeedbackForm({
   label: string;
   onDone: (saved: boolean) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
   // A device's 6.5 shows as 7; feedbackChanges never sends it unless it was changed.
@@ -600,6 +607,7 @@ function EditWorkoutForm({
   label: string;
   onDone: (saved: boolean) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [fields, setFields] = useState<WorkoutFormValue>(() => workoutForm(workout, locale));
@@ -656,7 +664,7 @@ function EditWorkoutForm({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
@@ -680,7 +688,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
   optionOfTen: { flexBasis: "17%" },
@@ -698,4 +706,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   drawer: { gap: space.md, paddingTop: space.sm },
-});
+}));

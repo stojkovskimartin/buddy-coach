@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { Button, Card, ErrorBanner } from "./ui";
 
 type Load =
@@ -16,6 +16,7 @@ type Load =
 /** Today's calorie and macro targets, with the reasons behind them. A new `reloadKey` reloads it.
  * Until daily movement is answered, a quiet link leads to the question (`onSayMovement`). */
 export function TargetsCard({ reloadKey = 0, onSayMovement }: { reloadKey?: number; onSayMovement: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { locale, t, s, num } = useI18n();
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -100,7 +101,7 @@ export function TargetsCard({ reloadKey = 0, onSayMovement }: { reloadKey?: numb
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
   kcal: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   unit: { fontSize: font.body, fontWeight: "400" },
@@ -117,4 +118,4 @@ const styles = StyleSheet.create({
   link: { minHeight: TOUCH_TARGET, justifyContent: "center" },
   linkText: { fontSize: font.small, color: colors.primary, textDecorationLine: "underline" },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));

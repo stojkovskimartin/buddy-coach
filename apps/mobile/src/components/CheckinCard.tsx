@@ -6,7 +6,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
@@ -14,15 +13,15 @@ import {
 import { useI18n } from "../i18n";
 import { useMoveFocus } from "../lib/a11y";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed, useColors, type Colors } from "../theme";
 import { useDeviceFields } from "./DeviceFields";
-import { Button, Card, ErrorBanner, InfoBanner } from "./ui";
+import { Button, Card, ErrorBanner, InfoBanner, Switch } from "./ui";
 
 /** Background and text colour per readiness level (also used for the ramp check on Today). */
-export const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: string }> = {
-  green: { background: "#dcfce7", text: "#14532d" },
-  amber: { background: "#fef3c7", text: "#78350f" },
-  red: { background: colors.dangerSurface, text: colors.danger },
+export const LEVEL_COLORS: Record<Readiness["level"], { background: keyof Colors; text: keyof Colors }> = {
+  green: { background: "goodSurface", text: "good" },
+  amber: { background: "warnSurface", text: "warn" },
+  red: { background: "dangerSurface", text: "danger" },
 };
 
 type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready" };
@@ -42,6 +41,7 @@ export function CheckinCard({
   /** The card's heading, for moving screen-reader focus to it. */
   headingRef?: RefObject<ComponentRef<typeof Text> | null>;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [today, setToday] = useState<Checkin | null>(null);
@@ -189,6 +189,8 @@ function announce(text: string) {
 }
 
 function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const { t, s } = useI18n();
   const { score, level, limiting_factors } = checkin.readiness;
   const tone = LEVEL_COLORS[level];
@@ -199,10 +201,10 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
         accessible
         accessibilityLiveRegion="polite"
         testID="readiness"
-        style={[styles.traffic, { backgroundColor: tone.background }]}
+        style={[styles.traffic, { backgroundColor: colors[tone.background] }]}
       >
-        <Text style={[styles.score, { color: tone.text }]}>{t.checkin.readiness(score)}</Text>
-        <Text style={{ color: tone.text }}>{s.readinessText[level]}</Text>
+        <Text style={[styles.score, { color: colors[tone.text] }]}>{t.checkin.readiness(score)}</Text>
+        <Text style={{ color: colors[tone.text] }}>{s.readinessText[level]}</Text>
       </View>
       {limiting && <Text style={styles.muted}>{limiting}</Text>}
       {checkin.new_baseline && <Text style={styles.small}>{s.newBaseline}</Text>}
@@ -237,6 +239,7 @@ function CheckinForm({
   onSaved: (checkin: Checkin, wasLate: boolean) => void;
   onError: (message: string) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [answers, setAnswers] = useState<Partial<Record<CheckinScale, number>>>(() =>
@@ -350,7 +353,6 @@ function CheckinForm({
           importantForAccessibility="no"
           value={pain}
           onValueChange={setPain}
-          trackColor={{ true: colors.primary, false: colors.border }}
         />
       </Pressable>
       <Button
@@ -363,7 +365,7 @@ function CheckinForm({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
   gap: { gap: space.md },
   question: { gap: space.xs },
@@ -376,7 +378,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
   selected: { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -390,4 +392,4 @@ const styles = StyleSheet.create({
   traffic: { borderRadius: radius.sm, padding: space.md, gap: space.xs },
   score: { fontSize: font.body, fontWeight: "700" },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));

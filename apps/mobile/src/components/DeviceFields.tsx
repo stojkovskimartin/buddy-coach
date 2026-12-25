@@ -12,7 +12,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { Button } from "./ui";
 
 type Field = "sleep_hours" | "hrv_ms" | "resting_hr";
@@ -34,6 +34,7 @@ const SOURCE = {
  * `reloadKey` asks for them again.
  */
 export function useDeviceFields(initial: Checkin | null, lateDay: () => string | undefined, reloadKey: number) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [texts, setTexts] = useState<Record<Field, string>>(() => {
@@ -178,7 +179,7 @@ export function useDeviceFields(initial: Checkin | null, lateDay: () => string |
   return { inputs, typed, valid, values, renew, deviceDay, boundDay };
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   field: { gap: space.xs },
   label: { fontSize: font.body, fontWeight: "600", color: colors.text },
   small: { fontSize: font.small, color: colors.muted },
@@ -186,10 +187,10 @@ const styles = StyleSheet.create({
   input: {
     minHeight: TOUCH_TARGET,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.sm,
     paddingHorizontal: space.md,
     fontSize: font.body,
     color: colors.text,
   },
-});
+}));

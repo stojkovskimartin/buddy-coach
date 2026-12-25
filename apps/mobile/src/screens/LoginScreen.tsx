@@ -18,9 +18,10 @@ import { Button, ErrorBanner, Field, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, space } from "../theme";
+import { TOUCH_TARGET, font, space, themed } from "../theme";
 
 export function LoginScreen() {
+  const styles = useStyles();
   const { login, completeMfa, register, expired, notice } = useSession();
   const insets = useSafeAreaInsets();
   const { t, locale } = useI18n();
@@ -225,6 +226,7 @@ function VerifyEmail({
   reason: "sent" | "unverified";
   onBack: () => void;
 }) {
+  const styles = useStyles();
   const { api, verify } = useSession();
   const { t, locale } = useI18n();
   const [code, setCode] = useState("");
@@ -299,6 +301,7 @@ export function ForgotPassword({
   /** The password is set; every session was ended, so the user logs in again. */
   onDone: (email: string) => void;
 }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [email, setEmail] = useState(initialEmail);
@@ -354,6 +357,7 @@ export function ForgotPassword({
 
 /** The code from the e-mail and the new password, under the same rules as at sign-up. */
 function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () => void; onDone: () => void }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [code, setCode] = useState("");
@@ -454,7 +458,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   screen: { flex: 1, justifyContent: "center", backgroundColor: colors.background },
   form: { padding: space.xl, gap: space.md },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.primary },
@@ -473,4 +477,4 @@ const styles = StyleSheet.create({
   boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   tick: { color: colors.primaryText, fontWeight: "700" },
   consentText: { flex: 1, fontSize: font.small, color: colors.text },
-});
+}));

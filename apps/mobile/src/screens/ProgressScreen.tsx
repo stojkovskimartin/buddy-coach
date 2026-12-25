@@ -9,7 +9,7 @@ import { Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 
 interface Data {
   weights: WeightHistory;
@@ -26,6 +26,7 @@ interface Data {
 /** Weight, food, training and readiness over 4 weeks, 3 months or a year. Loads when first shown
  * and again each time the tab is shown. */
 export function ProgressScreen({ active = true }: { active?: boolean }) {
+  const styles = useStyles();
   const { api } = useSession();
   const { t, s } = useI18n();
   const [days, setDays] = useState<number>(PROGRESS_RANGES[0].days);
@@ -97,6 +98,7 @@ export function ProgressScreen({ active = true }: { active?: boolean }) {
 }
 
 function Sections({ data }: { data: Data }) {
+  const styles = useStyles();
   const { t, s, num } = useI18n();
   const { weights, food, targets, load, checkins, days, range, checkinRange } = data;
   const trend = weights.trend.map((t) => ({ day: t.day, value: t.weight_kg }));
@@ -207,7 +209,7 @@ function Sections({ data }: { data: Data }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
@@ -226,4 +228,4 @@ const styles = StyleSheet.create({
   periodOn: { backgroundColor: colors.primary },
   periodText: { color: colors.primary, fontSize: font.body },
   periodTextOn: { color: colors.primaryText, fontWeight: "600" },
-});
+}));

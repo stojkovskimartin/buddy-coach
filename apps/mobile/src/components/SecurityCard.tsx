@@ -5,7 +5,7 @@ import { BackHandler, Linking, Pressable, Share, StyleSheet, Text, View } from "
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { TOUCH_TARGET, colors, font, space } from "../theme";
+import { TOUCH_TARGET, font, space, themed } from "../theme";
 import { CodeField } from "./codeStep";
 import { Button, Card, ErrorBanner, Field, InfoBanner } from "./ui";
 
@@ -31,6 +31,7 @@ type Step =
  * (ADR-0018).
  */
 export function SecurityCard() {
+  const styles = useStyles();
   const { api, logout } = useSession();
   const { t, locale } = useI18n();
   const s = t.security;
@@ -383,7 +384,7 @@ export function SecurityCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   subheading: { fontSize: font.body, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
@@ -405,4 +406,4 @@ const styles = StyleSheet.create({
   boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   tick: { color: colors.primaryText, fontWeight: "700" },
   checkText: { flex: 1, fontSize: font.small, color: colors.text },
-});
+}));

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, font, space } from "../theme";
+import { font, space, themed } from "../theme";
 import { Button, ErrorBanner } from "./ui";
 
 /** Asks for one consent, naming who receives the data: Allow, or Not now (which only says that
@@ -32,6 +32,7 @@ export function ConsentCard({
   onAllow: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   const [declined, setDeclined] = useState(false);
   return (
     <View style={[styles.card, style]}>
@@ -47,9 +48,9 @@ export function ConsentCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed((colors) => StyleSheet.create({
   card: { gap: space.sm },
   title: { fontSize: font.body, fontWeight: "700", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.small, color: colors.muted },
-});
+}));
