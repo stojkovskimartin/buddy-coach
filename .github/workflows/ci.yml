@@ -20,9 +20,13 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (lint, types, tests)
+    name: Backend (lint, types, tests ${{ matrix.part }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     services:
       postgres:
         image: postgres:16
@@ -48,10 +52,19 @@ jobs:
           enable-cache: true
           python-version: "3.15"
       - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy
-      - run: uv run pytest -q
+      - name: Lint and types
+        if: matrix.part == 1
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+      # Each part takes every third test file, largest first, so a new file always runs in one.
+      - name: Tests
+        run: |
+          find tests -name 'test_*.py' -printf '%s %p\n' | sort -k1,1nr -k2 \
+            | awk 'NR % 3 == ${{ matrix.part }} % 3 { print $2 }' > "$RUNNER_TEMP/part"
+          test -s "$RUNNER_TEMP/part"
+          xargs -a "$RUNNER_TEMP/part" uv run pytest -q
 
   frontend:
     name: Frontend (types, tests, contract drift)
