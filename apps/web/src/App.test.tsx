@@ -41,6 +41,12 @@ import { skipCheckinOn } from "./lib/greeting";
 import { reloadPage } from "./lib/reload";
 import type { CoachApi } from "./lib/session";
 
+/** The tab is shown again. First lets the page finish drawing, so that it listens. */
+async function showTab(): Promise<void> {
+  await act(async () => undefined);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
+
 vi.mock("./lib/reload", () => ({ reloadPage: vi.fn() }));
 
 const PROFILE: Profile = {
@@ -1310,7 +1316,7 @@ describe("web app", () => {
       expect(screen.getByText(/Skipped for today/)).toBeInTheDocument();
       expect(window.localStorage.getItem("buddy-checkin-skipped")).toBeNull();
 
-      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       await waitFor(() => expect(window.localStorage.getItem("buddy-checkin-skipped")).toBe("2026-11-19"));
       expect(screen.getByText(/Skipped for today/)).toBeInTheDocument();
     });
@@ -1329,7 +1335,7 @@ describe("web app", () => {
       expect(await within(card).findByRole("list", { name: "Workouts logged today" })).toBeInTheDocument();
       expect(await within(await actions()).findByRole("button", { name: "Log weight" })).toBeInTheDocument();
 
-      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       expect(await within(card).findByRole("alert")).toHaveTextContent("offline");
       expect(within(card).queryByRole("list")).not.toBeInTheDocument();
       expect(within(await actions()).queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument();
@@ -1360,7 +1366,7 @@ describe("web app", () => {
         expect(await screen.findByRole("list", { name: "Workouts logged today" })).toBeInTheDocument();
 
         vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
-        act(() => void document.dispatchEvent(new Event("visibilitychange")));
+        await showTab();
         expect(await within(card).findByRole("button", { name: "Try again" })).toBeInTheDocument();
         expect(within(card).queryByText(/2,450/)).not.toBeInTheDocument();
         expect(screen.queryByRole("button", change)).not.toBeInTheDocument();
@@ -1414,7 +1420,7 @@ describe("web app", () => {
         vi.mocked(api.getTodayCheckin).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
         vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
         const loads = vi.mocked(api.getTodayCheckin).mock.calls.length;
-        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        await showTab();
         await waitFor(() => expect(vi.mocked(api.getTodayCheckin).mock.calls.length).toBe(loads + 1));
         expect(hours()).toHaveValue("7.5"); // while loading, too
         await act(async () => answer(null));
@@ -1448,7 +1454,7 @@ describe("web app", () => {
         const field = await screen.findByLabelText("Minutes");
         if (minutes) await userEvent.type(field, minutes);
         vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
-        act(() => void document.dispatchEvent(new Event("visibilitychange")));
+        await showTab();
         expect(screen.getByLabelText("Date")).toHaveValue(expected);
       });
     });
@@ -2408,7 +2414,7 @@ describe("web app", () => {
       const loads = vi.mocked(api.getMealDay).mock.calls.length;
       serverDay = "2026-11-19";
       hold = new Promise((resolve) => (answer = resolve));
-      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       expect(vi.mocked(api.getMealDay).mock.calls.length).toBeGreaterThan(loads);
       await userEvent.click(add); // the page still shows the day before
       await act(async () => answer());
@@ -2433,7 +2439,7 @@ describe("web app", () => {
       await userEvent.type(screen.getByLabelText("Calories (kcal)"), "60");
       expect(screen.queryByText("Add food on 18 Nov 2026")).not.toBeInTheDocument(); // it is the day shown
       serverDay = "2026-11-19";
-      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       expect(await screen.findByText("Add food on 18 Nov 2026")).toBeInTheDocument();
       expect(screen.getByLabelText("Calories (kcal)")).toHaveValue("60");
       await userEvent.click(within(screen.getByRole("form", { name: "Type in a food" })).getByRole("button", { name: /^Add to/ }));
