@@ -36,7 +36,7 @@ export function onWake(sync: () => Promise<void>): void {
 
 /** Repeating it is harmless; it must be repeated on each start and when `recovery` changes. */
 export async function startWaking(source: HealthSource, recovery: boolean): Promise<void> {
-  await source.watch(recovery, () => void run());
+  await source.watch(recovery, () => void run().catch(() => undefined));
   await load()?.background.registerTaskAsync(TASK, { minimumInterval: INTERVAL_MIN });
 }
 

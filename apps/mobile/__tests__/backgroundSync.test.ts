@@ -186,6 +186,80 @@ describe("syncInBackground", () => {
     expect(api.importWorkouts).not.toHaveBeenCalled();
     expect(data.has(NAME("cursor"))).toBe(false);
   });
+
+  it("reads nothing when switched off while consents are loading", async () => {
+    const { api, nothingRead, run, source, state } = phone({ ...ON, [NAME("recovery")]: "true" });
+    jest.mocked(api.getConsents).mockImplementationOnce(async () => {
+      await new HealthSync(source, api, state).endBackground();
+      return consents();
+    });
+    await run();
+    nothingRead();
+  });
+
+  it("stops reading and keeps cursors when switched off during sleep import", async () => {
+    const { api, data, run, source, state } = phone({ ...ON, [NAME("recovery")]: "true" });
+    source.readRecoverySince.mockImplementationOnce(async () => {
+      await new HealthSync(source, api, state).endBackground();
+      return {
+        asleep: [{ app: "w", start: Date.now() - 9 * 3_600_000, end: Date.now() - 3_600_000 }],
+        hrv: [],
+        resting: [],
+      };
+    });
+    await run();
+    expect(api.importNights).not.toHaveBeenCalled();
+    expect(source.readSince).not.toHaveBeenCalled();
+    expect(source.readWeightsSince).not.toHaveBeenCalled();
+    expect(data.has(NAME("cursor"))).toBe(false);
+    expect(data.has(NAME("last_sync"))).toBe(false);
+  });
+
+  it("does not advance cursors or read weights when switched off during an empty workout read", async () => {
+    const { api, data, run, source, state } = phone();
+    source.readSince.mockImplementationOnce(async () => {
+      await new HealthSync(source, api, state).endBackground();
+      return { workouts: [], nextCursor: "next" };
+    });
+    await run();
+    expect(source.readWeightsSince).not.toHaveBeenCalled();
+    expect(data.has(NAME("cursor"))).toBe(false);
+    expect(data.has(NAME("last_sync"))).toBe(false);
+  });
+
+  it("times out a hanging background run, aborts its fetch, and does not block the open app", async () => {
+    const { api, source, state, tokens } = phone();
+    let aborted = false;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn(
+      (_input, init) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new Error("aborted"));
+          });
+        }),
+    ) as typeof globalThis.fetch;
+    try {
+      const bg = syncInBackground(
+        (_t, _onExpired, fetchImpl) =>
+          fakeApi({
+            getConsents: jest.fn(async () => {
+              await fetchImpl?.("http://api.test/api/v1/privacy/consents");
+              return consents();
+            }),
+          }),
+        { source, state, tokens, timeoutMs: 25 },
+      );
+      await bg;
+      expect(aborted).toBe(true);
+      const fg = new HealthSync(source, api, state);
+      expect(await fg.sync()).toMatchObject({ created: 1 });
+      await expect(fg.disconnect()).resolves.toBeUndefined();
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
 
 describe("the open app and the background", () => {

@@ -160,7 +160,11 @@ export interface CoachApi {
 /** "loading" while the stored session is checked on start. */
 export type SessionStatus = "loading" | "loggedIn" | "loggedOut";
 
-export type CreateApi = (tokens: TokenStore, onSessionExpired: () => void) => CoachApi;
+export type CreateApi = (
+  tokens: TokenStore,
+  onSessionExpired: () => void,
+  fetchImpl?: typeof fetch,
+) => CoachApi;
 
 interface SessionValue {
   api: CoachApi;
@@ -231,13 +235,13 @@ export function webBaseUrl(
 
 /** The real client. Both addresses are checked here, on start, so a bad release configuration
  * fails at once rather than on the first link to the web app. */
-export const createDefaultApi: CreateApi = (tokens, onSessionExpired) => {
+export const createDefaultApi: CreateApi = (tokens, onSessionExpired, fetchImpl) => {
   const baseUrl = apiBaseUrl();
   webBaseUrl();
   if (__DEV__ && !process.env.EXPO_PUBLIC_WEB_URL?.trim()) {
     console.warn("EXPO_PUBLIC_WEB_URL is not set: links to the web app use the API's address.");
   }
-  return new BuddyClient({ baseUrl, tokens, onSessionExpired });
+  return new BuddyClient({ baseUrl, tokens, onSessionExpired, fetch: fetchImpl });
 };
 
 export function SessionProvider({

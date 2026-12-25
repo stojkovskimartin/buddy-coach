@@ -24,22 +24,44 @@ interface Phone {
   source?: HealthSource | null;
   state?: SyncState;
   tokens?: TokenStore;
+  timeoutMs?: number;
 }
 
 export async function syncInBackground(
   createApi: CreateApi,
-  { source = phoneHealthSource(), state = asyncStorageState, tokens = phoneTokenStore() }: Phone = {},
+  { source = phoneHealthSource(), state = asyncStorageState, tokens = phoneTokenStore(), timeoutMs }: Phone = {},
 ): Promise<void> {
   if (!source || AppState.currentState === "active") return; // the open app syncs by itself
   let ended: Promise<void> | undefined;
-  const api = createApi(tokens, () => {
-    ended = forgetConnection(state, source).catch(() => undefined);
-  });
+  const controller = new AbortController();
+  const bgFetch: typeof fetch = (input, init) => {
+    const caller = init?.signal;
+    if (!caller) return globalThis.fetch(input, { ...init, signal: controller.signal });
+    const merged = new AbortController();
+    const forward = () => merged.abort();
+    if (controller.signal.aborted || caller.aborted) merged.abort();
+    else {
+      controller.signal.addEventListener("abort", forward, { once: true });
+      caller.addEventListener("abort", forward, { once: true });
+    }
+    return globalThis.fetch(input, { ...init, signal: merged.signal }).finally(() => {
+      controller.signal.removeEventListener("abort", forward);
+      caller.removeEventListener("abort", forward);
+    });
+  };
+  const api = createApi(
+    tokens,
+    () => {
+      ended = forgetConnection(state, source).catch(() => undefined);
+    },
+    bgFetch,
+  );
+  const stillAllowed = async () => !controller.signal.aborted && (await sync.backgroundChosen());
   // Asked again before each request: after a logout nothing may go to the next account.
   const ifStillOn =
     <A extends unknown[], R>(send: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {
-      if (!(await sync.backgroundChosen())) throw new Error("Background sync was switched off.");
+      if (!(await stillAllowed())) throw new Error("Background sync was switched off.");
       return send(...args);
     };
   const sync: HealthSync = new HealthSync(
@@ -52,22 +74,27 @@ export async function syncInBackground(
     },
     state,
   );
-  await sync.syncQuietly(async () => {
-    if (!(await sync.backgroundChosen())) {
-      await stopWaking(source); // a wake-up left over
-      return false;
-    }
-    if (!(await source.canReadInBackground())) return false;
-    if (!(await tokens.get())) {
-      await forgetConnection(state, source);
-      return false;
-    }
-    // Also renews the access token first of all, while the phone has just given the app its time.
-    const { consents } = await api.getConsents();
-    if (consents.some((c) => c.purpose === "health_data" && c.granted && c.current)) return true;
-    await sync.endBackground();
-    return false;
-  });
+  await sync.syncQuietly(
+    async () => {
+      if (!(await stillAllowed())) {
+        if (!controller.signal.aborted) await stopWaking(source); // a wake-up left over
+        return false;
+      }
+      if (!(await source.canReadInBackground())) return false;
+      if (!(await tokens.get())) {
+        await forgetConnection(state, source);
+        return false;
+      }
+      // Also renews the access token first of all, while the phone has just given the app its time.
+      const { consents } = await api.getConsents();
+      if (!consents.some((c) => c.purpose === "health_data" && c.granted && c.current)) {
+        if (!controller.signal.aborted) await sync.endBackground();
+        return false;
+      }
+      return stillAllowed();
+    },
+    { stillAllowed, timeoutMs, onTimeout: () => controller.abort() },
+  );
   await ended;
 }
 

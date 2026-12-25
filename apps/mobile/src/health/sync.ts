@@ -250,28 +250,45 @@ export class HealthSync {
   }
 
   /** The sync while the app is closed, if `ready` says so and none is running. Never fails. */
-  async syncQuietly(ready: () => Promise<boolean>): Promise<void> {
+  async syncQuietly(
+    ready: () => Promise<boolean>,
+    options?: { stillAllowed?: () => Promise<boolean>; timeoutMs?: number; onTimeout?: () => void },
+  ): Promise<void> {
     const { turn } = this;
     if (turn.running || turn.quiet) return;
-    turn.quiet = (async () => ((await ready()) ? this.run() : null))()
-      .catch(() => null)
-      .finally(() => {
-        turn.quiet = null;
-      });
+    const timeoutMs = options?.timeoutMs ?? 20_000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const work = (async () => ((await ready()) ? this.run(options?.stillAllowed) : null))().catch(() => null);
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        options?.onTimeout?.();
+        resolve(null);
+      }, timeoutMs);
+    });
+    turn.quiet = Promise.race([work, timeout]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
+      turn.quiet = null;
+    });
     await turn.quiet;
   }
 
-  private async run(): Promise<SyncOutcome> {
+  private async run(stillAllowed?: () => Promise<boolean>): Promise<SyncOutcome> {
+    const ensureAllowed = async () => {
+      if (stillAllowed && !(await stillAllowed())) throw new SyncCancelledError();
+    };
     const platform = this.source.platform;
     const now = this.now();
     // First, for the morning check-in; its failure never stops workouts and weights.
+    await ensureAllowed();
     this.nightsChanged = 0;
     let nightsFailed = false;
     try {
-      this.nightsChanged = await this.sendNights(now);
-    } catch {
+      this.nightsChanged = await this.sendNights(now, stillAllowed);
+    } catch (error) {
+      if (error instanceof SyncCancelledError) throw error;
       nightsFailed = true;
     }
+    await ensureAllowed();
     const cursor = await this.state.get(key(platform, "cursor"));
     const since = new Date(now.getTime() - FIRST_SYNC_DAYS * 86_400_000);
     const { workouts, nextCursor } = await this.source.readSince(cursor, since);
@@ -283,37 +300,50 @@ export class HealthSync {
     let updated = 0;
     let deleted = 0;
     for (const batch of chunk(ready)) {
+      await ensureAllowed();
       const result = await this.api.importWorkouts(batch);
       created += result.created;
       updated += result.updated;
       deleted += result.skipped ?? 0; // an older server does not send it
     }
+    await ensureAllowed();
     if (nextCursor) await this.state.set(key(platform, "cursor"), nextCursor);
 
+    await ensureAllowed();
     const weightCursor = await this.state.get(key(platform, "weight_cursor"));
     const scale = await this.source.readWeightsSince(weightCursor, since);
     let weights = 0;
     // The server skips implausible readings (another person on the scale); the rest is sent as is.
     for (const batch of chunk(scale.weights.map((w) => ({ ...w, source: platform })))) {
+      await ensureAllowed();
       weights += (await this.api.importWeights(batch)).created;
     }
+    await ensureAllowed();
     if (scale.nextCursor) await this.state.set(key(platform, "weight_cursor"), scale.nextCursor);
 
+    await ensureAllowed();
     const syncedAt = this.now().toISOString();
     await this.state.set(key(platform, "last_sync"), syncedAt);
     return { created, updated, skipped: workouts.length - ready.length, deleted, weights, nights: this.nightsChanged, nightsFailed, syncedAt };
   }
 
   /** Sends the last days' nights when chosen; returns how many days changed. */
-  private async sendNights(now: Date): Promise<number> {
+  private async sendNights(now: Date, stillAllowed?: () => Promise<boolean>): Promise<number> {
+    const ensureAllowed = async () => {
+      if (stillAllowed && !(await stillAllowed())) throw new SyncCancelledError();
+    };
     const wanted = async () => !this.turn.endingRecovery && (await this.recoveryChosen());
     if (!(await wanted())) return 0;
+    await ensureAllowed();
     const { platform } = this.source;
     const since = new Date(now.getTime() - READ_DAYS * 86_400_000);
     const nights = toNights(await this.source.readRecoverySince(since), platform, now);
+    await ensureAllowed();
     // Switched off or logged out while reading: not sent.
     if (nights.length === 0 || !(await wanted())) return 0;
     const { created, updated } = await this.api.importNights(platform, nights);
     return created + updated;
   }
 }
+
+class SyncCancelledError extends Error {}
