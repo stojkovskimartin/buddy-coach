@@ -34,6 +34,7 @@ from buddy_coach.integrations.domain import (
     RECOVERY_WINDOW,
     WITHINGS_WEIGHT,
     MeasurePage,
+    ProviderBusyError,
     ProviderError,
     ReconnectRequiredError,
     RecoveryNotAllowedError,
@@ -54,6 +55,7 @@ REFUSED = frozenset({100, 101, 102, 200, 343, 401})
 """Statuses meaning Withings no longer accepts the token; any other error is passing."""
 NOT_ALLOWED = frozenset({214, 277, 2553, 2555})
 """Withings' "Unauthorized": the token is good, but not for this data."""
+TOO_MANY_REQUESTS = 601
 REFUSED_GRANT = REFUSED | {304, 503}
 """On the token endpoint also a bad or used code and an invalid refresh token."""
 
@@ -264,6 +266,8 @@ class WithingsClient:
         response = await request(
             self._http, "POST", url, provider="Withings", data=data, headers=headers
         )
+        if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
+            raise ProviderBusyError("Withings could not answer right now. Try again later.")
         try:
             response.raise_for_status()
             payload = response.json()
@@ -271,6 +275,8 @@ class WithingsClient:
             raise ProviderError("Withings did not answer. Try again later.") from exc
         if not isinstance(payload, dict):
             raise ProviderError("Withings did not answer as expected. Try again later.")
+        if payload.get("status") == TOO_MANY_REQUESTS:
+            raise ProviderBusyError("Withings could not answer right now. Try again later.")
         return payload
 
 

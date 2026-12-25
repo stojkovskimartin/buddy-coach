@@ -7,7 +7,7 @@ import binascii
 import ipaddress
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal, get_args
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
@@ -19,6 +19,8 @@ DEV_DATABASE_PASSWORD = "buddy"  # noqa: S105  # the local Docker stack's, refus
 DEV_MEDIA_KEY = "YnVkZHktY29hY2gtZGV2ZWxvcG1lbnQtb25seS1rZXk="
 """Photo key for development and tests (in .env.example too); production and staging refuse it."""
 MEDIA_KEY_BYTES = 32
+AutoSyncProvider = Literal["withings", "whoop", "polar"]
+AUTO_SYNC_PROVIDERS: tuple[AutoSyncProvider, ...] = get_args(AutoSyncProvider)
 
 
 class Environment(StrEnum):
@@ -172,6 +174,11 @@ class Settings(BaseSettings):
     whoop_client_secret: SecretStr | None = None
     polar_client_id: str | None = None
     polar_client_secret: SecretStr | None = None
+    auto_sync_hours: int = Field(default=6, ge=0, le=24)
+    """Connected accounts sync by themselves about this often (``sync-accounts``, run hourly by a
+    timer, ADR-0029); 0 turns it off."""
+    auto_sync_providers: Annotated[list[AutoSyncProvider], NoDecode] = list(AUTO_SYNC_PROVIDERS)
+    """The providers that may sync by themselves, comma-separated; the others only on request."""
     fake_providers: bool = False
     """Stand-ins for Withings, WHOOP and Polar without keys or internet; development and tests
     only."""
@@ -191,9 +198,9 @@ class Settings(BaseSettings):
     smtp_from: str = "Buddy Coach <no-reply@buddy-coach.localhost>"
     smtp_tls: SmtpTls = SmtpTls.NONE
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "auto_sync_providers", mode="before")
     @classmethod
-    def _origins(cls, value: object) -> object:
+    def _list_or_commas(cls, value: object) -> object:
         # Some .env loaders (e.g. `uv run --env-file`) drop the inner quotes of a JSON list, so
         # both forms are accepted: brackets and quotes around the items are optional.
         if isinstance(value, str):

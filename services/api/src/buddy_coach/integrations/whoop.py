@@ -23,6 +23,7 @@ from buddy_coach.integrations.domain import (
     FUTURE_TOLERANCE,
     MAX_PAGES,
     RECOVERY_WINDOW,
+    ProviderBusyError,
     ProviderError,
     ReconnectRequiredError,
     RecoveryNotAllowedError,
@@ -244,7 +245,9 @@ class WhoopClient:
 
 
 def _json(response: httpx.Response) -> dict[str, Any]:
-    if response.status_code != httpx.codes.OK:  # 429 too many requests, 5xx
+    if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
+        raise ProviderBusyError("WHOOP could not answer right now. Try again later.")
+    if response.status_code != httpx.codes.OK:
         raise ProviderError("WHOOP could not answer right now. Try again later.")
     try:
         body = response.json()

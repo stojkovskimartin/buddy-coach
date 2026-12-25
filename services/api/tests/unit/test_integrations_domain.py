@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -11,8 +11,10 @@ from buddy_coach.integrations.domain import (
     DataKind,
     Provider,
     SyncOutcome,
+    auto_sync_due,
     chosen_kinds,
     connection_status,
+    in_use,
     parse_withings_measures,
     rereads_on_resume,
 )
@@ -115,3 +117,38 @@ def test_resuming_reads_again_only_when_another_kind_kept_the_cursor_moving() ->
     assert rereads_on_resume([workouts], [workouts, weights]) is True
     assert rereads_on_resume([weights], [weights]) is False  # nothing switched on
     assert rereads_on_resume([weights, workouts], [weights]) is False  # only switched off
+
+
+OK, FAILED = SyncOutcome.OK, SyncOutcome.FAILED
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "wait_hours"),
+    [
+        ([OK], 6),
+        ([OK, FAILED, FAILED], 6),  # over
+        ([FAILED, OK], 1),
+        ([FAILED, FAILED, OK], 2),
+        ([FAILED] * 5, 16),
+        ([FAILED] * 6, 24),
+        ([FAILED] * 50, 24),
+    ],
+)
+def test_when_the_next_automatic_sync_is_due(
+    outcomes: list[SyncOutcome], wait_hours: float
+) -> None:
+    runs = [(NOW - i * timedelta(hours=1), outcome) for i, outcome in enumerate(outcomes)]
+    due = NOW + timedelta(hours=wait_hours, minutes=-15)  # the timer's random delay
+
+    assert auto_sync_due(runs, timedelta(hours=6), due)
+    assert not auto_sync_due(runs, timedelta(hours=6), due - timedelta(seconds=1))
+
+
+def test_a_connection_without_a_finished_sync_is_due() -> None:
+    assert auto_sync_due([], timedelta(hours=6), NOW)
+
+
+def test_an_unknown_or_future_last_use_does_not_count() -> None:
+    assert in_use(Provider.WHOOP, NOW, NOW)
+    assert not in_use(Provider.WHOOP, None, NOW)
+    assert not in_use(Provider.WHOOP, NOW + timedelta(days=1), NOW)

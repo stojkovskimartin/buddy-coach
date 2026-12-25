@@ -9,10 +9,11 @@ is stored (ADR-0016): a withdrawal during a slow pull stops the sync.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -35,12 +36,15 @@ from buddy_coach.core.errors import (
 )
 from buddy_coach.integrations.clients import ProviderClient, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
+    AUTO_ACTIVE_DAYS,
+    AUTO_CALL_LIMIT,
     OPT_IN_KINDS,
     PROVIDER_KINDS,
     REFRESH_MARGIN,
     SYNC_INTERVAL,
     DataKind,
     Provider,
+    ProviderBusyError,
     ProviderError,
     ReconnectRequiredError,
     RecoveryFailedError,
@@ -48,13 +52,21 @@ from buddy_coach.integrations.domain import (
     SyncCounts,
     SyncOutcome,
     SyncTrigger,
+    auto_sync_due,
     chosen_kinds,
     connection_status,
+    in_use,
     rereads_on_resume,
 )
 from buddy_coach.integrations.models import Connection, SyncRun
 from buddy_coach.integrations.repository import ConnectionRepository
-from buddy_coach.integrations.schemas import ConnectionRecord, ProviderOut, SyncOut, SyncRunOut
+from buddy_coach.integrations.schemas import (
+    AutoSync,
+    ConnectionRecord,
+    ProviderOut,
+    SyncOut,
+    SyncRunOut,
+)
 from buddy_coach.recovery.domain import Night, RecoverySource
 from buddy_coach.recovery.schemas import RecoveryImportResult
 from buddy_coach.workouts.domain import MAX_IMPORT_BATCH as MAX_WORKOUTS
@@ -178,6 +190,7 @@ class IntegrationsService:
                     kinds=list(PROVIDER_KINDS[p]),
                     imports=imports,
                     needs_permission=[DataKind.RECOVERY] if lacking else [],
+                    auto_sync=self._auto_sync(p),
                 )
             )
         return result
@@ -248,8 +261,10 @@ class IntegrationsService:
         self, user_id: uuid.UUID, provider: Provider, trigger: SyncTrigger = SyncTrigger.MANUAL
     ) -> SyncOut:
         """Bring in what changed since the last sync, of the kinds the athlete chose; at most one
-        sync every 10 minutes. After the claim, the connection is changed again only while it
-        holds the same tokens (a reconnect in between wins)."""
+        sync every 10 minutes. An automatic sync gives each step at the provider a time limit and
+        raises ``ProviderBusyError`` also when only the sleep was refused for too many requests.
+        After the claim, the connection is changed again only while it holds the same tokens (a
+        reconnect in between wins)."""
         await self._check_consent(user_id)
         client = self._client(provider)
         now = self._now()
@@ -264,15 +279,15 @@ class IntegrationsService:
             await self._session.rollback()
             return SyncOut(synced=False, last_sync_at=previous, created=0, updated=0, skipped=0)
         cursor = connection.cursor
-        kinds = _chosen(connection)
-        if not connection.recovery_granted:
-            kinds = [k for k in kinds if k is not DataKind.RECOVERY]
+        kinds = _readable(connection)
+        limit = AUTO_CALL_LIMIT if trigger is SyncTrigger.AUTO else None
+        busy: ProviderBusyError | None = None
         others = any(k is not DataKind.RECOVERY for k in kinds)
         recovery_refused = recovery_failed = False
         try:
             if connection.access_expires_at - now < REFRESH_MARGIN:
                 refresh_token = self._decrypt(connection.refresh_token)
-                tokens = await client.refresh(refresh_token, now)
+                tokens = await _within(limit, client.refresh(refresh_token, now))
                 self._store(connection, tokens)
                 if connection.provider_user_id is None:  # connected before it was stored
                     connection.provider_user_id = tokens.provider_user_id
@@ -291,7 +306,7 @@ class IntegrationsService:
         await self._session.commit()
         try:
             result, new_cursor = await self._import(
-                client, user_id, access_token, now, cursor, kinds
+                client, user_id, access_token, now, cursor, kinds, limit
             )
             if DataKind.RECOVERY in kinds:
                 # What came in is done, whatever happens to the sleep: reading it again would
@@ -300,12 +315,13 @@ class IntegrationsService:
                     connection.cursor = new_cursor
                 await self._session.commit()
                 try:
-                    pulled = await client.pull_recovery(access_token, now)
+                    pulled = await _within(limit, client.pull_recovery(access_token, now))
                 except RecoveryNotAllowedError:  # the rest came in; the hub asks to sign in again
                     recovery_refused = True
-                except ProviderError:
+                except ProviderError as exc:
                     if not others:
                         raise
+                    busy = exc if isinstance(exc, ProviderBusyError) else None
                     recovery_failed = True
                 else:
                     result = await self._import_nights(user_id, provider, claimed, pulled, result)
@@ -338,8 +354,37 @@ class IntegrationsService:
                 error_code=RecoveryFailedError.code if recovery_failed else None,
             )
         await self._session.commit()
+        if busy is not None and trigger is SyncTrigger.AUTO:
+            raise busy  # everything is saved; the caller leaves the provider alone
         missing = [DataKind.RECOVERY] if recovery_failed else []
         return SyncOut(synced=True, last_sync_at=now, missing=missing, **result.as_dict())
+
+    async def auto_candidates(self) -> Sequence[tuple[uuid.UUID, Provider]]:
+        """User and provider of the connections that may sync by themselves on this server, the
+        ones synced longest ago first; ``sync_if_due`` decides on each."""
+        providers = [p for p in Provider if self._available(p) and self._auto_sync(p)]
+        return await self._repo.with_tokens(providers)
+
+    async def sync_if_due(
+        self, user_id: uuid.UUID, provider: Provider, last_seen: datetime | None
+    ) -> bool:
+        """The automatic sync of one account. False, without asking the provider, when it is not
+        due, the athlete has not used the app lately, the current health-data consent is missing,
+        nothing is chosen or the account must be signed in to again. Raises like ``sync``."""
+        now = self._now()
+        connection = await self._repo.get(user_id, provider)
+        if (
+            connection is None
+            or connection.needs_reauth
+            or not _readable(connection)
+            or not in_use(provider, last_seen, now)
+            or not await self._consents.has_consent(user_id, ConsentPurpose.HEALTH_DATA)
+        ):
+            return False
+        runs = [(r.started_at, r.outcome) for r in await self._repo.runs([connection.id])]
+        if not auto_sync_due(runs, timedelta(hours=self._settings.auto_sync_hours), now):
+            return False
+        return (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced
 
     async def set_imports(
         self, user_id: uuid.UUID, provider: Provider, imports: Sequence[DataKind]
@@ -427,10 +472,11 @@ class IntegrationsService:
         now: datetime,
         cursor: int | None,
         kinds: Sequence[DataKind],
+        limit: timedelta | None,
     ) -> tuple[SyncCounts, int | None]:
         if not set(kinds) - {DataKind.RECOVERY}:  # paused: the provider is not asked for these
             return SyncCounts(), cursor
-        pulled = await client.pull(access_token, now, cursor)
+        pulled = await _within(limit, client.pull(access_token, now, cursor))
         counts = SyncCounts(skipped=pulled.skipped)
         chosen_weights = pulled.weights if DataKind.WEIGHTS in kinds else []
         chosen_workouts = pulled.workouts if DataKind.WORKOUTS in kinds else []
@@ -536,6 +582,13 @@ class IntegrationsService:
         if not await self._consents.has_consent(user_id, ConsentPurpose.HEALTH_DATA):
             raise ConsentRequiredError(ConsentPurpose.HEALTH_DATA.value)
 
+    def _auto_sync(self, provider: Provider) -> AutoSync | None:
+        """How this provider syncs by itself on this server, None when it does not."""
+        hours = self._settings.auto_sync_hours
+        if not hours or provider.value not in self._settings.auto_sync_providers:
+            return None
+        return AutoSync(every_hours=hours, active_days=AUTO_ACTIVE_DAYS[provider])
+
     def _available(self, provider: Provider) -> ProviderClient | None:
         return self._clients.get(provider) if self._fernet else None
 
@@ -605,6 +658,23 @@ class IntegrationsService:
 
 def _chosen(connection: Connection) -> list[DataKind]:
     return chosen_kinds(connection.provider, connection.excluded_kinds, connection.opted_in_kinds)
+
+
+def _readable(connection: Connection) -> list[DataKind]:
+    """The chosen kinds that this sign-in covers."""
+    return [
+        k for k in _chosen(connection) if k is not DataKind.RECOVERY or connection.recovery_granted
+    ]
+
+
+async def _within[T](limit: timedelta | None, call: Awaitable[T]) -> T:
+    """The provider's answer, or a ``ProviderError`` after ``limit`` (None: no limit but the HTTP
+    client's own)."""
+    try:
+        async with asyncio.timeout(limit.total_seconds() if limit is not None else None):
+            return await call
+    except TimeoutError as exc:
+        raise ProviderError("The service took too long. Try again later.") from exc
 
 
 def _lacks_permission(connection: Connection) -> bool:

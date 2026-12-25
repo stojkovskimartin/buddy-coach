@@ -37,6 +37,18 @@ class ConnectionRepository:
         query = select(Connection).where(Connection.user_id == user_id)
         return (await self._session.execute(query)).scalars().all()
 
+    async def with_tokens(
+        self, providers: Sequence[Provider]
+    ) -> Sequence[tuple[uuid.UUID, Provider]]:
+        """User and provider of every usable connection of these providers, the ones synced
+        longest ago first."""
+        query = (
+            select(Connection.user_id, Connection.provider)
+            .where(Connection.provider.in_(providers), Connection.needs_reauth.is_(False))
+            .order_by(Connection.last_sync_at.asc().nulls_first(), Connection.id)
+        )
+        return [(row.user_id, row.provider) for row in await self._session.execute(query)]
+
     def add(self, connection: Connection) -> None:
         """Stage a new connection."""
         self._session.add(connection)

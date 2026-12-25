@@ -361,3 +361,19 @@ def test_a_refused_setting_never_prints_the_key(field: str) -> None:
         production_settings(**{field: secret})
     assert field in str(refused.value)
     assert secret[:8] not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("value", "providers"),
+    [("whoop, polar", ["whoop", "polar"]), ("", []), ('["withings"]', ["withings"])],
+)
+def test_the_providers_that_sync_by_themselves(value: str, providers: list[str]) -> None:
+    assert make_settings(auto_sync_providers=value).auto_sync_providers == providers
+
+
+@pytest.mark.parametrize(
+    "wrong", [{"auto_sync_providers": "garmin"}, {"auto_sync_hours": 25}, {"auto_sync_hours": -1}]
+)
+def test_a_wrong_automatic_sync_setting_is_refused(wrong: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        make_settings(**wrong)
