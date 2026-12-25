@@ -14,10 +14,7 @@ const SHORT: Record<Locale, string> = { en: "EN", mk: "МК" };
  * phone only. Returns the saved profile, or null when nothing was saved. */
 export async function saveInProfile(api: CoachApi, locale: Locale): Promise<Profile | null> {
   try {
-    const profile = await api.getProfile();
-    if (!profile || profile.locale === locale) return null;
-    const { user_id: _user, updated_at: _updated, ...fields } = profile;
-    return await api.saveProfile({ ...fields, locale });
+    return await api.updateProfile({ locale });
   } catch {
     return null; // the screen already switched; the profile follows the next time
   }

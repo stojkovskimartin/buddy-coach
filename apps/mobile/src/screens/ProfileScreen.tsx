@@ -1,8 +1,8 @@
 import type { Profile, ProfileIn } from "@buddy/api-client";
-import { PROFILE_LIMITS as L, maxBirthYear, parseAmount, type DailyMovement } from "@buddy/shared";
+import { PROFILE_LIMITS as L, maxBirthYear, parseAmount, touchedFields, type DailyMovement } from "@buddy/shared";
 import { getCalendars } from "expo-localization";
-import { useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MovementChoices } from "../components/MovementChoices";
@@ -18,6 +18,7 @@ export interface FormState {
   sex: ProfileIn["sex"] | null;
   height_cm: string;
   weight_kg: string;
+  daily_movement: DailyMovement | null;
   experience: ProfileIn["experience"];
   coach_style: NonNullable<ProfileIn["coach_style"]>;
   available_days_per_week: string;
@@ -30,6 +31,7 @@ function toForm(profile: Profile | null, num: (value: number) => string): FormSt
     sex: profile?.sex ?? null,
     height_cm: profile ? num(profile.height_cm) : "",
     weight_kg: profile ? num(profile.weight_kg) : "",
+    daily_movement: profile?.daily_movement ?? null,
     experience: profile?.experience ?? "beginner",
     coach_style: profile?.coach_style ?? "friendly",
     available_days_per_week: profile ? String(profile.available_days_per_week) : "3",
@@ -84,6 +86,7 @@ export function checkProfile(
       sex: form.sex,
       height_cm: height,
       weight_kg: weight,
+      daily_movement: form.daily_movement,
       experience: form.experience,
       coach_style: form.coach_style,
       available_days_per_week: days,
@@ -105,11 +108,14 @@ function phoneTimeZone(): string {
  * download, account deletion). */
 export function ProfileScreen({
   initial,
+  atMovement,
   onSaved,
   onCancel,
   onOpenSettings,
 }: {
   initial: Profile;
+  /** Opens at the question about daily movement. */
+  atMovement: boolean;
   onSaved: (profile: Profile) => void;
   onCancel: () => void;
   /** Leaves the form (unsaved changes are dropped) and opens Settings. */
@@ -118,21 +124,34 @@ export function ProfileScreen({
   const styles = useStyles();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const places = useRef<{ form?: number; question?: number }>({});
+  /** Scrolls to the question once both places are known; later changes leave the page alone. */
+  function placed(part: "form" | "question", y: number) {
+    const { form, question } = places.current;
+    if (!atMovement || (form !== undefined && question !== undefined)) return;
+    places.current[part] = y;
+    const now = places.current;
+    if (now.form !== undefined && now.question !== undefined)
+      scroll.current?.scrollTo({ y: now.form + now.question, animated: false });
+  }
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
-      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={styles.title}>
           {t.profile.yours}
         </Text>
         <Text style={styles.body}>{t.profile.intro}</Text>
-        <ProfileForm initial={initial} onSaved={onSaved}>
-          {(busy) => (
-            <>
-              <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />
-              <Button variant="secondary" label={t.settings.open} disabled={busy} onPress={onOpenSettings} />
-            </>
-          )}
-        </ProfileForm>
+        <View style={styles.form} onLayout={(e) => placed("form", e.nativeEvent.layout.y)}>
+          <ProfileForm initial={initial} onSaved={onSaved} onMovementAt={(y) => placed("question", y)}>
+            {(busy) => (
+              <>
+                <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />
+                <Button variant="secondary" label={t.settings.open} disabled={busy} onPress={onOpenSettings} />
+              </>
+            )}
+          </ProfileForm>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -144,11 +163,14 @@ export function ProfileForm({
   initial,
   guided,
   onSaved,
+  onMovementAt,
   children,
 }: {
   initial: Profile | null;
   guided?: boolean;
   onSaved: (profile: Profile) => void;
+  /** Where the question about daily movement is in the first card. */
+  onMovementAt?: ((y: number) => void) | undefined;
   /** Further buttons under "Save". */
   children?: (busy: boolean) => ReactNode;
 }) {
@@ -156,10 +178,8 @@ export function ProfileForm({
   const { api } = useSession();
   const { t, s, locale, num } = useI18n();
   const [form, setForm] = useState<FormState>(() => toForm(initial, num));
-  /** The stored weight as the form showed it last; null while there is none. */
-  const [storedWeight, setStoredWeight] = useState(initial && form.weight_kg);
-  /** Undefined until chosen here: the stored answer shows then, and is left as it is. */
-  const [movement, setMovement] = useState<DailyMovement | null | undefined>(undefined);
+  /** What the form showed at first or saved last: the rest was touched. */
+  const [shown, setShown] = useState(form);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const p = t.profile;
@@ -178,22 +198,21 @@ export function ProfileForm({
     setError(null);
     setBusy(true);
     try {
-      // As it is stored now: the language, a weight or the ordinary day may have been saved
-      // elsewhere since the form was opened, and a start finished elsewhere must not open again.
-      const stored = await api.getProfile();
-      const profile: ProfileIn = {
-        ...checked.profile,
-        timezone: stored?.timezone ?? phoneTimeZone(),
-        locale: stored?.locale ?? locale,
-      };
-      if (stored && form.weight_kg === storedWeight) profile.weight_kg = stored.weight_kg;
-      if (movement !== undefined) profile.daily_movement = movement; // left out, the server keeps its own
-      if (guided && !stored) profile.setup_open = true;
-      const saved = await api.saveProfile(profile);
-      const weight = num(saved.weight_kg);
-      setForm((now) => (now.weight_kg === form.weight_kg ? { ...now, weight_kg: weight } : now));
-      setStoredWeight(weight);
-      onSaved(saved);
+      const touched = touchedFields(checked.profile, shown, form);
+      let saved = initial;
+      if (Object.keys(touched).length > 0) {
+        // Without a profile there is nothing to change yet (null): it is created, and opens the start.
+        saved =
+          (await api.updateProfile(touched)) ??
+          (await api.saveProfile({
+            ...checked.profile,
+            timezone: phoneTimeZone(),
+            locale, // the coach answers in it
+            setup_open: guided === true,
+          }));
+      }
+      setShown(form);
+      if (saved) onSaved(saved);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -236,15 +255,15 @@ export function ProfileForm({
           onChangeText={(v) => set("weight_kg", v)}
         />
         {!guided && (
-          <>
+          <View style={styles.question} onLayout={(e) => onMovementAt?.(e.nativeEvent.layout.y)}>
             <MovementChoices
               withNone
               label={s.start.dailyMovement}
-              value={movement === undefined ? (initial?.daily_movement ?? null) : movement}
-              onChange={setMovement}
+              value={form.daily_movement}
+              onChange={(v) => set("daily_movement", v)}
             />
             <Text style={styles.muted}>{s.start.movementText}</Text>
-          </>
+          </View>
         )}
       </Card>
       <Card>
@@ -294,6 +313,8 @@ export function ProfileForm({
 const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
   screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
+  form: { gap: space.lg },
+  question: { gap: space.md },
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },

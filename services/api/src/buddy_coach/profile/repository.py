@@ -23,6 +23,12 @@ class ProfileRepository:
         """Return the profile of a user."""
         return await self._session.get(Profile, user_id)
 
+    async def lock_profile(self, user_id: uuid.UUID) -> Profile | None:
+        """The profile as it is stored now, locked until the transaction ends."""
+        query = select(Profile).where(Profile.user_id == user_id).with_for_update()
+        result = await self._session.execute(query.execution_options(populate_existing=True))
+        return result.scalar_one_or_none()
+
     async def upsert_profile(self, user_id: uuid.UUID, values: dict[str, object]) -> Profile:
         """Insert or update atomically (safe when two first-time saves race)."""
         insert_stmt = insert(Profile).values(user_id=user_id, **values)

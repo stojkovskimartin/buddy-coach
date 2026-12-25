@@ -11,10 +11,7 @@ const SHORT: Record<Locale, string> = { en: "EN", mk: "МК" };
  * a profile (before onboarding) or when saving fails, the choice applies on this device only. */
 export async function saveInProfile(api: CoachApi, locale: Locale): Promise<void> {
   try {
-    const profile = await api.getProfile();
-    if (!profile || profile.locale === locale) return;
-    const { user_id, updated_at, ...fields } = profile;
-    await api.saveProfile({ ...fields, locale });
+    await api.updateProfile({ locale });
   } catch {
     // The screen already switched; the profile follows the next time.
   }

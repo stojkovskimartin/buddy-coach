@@ -82,7 +82,9 @@ export function TargetsCard({ version }: { version: number }) {
         )}
         {targets.reasons.some((r) => r.code === "movement_assumed") && (
           <p className="small">
-            <Link to="/onboarding">{s.start.sayMovement}</Link>
+            <Link to="/onboarding" state={{ movement: true }}>
+              {s.start.sayMovement}
+            </Link>
           </p>
         )}
       </>

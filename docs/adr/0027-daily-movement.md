@@ -61,7 +61,14 @@ the first save, and clears it on the way to the overview. It is false for all ex
 for those made by phone apps without the start, so none of them is ever sent into it. Web and phone read
 the same flag, so a start begun on one goes on on the other.
 
-**Fields left out are kept.** `PUT /profile` replaces the profile, but installed phone apps do not
+**A change sends only what was changed.** `PATCH /profile` changes the fields sent on the profile as it is
+stored, under one row lock. A client that reads the whole profile and writes it back can undo a weight from
+a scale, an answer given elsewhere or the end of the start.
+Web and phone use it for the language, each step of the start and the profile form, which sends only the
+fields that were touched. The profile is created with `PUT`. A weight import takes the same lock, so a
+weight and its source always belong together.
+
+**Fields left out are kept.** `PUT /profile` also replaces the profile, but installed phone apps do not
 know the two fields; without them the stored values stay. `daily_movement: null` clears the answer.
 
 ## Alternatives
@@ -74,6 +81,8 @@ know the two fields; without them the stored values stay. `daily_movement: null`
 - **1.4 for athletes who have not answered:** would raise everyone's target without asking.
 - **A mark in the browser instead of `setup_open`:** lost on another device, and on a shared one it
   could send somebody else into the start.
+- **A version number on the profile, refusing an older one:** the athlete would have to solve conflicts
+  between fields that have nothing to do with each other.
 - **Saving the profile only after the second step:** loses the first form when the athlete leaves.
 
 ## Consequences

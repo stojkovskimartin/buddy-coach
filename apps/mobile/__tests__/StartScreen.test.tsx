@@ -78,17 +78,12 @@ describe("The guided start on the phone", () => {
     expect((await title("Your ordinary day")).props.accessibilityHint).toBe("Step 2 of 4");
     expect(focus).toHaveBeenCalledTimes(1);
     expect(api.saveProfile.mock.calls[0]![0]).toMatchObject({ setup_open: true });
-    expect(api.saveProfile.mock.calls[0]![0]).not.toHaveProperty("daily_movement");
     await choose(/^On your feet most of the day/);
     await press("Save and continue");
 
     await title("Your main goal");
     expect(focus).toHaveBeenCalledTimes(2);
-    expect(api.saveProfile.mock.calls[1]![0]).toMatchObject({
-      daily_movement: "mostly_on_feet",
-      setup_open: true,
-      weight_kg: 79,
-    });
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ daily_movement: "mostly_on_feet" });
     expect(screen.queryByRole("switch", { name: /main goal/ })).toBeNull();
     await choose(/^Strength$/);
     await press("Save and continue"); // the title may stay empty
@@ -100,7 +95,8 @@ describe("The guided start on the phone", () => {
 
     expect(await title("First: how are you today?")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Today" })).toBeTruthy();
-    expect(api.saveProfile.mock.calls.at(-1)![0]).toMatchObject({ setup_open: false, daily_movement: "mostly_on_feet" });
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ setup_open: false });
+    expect(api.saveProfile).toHaveBeenCalledTimes(1); // to create it
     await waitFor(() => expect(focus).toHaveBeenCalledTimes(4)); // Today's heading
     await press("Start the check-in");
     expect(focus).toHaveBeenCalledTimes(5); // the check-in's
@@ -126,12 +122,12 @@ describe("The guided start on the phone", () => {
     await title("Your main goal");
     await press("Skip this step");
     await title("Connect your health app");
-    expect(api.saveProfile).toHaveBeenCalledTimes(1);
+    expect(api.updateProfile).toHaveBeenCalledTimes(1); // no profile yet: created instead
     await press("Go to Today");
     await title("First: how are you today?");
     expect(api.createGoal).not.toHaveBeenCalled();
     expect(mockSource.connect).not.toHaveBeenCalled();
-    expect(api.saveProfile.mock.calls.at(-1)![0].daily_movement).toBeUndefined();
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ setup_open: false });
   });
 
   it("goes back without losing what was typed or chosen, also with Android's back button", async () => {
@@ -211,14 +207,25 @@ describe("The guided start on the phone", () => {
     await title("Your ordinary day");
     await press("Save and continue");
     expect(screen.getByRole("alert")).toHaveTextContent("Choose what fits best, or skip this step.");
-    expect(api.saveProfile).not.toHaveBeenCalled();
+    expect(api.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("only goes forward with a stored answer that was not changed", async () => {
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" });
+    await start(api);
+    await title("Your main goal");
+    await press("Back");
+    await title("Your ordinary day");
+    await press("Save and continue");
+    await title("Your main goal");
+    expect(api.updateProfile).not.toHaveBeenCalled();
   });
 
   it("stays on the step and says so when saving fails", async () => {
     const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
     await start(api);
     await title("Connect your health app");
-    api.saveProfile.mockRejectedValueOnce(new Error("Server unavailable"));
+    api.updateProfile.mockRejectedValueOnce(new Error("Server unavailable"));
     await press("Go to Today");
     expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
     await press("Go to Today");
@@ -230,28 +237,37 @@ describe("The guided start on the phone", () => {
     await start(api);
     await fillProfile();
     await title("Your ordinary day");
-    await api.saveProfile({ ...(await api.getProfile())!, locale: "mk", weight_kg: 78.4 }); // a scale, the web
+    await api.updateProfile({ locale: "mk", weight_kg: 78.4 }); // the web, a scale
     await press("Back");
+    await type("Height (cm)", "183");
     await press("Save and continue");
     await title("Your ordinary day");
-    expect(api.saveProfile.mock.calls.at(-1)![0]).toMatchObject({ locale: "mk", weight_kg: 78.4 });
-    await press("Back");
-    expect(screen.getByLabelText("Weight (kg)").props.value).toBe("78.4");
-    await type("Weight (kg)", "80");
-    await press("Save and continue");
-    await title("Your ordinary day");
-    expect(api.saveProfile.mock.calls.at(-1)![0]).toMatchObject({ weight_kg: 80 });
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ height_cm: 183 });
+    expect(await api.getProfile()).toMatchObject({ locale: "mk", weight_kg: 78.4, height_cm: 183 });
   });
 
   it("does not open again when it was finished on the web meanwhile", async () => {
     const api = rememberingApi(null);
     await start(api);
     await screen.findByLabelText("Birth year");
-    await api.saveProfile(profile({ setup_open: false }));
+    await api.saveProfile(profile({ setup_open: false, coach_style: "strict" }));
+    api.saveProfile.mockClear();
     await fillProfile();
     expect(await screen.findByRole("button", { name: "Edit profile" })).toBeTruthy();
-    expect(api.saveProfile.mock.calls.at(-1)![0]).not.toHaveProperty("setup_open");
-    expect((await api.getProfile())?.setup_open).toBe(false);
+    // Only what was typed: the form's preset answers do not replace the ones given on the web.
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ birth_year: 1998, sex: "male", height_cm: 182, weight_kg: 79 });
+    expect(api.saveProfile).not.toHaveBeenCalled();
+    expect(await api.getProfile()).toMatchObject({ setup_open: false, coach_style: "strict" });
+  });
+
+  it("shows a profile saved on the web in its first step when the app comes back", async () => {
+    const comeBack = watchForeground();
+    const api = rememberingApi(null);
+    await start(api);
+    await screen.findByLabelText("Birth year");
+    await api.saveProfile(profile({ setup_open: true, height_cm: 171 }));
+    await comeBack();
+    expect(await screen.findByDisplayValue("171")).toBeTruthy();
   });
 
   it("knows a goal saved on the web when the app comes back", async () => {
@@ -271,8 +287,8 @@ describe("The guided start on the phone", () => {
     await start(api);
     await title("Your ordinary day");
     let answer!: () => void;
-    api.saveProfile.mockImplementationOnce(
-      (p) => new Promise((resolve) => (answer = () => resolve({ ...profile(), ...p }))),
+    api.updateProfile.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(profile({ setup_open: true })))),
     );
     await choose(/^Mostly sitting/);
     await press("Save and continue");
@@ -281,6 +297,79 @@ describe("The guided start on the phone", () => {
     await title("About you");
     await act(async () => answer());
     expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
+  });
+
+  it("ignores Android's back button while the last save runs", async () => {
+    const back = watchBackButton();
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    await start(api);
+    await title("Connect your health app");
+    let answer!: () => void;
+    api.updateProfile.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(profile({ setup_open: false })))),
+    );
+    await press("Go to Today");
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(await back()).toBe(true); // handled: neither a step back nor out of the app
+    expect(screen.getByRole("header", { name: "Connect your health app" })).toBeTruthy();
+    await act(async () => answer());
+    expect(await title("First: how are you today?")).toBeTruthy();
+  });
+
+  it("is not reopened by a language saved just before the end", async () => {
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    await start(api);
+    await title("Connect your health app");
+    let late!: () => void;
+    api.updateProfile.mockImplementationOnce(
+      () => new Promise((resolve) => (late = () => resolve(profile({ setup_open: true, locale: "mk" })))),
+    );
+    await fireEvent.press(screen.getByRole("radio", { name: "Македонски" }));
+    await press("Оди на Денес");
+    await title("Прво: како си денес?");
+    await act(async () => late());
+    expect(screen.getByRole("header", { name: "Денес" })).toBeTruthy();
+  });
+
+  it("leaves an error of a load during the start behind", async () => {
+    const comeBack = watchForeground();
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    await start(api);
+    await title("Connect your health app");
+    api.listGoals.mockRejectedValueOnce(new Error("Server unavailable"));
+    await comeBack();
+    await waitFor(() => expect(api.listGoals).toHaveBeenCalledTimes(2));
+    await press("Go to Today");
+    await title("First: how are you today?");
+    expect(screen.queryByText("Server unavailable")).toBeNull();
+  });
+
+  it("waits under Training when that was opened before the profile was known", async () => {
+    const comeBack = watchForeground();
+    const api = rememberingApi(null);
+    api.getProfile.mockRejectedValueOnce(new Error("Server unavailable"));
+    await start(api);
+    await screen.findByText("Server unavailable");
+    await fireEvent.press(screen.getAllByRole("button", { name: "Log a workout" })[0]!);
+    await title("Training");
+    await comeBack();
+    await waitFor(() => expect(api.getProfile).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("header", { name: "About you" })).toBeNull();
+    await press("Back to Today");
+    expect(await title("About you")).toBeTruthy();
+  });
+
+  it("keeps settings, language and logging out in reach while the first load hangs", async () => {
+    const api = rememberingApi(null);
+    api.getProfile.mockImplementation(() => new Promise(() => undefined));
+    await start(api);
+    expect(await screen.findByLabelText("Loading…")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Македонски" })).toBeTruthy();
+    await press("Settings");
+    await title("Security");
+    await press("Back");
+    await press("Log out");
+    expect(await screen.findByRole("button", { name: "Log in" })).toBeTruthy();
   });
 
   it("is not reopened by an older answer that arrives after the end", async () => {

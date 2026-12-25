@@ -66,7 +66,7 @@ export function HomeScreen({
   const focusLater = useMoveFocus();
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
-  const [editingProfile, setEditingProfile] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<false | "top" | "movement">(false);
   const [addingGoal, setAddingGoal] = useState(false);
   const [changing, setChanging] = useState<{ id: string; status: Goal["status"] } | null>(null);
   const insets = useSafeAreaInsets();
@@ -111,6 +111,9 @@ export function HomeScreen({
     }
   }, [api]);
 
+  /** Only the language: an answer that comes late must not bring back a start finished meanwhile. */
+  const languageSaved = ({ locale }: Profile) => setProfile((now) => now && { ...now, locale });
+
   /** What the guided start saved: an answer still on its way is older. */
   const keep = (save: () => void) => {
     request.current++;
@@ -141,7 +144,7 @@ export function HomeScreen({
   /** A new weight also becomes the profile's. */
   const weightChanged = useCallback(() => {
     targetsChanged();
-    api.getProfile().then(setProfile, () => undefined); // the form asks again before it saves
+    api.getProfile().then(setProfile, () => undefined); // a form open sends only what is changed in it
   }, [api, targetsChanged]);
 
   /** Close Training and give the screen reader back the card it belongs to. */
@@ -149,7 +152,8 @@ export function HomeScreen({
     setTraining(false);
     // After Today is shown again (the next frame), not while it is still hidden.
     setTimeout(() => {
-      if (sessionHeading.current) AccessibilityInfo.sendAccessibilityEvent(sessionHeading.current, "focus");
+      const heading = sessionHeading.current ?? titleRef.current; // the start may be in Today's place
+      if (heading) AccessibilityInfo.sendAccessibilityEvent(heading, "focus");
     }, 0);
   }, []);
 
@@ -207,18 +211,11 @@ export function HomeScreen({
     );
   }
 
-  if (!tried) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator accessibilityLabel={t.loading} color={colors.primary} />
-      </View>
-    );
-  }
-
   if (editingProfile && profile) {
     return (
       <ProfileScreen
         initial={profile}
+        atMovement={editingProfile === "movement"}
         onCancel={() => setEditingProfile(false)}
         onOpenSettings={openSettings}
         onSaved={(saved) => {
@@ -238,7 +235,7 @@ export function HomeScreen({
     <>
       <Button variant="secondary" label={t.settings.open} onPress={openSettings} />
       <Button variant="secondary" label={t.home.logout} onPress={() => void logout()} />
-      <LanguageSwitch onProfileSaved={setProfile} />
+      <LanguageSwitch onProfileSaved={languageSaved} />
     </>
   );
 
@@ -286,22 +283,28 @@ export function HomeScreen({
       {settings && (
         <SettingsScreen
           onClose={closeSettings}
-          onProfileSaved={setProfile}
+          onProfileSaved={languageSaved}
           onConversationCleared={onConversationCleared}
         />
       )}
-      {starting ? (
+      {!tried ? (
+        <ScrollView style={settings && styles.hidden} contentContainerStyle={styles.screen}>
+          <ActivityIndicator accessibilityLabel={t.loading} color={colors.primary} />
+          {account}
+        </ScrollView>
+      ) : starting ? (
         <StartScreen
           profile={profile ?? null}
           goal={primary ?? null}
           active={active}
-          hidden={settings}
+          hidden={settings || training}
           headingRef={titleRef}
           onProfile={(saved) => keep(() => setProfile(saved))}
           onGoal={(created) => keep(() => setGoals((all) => [...all, created]))}
           onSynced={() => void load()}
           onFinished={(saved) => {
             keep(() => setProfile(saved));
+            setError(null); // of a load during the start
             setStartedOn(localToday());
             if (active) focusLater(() => titleRef.current);
           }}
@@ -358,7 +361,7 @@ export function HomeScreen({
           {profile && (
             <TargetsCard
               reloadKey={reloads + workoutChanges + targetChanges}
-              onSayMovement={() => setEditingProfile(true)}
+              onSayMovement={() => setEditingProfile("movement")}
             />
           )}
           <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
@@ -418,7 +421,7 @@ export function HomeScreen({
             </Card>
           )}
           {profile && (
-            <Button variant="secondary" label={t.home.editProfile} onPress={() => setEditingProfile(true)} />
+            <Button variant="secondary" label={t.home.editProfile} onPress={() => setEditingProfile("top")} />
           )}
           {account}
         </ScrollView>
@@ -448,7 +451,6 @@ function Countdown({ date }: { date: string }) {
 
 const useStyles = themed((colors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   hidden: { display: "none" },
   actions: { flexDirection: "row", gap: space.sm },
   action: { flex: 1 },

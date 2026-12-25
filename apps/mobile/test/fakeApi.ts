@@ -14,6 +14,7 @@ import {
   type MealEntry,
   type Profile,
   type ProfileIn,
+  type ProfileUpdate,
   type Recognition,
   type RecognitionStatus,
   type ProviderStatus,
@@ -246,6 +247,7 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     logout: jest.fn().mockResolvedValue(undefined),
     getProfile: jest.fn().mockResolvedValue({} as Profile),
     saveProfile: jest.fn(async (p: ProfileIn) => profile(p)),
+    updateProfile: jest.fn(async (changes: ProfileUpdate): Promise<Profile | null> => profile(changes as Partial<ProfileIn>)),
     listGoals: jest.fn().mockResolvedValue([]),
     createGoal: jest.fn(async (g: GoalIn) => goal({ ...g, id: "new" } as Partial<Goal>)),
     updateGoalStatus: jest.fn(async (id: string, status: Goal["status"]) => goal({ id, status })),
@@ -343,6 +345,7 @@ export function rememberingApi(stored: Partial<ProfileIn> | null, goals: Goal[] 
   return fakeApi({
     getProfile: jest.fn(async () => now),
     saveProfile: jest.fn(async (p: ProfileIn) => (now = { ...profile(), ...now, ...p })),
+    updateProfile: jest.fn(async (changes: ProfileUpdate) => (now = now && { ...now, ...(changes as Partial<ProfileIn>) })),
     listGoals: jest.fn(async () => [...goals]),
     createGoal: jest.fn(async (g: GoalIn) => {
       const created = goal({ target_date: null, event_distance_km: null, ...g } as Partial<Goal>);

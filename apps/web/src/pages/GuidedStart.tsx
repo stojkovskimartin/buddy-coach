@@ -1,9 +1,8 @@
-import type { Goal, Profile, ProfileIn, ProviderStatus } from "@buddy/api-client";
+import type { Goal, Profile, ProfileUpdate, ProviderStatus } from "@buddy/api-client";
 import {
   DAILY_MOVEMENTS,
   SOURCE_NAME,
   START_STEPS,
-  changeProfile,
   firstOpenStep,
   localToday,
   type DailyMovement,
@@ -68,6 +67,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
   const [hasProfile, setHasProfile] = useState(profile !== null);
   const [goal, setGoal] = useState(savedGoal);
   const [movement, setMovement] = useState<DailyMovement | null>(profile?.daily_movement ?? null);
+  const [savedMovement, setSavedMovement] = useState(movement);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -110,12 +110,11 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     else void navigate("/onboarding", { replace: true, state: { step: step - 1 } });
   }
 
-  /** Changes fields of the profile as it is stored now (the language may have been switched). */
-  async function change(changes: Partial<ProfileIn>): Promise<boolean> {
+  async function change(changes: ProfileUpdate): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      const saved = await changeProfile(api, changes);
+      const saved = await api.updateProfile(changes);
       if (!saved) setHasProfile(false);
       return saved !== null;
     } catch (e) {
@@ -128,7 +127,12 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 
   async function saveMovement(event: FormEvent) {
     event.preventDefault();
-    if (movement && (await change({ daily_movement: movement }))) forward(2);
+    if (!movement) return;
+    if (movement !== savedMovement) {
+      if (!(await change({ daily_movement: movement }))) return;
+      setSavedMovement(movement);
+    }
+    forward(2);
   }
 
   async function finish() {

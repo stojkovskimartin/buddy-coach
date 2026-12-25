@@ -33,6 +33,7 @@ import {
   type PhotoKind,
   type Profile,
   type ProfileIn,
+  type ProfileUpdate,
   type ProviderStatus,
   type Recognition,
   type SessionRestore,
@@ -82,6 +83,7 @@ export interface CoachApi {
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;
+  updateProfile(changes: ProfileUpdate): Promise<Profile | null>;
   listGoals(status?: Goal["status"]): Promise<Goal[]>;
   createGoal(goal: GoalIn): Promise<Goal>;
   updateGoalStatus(id: string, status: Goal["status"]): Promise<Goal>;

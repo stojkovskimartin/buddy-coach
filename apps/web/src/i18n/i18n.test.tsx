@@ -172,6 +172,7 @@ describe("Macedonian", () => {
   it("saves a new profile in the language the app is shown in", async () => {
     const client = api({
       getProfile: vi.fn(async () => null),
+      updateProfile: vi.fn(async () => null),
       saveProfile: vi.fn(async (p) => ({ ...PROFILE, ...p }) as never),
     });
     renderIn("/onboarding", client, true, "mk");

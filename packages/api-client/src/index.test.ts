@@ -175,6 +175,22 @@ describe("BuddyClient", () => {
     expect(await client.getProfile()).toBeNull();
   });
 
+  it("changes only the given profile fields, and nothing before onboarding", async () => {
+    let known = true;
+    const api = fakeApi({
+      "PATCH /api/v1/profile": async (req) =>
+        known
+          ? json(200, { weight_kg: 79, ...(await req.json()) })
+          : json(404, { code: "not_found", detail: "Profile not found." }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    expect(await client.updateProfile({ locale: "mk" })).toEqual({ weight_kg: 79, locale: "mk" });
+    expect(await api.calls[0]?.json()).toEqual({ locale: "mk" });
+    known = false;
+    expect(await client.updateProfile({ locale: "mk" })).toBeNull();
+  });
+
   it("returns today's nutrition targets, or null before onboarding", async () => {
     const targets = {
       day: "2026-11-19",
