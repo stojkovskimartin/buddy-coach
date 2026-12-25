@@ -36,7 +36,7 @@ downloaded, a login that needs the app's code, a recovery code that works once, 
 asks for the app's code once it is 8 days old (`e2e/age_second_factor.py`); `totp()` in
 `e2e/support.ts` computes the codes, and a step is never used twice), daily
 check-in, check-in history (a missed day filled in and edited), goals (new, achieved, abandoned,
-reactivated, a distance with a decimal comma), typed-in food, a food added on a phone (confirmed in view), food on an earlier day, meal photos, food recognition on a meal photo (consent,
+reactivated, a distance with a decimal comma), typed-in food, a food added on a phone (confirmed in view), food on an earlier day, yesterday's meal logged again (once, also after a lost answer), undone and copied to today, meal photos, food recognition on a meal photo (consent,
 the development recogniser's estimates, one item typed in; all added after changing the grams, an
 entry corrected, eaten against the target, the totals on a 320 px screen in Macedonian), weight, training (log a workout,
 feedback, delete), the day's targets (a logged workout changes the number and its reason on the
