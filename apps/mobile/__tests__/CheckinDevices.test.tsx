@@ -76,6 +76,16 @@ describe("The check-in with values from a device", () => {
     expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
   });
 
+  it("fills in a night that came by itself when the app comes back", async () => {
+    const comeBack = watchForeground();
+    const api = fakeApi({ deviceValues: jest.fn().mockResolvedValueOnce(deviceValues(DAY)).mockResolvedValue(FROM_PHONE) });
+    await open(api);
+    await waitFor(() => expect(api.deviceValues).toHaveBeenCalledTimes(1));
+    expect(field(SLEEP).props.value).toBe("");
+    await comeBack();
+    await waitFor(() => expect(field(SLEEP).props.value).toBe("7.3"));
+  });
+
   it("takes over what a sync brought, and empties what is gone, but not the athlete's own", async () => {
     const api = fakeApi({ deviceValues: jest.fn().mockResolvedValueOnce(deviceValues(DAY)).mockResolvedValue(FROM_PHONE) });
     await open(api);
@@ -96,6 +106,25 @@ describe("The check-in with values from a device", () => {
     await answerAll();
     await save();
     expect(api.saveTodayCheckin).toHaveBeenCalledWith({ ...mine, hrv_ms: 60, hrv_source: null });
+  });
+
+  it("still names the device for a value taken over before the device's changed", async () => {
+    const comeBack = watchForeground();
+    const api = fakeApi({ deviceValues: jest.fn().mockResolvedValue(FROM_PHONE) });
+    await open(api);
+    await waitFor(() => expect(field(HRV).props.value).toBe("48"));
+    await answerAll();
+    await type(HRV, "60");
+    await fireEvent.press(screen.getByRole("button", { name: "Use 48 from Apple Health" }));
+
+    api.deviceValues.mockResolvedValue({ ...FROM_PHONE, hrv_ms: { value: 50, source: "apple_health" } });
+    await comeBack();
+    expect(await screen.findByRole("button", { name: "Use 50 from Apple Health" })).toBeTruthy();
+    await save();
+    expect(api.saveCheckin).toHaveBeenCalledWith(
+      DAY,
+      expect.objectContaining({ hrv_ms: 48, hrv_source: "apple_health" }), // never the athlete's own
+    );
   });
 
   it("works as before when they cannot be loaded", async () => {

@@ -66,6 +66,8 @@ describe("Settings: open and close", () => {
     const api = fakeApi();
     expect(await openSettings(api)).toBeTruthy();
     expect(screen.queryByLabelText("Quick actions")).toBeNull();
+    expect(screen.getByText(/^Your account, .*, sleep and recovery values from your devices, .* coach conversation,/)).toBeTruthy();
+    expect(screen.getByText(/^(?:• |– )?sleep and recovery values from your devices$/)).toBeTruthy();
     for (const name of ["Language", "Privacy", "Security", "Download my data", "Delete account"]) {
       expect(screen.getByRole("header", { name })).toBeTruthy();
     }

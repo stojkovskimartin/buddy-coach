@@ -81,14 +81,16 @@ the coach a number but never gives it one it must not have. An unchanged HRV kee
 one is on the scale of the value offered next to it, else RMSSD.
 
 **One day.** Device values belong to the day the server names with them. A new check-in that holds one is
-saved for that day by name. A form left open overnight and not answered gets the new day's values; one
+saved for that day by name. Showing the page or the app again asks for the values again, so a night that
+a sync brought meanwhile fills in what the athlete has not typed. A form left open overnight and not
+answered gets the new day's values; one
 begun before midnight keeps its day and its values, and a night that arrives later is not put into it.
 Values filled in by a device are no answer: only the athlete's first own answer begins a check-in.
 
 **Readiness** is still computed only from saved check-ins, by the same engine. A value is compared
 only with earlier values from the same source, and HRV only with the same method. After a change of
 watch, HRV counts again after 7 check-ins and resting heart rate after 3; the first check-in with the
-new device says so (`new_baseline`).
+new source names the values it is about (`new_baseline_values`).
 
 **Choice and permission.** `recovery` is a data kind of its own, off until the athlete switches it
 on, stored as an opt-in (`opted_in_kinds`), so a missing entry means off. The sign-in asks for the

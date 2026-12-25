@@ -35,6 +35,9 @@ const en = {
   },
   consentScreen: {
     title: "Your consent is needed",
+    agreedBefore:
+      "You agreed before. The text has changed since then, so we ask again: it now also names heart rate values " +
+      "and data from the devices and accounts you connect.",
     text:
       "Buddy Coach works with health data: your body measurements, food, training, sleep, heart rate values " +
       "and wellbeing, typed in or from the devices and accounts you connect. It " +
@@ -550,8 +553,8 @@ const en = {
     linkFailed: (url: string) => `The browser could not be opened. The page is at ${url}`,
     exportTitle: "Download my data",
     exportText:
-      "Your account, profile, goals, check-ins, workouts, weights, food diary, photo details, connected " +
-      "accounts and consents, shared as text. The photos themselves are not included. The app you choose in " +
+      "Your account, profile, goals, check-ins, sleep and recovery values from your devices, workouts, weights, " +
+      "food diary, coach conversation, photo details, connected accounts and consents, shared as text. The photos themselves are not included. The app you choose in " +
       "the share menu receives your health data: pick one you trust, such as Files or your mail, not the " +
       "clipboard or a chat.",
     exportButton: "Download my data",
@@ -564,6 +567,7 @@ const en = {
     deleteItems: [
       "your profile and goals",
       "check-ins, workouts and weights",
+      "sleep and recovery values from your devices",
       "your food diary",
       "your conversation with the coach",
       "all photos",
@@ -784,6 +788,9 @@ const mk: Messages = {
   },
   consentScreen: {
     title: "Потребна е твоја согласност",
+    agreedBefore:
+      "Веќе се согласи порано. Оттогаш текстот е изменет, затоа прашуваме повторно: сега ги наведува и " +
+      "вредностите на пулсот и податоците од уредите и сметките што ќе ги поврзеш.",
     text:
       "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон, вредности на " +
       "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш. За " +
@@ -1319,8 +1326,8 @@ const mk: Messages = {
     linkFailed: (url) => `Прелистувачот не можеше да се отвори. Страницата е на ${url}`,
     exportTitle: "Преземи ги моите податоци",
     exportText:
-      "Твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, дневникот за исхрана, " +
-      "податоците за фотографиите, поврзаните сметки и согласностите, споделени како текст. Самите " +
+      "Твојата сметка, профилот, целите, дневните проверки, вредностите за сон и закрепнување од твоите " +
+      "уреди, тренинзите, тежината, дневникот за исхрана, разговорот со тренерот, податоците за фотографиите, поврзаните сметки и согласностите, споделени како текст. Самите " +
       "фотографии не се вклучени. Апликацијата што ќе ја избереш во менито за споделување ги добива твоите " +
       "здравствени податоци: избери една на која ѝ веруваш, на пример Датотеки или е-пошта, а не клипбордот " +
       "или некој разговор.",
@@ -1335,6 +1342,7 @@ const mk: Messages = {
     deleteItems: [
       "профилот и целите",
       "дневните проверки, тренинзите и мерењата на тежина",
+      "вредностите за сон и закрепнување од твоите уреди",
       "дневникот за исхрана",
       "разговорот со тренерот",
       "сите фотографии",

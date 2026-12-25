@@ -2,7 +2,8 @@
 import { formatDate, formatNumber } from "./format";
 
 export const WEIGHT_EMPTY_TEXT =
-  "Log your weight, or connect a smart scale through Apple Health or Health Connect.";
+  "Log your weight, or connect a smart scale: through Apple Health or Health Connect on your phone, or " +
+  "through an account under Connections on the website.";
 
 export const WEIGHT_INPUT_ERROR = "Enter a weight between 30 and 300 kg.";
 

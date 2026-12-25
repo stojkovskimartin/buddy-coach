@@ -6,6 +6,7 @@ import {
   maxBirthYear,
   parseOptionalNumber,
   touchedFields,
+  unsureFields,
 } from "@buddy/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -118,8 +119,8 @@ export function ProfileForm({
   const { t, s, locale } = useI18n();
   const { api } = useSession();
   const [form, setForm] = useState<FormState>(() => toForm(initial, locale));
-  /** What the form showed at first or saved last: the rest was touched. */
-  const [shown, setShown] = useState(form);
+  /** What the form showed at first or saved last: the rest was touched, or sent by a failed save. */
+  const [shown, setShown] = useState<Partial<FormState>>(form);
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
@@ -133,9 +134,9 @@ export function ProfileForm({
     if (typeof numbers === "function") return setError(numbers);
     setError(null);
     setBusy(true);
+    const fields = toFields(form, numbers);
+    const touched = touchedFields(fields, shown, form);
     try {
-      const fields = toFields(form, numbers);
-      const touched = touchedFields(fields, shown, form);
       // Without a profile there is nothing to change yet (null): it is created, and opens the start.
       if (Object.keys(touched).length > 0 && !(await api.updateProfile(touched)))
         await api.saveProfile({
@@ -147,6 +148,7 @@ export function ProfileForm({
       setShown(form);
       onSaved();
     } catch (e) {
+      setShown(unsureFields(shown, touched));
       setError(failure(e));
     } finally {
       setBusy(false);

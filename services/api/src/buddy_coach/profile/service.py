@@ -27,7 +27,7 @@ from buddy_coach.profile.schemas import (
     GoalUpdate,
     ProfileExport,
     ProfileIn,
-    ProfileOut,
+    ProfileRecord,
     ProfileUpdate,
 )
 
@@ -149,7 +149,7 @@ class ProfileService:
         profile = await self._repo.get_profile(user_id)
         goals = await self._repo.list_goals(user_id, None)
         return ProfileExport(
-            profile=ProfileOut.model_validate(profile) if profile else None,
+            profile=ProfileRecord.model_validate(profile) if profile else None,
             goals=[GoalOut.model_validate(g) for g in goals],
         )
 

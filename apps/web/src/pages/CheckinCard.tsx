@@ -240,7 +240,11 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
         <strong>{t.checkin.readiness(score)}</strong> – {s.readinessText[level]}
       </p>
       {limiting && <p className="muted">{limiting}</p>}
-      {checkin.new_baseline && <p className="muted small">{s.newBaseline}</p>}
+      {checkin.new_baseline_values?.map((value) => (
+        <p key={value} className="muted small">
+          {s.newBaseline[value]}
+        </p>
+      ))}
       {checkin.pain && <p>{s.painNote}</p>}
       <p className="muted small">{s.readinessNote}</p>
       <button type="button" className="link" onClick={onEdit}>

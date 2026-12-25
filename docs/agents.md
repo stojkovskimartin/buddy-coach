@@ -26,7 +26,7 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
    missing `purpose`): no routing, no tool and no model call, for every provider including `dev`. It runs after the input guard, so red flags are always
    answered. The coach checks it through its own `ConsentCheck` protocol (`coach/deps.py` wires
    the consent service).
-3. **Router** – keyword scoring (English, German and Macedonian in Cyrillic) picks a specialist;
+3. **Router** – keyword scoring (English, German and Macedonian in both alphabets) picks a specialist;
    ties go to the Head Coach, a message without keywords to the specialist of the last exchange.
 4. **Specialist agent** – loops model → tools → model within its contract limits.
 5. **Safety Guard (output)** – blocks diagnoses, dangerously low daily calories, harmful

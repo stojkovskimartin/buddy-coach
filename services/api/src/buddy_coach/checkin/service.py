@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.checkin.domain import (
     BASELINE_DAYS,
     CheckinValues,
+    new_baselines,
     readiness_for,
-    starts_new_baseline,
     validate_day,
     validate_range,
     with_sources,
@@ -159,10 +159,12 @@ class CheckinService:
         values = _values(checkin)
         previous = [(o.day, _values(o)) for o in others]
         result = readiness_for(checkin.day, values, previous)
+        changed = new_baselines(checkin.day, values, previous)
         return CheckinOut(
             day=checkin.day,
             **asdict(values),
-            new_baseline=starts_new_baseline(checkin.day, values, previous),
+            new_baseline=bool(changed),
+            new_baseline_values=changed,
             readiness=ReadinessOut(
                 score=result.score,
                 level=result.level,

@@ -7,6 +7,7 @@ import {
   daysBefore,
   diaryDay,
   formatDate,
+  holdsFoods,
   mealForHour,
   sameAsBefore,
   sumValues,
@@ -163,10 +164,12 @@ export function FoodScreen({
       void (early?.of === d.day ? early.meals : dayBefore(d.day)).then((b) => {
         if (id === request.current) setBefore(b);
       });
+      return d;
     } catch (e) {
       if (id !== request.current) return;
       setError(errorMessage(e));
       setPending(null); // a quick action must not fire later, on a day the athlete did not ask for
+      return;
     }
   }, [api, picked, loaded]);
 
@@ -310,19 +313,25 @@ export function FoodScreen({
     setBusy(new Set(copying.current));
     nothingDone();
     setError(null);
-    try {
-      // "Same as yesterday" is for the empty meal on screen; "Copy to today" adds to what is there.
-      const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
-      // The same button is another wish on another day.
-      const target = day ?? knownToday.current;
+    // "Same as yesterday" is for the empty meal on screen; "Copy to today" adds to what is there.
+    const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
+    // The same button is another wish on another day.
+    const target = day ?? knownToday.current;
+    async function send() {
       const added = await once({ ...request, target }, (id) => api.copyMeal({ ...request, id }));
       goToDone.current = !isTyping();
       setDone({ count: added.length, day: added[0]!.day });
       offerUndo(added.map((e) => e.id));
       focusLater(() => title.current); // the offer goes, and its button with it
+    }
+    try {
+      await send();
       await reload();
     } catch (e) {
-      await failedAtTop(e); // the server may have stored it, or the meal is another one by now
+      const now = await reload(); // the server may have stored it, or the meal is another one by now
+      // Stored although the answer was lost: the same request again adds nothing and names the entries.
+      const stored = now !== undefined && now.day === day && holdsFoods(now.entries, foods);
+      if (!stored || !(await send().then(() => true, () => false))) showAtTop(e);
     } finally {
       copying.current.delete(key);
       setBusy(new Set(copying.current));
@@ -352,6 +361,10 @@ export function FoodScreen({
 
   async function failedAtTop(e: unknown) {
     await reload();
+    showAtTop(e);
+  }
+
+  function showAtTop(e: unknown) {
     setError(errorMessage(e));
     if (!isTyping()) scrollTo(0);
   }

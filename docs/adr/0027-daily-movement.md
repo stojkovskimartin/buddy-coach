@@ -53,7 +53,9 @@ Man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, nothing logged, keeping his w
 
 **The guided start** on the web and the phone: about you, the ordinary day, the main goal, a connection. Only the
 first is needed; the others can be skipped. The step shown on coming back is the first whose answer
-is not stored, so no step number is stored.
+is not stored, so the server stores no step number. After a sign-in at a provider the athlete lands on
+Connections, which says how it went, and "Continue" there leads back to the last step, also when steps
+before it were skipped. Only that step's number is kept for it, in the browser's tab.
 
 **One stored flag, `setup_open`.** "Profile without daily movement" describes both a new athlete who
 left after the first step and every athlete from before. Only the start itself sets the flag, with
@@ -65,7 +67,9 @@ the same flag, so a start begun on one goes on on the other.
 stored, under one row lock. A client that reads the whole profile and writes it back can undo a weight from
 a scale, an answer given elsewhere or the end of the start.
 Web and phone use it for the language, each step of the start and the profile form, which sends only the
-fields that were touched. The profile is created with `PUT`. A weight import takes the same lock, so a
+fields that were touched. A failed save may have been stored although its answer was lost, so what it sent
+counts as touched until a save succeeds, also when the old value is typed back.
+The profile is created with `PUT`. A weight import takes the same lock, so a
 weight and its source always belong together.
 
 **Fields left out are kept.** `PUT /profile` also replaces the profile, but installed phone apps do not

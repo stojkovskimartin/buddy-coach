@@ -112,8 +112,10 @@ flag. Both daily limits together stay below the 500 exchanges kept, so repeated 
 a flag in force out. An answered
 message sent again counts against no limit.
 
-**Routing.** Macedonian keywords (Cyrillic); a message without keywords stays with the specialist
-of the last exchange in the context.
+**Routing.** Macedonian keywords (Cyrillic). Without any keyword a second list is read: whether and
+how to train today, readiness, and Macedonian in Latin letters. It moves no message away from another
+specialist and does not count for the topics a red flag pauses. A message without either stays with the
+specialist of the last exchange in the context.
 
 ## Alternatives considered
 

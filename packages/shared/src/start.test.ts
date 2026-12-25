@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { firstOpenStep, touchedFields } from "./start";
+import { firstOpenStep, touchedFields, unsureFields } from "./start";
 
 describe("firstOpenStep", () => {
   it.each([
@@ -11,6 +11,14 @@ describe("firstOpenStep", () => {
     ["the connection", { daily_movement: "mostly_sitting" }, true, 4],
   ])("is %s", (_, profile, hasMainGoal, step) => {
     expect(firstOpenStep(profile, hasMainGoal)).toBe(step);
+  });
+});
+
+describe("unsureFields", () => {
+  it("counts what a failed save sent as touched, also with the old text back in the field", () => {
+    const shown = { weight_kg: "79", height_cm: "182" };
+    const after = unsureFields(shown, { weight_kg: 78 });
+    expect(touchedFields({ weight_kg: 79, height_cm: 182 }, after, shown)).toEqual({ weight_kg: 79 });
   });
 });
 

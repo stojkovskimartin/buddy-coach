@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { failure, useI18n, useMessage } from "../i18n";
+import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { Loading } from "../lib/Loading";
 import { useSession } from "../lib/session";
 import { PhoneApp, signIn } from "./ConnectionsPage";
@@ -129,6 +129,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     event.preventDefault();
     if (!movement) return;
     if (movement !== savedMovement) {
+      setSavedMovement(null); // until the answer is there: it may be stored although that is lost
       if (!(await change({ daily_movement: movement }))) return;
       setSavedMovement(movement);
     }
@@ -254,7 +255,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 
       {step === 4 && (
         <>
-          <Accounts />
+          <Accounts onError={setError} />
           <section className="card" aria-labelledby="start-phone">
             <h2 id="start-phone">{t.start.phoneTitle}</h2>
             <PhoneApp />
@@ -277,45 +278,39 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 }
 
 /** The accounts this server can connect, nothing when there are none. What to import is chosen in
- * the hub. */
-function Accounts() {
+ * the hub. Errors go to the step, which shows one at a time. */
+function Accounts({ onError }: { onError: (error: TextPick | null) => void }) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [accounts, setAccounts] = useState<ProviderStatus[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useMessage();
 
   useEffect(() => {
     let active = true;
     api.integrations().then(
       (all) => active && setAccounts(all.filter((a) => a.available || a.status !== "not_connected")),
-      (e: unknown) => active && setError(failure(e)),
+      (e: unknown) => active && onError(failure(e)),
     );
     return () => {
       active = false;
     };
-  }, [api, setError]);
+  }, [api, onError]);
 
   async function connect(provider: ProviderStatus["provider"]) {
     setBusy(true);
-    setError(null);
+    onError(null);
     try {
-      await signIn(api, provider); // the browser leaves for the provider
+      await signIn(api, provider, 4); // the browser leaves for the provider
     } catch (e) {
-      setError(failure(e));
+      onError(failure(e));
       setBusy(false);
     }
   }
 
-  if (accounts.length === 0 && !error) return null;
+  if (accounts.length === 0) return null;
   return (
     <section className="card" aria-labelledby="start-accounts">
       <h2 id="start-accounts">{t.connections.accountsTitle}</h2>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
       <ul className="accounts">
         {accounts.map((a) => (
           <li key={a.provider} className="account">

@@ -67,7 +67,7 @@ export function AddFood({
   log: (entry: NewEntry, photoDay?: string) => Promise<unknown>;
   /** What was just added here: shown at the top of this card. */
   added: string | null;
-  onAdded: () => Promise<void>;
+  onAdded: () => Promise<unknown>;
   prefill: Prefill | null;
   /** The food logged after a hand-over is that recognised food (its `row`), unless the user
    * cancelled, scanned a barcode, searched for or typed in something else in between. */
@@ -104,7 +104,7 @@ export function AddFood({
   }, [start, onStarted]);
 
   const running = useRef(false); // a second tap before the busy state shows adds nothing twice
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<unknown>) {
     if (running.current) return;
     running.current = true;
     setBusy(true);

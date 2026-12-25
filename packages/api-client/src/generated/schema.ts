@@ -1908,6 +1908,11 @@ export interface components {
              */
             new_baseline?: boolean;
             /**
+             * New Baseline Values
+             * @default []
+             */
+            new_baseline_values?: components["schemas"]["HeartValue"][];
+            /**
              * Pain
              * @description Pain (not normal muscle soreness) today
              * @default false
@@ -2200,7 +2205,7 @@ export interface components {
             meals: components["schemas"]["MealEntryOut"][];
             /** Photos */
             photos: components["schemas"]["PhotoRecord"][];
-            profile: components["schemas"]["ProfileOut"] | null;
+            profile: components["schemas"]["ProfileRecord"] | null;
             /** Recovery */
             recovery: components["schemas"]["RecoveryDayOut"][];
             /** Weights */
@@ -2417,6 +2422,12 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HeartValue
+         * @description The heart values that are compared with a baseline.
+         * @enum {string}
+         */
+        HeartValue: "hrv_ms" | "resting_hr";
         /**
          * HrvMethod
          * @description How heart rate variability is computed. The two are different numbers for the same night
@@ -3003,6 +3014,54 @@ export interface components {
             user_id: string;
             /** Weight Kg */
             weight_kg: number;
+        };
+        /**
+         * ProfileRecord
+         * @description The stored profile for the data export.
+         */
+        ProfileRecord: {
+            /** Available Days Per Week */
+            available_days_per_week: number;
+            /** Birth Year */
+            birth_year: number;
+            /** @default friendly */
+            coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
+            experience: components["schemas"]["ExperienceLevel"];
+            /** Height Cm */
+            height_cm: number;
+            /**
+             * Locale
+             * @default en
+             */
+            locale?: string;
+            /** Minutes Per Session */
+            minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
+            sex: components["schemas"]["Sex"];
+            /**
+             * Timezone
+             * @default Europe/Zurich
+             */
+            timezone?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Weight Kg */
+            weight_kg: number;
+            /** Weight Source */
+            weight_source: string | null;
         };
         /**
          * ProfileUpdate

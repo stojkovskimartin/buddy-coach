@@ -9,6 +9,7 @@ import {
   foodByBarcode,
   formatDate,
   formatNumber,
+  holdsFoods,
   isBarcode,
   mealForHour,
   parseGrams,
@@ -152,8 +153,10 @@ export function FoodPage() {
       void (early?.of === d.day ? early.meals : dayBefore(d.day)).then((b) => {
         if (id === request.current) setBefore(b);
       });
+      return d;
     } catch (e) {
       if (id === request.current) setError(failure(e));
+      return;
     }
   }, [api, picked]);
 
@@ -247,21 +250,26 @@ export function FoodPage() {
     setBusy(new Set(copying.current));
     nothingDone();
     setError(null);
-    try {
-      // "Same as yesterday" is for the empty meal on screen; "Copy to today" adds to what is there.
-      const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
-      // The same button is another wish on another day.
-      const target = day ?? knownToday.current;
+    // "Same as yesterday" is for the empty meal on screen; "Copy to today" adds to what is there.
+    const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
+    // The same button is another wish on another day.
+    const target = day ?? knownToday.current;
+    async function send() {
       const added = await once({ ...request, target }, (id) => api.copyMeal({ ...request, id }));
       loggedOn.current = added[0]!.day;
       keepFocus(title.current, item); // what was done is said below it, and the offer goes
       sayAdded(added.length, setDone);
       offerUndo(added.map((e) => e.id));
+    }
+    try {
+      await send();
       await reload();
     } catch (e) {
       keepFocus(title.current, item);
-      await reload(); // the server may have stored it, or the meal is another one by now
-      setError(failure(e));
+      const now = await reload(); // the server may have stored it, or the meal is another one by now
+      // Stored although the answer was lost: the same request again adds nothing and names the entries.
+      const stored = now !== undefined && now.day === day && holdsFoods(now.entries, foods);
+      if (!stored || !(await send().then(() => true, () => false))) setError(failure(e));
     } finally {
       copying.current.delete(key);
       setBusy(new Set(copying.current));
@@ -611,7 +619,7 @@ function AddFood({
   log: (entry: NewEntry, photoDay?: string) => Promise<unknown>;
   /** What was just added here: shown at the top of this card, where the focus goes too. */
   added: string | null;
-  onAdded: () => Promise<void>;
+  onAdded: () => Promise<unknown>;
   prefill: Prefill | null;
   /** The food logged after a hand-over is that recognised food (its `row`), unless the user
    * cancelled, scanned a barcode, searched for or typed in something else in between. */
@@ -636,7 +644,7 @@ function AddFood({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {

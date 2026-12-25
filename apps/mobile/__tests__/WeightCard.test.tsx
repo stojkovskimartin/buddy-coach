@@ -28,7 +28,7 @@ describe("WeightCard", () => {
       listWeights: jest.fn().mockResolvedValueOnce({ weights: [], trend: [] }).mockResolvedValue(HISTORY),
     });
     await render(<App {...appProps(api, true)} />);
-    expect(await screen.findByText(/connect a smart scale/)).toBeTruthy();
+    expect(await screen.findByText(/connect a smart scale: .* account under Connections on the website/)).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Weight now (kg)"), "77,6");
     await fireEvent.press(screen.getByRole("button", { name: "Save weight" }));
     expect(api.logWeight).toHaveBeenCalledWith({ weight_kg: 77.6 });

@@ -55,10 +55,12 @@ polling without a purpose.
 
 ## Consequences
 
-- No migration. The hub's text follows the setting, not the timer: without the timer
+- The hub's text follows the setting, not the timer: without the timer
   `BUDDY_AUTO_SYNC_HOURS` stays 0.
 - The history of an account at the default interval reaches back about 12 days instead of 90.
-- "Sync now" within 10 minutes of an automatic sync answers that it has just synced.
+- "Sync now" within 10 minutes of an automatic sync answers that it has just synced, unless a kind was
+  switched on that was not read in these 10 minutes: then that kind alone is read. `recent_kinds` on the
+  connection remembers what was read, so switching off and on again never reads a kind twice in that time.
 - Changing `BUDDY_REFRESH_TOKEN_TTL_DAYS` shifts "seen" until each athlete's next use. When it is
   shortened, an older session can look more recent than it is by up to the difference.
 - If the process dies between a provider's new token and its commit, the athlete signs in again, as

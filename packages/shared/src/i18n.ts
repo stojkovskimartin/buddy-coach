@@ -109,7 +109,7 @@ export interface SharedText {
   scaleOptionLabel: (value: number, question: { low: string; high: string }) => string;
   readinessText: Record<ReadinessLevel, string>;
   readinessNote: string;
-  newBaseline: string;
+  newBaseline: Record<"hrv_ms" | "resting_hr", string>;
   painNote: string;
   painLabel: string;
   limitingText: (factors: readonly string[]) => string | null;
@@ -294,9 +294,12 @@ const mk: SharedText = {
     red: "Размисли за одмор или лесно закрепнување денес.",
   },
   readinessNote: "Насока за тренингот според твоите одговори, не медицински совет.",
-  newBaseline:
-    "Вредностите на пулсот сега доаѓаат од друг уред. Повторно ќе влијаат на подготвеноста по неколку " +
-    "проверки: 3 за пулсот во мирување, 7 за варијабилноста на срцевиот ритам.",
+  newBaseline: {
+    hrv_ms:
+      "Варијабилноста на срцевиот ритам сега доаѓа од друг извор. Повторно ќе влијае на подготвеноста по 7 проверки.",
+    resting_hr:
+      "Пулсот во мирување сега доаѓа од друг извор. Повторно ќе влијае на подготвеноста по 3 проверки.",
+  },
   painNote:
     "Кажа дека имаш болка. Ако не поминува, оди на лекар или физиотерапевт. Ако болката е силна " +
     "или ненадејна, или имаш болка во градите, веднаш побарај медицинска помош.",
@@ -384,7 +387,9 @@ const mk: SharedText = {
   autoSyncText: ({ every_hours: hours, active_days: days }) =>
     `Се синхронизира само, приближно ${hours === 1 ? "на секој час" : `на секои ${mkCount(hours, "час", "часа")}`}, ` +
     `ако си го користел(а) Buddy Coach во последните ${days} дена.`,
-  weightEmpty: "Внеси ја тежината или поврзи паметна вага преку Apple Health или Health Connect.",
+  weightEmpty:
+    "Внеси ја тежината или поврзи паметна вага: преку Apple Health или Health Connect на телефонот, или преку " +
+    "сметка во „Поврзувања“ на веб-страницата.",
   weightInputError: "Внеси тежина помеѓу 30 и 300 кг.",
   trendChangeText: (trend) => {
     if (trend.length < 2) return null;

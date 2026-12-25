@@ -22,6 +22,12 @@ export function touchedFields<P extends object>(profile: P, shown: object, now: 
   return Object.fromEntries(Object.entries(profile).filter(([field]) => before[field] !== after[field])) as Partial<P>;
 }
 
+/** `shown` without the fields a failed save has sent. The server may have stored them all the same, so
+ * `touchedFields` counts them until a save succeeds, also when the old text is typed back. */
+export function unsureFields<S extends object>(shown: Partial<S>, sent: object): Partial<S> {
+  return Object.fromEntries(Object.entries(shown).filter(([field]) => !(field in sent))) as Partial<S>;
+}
+
 /** The wording of the start and of its question, which the profile form asks too. */
 export const START_TEXT = {
   step: (n: number, of: number) => `Step ${n} of ${of}`,

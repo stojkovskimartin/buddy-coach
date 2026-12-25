@@ -7,6 +7,7 @@ import {
   addingOnce,
   commonFoods,
   copyable,
+  holdsFoods,
   diaryDay,
   entryChanges,
   entryGramsText,
@@ -132,6 +133,15 @@ describe("copying a meal", () => {
     expect(sameAsBefore([food("dinner")], before, "lunch")).toEqual([food("lunch", 1), food("lunch", 2)]);
     expect(sameAsBefore([food("lunch")], before, "lunch")).toEqual([]);
     expect(sameAsBefore([], before, "snack")).toEqual([]);
+  });
+
+  it("finds copied foods only when all are in their meal with their grams", () => {
+    const rice = { meal: "lunch", name: "Rice", grams: 150 };
+    const tofu = { meal: "lunch", name: "Tofu", grams: 120.5 };
+    expect(holdsFoods([tofu, rice], [rice, tofu])).toBe(true);
+    expect(holdsFoods([rice], [rice, tofu])).toBe(false);
+    expect(holdsFoods([{ ...rice, grams: 100 }, tofu], [rice, tofu])).toBe(false);
+    expect(holdsFoods([{ ...rice, meal: "dinner" }, tofu], [rice, tofu])).toBe(false);
   });
 
   it("copies no more foods than the server takes at once", () => {

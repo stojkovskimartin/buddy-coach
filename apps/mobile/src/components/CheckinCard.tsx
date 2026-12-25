@@ -209,7 +209,11 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
         <Text style={{ color: colors[tone.text] }}>{s.readinessText[level]}</Text>
       </View>
       {limiting && <Text style={styles.muted}>{limiting}</Text>}
-      {checkin.new_baseline && <Text style={styles.small}>{s.newBaseline}</Text>}
+      {checkin.new_baseline_values?.map((value) => (
+        <Text key={value} style={styles.small}>
+          {s.newBaseline[value]}
+        </Text>
+      ))}
       {checkin.pain && <Text style={styles.body}>{s.painNote}</Text>}
       <Text style={styles.small}>{s.readinessNote}</Text>
       <Button variant="secondary" label={t.checkin.change} onPress={onEdit} />

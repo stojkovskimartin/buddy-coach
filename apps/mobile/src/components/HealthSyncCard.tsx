@@ -37,10 +37,13 @@ export function HealthSyncCard({
   source: injected,
   state,
   onSynced,
+  onError,
 }: {
   source?: HealthSource | null;
   state?: SyncState;
   onSynced?: () => void;
+  /** Shows the card's errors in its place, so a screen with errors of its own shows one at a time. */
+  onError?: (message: string | null) => void;
 }) {
   const styles = useStyles();
   const { api } = useSession();
@@ -56,7 +59,8 @@ export function HealthSyncCard({
   );
   const [view, setView] = useState<View_>({ kind: "loading" });
   const [outcome, setOutcome] = useState<SyncOutcome | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setOwnError] = useState<string | null>(null);
+  const setError = onError ?? setOwnError;
   const [busy, setBusy] = useState(false);
   const [needsWeight, setNeedsWeight] = useState(false);
   const [recovery, setRecovery] = useState<"off" | "refused" | "on">("off");
@@ -80,7 +84,7 @@ export function HealthSyncCard({
     } finally {
       setBusy(false);
     }
-  }, [sync]);
+  }, [sync, setError]);
 
   useEffect(() => {
     if (!sync) {

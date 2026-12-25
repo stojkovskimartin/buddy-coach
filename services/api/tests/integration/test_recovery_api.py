@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -56,6 +57,12 @@ class Watch(FakeClient):
         self.asked: list[bool] = []
         self.recovery_pulls = 0
         self.cursors: list[int | None] = []
+        self.meanwhile: Callable[[], Awaitable[None]] | None = None
+        """Runs once while the workouts are being read, which then fail."""
+        self.overlap: asyncio.Task[httpx.Response] | None = None
+        self.hold_sleep = False
+        """Reading the sleep waits for `release_sleep` and then fails."""
+        self.sleep_asked, self.release_sleep = asyncio.Event(), asyncio.Event()
 
     def authorize_url(self, state: str, *, recovery: bool = False) -> str:
         self.asked.append(recovery)
@@ -63,10 +70,18 @@ class Watch(FakeClient):
 
     async def pull(self, access_token: str, now: datetime, cursor: int | None) -> Any:
         self.cursors.append(cursor)
+        if self.meanwhile is not None:
+            meanwhile, self.meanwhile = self.meanwhile, None
+            await meanwhile()
+            raise ProviderError("The service is down.")
         return await super().pull(access_token, now, cursor)
 
     async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
         self.recovery_pulls += 1
+        if self.hold_sleep:
+            self.sleep_asked.set()
+            await self.release_sleep.wait()
+            raise ProviderError("The service is down.")
         if self.fail is not None:
             raise self.fail
         return PulledNights(since=now - RECOVERY_WINDOW, nights=self.nights)
@@ -402,6 +417,86 @@ async def test_an_older_app_that_names_no_source_is_not_believed_to_be_typed(
     assert said["sleep_hours_source"] is None
 
 
+async def test_a_kind_just_chosen_is_read_at_once_but_only_once(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "workouts")
+    assert (await _sync(client, headers, clock))["synced"] is True
+    read = (len(watch.cursors), watch.recovery_pulls)
+
+    async def sync_now() -> httpx.Response:
+        clock.now += timedelta(seconds=30)
+        return await client.post(f"{URL}/whoop/sync", headers=headers)
+
+    assert (await sync_now()).json()["synced"] is False
+    await _choose(client, headers, "workouts", "recovery")
+    watch.fail = ProviderError("The service is down.")
+    assert (await sync_now()).status_code == 502
+    watch.fail = None
+    assert (await sync_now()).json()["synced"] is True  # a failed read does not count
+    assert (await _offered(client, headers))["sleep_hours"] is not None
+    # The workouts were read a minute ago, so they are not asked for again.
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0], read[1] + 2)
+
+    for kinds in (["recovery"], ["workouts"], ["workouts", "recovery"]):  # off and on again
+        await _choose(client, headers, *kinds)
+        assert (await sync_now()).json()["synced"] is False
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0], read[1] + 2)
+    assert (await _sync(client, headers, clock))["synced"] is True
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0] + 1, read[1] + 3)
+
+
+async def test_a_failed_sync_leaves_the_claim_of_another_one(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "workouts")
+    clock.now += timedelta(minutes=11)
+
+    async def sleep_is_chosen_and_read() -> None:
+        clock.now += timedelta(seconds=5)
+        await _choose(client, headers, "workouts", "recovery")
+        assert (await client.post(f"{URL}/whoop/sync", headers=headers)).json()["synced"] is True
+
+    watch.meanwhile = sleep_is_chosen_and_read
+    assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 502
+    pulls = watch.recovery_pulls
+
+    clock.now += timedelta(seconds=5)
+    again = await client.post(f"{URL}/whoop/sync", headers=headers)
+    assert again.json()["synced"] is True  # the failed workouts
+    assert watch.recovery_pulls == pulls  # not the sleep read ten seconds ago
+
+
+async def test_two_overlapping_syncs_that_both_fail_leave_no_claim(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "workouts")
+    clock.now += timedelta(minutes=11)
+
+    async def sleep_fails_after_the_workouts() -> None:
+        clock.now += timedelta(seconds=5)
+        await _choose(client, headers, "workouts", "recovery")
+        watch.overlap = asyncio.create_task(client.post(f"{URL}/whoop/sync", headers=headers))
+        await watch.sleep_asked.wait()  # it claimed its kind and waits
+
+    watch.hold_sleep = True
+    watch.meanwhile = sleep_fails_after_the_workouts
+    assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 502
+    watch.release_sleep.set()
+    assert watch.overlap is not None
+    assert (await watch.overlap).status_code == 502
+
+    watch.hold_sleep = False
+    read = (len(watch.cursors), watch.recovery_pulls)
+    clock.now += timedelta(seconds=5)
+    again = await client.post(f"{URL}/whoop/sync", headers=headers)
+    assert again.json()["synced"] is True
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0] + 1, read[1] + 1)
+
+
 async def test_the_first_check_in_with_another_device_says_so_once(
     client: httpx.AsyncClient, clock: Clock, watch: Watch
 ) -> None:
@@ -409,16 +504,18 @@ async def test_the_first_check_in_with_another_device_says_so_once(
     watch.nights = [_night(n) for n in range(3)]
     await _sync(client, headers, clock)
 
-    async def save(days_ago: int, **values: Any) -> bool:
+    async def save(days_ago: int, **values: Any) -> list[str]:
         day = TODAY - timedelta(days=days_ago)
         body = {**GOOD, "resting_hr": 48, **values}
         response = await client.put(f"{API}/checkins/{day}", json=body, headers=headers)
-        return bool(response.json()["new_baseline"])
+        named = response.json()["new_baseline_values"]
+        assert response.json()["new_baseline"] is bool(named)
+        return list(named)
 
-    assert await save(3, resting_hr_source=None) is False  # the first value ever
-    assert await save(2, resting_hr_source="whoop") is True
-    assert await save(1, resting_hr_source="whoop") is False
-    assert await save(0, resting_hr=51, resting_hr_source=None) is False  # typed in for once
+    assert await save(3, resting_hr_source=None) == []  # the first value ever
+    assert await save(2, resting_hr_source="whoop") == ["resting_hr"]
+    assert await save(1, resting_hr_source="whoop") == []
+    assert await save(0, resting_hr=51, resting_hr_source=None) == []  # typed in for once
 
 
 async def test_the_phone_sends_day_values_with_their_method(

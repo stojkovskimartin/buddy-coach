@@ -1,5 +1,5 @@
 import type { Profile, ProfileIn } from "@buddy/api-client";
-import { PROFILE_LIMITS as L, maxBirthYear, parseAmount, touchedFields, type DailyMovement } from "@buddy/shared";
+import { PROFILE_LIMITS as L, maxBirthYear, parseAmount, touchedFields, unsureFields, type DailyMovement } from "@buddy/shared";
 import { getCalendars } from "expo-localization";
 import { useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
@@ -178,8 +178,8 @@ export function ProfileForm({
   const { api } = useSession();
   const { t, s, locale, num } = useI18n();
   const [form, setForm] = useState<FormState>(() => toForm(initial, num));
-  /** What the form showed at first or saved last: the rest was touched. */
-  const [shown, setShown] = useState(form);
+  /** What the form showed at first or saved last: the rest was touched, or sent by a failed save. */
+  const [shown, setShown] = useState<Partial<FormState>>(form);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const p = t.profile;
@@ -197,8 +197,8 @@ export function ProfileForm({
     }
     setError(null);
     setBusy(true);
+    const touched = touchedFields(checked.profile, shown, form);
     try {
-      const touched = touchedFields(checked.profile, shown, form);
       let saved = initial;
       if (Object.keys(touched).length > 0) {
         // Without a profile there is nothing to change yet (null): it is created, and opens the start.
@@ -214,6 +214,7 @@ export function ProfileForm({
       setShown(form);
       if (saved) onSaved(saved);
     } catch (e) {
+      setShown(unsureFields(shown, touched));
       setError(errorMessage(e));
     } finally {
       setBusy(false);

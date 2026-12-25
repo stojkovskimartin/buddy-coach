@@ -65,9 +65,12 @@ describe("CheckinCard", () => {
       ...checkin("2026-11-19", { sleep_quality: 4, soreness: 4, mood: 4, sleep_hours: 7.3 }),
       sleep_hours_source: "whoop",
       new_baseline: true,
+      new_baseline_values: ["hrv_ms"],
     };
     const api = fakeApi({ getTodayCheckin: jest.fn().mockResolvedValue(today) });
     await render(<App {...appProps(api, true)} />);
+    expect(await screen.findByText(/^Your heart rate variability comes from another source now\./)).toBeTruthy();
+    expect(screen.queryByText(/^Your resting heart rate comes from/)).toBeNull();
     await fireEvent.press(await screen.findByRole("button", { name: "Change today's answers" }));
     await fireEvent.changeText(screen.getByLabelText("Hours of sleep (optional)"), hours);
     await fireEvent.press(screen.getByRole("button", { name: "Save check-in" }));

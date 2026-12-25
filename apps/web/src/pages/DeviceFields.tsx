@@ -29,7 +29,8 @@ const SOURCE = {
  *
  * Device values belong to one day, the server's (`day` in the answer). A form for today that is
  * still open and unanswered on the next day gets that day's (`renew`); one begun the day before
- * (`lateDay`) keeps its own.
+ * (`lateDay`) keeps its own. Showing the tab again asks for them again: a sync may have brought
+ * last night's.
  */
 export function useDeviceFields(
   initial: Checkin | null,
@@ -48,12 +49,33 @@ export function useDeviceFields(
   });
   const [device, setDevice] = useState<DeviceValues | null>(null);
   const touched = useRef(new Set<Field>());
+  /** Every reading this form was given ("hrv_ms 62"), with its source. */
+  const given = useRef(new Map<string, ValueSource>());
   const isNew = initial === null;
   const floating = isNew && day === undefined;
   const latest = useRef({ locale, lateDay });
   latest.current = { locale, lateDay };
   const [loaded] = useState(dayMark);
   const request = useRef(0);
+
+  /** Fills a new form's fields the athlete has not touched; null empties them. */
+  const show = useCallback(
+    (found: DeviceValues | null) => {
+      setDevice(found);
+      for (const key of FIELDS) {
+        const reading = found?.[key];
+        if (reading) given.current.set(`${key} ${reading.value}`, reading.source);
+      }
+      if (!isNew) return;
+      const open = FIELDS.filter((key) => !touched.current.has(key));
+      const filled = open.map((key) => {
+        const value = found?.[key]?.value;
+        return [key, value === undefined ? "" : editableNumber(value, latest.current.locale)];
+      });
+      setTexts((all) => ({ ...all, ...Object.fromEntries(filled) }));
+    },
+    [isNew],
+  );
 
   const load = useCallback(() => {
     const id = ++request.current;
@@ -63,29 +85,29 @@ export function useDeviceFields(
         if (id !== request.current) return;
         const late = latest.current.lateDay?.();
         if (floating && late !== undefined && found.day !== late) return; // came after midnight
-        setDevice(found);
-        if (!isNew) return;
-        const open = FIELDS.filter((key) => found[key] && !touched.current.has(key));
-        const filled = open.map((key) => [key, editableNumber(found[key]!.value, latest.current.locale)]);
-        setTexts((all) => ({ ...all, ...Object.fromEntries(filled) }));
+        show(found);
       },
       () => undefined, // the check-in works without a device
     );
-  }, [api, day, isNew, floating, loaded]);
+  }, [api, day, floating, loaded, show]);
 
   useEffect(() => {
     load();
-    return () => void request.current++;
+    const onVisible = () => {
+      // Begun the day before: today's values are not for it.
+      if (document.visibilityState === "visible" && latest.current.lateDay?.() === undefined) load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      request.current++;
+    };
   }, [load]);
 
   /** On another day than the values were loaded, before anything is answered: today's instead. */
   function renew() {
     if (!floating || !loaded.past() || lateDay?.() !== undefined) return;
-    setDevice(null);
-    setTexts((all) => {
-      const kept = FIELDS.map((key) => [key, touched.current.has(key) ? all[key] : ""]);
-      return Object.fromEntries(kept) as Record<Field, string>;
-    });
+    show(null);
     load();
   }
 
@@ -97,7 +119,10 @@ export function useDeviceFields(
   /** Whether the athlete typed something: what the devices filled in is no answer. */
   const typed = [...touched.current].some((key) => texts[key] !== "");
   const parsed = (key: Field) => PARSE[key](texts[key]);
-  const shown = FIELDS.filter((key) => key === "sleep_hours" || initial?.[key] != null || device?.[key] != null);
+  // A heart field the athlete typed in stays, also when a reload finds no device value any more.
+  const shown = FIELDS.filter(
+    (key) => key === "sleep_hours" || initial?.[key] != null || device?.[key] != null || touched.current.has(key),
+  );
   const valid = shown.every((key) => parsed(key) !== "invalid");
   const prefilled = isNew && shown.some((key) => device?.[key] != null && parsed(key) === device[key].value);
 
@@ -106,7 +131,9 @@ export function useDeviceFields(
     const value = parsed(key);
     if (value === null || value === "invalid") return null;
     if (value === device?.[key]?.value) return device[key].source;
-    return value === initial?.[key] ? (initial?.[SOURCE[key]] ?? null) : null;
+    if (value === initial?.[key]) return initial?.[SOURCE[key]] ?? null;
+    // Taken over before the device's value changed or went: still not the athlete's own.
+    return given.current.get(`${key} ${value}`) ?? null;
   }
 
   const nameOf = (source: ValueSource) =>

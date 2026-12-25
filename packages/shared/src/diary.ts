@@ -44,6 +44,15 @@ export function sameAsBefore<Entry extends { meal: string }>(
   return shown.some((e) => e.meal === meal) ? [] : copyable(before, meal);
 }
 
+/** Whether a day's diary holds all of these foods in their meal: after a lost answer, the sign that
+ * the copy was stored. */
+export function holdsFoods(
+  entries: readonly { meal: string; name: string; grams: number }[],
+  foods: readonly { meal: string; name: string; grams: number }[],
+): boolean {
+  return foods.every((f) => entries.some((e) => e.meal === f.meal && e.name === f.name && e.grams === f.grams));
+}
+
 /** How long a request that failed can be meant again; the same one later is a new wish. */
 export const SAME_REQUEST_MS = 2 * 60_000;
 
