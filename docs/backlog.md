@@ -21,7 +21,8 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | A container of its own for `sync-accounts`: the job runs inside the API container and shares its 512 MB | #95 (ADR-0029) | When memory gets tight |
 | Webhooks of Withings and WHOOP instead of asking every few hours: a public endpoint with checked signatures and a subscription per account | #95 (ADR-0029) | When there are many users |
 | WHOOP: whether a missing scope answers 401 or 403 is not documented; check with a real account | #92 review | With the first real WHOOP account |
-| Phone: a night deleted in Apple Health or Health Connect stays on the server until it is 30 days old or "Sleep and recovery" is switched off; logging out keeps the values too | #96 | With background sync |
+| Phone: a night deleted in Apple Health or Health Connect stays on the server until it is 30 days old or "Sleep and recovery" is switched off; logging out keeps the values too. Following deletions means replacing the last days as a whole, but "no nights" may also mean that reading is not allowed (iPhones never tell) or a second phone or tablet with fewer nights, which must not delete anything | #96, #102 (ADR-0030) | When the stores' lists of deleted records are read |
+| Sessions: a refresh token whose answer got lost (app ended, no network) counts as stolen when it is used again after 10 seconds, and every device is logged out. The server could accept it as long as its successor was never used | #102 (ADR-0030) | Next accounts change |
 | Sleep and recovery: ask for the permission in the first sign-in when the athlete chooses it before connecting (today: connect, choose, sign in again) | #92 | With the hub's next change |
 | Coach: an answer stored before #92 that names a Withings weight is still sent as context for up to 7 days | #92 review | Before the first real Withings account is connected on a server that ran an older version |
 | Profile: a weight taken from Withings counts as typed in if Withings was disconnected and its weigh-ins deleted before migration 0017 | #92 review | Same as above |
@@ -35,7 +36,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |
-| A background sync of connected accounts, when added, must skip users without the current health-data consent | #71 (ADR-0016) | With background sync |
 | Food recognition: stop a model call already running when the browser cancels (it is finished, so the user's next try gets 429 `recognition_busy` until then; a request still waiting for the model is dropped); limits across several API workers | #64 review | With a second API worker |
 | Goals: "Achieved" / "Abandon" act at once on the web (Reactivate undoes them); the phone asks first by design (no Done list there yet) | #60 review | When the phone gets Done goals |
 | Hosting: uptime monitoring with an alert (left out of docs/hosting.md) | #61 | Before beta |

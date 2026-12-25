@@ -67,7 +67,8 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
 
 - **Workouts from your watch** (on Today) – reads workouts and heart rate from Apple Health
   (iPhone) or Health Connect (Android) and sends them to the server; syncs when the app opens,
-  when it returns to the foreground and on "Sync now". Garmin, Fitbit, Samsung, Xiaomi, WHOOP
+  when it returns to the foreground and on "Sync now"; "Sync while the app is closed", off at first, lets
+  the phone do it in between, when the system allows it (ADR-0030). Garmin, Fitbit, Samsung, Xiaomi, WHOOP
   and other apps that write there are
   included. Read only; nothing is written back and no workout is stored on the phone.
   "Sleep and recovery" is a switch of its own, off at first: time asleep, heart rate variability
@@ -110,7 +111,11 @@ syncing needs the installed app. To test health sync, build the app once:
   `pnpm --filter @buddy/mobile exec expo run:ios` (cloud builds with EAS come later). The
   simulator has Apple Health but no watch data; add a workout in the Health app to test.
 
-Limits of this version: sync runs in the foreground only (no background sync yet); a workout
+The switch "Sync while the app is closed" needs a build made after it was added (new native modules, an
+iPhone entitlement and an Android permission).
+
+Limits of this version: while the app is closed the phone decides if and when it syncs, an iPhone only while
+it is unlocked, and not after the app was swiped away; a workout
 deleted in Apple Health or Health Connect stays in Buddy Coach; Health Connect can read at most
 30 days before access was first granted; heart rate, distance or calories that an app writes to
 Health Connect after its session was already synced are not picked up.
@@ -126,8 +131,8 @@ Health Connect after its session was already synced are not picked up.
 - Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL` or `EXPO_PUBLIC_WEB_URL` on start,
   so tokens never travel in clear text. Plain http is only accepted in development.
 - No health data is stored on the device: only the sync position (an opaque cursor), whether
-  sync is connected, whether sleep and recovery were chosen (both forgotten at logout) and the last
-  sync time.
+  sync is connected, whether sleep and recovery and the sync while the app is closed were chosen (all
+  forgotten at logout) and the last sync time.
 - `EXPO_PUBLIC_*` values are bundled into the app: never put secrets there.
 
 ## Tests

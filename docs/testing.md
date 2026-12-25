@@ -122,6 +122,22 @@ Sleep and recovery need an installed build, a watch and a real night (Today, "Wa
 - Log out and in again: the switch is off.
 - VoiceOver and TalkBack read the switch with what it does, and each value with its source.
 
+Sync while the app is closed needs an installed build too, and cannot be tried on the iPhone simulator
+(ADR-0030). The system decides when, so allow a day for each point:
+
+- Off at first. Switching it on asks nothing on an iPhone; Android asks for reading in the background, and
+  when refused the switch stays off with the reason.
+- With the app closed (not swiped away) a workout from the watch and a weigh-in reach the website. On
+  the iPhone unlock it now and then; on Android also leave it lying overnight.
+- After a night with the watch: is it on the website before the phone app is opened? Note how often.
+- A locked iPhone: afterwards the app opens logged in, with the health app still connected.
+- Leave the app closed for a day with the switch on, then open it: still logged in, nothing twice.
+- Consent withdrawn on the website: nothing new arrives; given again, the switch is off.
+- Log out, or "Stop syncing": nothing arrives any more, and after logging in again the switch is off.
+- Android: take the background permission away in Health Connect; the card says so when the app is opened anew.
+- Swiped away: iPhones stop until the app is opened; note what each Android phone does.
+- Battery use of the app after some days, in the phone's settings.
+
 The guided start, with a new account on the phone (and once in Macedonian at 320 pt with large text):
 
 - Each step begins at its top; VoiceOver and TalkBack go to its heading and read it.

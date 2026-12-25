@@ -836,7 +836,7 @@ const en = {
       "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
       "your weigh-ins or workouts from them, only the kinds you choose, and your sleep, heart rate variability " +
       "and resting heart rate only once you switch that on. The phone app does the same with Apple Health and " +
-      "Health Connect. Accounts may sync by themselves a few times a day while " +
+      "Health Connect and, only if you switch that on, also while the app is closed. Accounts may sync by themselves a few times a day while " +
       "you use the app (Connections shows how often); whether you do is seen from your newest login session. " +
       "With nothing chosen to import, nothing is read. For each sync it keeps the time and how " +
       "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
@@ -1763,7 +1763,7 @@ const mk: Messages = {
       "Поврзани сметки (Withings, WHOOP, Polar): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата " +
       "на тежина или тренинзите од нив, само видовите што ќе ги избереш, а сонот, варијабилноста на срцевиот " +
       "ритам и пулсот во мирување само откако ќе го вклучиш тоа. Апликацијата за телефон го прави истото со " +
-      "Apple Health и Health Connect. Сметките може да се синхронизираат и сами " +
+      "Apple Health и Health Connect, а само ако го вклучиш тоа, и додека е затворена. Сметките може да се синхронизираат и сами " +
       "неколку пати на ден додека ја користиш апликацијата (во „Поврзувања“ пишува колку често); дали ја " +
       "користиш се гледа од твојата последна сесија на најава. Ако не е избрано ништо за внесување, ништо не " +
       "се чита. За секоја синхронизација го чува " +
