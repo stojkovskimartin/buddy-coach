@@ -240,7 +240,10 @@ describe("Today: the app comes back the next day", () => {
       setPhoneDate(evening);
       const ahead = trainingLoad([{ ...TODAY, day: "2026-11-20" }]); // the profile's time zone is ahead
       let answer: (load: unknown) => void = () => undefined;
-      const api = fakeApi({ getTrainingLoad: jest.fn(() => new Promise((resolve) => (answer = resolve))) });
+      const api = fakeApi({
+        getTrainingLoad: jest.fn(() => new Promise((resolve) => (answer = resolve))),
+        deviceValues: jest.fn().mockRejectedValue(new Error("down")), // these name the server's day too
+      });
       await render(<App {...appProps(api, true)} />);
       await screen.findByRole("button", { name: "Save check-in" });
       await act(async () => answer(ahead)); // known only once the form is there

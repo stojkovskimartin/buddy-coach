@@ -1372,7 +1372,7 @@ describe("web app", () => {
       const title = await screen.findByRole("heading", { level: 1, name: "This page could not be shown" });
       const page = screen.getByRole("main");
       expect(page).toContainElement(title);
-      expect(page).toHaveFocus();
+      await waitFor(() => expect(page).toHaveFocus());
       expect(within(page).getByRole("alert")).toHaveTextContent(/Reload the page/);
       expect(document.body).not.toHaveTextContent(/my knee|TypeError|undefined/);
       expect(reloadPage).not.toHaveBeenCalled(); // never by itself

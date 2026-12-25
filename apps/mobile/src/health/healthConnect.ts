@@ -1,9 +1,11 @@
 /**
  * Android Health Connect: Samsung, Google/Fitbit, Xiaomi/Zepp, Garmin and other apps that write
- * exercise sessions there, and smart scales that write weights. Read-only; sessions hold no metrics, so heart rate, distance and
+ * exercise sessions there, and smart scales that write weights. Sleep, HRV and resting heart rate
+ * only when chosen. Read-only; sessions hold no metrics, so heart rate, distance and
  * calories are aggregated from the session's own app within its time range.
  */
 import { healthConnectActivity } from "./activityMapping";
+import type { AsleepTime, RecoveryReadings } from "./recovery";
 import type {
   Availability,
   HealthSource,
@@ -31,12 +33,50 @@ const PERMISSIONS = [
   { accessType: "read", recordType: "Weight" },
 ] as const;
 
+const RECOVERY_PERMISSIONS = [
+  { accessType: "read", recordType: "SleepSession" },
+  { accessType: "read", recordType: "HeartRateVariabilityRmssd" },
+  { accessType: "read", recordType: "RestingHeartRate" },
+] as const;
+
 const PAGE_SIZE = 200;
 
 interface WeightRecord {
   metadata?: { id?: string };
   time: string;
   weight: { inKilograms: number };
+}
+
+interface Measured {
+  metadata?: { dataOrigin?: string };
+  time: string;
+}
+
+interface SleepSession {
+  metadata?: { dataOrigin?: string };
+  startTime: string;
+  endTime: string;
+  stages?: { startTime: string; endTime: string; stage: number }[];
+}
+
+/** `SleepSessionRecord` stages asleep: sleeping, light, deep and REM. Awake, out of bed, awake in
+ * bed and unknown ("unknown if the user is sleeping") are not. */
+const ASLEEP: readonly number[] = [2, 4, 5, 6];
+
+/** The time asleep in a session. Without stages the session itself is the sleep. */
+function asleepIn({ metadata, startTime, endTime, stages }: SleepSession): AsleepTime[] {
+  const time = (start: string, end: string) => ({
+    app: metadata?.dataOrigin ?? "",
+    start: Date.parse(start),
+    end: Date.parse(end),
+  });
+  if (!stages?.length) return [time(startTime, endTime)];
+  return [
+    // No time asleep, but where the night begins and ends: some apps write its HRV at the end.
+    time(startTime, startTime),
+    ...stages.filter((s) => ASLEEP.includes(s.stage)).map((s) => time(s.startTime, s.endTime)),
+    time(endTime, endTime),
+  ];
 }
 
 interface Session {
@@ -98,7 +138,7 @@ export function healthConnectSource(hc: HealthConnect | null = load()): HealthSo
     };
   }
 
-  type RecordType = "ExerciseSession" | "Weight";
+  type RecordType = "ExerciseSession" | "Weight" | (typeof RECOVERY_PERMISSIONS)[number]["recordType"];
 
   async function readWindow(api: HealthConnect, recordType: RecordType, since: Date): Promise<unknown[]> {
     const records: unknown[] = [];
@@ -214,6 +254,42 @@ export function healthConnectSource(hc: HealthConnect | null = load()): HealthSo
         }
       }
       return { weights, nextCursor: result.nextCursor };
+    },
+
+    async connectRecovery(): Promise<boolean> {
+      const api = await ready();
+      if (!api) return false;
+      const granted = await api.requestPermission([...RECOVERY_PERMISSIONS]);
+      return RECOVERY_PERMISSIONS.some((p) => granted.some((g) => g.recordType === p.recordType));
+    },
+
+    async readRecoverySince(since: Date): Promise<RecoveryReadings> {
+      const api = await ready();
+      if (!api) return { asleep: [], hrv: [], resting: [] };
+      // Each may be refused on its own; the others are still read.
+      const read = async (recordType: RecordType): Promise<unknown[]> => {
+        try {
+          return await readWindow(api, recordType, since);
+        } catch (error) {
+          if ((error as { code?: string }).code === "PERMISSION_ERROR") return [];
+          throw error;
+        }
+      };
+      const [sleep, hrv, resting] = await Promise.all([
+        read("SleepSession") as Promise<SleepSession[]>,
+        read("HeartRateVariabilityRmssd") as Promise<(Measured & { heartRateVariabilityMillis: number })[]>,
+        read("RestingHeartRate") as Promise<(Measured & { beatsPerMinute: number })[]>,
+      ]);
+      const reading = (record: Measured, value: number) => ({
+        app: record.metadata?.dataOrigin ?? "",
+        at: Date.parse(record.time),
+        value,
+      });
+      return {
+        asleep: sleep.flatMap(asleepIn),
+        hrv: hrv.map((r) => reading(r, r.heartRateVariabilityMillis)),
+        resting: resting.map((r) => reading(r, r.beatsPerMinute)),
+      };
     },
   };
 }

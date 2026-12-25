@@ -1,5 +1,5 @@
 import type { Checkin, CheckinIn, Readiness } from "@buddy/api-client";
-import { SCALE_VALUES, dayMark, formatDate, localToday, parseSleepHours, type CheckinScale } from "@buddy/shared";
+import { SCALE_VALUES, dayMark, formatDate, localToday, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import {
   AccessibilityInfo,
@@ -8,13 +8,13 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
+import { useDeviceFields } from "./DeviceFields";
 import { Button, Card, ErrorBanner } from "./ui";
 
 /** Background and text colour per readiness level (also used for the ramp check on Today). */
@@ -52,9 +52,10 @@ export function CheckinCard({
   /** The day a new check-in is for: the one on which its first answer was given (`on`: that day on
    * this device). Null while nothing is answered. */
   const draft = useRef<{ on: string; day: string } | null>(null);
-  const begin = (answered: boolean) => {
-    // What the page knows of the server's day may be from the day before.
-    const day = loaded.past() ? null : serverDay;
+  const begin = (answered: boolean, deviceDay?: string) => {
+    // What the page knows of the server's day may be from the day before. The day of the devices'
+    // values on screen is the server's too.
+    const day = deviceDay ?? (loaded.past() ? null : serverDay);
     draft.current = answered ? { on: localToday(), day: day ?? localToday() } : null;
   };
   const [forms, setForms] = useState(0); // a new number is a new, empty form
@@ -114,6 +115,7 @@ export function CheckinCard({
         <CheckinForm
           key={`${today?.day ?? "new"} ${forms}`}
           initial={today}
+          reloadKey={reloadKey}
           onBegin={begin}
           lateDay={lateDay}
           onSaving={() => setSaveError(null)}
@@ -183,6 +185,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
 
 function CheckinForm({
   initial,
+  reloadKey,
   onBegin,
   lateDay,
   onSaving,
@@ -190,8 +193,10 @@ function CheckinForm({
   onError,
 }: {
   initial: Checkin | null;
+  /** A new value asks for the devices' values again (a sync may have brought last night's). */
+  reloadKey: number;
   /** A new check-in got its first answer, or has none any more. */
-  onBegin: (answered: boolean) => void;
+  onBegin: (answered: boolean, deviceDay?: string) => void;
   /** The day a new check-in was begun for, when that is over by now. */
   lateDay: () => string | undefined;
   onSaving: () => void;
@@ -206,45 +211,46 @@ function CheckinForm({
       ? { sleep_quality: initial.sleep_quality, soreness: initial.soreness, mood: initial.mood }
       : {},
   );
-  const [sleepHours, setSleepHours] = useState(initial?.sleep_hours?.toString() ?? "");
+  const measured = useDeviceFields(initial, lateDay, reloadKey);
   const [pain, setPain] = useState(initial?.pain ?? false);
   const [busy, setBusy] = useState(false);
 
-  const answered = !initial && (Object.keys(answers).length > 0 || sleepHours !== "" || pain);
-  const reportBegin = useRef(onBegin);
+  const answered = !initial && (Object.keys(answers).length > 0 || measured.typed || pain);
+  const reportBegin = useRef<(answered: boolean) => void>(undefined);
   useEffect(() => {
-    reportBegin.current = onBegin; // the server's day may arrive after the form
+    // Read anew after each render: the server's day may arrive after the form.
+    reportBegin.current = (answered) => {
+      onBegin(answered, measured.deviceDay);
+      if (answered) measured.renew();
+    };
   });
   useEffect(() => {
     // Only the first answer decides the day, not those given after midnight.
     if (!answered) return;
     const report = reportBegin.current;
-    report(true);
-    return () => report(false);
+    report?.(true);
+    return () => report?.(false);
   }, [answered]);
-  const late = lateDay();
+  const over = lateDay();
+  const late = over && (measured.boundDay ?? over);
 
-  const hours = parseSleepHours(sleepHours);
-  const complete =
-    s.checkinQuestions.every((q) => answers[q.key] !== undefined) && hours !== "invalid";
+  const complete = s.checkinQuestions.every((q) => answers[q.key] !== undefined) && measured.valid;
 
   async function submit() {
-    if (hours === "invalid" || !complete || busy) return;
-    // A value taken from a device on the web stays one while it is not changed here.
-    const source = hours === initial?.sleep_hours ? (initial?.sleep_hours_source ?? null) : null;
+    if (!complete || busy) return;
     const body: CheckinIn = {
       sleep_quality: answers.sleep_quality!,
       soreness: answers.soreness!,
       mood: answers.mood!,
       pain,
-      ...(hours !== null ? { sleep_hours: hours, sleep_hours_source: source } : {}),
+      ...measured.values(),
     };
     onSaving();
     setBusy(true);
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
       const over = lateDay();
-      const day = initial?.day ?? over;
+      const day = initial?.day ?? measured.boundDay ?? over;
       const saved = day ? await api.saveCheckin(day, body) : await api.saveTodayCheckin(body);
       onSaved(saved, over !== undefined);
     } catch (e) {
@@ -291,17 +297,7 @@ function CheckinForm({
           </View>
         </View>
       ))}
-      <View style={styles.question}>
-        <Text style={styles.label}>{t.checkin.sleepHours}</Text>
-        <TextInput
-          accessibilityLabel={t.checkin.sleepHours}
-          keyboardType="decimal-pad"
-          value={sleepHours}
-          onChangeText={setSleepHours}
-          style={styles.input}
-        />
-        {hours === "invalid" && <Text style={styles.error}>{s.sleepHoursError}</Text>}
-      </View>
+      {measured.inputs}
       {/* The whole row is one switch: tapping the text toggles it, and it is read once. */}
       <Pressable
         accessibilityRole="switch"
@@ -351,16 +347,6 @@ const styles = StyleSheet.create({
   ends: { flexDirection: "row", justifyContent: "space-between" },
   small: { fontSize: font.small, color: colors.muted },
   body: { fontSize: font.body, color: colors.text },
-  input: {
-    minHeight: TOUCH_TARGET,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    paddingHorizontal: space.md,
-    fontSize: font.body,
-    color: colors.text,
-  },
-  error: { fontSize: font.small, color: colors.danger },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH_TARGET },
   rowLabel: { flex: 1, fontSize: font.body, color: colors.text },
   traffic: { borderRadius: radius.sm, padding: space.md, gap: space.xs },

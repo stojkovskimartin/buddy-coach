@@ -54,6 +54,16 @@ if the sleep fails, the rest stays, the answer names what is missing (`missing`)
 502. The oldest day may be cut off and is ignored. The phone's endpoint
 replaces only the values it is given.
 
+**The phone.** The app reads both stores only after "Sleep and recovery" was switched on, with a
+permission of its own, and sends the last 8 days (a check-in can be at most 7 days late) with every
+foreground sync. Asleep is what the store calls asleep: on iPhones core, deep, REM and unspecified
+sleep, not "in bed"; on Android the light, deep, REM and sleeping stages, not "unknown", and a
+session without stages as a whole. HRV is the average of the readings during the night, from one app:
+the one that recorded the sleep, else the one with the most readings; HRV measured while awake is
+left out, so without sleep there is none. Resting heart rate goes as a measurement of its own day.
+Switching off, or stopping the sync, calls `DELETE /recovery/{source}`, which needs no consent. The
+choice is kept on the phone and, like the connection to the health store, ends with the session.
+
 **The check-in stays the athlete's.** `GET /checkins/device-values` offers values; nothing is saved
 until the athlete saves the check-in. What they send is stored as it is. A later correction by the
 provider changes the offer, never a saved check-in. HRV and resting heart rate left out of a request
@@ -124,7 +134,6 @@ do not come from the API and are treated like any other. Conversations stored ea
 
 - The first HRV baseline takes 7 check-ins, although a provider has older nights.
 - With an older app, an athlete who has a device gets hours typed in there stored as "some device".
-- The phone app does not read sleep, HRV or resting heart rate yet, nor show the offer (backlog).
 - Accounts still sync only on request, so the athlete presses "Sync now" for last night's values.
   An automatic sync is the next step (backlog).
 - What to ask WHOOP and Withings before going live is listed in `docs/hosting.md`, step 14.

@@ -459,6 +459,41 @@ async def test_the_phone_cannot_send_another_source_or_method(
     assert (await _import(client, headers, source, night)).status_code == 422
 
 
+async def test_switched_off_on_the_phone_its_values_go_even_without_the_consent(
+    client: httpx.AsyncClient, clock: Clock
+) -> None:
+    headers = await _athlete(client)
+    other = await _athlete(client, "other@example.com")
+    apple = {"ended_at": NOW.isoformat(), "sleep_min": 420}
+    connect = {"ended_at": NOW.isoformat(), "sleep_min": 400}
+    await _import(client, headers, "apple_health", apple)
+    await _import(client, headers, "health_connect", connect)
+    await _import(client, other, "apple_health", apple)
+    saved = await client.put(
+        f"{API}/checkins/today", json={**GOOD, "sleep_hours": 7}, headers=headers
+    )
+    await client.put(
+        f"{API}/privacy/consents/health_data", json={"granted": False}, headers=headers
+    )
+
+    for _ in range(2):  # safe to repeat
+        gone = await client.delete(f"{API}/recovery/apple_health", headers=headers)
+        assert gone.status_code == 204
+
+    export = (await client.get(f"{API}/privacy/export", headers=headers)).json()
+    assert [row["source"] for row in export["recovery"]] == ["health_connect"]
+    assert export["checkins"][0]["sleep_hours"] == saved.json()["sleep_hours"] == 7
+    assert (await _offered(client, other))["sleep_hours"]["value"] == 7
+
+
+async def test_an_account_is_not_switched_off_as_a_phone(
+    client: httpx.AsyncClient, clock: Clock
+) -> None:
+    headers = await _athlete(client)
+    assert (await client.delete(f"{API}/recovery/whoop", headers=headers)).status_code == 422
+    assert (await client.delete(f"{API}/recovery/apple_health")).status_code == 401
+
+
 async def test_device_values_are_offered_only_for_days_that_can_be_entered(
     client: httpx.AsyncClient, clock: Clock
 ) -> None:

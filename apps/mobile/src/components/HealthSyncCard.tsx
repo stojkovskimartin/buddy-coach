@@ -1,13 +1,13 @@
 import { formatDateTime, type SharedText } from "@buddy/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Switch, Text, View } from "react-native";
 
 import { HealthSync, phoneHealthSource, type SyncOutcome, type SyncState } from "../health/sync";
 import type { Availability, HealthSource } from "../health/types";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, space } from "../theme";
+import { TOUCH_TARGET, colors, font, space } from "../theme";
 import { Button, Card, ErrorBanner } from "./ui";
 
 const STORE_NAME = { apple_health: "Apple Health", health_connect: "Health Connect" } as const;
@@ -23,13 +23,15 @@ function summary(outcome: SyncOutcome, t: Messages, s: SharedText): string {
   if (outcome.skipped) parts.push(t.health.skipped(outcome.skipped));
   if (outcome.deleted) parts.push(t.health.deleted(outcome.deleted));
   if (outcome.weights) parts.push(t.health.newWeights(outcome.weights));
-  return `${parts.join(", ")}.`;
+  const text = `${parts.join(", ")}.`;
+  if (outcome.nightsFailed) return `${text} ${t.health.recoveryFailed}`;
+  return outcome.nights ? `${text} ${t.health.recoveryUpdated}` : text;
 }
 
 /**
- * Connects the phone's health store and syncs workouts and smart-scale weights in the foreground.
- * `onSynced` lets the screen refresh what depends on workouts or weights when a sync changed any. `source` and `state` are for
- * tests; the app uses the store of this phone and AsyncStorage.
+ * Connects the phone's health store and syncs workouts, smart-scale weights and, when switched on,
+ * sleep and recovery in the foreground. `onSynced` lets the screen refresh when a sync changed any.
+ * `source` and `state` are for tests; the app uses the store of this phone and AsyncStorage.
  */
 export function HealthSyncCard({
   source: injected,
@@ -56,6 +58,7 @@ export function HealthSyncCard({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [needsWeight, setNeedsWeight] = useState(false);
+  const [recovery, setRecovery] = useState<"off" | "refused" | "on">("off");
 
   // In a ref: a new callback from the screen must not restart the sync effect below.
   const synced = useRef(onSynced);
@@ -68,10 +71,11 @@ export function HealthSyncCard({
     try {
       const outcome = await sync.sync();
       setOutcome(outcome);
-      if (outcome.weights || outcome.created || outcome.updated || outcome.deleted) synced.current?.();
+      if (outcome.nights || outcome.weights || outcome.created || outcome.updated || outcome.deleted) synced.current?.();
       setView({ kind: "connected", lastSync: outcome.syncedAt });
     } catch (e) {
       setError(errorMessage(e));
+      if (sync.nightsChanged) synced.current?.(); // last night's values are there all the same
     } finally {
       setBusy(false);
     }
@@ -88,6 +92,7 @@ export function HealthSyncCard({
       if (!active) return;
       if (availability !== "available") return setView({ kind: availability });
       if (await sync.isConnected()) {
+        if (await sync.recoveryChosen()) setRecovery("on");
         setView({ kind: "connected", lastSync: await sync.lastSync() });
         void runSync();
         const missing = await sync.source.needsWeightAccess();
@@ -109,6 +114,28 @@ export function HealthSyncCard({
     });
     return () => subscription.remove();
   }, [view.kind, runSync]);
+
+  /** Asks for access when switched on; switched off, the server deletes what the phone sent. */
+  async function switchRecovery(on: boolean) {
+    if (!sync) return;
+    setError(null);
+    setBusy(true); // one permission request at a time
+    try {
+      if (on) {
+        const granted = await sync.chooseRecovery();
+        setRecovery(granted ? "on" : "refused");
+        if (granted) await runSync();
+      } else {
+        await sync.endRecovery();
+        setRecovery("off");
+        synced.current?.(); // the check-in no longer offers them
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (view.kind === "loading") return null;
   const store = source ? STORE_NAME[source.platform] : t.health.yourApp;
@@ -183,6 +210,24 @@ export function HealthSyncCard({
               />
             </>
           )}
+          <View style={styles.row}>
+            <Text style={styles.rowLabel} accessible={false} importantForAccessibility="no">
+              {s.dataKindLabel.recovery}
+            </Text>
+            <Switch
+              accessibilityLabel={s.dataKindLabel.recovery}
+              accessibilityHint={t.health.recoveryText(store)}
+              value={recovery === "on"}
+              disabled={busy}
+              onValueChange={(on) => void switchRecovery(on)}
+            />
+          </View>
+          <Text style={styles.small}>{t.health.recoveryText(store)}</Text>
+          {recovery !== "off" && (
+            <Text accessibilityLiveRegion="polite" style={styles.small}>
+              {recovery === "on" ? t.health.recoveryHint(store) : t.health.recoveryRefused(store)}
+            </Text>
+          )}
           <Button label={t.health.syncNow} busy={busy} onPress={() => void runSync()} />
           <Button
             variant="secondary"
@@ -193,6 +238,8 @@ export function HealthSyncCard({
                 ?.disconnect()
                 .then(() => {
                   setOutcome(null);
+                  if (recovery === "on") synced.current?.(); // its values are deleted
+                  setRecovery("off");
                   setView({ kind: "disconnected" });
                 })
                 .catch((e: unknown) => setError(errorMessage(e)));
@@ -208,4 +255,6 @@ const styles = StyleSheet.create({
   title: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
   small: { fontSize: font.small, color: colors.muted, marginTop: space.xs },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH_TARGET },
+  rowLabel: { flex: 1, fontSize: font.body, fontWeight: "600", color: colors.text },
 });

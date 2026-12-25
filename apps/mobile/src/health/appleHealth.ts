@@ -1,9 +1,10 @@
 /**
  * Apple Health (HealthKit) on iPhone: Apple Watch and every app that writes workouts there
  * (Garmin, WHOOP, Polar, Huawei, Xiaomi, Strava, ...), and smart scales that write body weight
- * (Withings, Eufy, Renpho, ...). Read-only.
+ * (Withings, Eufy, Renpho, ...). Sleep, HRV and resting heart rate only when chosen. Read-only.
  */
 import { healthKitActivity } from "./activityMapping";
+import type { RecoveryReadings } from "./recovery";
 import type { Availability, HealthSource, RawWorkout, ReadResult, WeightReadResult } from "./types";
 import { toKilocalories, toKilometers, toMinutes } from "./units";
 
@@ -26,6 +27,24 @@ const READ = [
   "HKQuantityTypeIdentifierHeartRate",
   "HKQuantityTypeIdentifierBodyMass",
 ] as const;
+
+const READ_RECOVERY = [
+  "HKCategoryTypeIdentifierSleepAnalysis",
+  "HKQuantityTypeIdentifierHeartRateVariabilitySDNN",
+  "HKQuantityTypeIdentifierRestingHeartRate",
+] as const;
+
+/** `HKCategoryValueSleepAnalysis`: asleep without a stage, core, deep and REM; not 0 (in bed) and
+ * not 2 (awake). */
+const ASLEEP: readonly number[] = [1, 3, 4, 5];
+
+interface Sample {
+  startDate: Date;
+  endDate: Date;
+  sourceRevision?: { source: { bundleIdentifier: string } };
+}
+
+const appOf = (sample: Sample) => sample.sourceRevision?.source.bundleIdentifier ?? "";
 
 export function appleHealthSource(healthKit: HealthKit | null = load()): HealthSource {
   return {
@@ -103,6 +122,34 @@ export function appleHealthSource(healthKit: HealthKit | null = load()): HealthS
           weight_kg: s.quantity,
         })),
         nextCursor: result.newAnchor,
+      };
+    },
+
+    async connectRecovery(): Promise<boolean> {
+      if (!healthKit) return false;
+      return healthKit.requestAuthorization({ toRead: READ_RECOVERY });
+    },
+
+    async readRecoverySince(since: Date): Promise<RecoveryReadings> {
+      if (!healthKit) return { asleep: [], hrv: [], resting: [] };
+      const window = { limit: 0, filter: { date: { startDate: since } } };
+      const [sleep, hrv, resting] = await Promise.all([
+        healthKit.queryCategorySamples("HKCategoryTypeIdentifierSleepAnalysis", window),
+        healthKit.queryQuantitySamples("HKQuantityTypeIdentifierHeartRateVariabilitySDNN", { ...window, unit: "ms" }),
+        healthKit.queryQuantitySamples("HKQuantityTypeIdentifierRestingHeartRate", { ...window, unit: "count/min" }),
+      ]);
+      // A sample may span the day it was measured on; its middle is on that day in any case.
+      const reading = (sample: Sample & { quantity: number }) => ({
+        app: appOf(sample),
+        at: (sample.startDate.getTime() + sample.endDate.getTime()) / 2,
+        value: sample.quantity,
+      });
+      return {
+        asleep: sleep
+          .filter((s) => ASLEEP.includes(s.value))
+          .map((s) => ({ app: appOf(s), start: s.startDate.getTime(), end: s.endDate.getTime() })),
+        hrv: hrv.map(reading),
+        resting: resting.map(reading),
       };
     },
   };

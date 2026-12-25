@@ -1194,6 +1194,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recovery/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Nights
+         * @description Delete what one phone health store brought ("Sleep and recovery" switched off on the
+         *     phone). Safe to repeat; saved check-ins stay. Connected accounts are switched off under
+         *     ``/integrations``.
+         */
+        delete: operations["delete_nights_api_v1_recovery__source__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training/load": {
         parameters: {
             query?: never;
@@ -6406,6 +6428,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecoveryImportResult"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_nights_api_v1_recovery__source__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: "apple_health" | "health_connect";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {

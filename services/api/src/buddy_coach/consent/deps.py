@@ -35,6 +35,7 @@ OPEN_WITHOUT_HEALTH_DATA_CONSENT: frozenset[tuple[str, str]] = frozenset(
         ("DELETE", "/workouts/{workout_id}"),
         ("DELETE", "/photos/{photo_id}"),
         ("DELETE", "/integrations/{provider}"),
+        ("DELETE", "/recovery/{source}"),
         # Which accounts are connected (status only, no health values), to disconnect them.
         ("GET", "/integrations"),
     }

@@ -123,10 +123,68 @@ describe("appleHealthSource", () => {
     expect(second.dispose).toHaveBeenCalled();
   });
 
+  it("asks for sleep, HRV and resting heart rate only when they are chosen", async () => {
+    const { module } = fakeHealthKit();
+    expect(await appleHealthSource(module as never).connectRecovery()).toBe(true);
+    expect(module.requestAuthorization.mock.calls).toEqual([
+      [
+        {
+          toRead: [
+            "HKCategoryTypeIdentifierSleepAnalysis",
+            "HKQuantityTypeIdentifierHeartRateVariabilitySDNN",
+            "HKQuantityTypeIdentifierRestingHeartRate",
+          ],
+        },
+      ],
+    ]);
+  });
+
+  it("reads time asleep in every stage, never in bed or awake, with HRV and resting heart rate", async () => {
+    const at = (time: string) => new Date(`2026-11-19T${time}:00Z`);
+    const sourceRevision = { source: { name: "Watch", bundleIdentifier: "com.apple.health.W" } };
+    const sleep = (value: number, start: string, end: string) => ({
+      value,
+      startDate: at(start),
+      endDate: at(end),
+      sourceRevision,
+    });
+    const queryCategorySamples = jest.fn().mockResolvedValue([
+      sleep(0, "00:00", "07:00"), // in bed
+      sleep(1, "00:10", "01:00"),
+      sleep(2, "01:00", "01:20"), // awake
+      sleep(3, "01:20", "02:00"),
+      sleep(4, "02:00", "03:00"),
+      sleep(5, "03:00", "04:00"),
+    ]);
+    const queryQuantitySamples = jest.fn(async (type: string) =>
+      type === "HKQuantityTypeIdentifierHeartRateVariabilitySDNN"
+        ? [{ quantity: 48.2, startDate: at("02:00"), endDate: at("02:02"), sourceRevision }]
+        : [{ quantity: 51, startDate: at("00:00"), endDate: at("08:00"), sourceRevision }],
+    );
+    const { module } = fakeHealthKit({ queryCategorySamples, queryQuantitySamples });
+    const found = await appleHealthSource(module as never).readRecoverySince(SINCE);
+
+    const app = "com.apple.health.W";
+    const time = (start: string, end: string) => ({ app, start: at(start).getTime(), end: at(end).getTime() });
+    expect(found).toEqual({
+      asleep: [time("00:10", "01:00"), time("01:20", "02:00"), time("02:00", "03:00"), time("03:00", "04:00")],
+      hrv: [{ app, at: at("02:01").getTime(), value: 48.2 }],
+      resting: [{ app, at: at("04:00").getTime(), value: 51 }], // the middle of what it covers
+    });
+    const window = { limit: 0, filter: { date: { startDate: SINCE } } };
+    expect(queryCategorySamples).toHaveBeenCalledWith("HKCategoryTypeIdentifierSleepAnalysis", window);
+    expect(queryQuantitySamples.mock.calls).toEqual([
+      ["HKQuantityTypeIdentifierHeartRateVariabilitySDNN", { ...window, unit: "ms" }],
+      ["HKQuantityTypeIdentifierRestingHeartRate", { ...window, unit: "count/min" }],
+    ]);
+  });
+
   it("is unavailable without the native module (Expo Go)", async () => {
     const source = appleHealthSource(null);
     expect(await source.availability()).toBe("unavailable");
     expect(await source.connect()).toBe(false);
+    expect(await source.connectRecovery()).toBe(false);
+    expect(await source.readRecoverySince(SINCE)).toEqual({ asleep: [], hrv: [], resting: [] });
   });
 });
 
@@ -270,6 +328,94 @@ describe("healthConnectSource", () => {
     expect(await healthConnectSource(hc as never).readWeightsSince("w-1", SINCE)).toEqual({
       weights: [],
       nextCursor: "w-1",
+    });
+  });
+
+  describe("sleep and recovery", () => {
+    const RECOVERY = ["SleepSession", "HeartRateVariabilityRmssd", "RestingHeartRate"];
+    const metadata = { id: "r", dataOrigin: "com.sec.android.app.shealth" };
+    const app = metadata.dataOrigin;
+    const ms = (time: string) => Date.parse(`2026-11-19T${time}:00Z`);
+    const iso = (time: string) => `2026-11-19T${time}:00Z`;
+
+    it("asks for exactly these three, and is refused only when none was allowed", async () => {
+      const granted = (...types: string[]) =>
+        jest.fn().mockResolvedValue(types.map((recordType) => ({ accessType: "read", recordType })));
+      const partly = fakeHealthConnect({ requestPermission: granted("ExerciseSession", "RestingHeartRate") });
+      expect(await healthConnectSource(partly as never).connectRecovery()).toBe(true);
+      expect(partly.requestPermission).toHaveBeenCalledWith(
+        RECOVERY.map((recordType) => ({ accessType: "read", recordType })),
+      );
+      const refused = fakeHealthConnect({ requestPermission: granted("ExerciseSession") });
+      expect(await healthConnectSource(refused as never).connectRecovery()).toBe(false);
+    });
+
+    it("reads the asleep stages of a session, or the whole session without stages", async () => {
+      const stage = (n: number, start: string, end: string) => ({ stage: n, startTime: iso(start), endTime: iso(end) });
+      const records: Record<string, unknown[]> = {
+        SleepSession: [
+          {
+            metadata,
+            startTime: iso("00:00"),
+            endTime: iso("07:00"),
+            stages: [
+              stage(1, "00:00", "00:10"), // awake
+              stage(4, "00:10", "01:00"), // light
+              stage(5, "01:00", "02:00"), // deep
+              stage(3, "02:00", "02:10"), // out of bed
+              stage(6, "02:10", "03:00"), // REM
+              stage(2, "03:00", "06:00"), // sleeping
+              stage(0, "06:00", "06:30"), // unknown whether asleep
+              stage(7, "06:30", "07:00"), // awake in bed
+            ],
+          },
+          { metadata, startTime: iso("13:00"), endTime: iso("13:30"), stages: [] },
+        ],
+        HeartRateVariabilityRmssd: [{ metadata, time: iso("07:00"), heartRateVariabilityMillis: 61.5 }],
+        RestingHeartRate: [{ metadata, time: iso("07:05"), beatsPerMinute: 49 }],
+      };
+      const hc = fakeHealthConnect({
+        readRecords: jest.fn(async (type: string) => ({ records: records[type], pageToken: "" })),
+      });
+      const found = await healthConnectSource(hc as never).readRecoverySince(SINCE);
+      const time = (start: string, end: string) => ({ app, start: ms(start), end: ms(end) });
+      expect(found).toEqual({
+        asleep: [
+          time("00:00", "00:00"), // where the night begins
+          time("00:10", "01:00"),
+          time("01:00", "02:00"),
+          time("02:10", "03:00"),
+          time("03:00", "06:00"),
+          time("07:00", "07:00"), // and ends
+          time("13:00", "13:30"),
+        ],
+        hrv: [{ app, at: ms("07:00"), value: 61.5 }],
+        resting: [{ app, at: ms("07:05"), value: 49 }],
+      });
+      for (const type of RECOVERY) {
+        expect(hc.readRecords).toHaveBeenCalledWith(
+          type,
+          expect.objectContaining({ timeRangeFilter: { operator: "after", startTime: SINCE.toISOString() } }),
+        );
+      }
+    });
+
+    it("reads what is allowed when a part is refused, and fails on any other error", async () => {
+      const refuse = (code: string) =>
+        fakeHealthConnect({
+          readRecords: jest.fn(async (type: string) => {
+            if (type !== "RestingHeartRate") throw Object.assign(new Error(code), { code });
+            return { records: [{ metadata, time: iso("07:05"), beatsPerMinute: 49 }], pageToken: "" };
+          }),
+        });
+      expect(await healthConnectSource(refuse("PERMISSION_ERROR") as never).readRecoverySince(SINCE)).toEqual({
+        asleep: [],
+        hrv: [],
+        resting: [{ app, at: ms("07:05"), value: 49 }],
+      });
+      await expect(healthConnectSource(refuse("IO_EXCEPTION") as never).readRecoverySince(SINCE)).rejects.toThrow(
+        "IO_EXCEPTION",
+      );
     });
   });
 });

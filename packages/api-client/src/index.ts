@@ -46,6 +46,10 @@ export type Weight = Schemas["WeightOut"];
 export type WeightHistory = Schemas["WeightHistoryOut"];
 export type ImportedWeight = Schemas["ImportedWeight"];
 export type WeightImportResult = Schemas["WeightImportResult"];
+/** A night (or a measurement without one) from the phone's health store. */
+export type RecoveryNight = Schemas["NightIn"];
+export type PhoneHealthStore = "apple_health" | "health_connect";
+export type RecoveryImportResult = Schemas["RecoveryImportResult"];
 export type MealEntryIn = Schemas["MealEntryIn"];
 export type MealEntry = Schemas["MealEntryOut"];
 export type MealEntryEdit = Schemas["MealEntryEdit"];
@@ -628,6 +632,18 @@ export class BuddyClient {
   /** Sync smart-scale weights (max 500); implausible readings are skipped and counted. */
   async importWeights(weights: ImportedWeight[]): Promise<WeightImportResult> {
     return unwrap(await this.raw.POST("/api/v1/body/weights/import", { body: { weights } }));
+  }
+
+  /** Send nights from the phone's health store (at most 100, every part of a day together); safe
+   * to repeat. They only prefill the check-in. */
+  async importNights(source: PhoneHealthStore, nights: RecoveryNight[]): Promise<RecoveryImportResult> {
+    return unwrap(await this.raw.POST("/api/v1/recovery/import", { body: { source, nights } }));
+  }
+
+  /** Delete the nights a phone's health store brought; saved check-ins stay. */
+  async deleteNights(source: PhoneHealthStore): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/recovery/{source}", { params: { path: { source } } });
+    if (!result.response.ok) unwrap(result);
   }
 
   /** Add a food with the nutrients of the portion eaten, now or on an earlier `day`. */

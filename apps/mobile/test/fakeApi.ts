@@ -6,6 +6,7 @@ import {
   type ConsentPurpose,
   type Consents,
   type DataKind,
+  type DeviceValues,
   type Goal,
   type GoalIn,
   type IntegrationProvider,
@@ -53,11 +54,16 @@ export function checkin(
     soreness: c.soreness,
     mood: c.mood,
     sleep_hours: c.sleep_hours ?? null,
-    hrv_ms: null,
-    resting_hr: null,
+    hrv_ms: c.hrv_ms ?? null,
+    resting_hr: c.resting_hr ?? null,
     pain: c.pain ?? false,
     readiness,
   };
+}
+
+/** What the athlete's devices have for a day; nothing unless given. */
+export function deviceValues(day: string, values: Partial<DeviceValues> = {}): DeviceValues {
+  return { day, sleep_hours: null, hrv_ms: null, resting_hr: null, ...values };
 }
 
 export function goal(overrides: Partial<Goal> = {}): Goal {
@@ -256,6 +262,9 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     saveCheckin: jest.fn(async (day: string, c: CheckinIn) => checkin(day, c)),
     importWorkouts: jest.fn().mockResolvedValue({ created: 0, updated: 0 }),
     importWeights: jest.fn().mockResolvedValue({ created: 0, updated: 0, skipped: 0 }),
+    importNights: jest.fn().mockResolvedValue({ created: 0, updated: 0, skipped: 0 }),
+    deleteNights: jest.fn().mockResolvedValue(undefined),
+    deviceValues: jest.fn().mockResolvedValue(deviceValues("2026-11-19")),
     getMealDay: jest.fn(async (day?: string): Promise<MealDay> => ({
       day: day ?? "2026-11-19",
       entries: [],
