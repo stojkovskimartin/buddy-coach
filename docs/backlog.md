@@ -22,7 +22,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Webhooks of Withings and WHOOP instead of asking every few hours: a public endpoint with checked signatures and a subscription per account | #95 (ADR-0029) | When there are many users |
 | WHOOP: whether a missing scope answers 401 or 403 is not documented; check with a real account | #92 review | With the first real WHOOP account |
 | Phone: a night deleted in Apple Health or Health Connect stays on the server until it is 30 days old or "Sleep and recovery" is switched off; logging out keeps the values too | #96 | With background sync |
-| Sleep and recovery: ask for the permission in the first sign-in when the athlete chooses it before connecting (today: connect, choose, sign in again) | #92 | With the hub's next change |
 | Coach: an answer stored before #92 that names a Withings weight is still sent as context for up to 7 days | #92 review | Before the first real Withings account is connected on a server that ran an older version |
 | Profile: a weight taken from Withings counts as typed in if Withings was disconnected and its weigh-ins deleted before migration 0017 | #92 review | Same as above |
 | Connections hub: the phone opens via `buddycoach://` from the web's QR code only in an installed build (not Expo Go); a universal link / app store link once the app is published | #68 | Before store builds |

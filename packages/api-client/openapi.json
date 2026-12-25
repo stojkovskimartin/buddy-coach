@@ -863,6 +863,18 @@
         "title": "CoachTurnOut",
         "type": "object"
       },
+      "ConnectIn": {
+        "description": "What the athlete chose before connecting. ``recovery``: sleep and recovery too, so that\nthis sign-in asks for them. An account already connected keeps its own choice.",
+        "properties": {
+          "recovery": {
+            "default": false,
+            "title": "Recovery",
+            "type": "boolean"
+          }
+        },
+        "title": "ConnectIn",
+        "type": "object"
+      },
       "ConnectionRecord": {
         "description": "A connected account for the data export: never its tokens or sync cursor.",
         "properties": {
@@ -7501,7 +7513,7 @@
     },
     "/api/v1/integrations/{provider}/connect": {
       "post": {
-        "description": "Start connecting (needs the health_data consent): send the browser to ``authorize_url``.\nThe provider returns to the web app's /connections/callback page, which posts the code to\n``/callback``.",
+        "description": "Start connecting (needs the health_data consent): send the browser to ``authorize_url``.\nThe provider returns to the web app's /connections/callback page, which posts the code to\n``/callback``. The body is optional; without it sleep and recovery stay off.",
         "operationId": "connect_api_v1_integrations__provider__connect_post",
         "parameters": [
           {
@@ -7513,6 +7525,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConnectIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

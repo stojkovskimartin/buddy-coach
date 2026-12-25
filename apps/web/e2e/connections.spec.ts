@@ -61,6 +61,23 @@ test("connects the fake WHOOP and syncs its workouts", async ({ page }) => {
   await expect(list.getByRole("listitem").filter({ hasText: "WHOOP" }).first()).toBeVisible();
 });
 
+test("brings in sleep with the first sign-in when it was chosen before connecting", async ({ page }) => {
+  await newAthlete(page, "sleep-first");
+  await page.goto("/connections");
+  const whoop = page.getByRole("region", { name: "Accounts" }).locator("li.account").filter({ hasText: "WHOOP" });
+  const choice = whoop.getByRole("checkbox", { name: "Also bring in sleep and recovery from WHOOP" });
+  await expect(choice).not.toBeChecked();
+  await choice.check();
+  await whoop.getByRole("button", { name: "Connect WHOOP" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^WHOOP is connected: \d+ new entries\.$/);
+  await expect(whoop.getByRole("checkbox", { name: "Sleep and recovery", exact: true })).toBeChecked();
+  await expect(whoop.getByRole("button", { name: "Sign in to WHOOP again" })).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" }).click();
+  const sleep = page.getByRole("form", { name: "Daily check-in" }).getByLabel("Hours of sleep (optional)");
+  await expect(sleep).toHaveAccessibleDescription("From WHOOP");
+});
+
 test("syncs a connected account by itself and says so", async ({ page }) => {
   const email = await newAthlete(page, "auto-sync");
   await page.goto("/connections");

@@ -5099,10 +5099,51 @@ describe("web app", () => {
       renderAt("/connections", api, true);
       const accounts = await screen.findByRole("region", { name: "Accounts" });
       await userEvent.click(await within(accounts).findByRole("button", { name: "Connect Withings" }));
-      expect(api.connectIntegration).toHaveBeenCalledWith("withings");
+      expect(api.connectIntegration).toHaveBeenCalledWith("withings", false);
       expect(assign).toHaveBeenCalledWith("https://account.withings.com/oauth2_user/authorize2?state=s");
       expect(sessionStorage.getItem("buddy.connecting")).toBe("withings");
       vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ["the hub", "/connections", {}],
+      ["the guided start", "/", { setup_open: true, daily_movement: "mostly_sitting" as const }],
+    ])("asks for sleep in the first sign-in when it was chosen before, in %s", async (_, path, profile) => {
+      vi.stubGlobal("location", { ...window.location, assign: vi.fn() });
+      const api = fakeApi({
+        getProfile: vi.fn(async () => ({ ...PROFILE, ...profile })),
+        listGoals: vi.fn(async () => [GOAL]),
+        integrations: vi.fn(async () => [
+          account({ kinds: ["weights", "recovery"] }),
+          account({ provider: "whoop", kinds: ["workouts", "recovery"], imports: ["workouts"] }),
+        ]),
+      });
+      renderAt(path, api, true);
+      const whoop = await screen.findByRole("checkbox", { name: "Also bring in sleep and recovery from WHOOP" });
+      const withings = screen.getByRole("checkbox", { name: "Also bring in sleep and recovery from Withings" });
+      expect(whoop).not.toBeChecked(); // off until chosen
+      expect(whoop).toHaveAccessibleDescription(/heart rate variability .*Kept for 30 days/);
+      await userEvent.click(whoop);
+      expect(withings).not.toBeChecked(); // a choice for one account only
+      expect(api.setIntegrationImports).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Connect WHOOP" }));
+      expect(api.connectIntegration).toHaveBeenCalledWith("whoop", true);
+      vi.unstubAllGlobals();
+    });
+
+    it("offers no choice of sleep where the account cannot be connected or already is", async () => {
+      const kinds: ProviderStatus["kinds"] = ["workouts", "recovery"];
+      const api = fakeApi({
+        integrations: vi.fn(async () => [
+          account({ available: false, kinds }),
+          account({ provider: "whoop", status: "connected", connected: true, kinds }),
+          account({ provider: "polar", kinds: ["workouts"] }),
+        ]),
+      });
+      renderAt("/connections", api, true);
+      expect(await screen.findByRole("button", { name: "Connect Polar" })).toBeEnabled();
+      expect(screen.queryByRole("checkbox", { name: /^Also bring in sleep/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: "Sleep and recovery" })).toBeInTheDocument(); // connected: the hub's own
     });
 
     it("syncs and disconnects a connected account", async () => {
@@ -5305,7 +5346,7 @@ describe("web app", () => {
       expect(within(accounts).getByRole("button", { name: "Disconnect Withings" })).toBeEnabled();
 
       await userEvent.click(within(accounts).getByRole("button", { name: "Sign in to Withings again" }));
-      expect(api.connectIntegration).toHaveBeenCalledWith("withings");
+      expect(api.connectIntegration).toHaveBeenCalledWith("withings", false);
       vi.unstubAllGlobals();
     });
 

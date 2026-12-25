@@ -128,7 +128,7 @@ again), the last sync, what to import and the sync history. `integrations_sync_r
 sync only the time, trigger, outcome, counts and an error code (the newest 50 per connection,
 none older than 90 days; deleted with the connection); the switched-off data kinds live on the
 connection and gate what a sync passes to `body` and `workouts`; sleep and recovery are the other way
-round, off until switched on (`opted_in_kinds`), and need a sign-in that covers them
+round, off until switched on (`opted_in_kinds`; before connecting, the signed OAuth `state` carries the choice), and need a sign-in that covers them
 (`recovery_granted`). A refused connection is kept with
 blanked tokens (`needs_reauth`) until the athlete signs in again. Polar is a provider like
 Withings and WHOOP (workouts; deregistered on disconnect); Garmin, Strava and Oura are listed as

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import logging
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -117,8 +119,12 @@ async def _athlete(client: httpx.AsyncClient, email: str = "athlete@example.com"
     return headers
 
 
-async def _connect(client: httpx.AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
-    started = await client.post(f"{URL}/whoop/connect", headers=headers)
+async def _connect(
+    client: httpx.AsyncClient, headers: dict[str, str], choice: dict[str, bool] | None = None
+) -> dict[str, Any]:
+    """Without a ``choice`` no body is sent, as by a web app from before it."""
+    started = await client.post(f"{URL}/whoop/connect", json=choice, headers=headers)
+    assert started.status_code == 200, started.text
     query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
     response = await client.post(f"{URL}/whoop/callback", json=query, headers=headers)
     assert response.status_code == 200, response.text
@@ -193,6 +199,83 @@ async def test_recovery_is_off_until_chosen_and_needs_a_new_sign_in(
         "hrv_ms": {"value": 62.0, "source": "whoop"},
         "resting_hr": {"value": 48.0, "source": "whoop"},
     }
+
+
+async def test_recovery_chosen_before_connecting_needs_only_one_sign_in(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    connected = await _connect(client, headers, {"recovery": True})
+    assert (watch.asked, watch.recovery_pulls, connected["missing"]) == ([True], 1, [])
+    listed = await _whoop(client, headers)
+    assert (listed["imports"], listed["needs_permission"]) == (["workouts", "recovery"], [])
+    assert (await _offered(client, headers))["sleep_hours"] == {"value": 7.3, "source": "whoop"}
+
+
+async def test_recovery_chosen_before_connecting_but_not_allowed_there_asks_again(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    async def exchange(code: str, now: datetime) -> Tokens:
+        return Tokens("a", "r", now + timedelta(hours=1), scopes=frozenset({"read:workout"}))
+
+    watch.exchange = exchange  # type: ignore[method-assign]
+    headers = await _athlete(client)
+    assert (await _connect(client, headers, {"recovery": True}))["synced"] is True
+    assert (len(watch.cursors), watch.recovery_pulls) == (1, 0)  # only the workouts were read
+    listed = await _whoop(client, headers)
+    assert (listed["status"], listed["imports"], listed["needs_permission"]) == (
+        "connected",
+        ["workouts", "recovery"],
+        ["recovery"],
+    )
+
+
+async def test_the_callback_cannot_choose_recovery(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    """Only the signed state counts: what else the callback names is ignored, a changed state and
+    one of another athlete are refused."""
+    headers = await _athlete(client)
+    started = await client.post(f"{URL}/whoop/connect", json={"recovery": False}, headers=headers)
+    query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
+    head, claims, signature = query["state"].split(".")
+    payload = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
+    assert payload["recovery"] is False
+    payload["recovery"] = True
+    changed = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    forged = {**query, "state": f"{head}.{changed}.{signature}"}
+    assert (
+        await client.post(f"{URL}/whoop/callback", json=forged, headers=headers)
+    ).status_code == 422
+
+    other = await _athlete(client, "other@example.com")
+    theirs = await client.post(f"{URL}/whoop/connect", json={"recovery": True}, headers=other)
+    state = parse_qs(urlsplit(theirs.json()["authorize_url"]).query)["state"][0]
+    foreign = await client.post(
+        f"{URL}/whoop/callback", json={**query, "state": state}, headers=headers
+    )
+    assert foreign.status_code == 422
+    assert (await _whoop(client, headers))["status"] == "not_connected"
+
+    done = await client.post(
+        f"{URL}/whoop/callback", json={**query, "recovery": True}, headers=headers
+    )
+    assert done.status_code == 200
+    assert (await _whoop(client, headers))["imports"] == ["workouts"]
+    assert watch.recovery_pulls == 0
+
+
+async def test_a_connected_account_keeps_its_choice_when_signing_in_again(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    await _connect(client, headers)
+    await _connect(client, headers, {"recovery": True})
+    assert (await _whoop(client, headers))["imports"] == ["workouts"]
+    await _choose(client, headers, "workouts", "recovery")
+    await _connect(client, headers, {"recovery": False})
+    assert (await _whoop(client, headers))["imports"] == ["workouts", "recovery"]
+    assert watch.asked == [False, False, True]
 
 
 async def test_a_sign_in_that_did_not_allow_recovery_keeps_asking(

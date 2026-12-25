@@ -14,7 +14,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { Loading } from "../lib/Loading";
 import { useSession } from "../lib/session";
-import { PhoneApp, signIn } from "./ConnectionsPage";
+import { PhoneApp, RecoveryChoice, signIn } from "./ConnectionsPage";
 import { GoalForm } from "./DashboardPage";
 import { ProfileForm } from "./OnboardingPage";
 
@@ -277,12 +277,13 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
   );
 }
 
-/** The accounts this server can connect, nothing when there are none. What to import is chosen in
- * the hub. Errors go to the step, which shows one at a time. */
+/** The accounts this server can connect, nothing when there are none. Sleep and recovery can be
+ * chosen here, because the sign-in has to ask for them; the rest in the hub. Errors go to the step, which shows one at a time. */
 function Accounts({ onError }: { onError: (error: TextPick | null) => void }) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const [accounts, setAccounts] = useState<ProviderStatus[]>([]);
+  const [recovery, setRecovery] = useState<Partial<Record<ProviderStatus["provider"], boolean>>>({});
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -300,7 +301,7 @@ function Accounts({ onError }: { onError: (error: TextPick | null) => void }) {
     setBusy(true);
     onError(null);
     try {
-      await signIn(api, provider, 4); // the browser leaves for the provider
+      await signIn(api, provider, recovery[provider] ?? false, 4); // the browser leaves for the provider
     } catch (e) {
       onError(failure(e));
       setBusy(false);
@@ -330,6 +331,14 @@ function Accounts({ onError }: { onError: (error: TextPick | null) => void }) {
               )}
             </div>
             <p className="muted small">{t.connections.what[a.provider]}</p>
+            {a.status === "not_connected" && a.kinds.includes("recovery") && (
+              <RecoveryChoice
+                provider={a.provider}
+                checked={recovery[a.provider] ?? false}
+                disabled={busy}
+                onChange={(checked) => setRecovery((all) => ({ ...all, [a.provider]: checked }))}
+              />
+            )}
           </li>
         ))}
       </ul>

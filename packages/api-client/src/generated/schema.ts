@@ -750,7 +750,7 @@ export interface paths {
          * Connect
          * @description Start connecting (needs the health_data consent): send the browser to ``authorize_url``.
          *     The provider returns to the web app's /connections/callback page, which posts the code to
-         *     ``/callback``.
+         *     ``/callback``. The body is optional; without it sleep and recovery stay off.
          */
         post: operations["connect_api_v1_integrations__provider__connect_post"];
         delete?: never;
@@ -2040,6 +2040,18 @@ export interface components {
             message: string;
             /** @description Null when the coach could not answer; send the message again with its id */
             reply: components["schemas"]["CoachReplyOut"] | null;
+        };
+        /**
+         * ConnectIn
+         * @description What the athlete chose before connecting. ``recovery``: sleep and recovery too, so that
+         *     this sign-in asks for them. An account already connected keeps its own choice.
+         */
+        ConnectIn: {
+            /**
+             * Recovery
+             * @default false
+             */
+            recovery?: boolean;
         };
         /**
          * ConnectionRecord
@@ -5647,7 +5659,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConnectIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
