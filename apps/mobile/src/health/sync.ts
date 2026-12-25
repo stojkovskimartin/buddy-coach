@@ -65,10 +65,16 @@ export const asyncStorageState: SyncState = {
   remove: (k) => AsyncStorage.removeItem(k),
 };
 
-/** The choice of sleep and recovery is one person's: it ends with their session, so the next one on
- * this phone starts without it. */
-export async function forgetRecoveryChoice(state: SyncState = asyncStorageState): Promise<void> {
-  await Promise.all([state.remove(key("apple_health", "recovery")), state.remove(key("health_connect", "recovery"))]);
+/** The connection and the choice of sleep and recovery are one person's: they end with their
+ * session, so the next account on this phone never gets their data. The cursors stay: without them
+ * weights deleted in the app would come back when the same person connects again. */
+export async function forgetConnection(state: SyncState = asyncStorageState): Promise<void> {
+  await Promise.all(
+    (["apple_health", "health_connect"] as const).flatMap((platform) => [
+      state.remove(key(platform, "connected")),
+      state.remove(key(platform, "recovery")),
+    ]),
+  );
 }
 
 /** The store of this phone, or null on other platforms. */
@@ -114,12 +120,13 @@ export class HealthSync {
   /** Asks for access to sleep, HRV and resting heart rate; false (and still off) when none of it
    * was allowed. */
   async chooseRecovery(): Promise<boolean> {
-    const granted = await this.source.connectRecovery();
-    if (granted) await this.state.set(key(this.source.platform, "recovery"), "true");
+    // Not after a logout while the system was asking.
+    const chosen = (await this.source.connectRecovery()) && (await this.isConnected());
+    if (chosen) await this.state.set(key(this.source.platform, "recovery"), "true");
     // Coming back from the system's question may have started a sync without it: let it end, so
     // the next one is new.
     await this.running?.catch(() => undefined);
-    return granted;
+    return chosen;
   }
 
   /** Stops reading sleep and recovery and deletes what was sent. When that fails it stays chosen,

@@ -265,12 +265,11 @@ describe("HealthSyncCard", () => {
     });
   });
 
-  it("forgets the choice of sleep and recovery at logout", async () => {
-    const key = "buddy-coach.health.apple_health.recovery";
-    await AsyncStorage.setItem(key, "true");
+  it("forgets the connection and the choice of sleep at logout, so the next account starts without them", async () => {
+    const keys = ["connected", "recovery"].map((name) => `buddy-coach.health.apple_health.${name}`);
+    for (const key of keys) await AsyncStorage.setItem(key, "true");
     await render(<App {...appProps(fakeApi(), true)} />);
-    expect(await AsyncStorage.getItem(key)).toBe("true");
     await fireEvent.press(await screen.findByRole("button", { name: "Log out" }));
-    await waitFor(async () => expect(await AsyncStorage.getItem(key)).toBeNull());
+    await waitFor(async () => expect(await Promise.all(keys.map((k) => AsyncStorage.getItem(k)))).toEqual([null, null]));
   });
 });

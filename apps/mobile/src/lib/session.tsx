@@ -71,7 +71,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { forgetRecoveryChoice } from "../health/sync";
+import { forgetConnection } from "../health/sync";
 import { LocalizedError, currentLocale, type Locale } from "../i18n";
 import { MESSAGES, type Messages } from "../i18n/messages";
 import { restoreSession, secureTokenStore } from "./tokenStore";
@@ -264,7 +264,7 @@ export function SessionProvider({
   );
   useEffect(() => {
     if (status !== "loggedIn") setHealthConsent(null); // never carry a refusal to another account
-    if (status === "loggedOut") void forgetRecoveryChoice().catch(() => undefined);
+    if (status === "loggedOut") void forgetConnection().catch(() => undefined);
   }, [status]);
   const healthConsentChanged = useCallback(
     (granted: boolean) => {

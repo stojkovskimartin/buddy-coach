@@ -1,4 +1,4 @@
-import { HealthSync, forgetRecoveryChoice, type SyncState } from "../src/health/sync";
+import { HealthSync, forgetConnection, type SyncState } from "../src/health/sync";
 import type { HealthSource, ReadResult, WeightReadResult } from "../src/health/types";
 
 const NOW = new Date("2026-11-19T08:00:00Z");
@@ -185,6 +185,7 @@ describe("HealthSync", () => {
 
   describe("sleep and recovery", () => {
     const CHOSEN = "buddy-coach.health.health_connect.recovery";
+    const CONNECTED = "buddy-coach.health.health_connect.connected";
     const HOUR = 3_600_000;
     const wake = NOW.getTime() - 2 * HOUR;
     const readings = { asleep: [{ app: "a", start: wake - 7 * HOUR, end: wake }], hrv: [], resting: [] };
@@ -254,7 +255,7 @@ describe("HealthSync", () => {
     });
 
     it("is chosen once access was given, and ends a sync that began without it", async () => {
-      const { src, api, sync } = setup(memoryState());
+      const { src, api, sync } = setup(memoryState({ [CONNECTED]: "true" }));
       let finish: (r: ReadResult) => void = () => undefined;
       (src.readSince as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
       const before = sync.sync();
@@ -294,7 +295,7 @@ describe("HealthSync", () => {
     it("does not bring the choice back when the session ended during the deletion", async () => {
       const { api, state, sync } = setup();
       api.deleteNights.mockImplementationOnce(async () => {
-        await forgetRecoveryChoice(state); // logged out
+        await forgetConnection(state); // logged out
         throw new Error("Session expired");
       });
       await expect(sync.endRecovery()).rejects.toThrow("Session expired");
@@ -323,10 +324,20 @@ describe("HealthSync", () => {
       expect(never.api.deleteNights).not.toHaveBeenCalled();
     });
 
-    it("forgets the choice at logout and nothing else", async () => {
-      const state = memoryState({ [CHOSEN]: "true", [CURSOR]: "t" });
-      await forgetRecoveryChoice(state);
-      expect([...state.data.keys()]).toEqual([CURSOR]);
+    it("stays off when the session ended while the phone was asking", async () => {
+      const { src, state, sync } = setup(memoryState({ [CONNECTED]: "true" }));
+      (src.connectRecovery as jest.Mock).mockImplementation(async () => {
+        await forgetConnection(state);
+        return true;
+      });
+      expect(await sync.chooseRecovery()).toBe(false);
+      expect(await sync.recoveryChosen()).toBe(false);
+    });
+
+    it("forgets the connection and the choice at logout, and keeps the cursors", async () => {
+      const state = memoryState({ [CONNECTED]: "true", [CHOSEN]: "true", [CURSOR]: "t", [WEIGHT_CURSOR]: "w" });
+      await forgetConnection(state);
+      expect([...state.data.keys()].sort()).toEqual([CURSOR, WEIGHT_CURSOR].sort());
     });
   });
 });

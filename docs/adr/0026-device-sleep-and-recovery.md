@@ -62,7 +62,7 @@ session without stages as a whole. HRV is the average of the readings during the
 the one that recorded the sleep, else the one with the most readings; HRV measured while awake is
 left out, so without sleep there is none. Resting heart rate goes as a measurement of its own day.
 Switching off, or stopping the sync, calls `DELETE /recovery/{source}`, which needs no consent. The
-choice is kept on the phone and ends with the session.
+choice is kept on the phone and, like the connection to the health store, ends with the session.
 
 **The check-in stays the athlete's.** `GET /checkins/device-values` offers values; nothing is saved
 until the athlete saves the check-in. What they send is stored as it is. A later correction by the

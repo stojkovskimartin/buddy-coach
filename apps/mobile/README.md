@@ -119,7 +119,7 @@ Health Connect after its session was already synced are not picked up.
 - Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL` or `EXPO_PUBLIC_WEB_URL` on start,
   so tokens never travel in clear text. Plain http is only accepted in development.
 - No health data is stored on the device: only the sync position (an opaque cursor), whether
-  sync is connected, whether sleep and recovery were chosen (forgotten at logout) and the last
+  sync is connected, whether sleep and recovery were chosen (both forgotten at logout) and the last
   sync time.
 - `EXPO_PUBLIC_*` values are bundled into the app: never put secrets there.
 
