@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,12 +40,18 @@ class ConnectionRepository:
     async def with_tokens(
         self, providers: Sequence[Provider]
     ) -> Sequence[tuple[uuid.UUID, Provider]]:
-        """User and provider of every usable connection of these providers, the ones synced
-        longest ago first."""
+        """User and provider of every usable connection of these providers, the ones tried
+        longest ago first: a failed sync keeps ``last_sync_at`` but has its run."""
+        last_run = (
+            select(func.max(SyncRun.started_at))
+            .where(SyncRun.connection_id == Connection.id)
+            .scalar_subquery()
+        )
+        last_try = func.greatest(Connection.last_sync_at, last_run)  # ignores nulls
         query = (
             select(Connection.user_id, Connection.provider)
             .where(Connection.provider.in_(providers), Connection.needs_reauth.is_(False))
-            .order_by(Connection.last_sync_at.asc().nulls_first(), Connection.id)
+            .order_by(last_try.asc().nulls_first(), Connection.id)
         )
         return [(row.user_id, row.provider) for row in await self._session.execute(query)]
 

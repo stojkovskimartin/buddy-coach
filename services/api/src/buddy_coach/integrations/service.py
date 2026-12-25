@@ -361,7 +361,7 @@ class IntegrationsService:
 
     async def auto_candidates(self) -> Sequence[tuple[uuid.UUID, Provider]]:
         """User and provider of the connections that may sync by themselves on this server, the
-        ones synced longest ago first; ``sync_if_due`` decides on each."""
+        ones tried longest ago first; ``sync_if_due`` decides on each."""
         providers = [p for p in Provider if self._auto_sync(p)]
         return await self._repo.with_tokens(providers)
 
@@ -381,7 +381,8 @@ class IntegrationsService:
             or not await self._consents.has_consent(user_id, ConsentPurpose.HEALTH_DATA)
         ):
             return False
-        runs = [(r.started_at, r.outcome) for r in await self._repo.runs([connection.id])]
+        history = await self._repo.runs([connection.id])
+        runs = [(r.started_at, r.outcome, r.error_code) for r in history]
         if not auto_sync_due(runs, timedelta(hours=self._settings.auto_sync_hours), now):
             return False
         return (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced

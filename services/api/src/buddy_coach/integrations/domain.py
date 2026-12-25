@@ -125,20 +125,21 @@ def in_use(provider: Provider, last_seen: datetime | None, now: datetime) -> boo
 
 
 def auto_sync_due(
-    started: Sequence[tuple[datetime, SyncOutcome]], interval: timedelta, now: datetime
+    runs: Sequence[tuple[datetime, SyncOutcome, str | None]], interval: timedelta, now: datetime
 ) -> bool:
-    """Whether the next automatic sync is due, from the connection's runs, newest first: one
-    ``interval`` after the last run, or after failures 1 h, 2 h, 4 h ... up to a day. A sync that
-    was cut off left no run, so it is due again at once."""
-    if not started:
+    """Whether the next automatic sync is due, from the connection's runs (start, outcome,
+    error code), newest first: one ``interval`` after the last run, or after failures 1 h, 2 h,
+    4 h ... up to a day. When only the sleep failed, the rest came in, so that is no failure here.
+    A sync that was cut off left no run, so it is due again at once."""
+    if not runs:
         return True
     failures = 0
-    for _, outcome in started:
-        if outcome is not SyncOutcome.FAILED:
+    for _, outcome, error_code in runs:
+        if outcome is not SyncOutcome.FAILED or error_code == RecoveryFailedError.code:
             break
         failures += 1
     wait = min(AUTO_RETRY * 2 ** min(failures - 1, 10), AUTO_RETRY_MAX) if failures else interval
-    return now - started[0][0] >= wait - AUTO_SLACK
+    return now - runs[0][0] >= wait - AUTO_SLACK
 
 
 def rereads_on_resume(before: list[DataKind], after: Sequence[DataKind]) -> bool:

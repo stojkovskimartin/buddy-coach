@@ -119,7 +119,9 @@ def test_resuming_reads_again_only_when_another_kind_kept_the_cursor_moving() ->
     assert rereads_on_resume([weights, workouts], [weights]) is False  # only switched off
 
 
-OK, FAILED = SyncOutcome.OK, SyncOutcome.FAILED
+OK = (SyncOutcome.OK, None)
+FAILED = (SyncOutcome.FAILED, "provider_error")
+SLEEP_FAILED = (SyncOutcome.FAILED, "recovery_failed")
 
 
 @pytest.mark.parametrize(
@@ -132,12 +134,14 @@ OK, FAILED = SyncOutcome.OK, SyncOutcome.FAILED
         ([FAILED] * 5, 16),
         ([FAILED] * 6, 24),
         ([FAILED] * 50, 24),
+        ([SLEEP_FAILED] * 6, 6),  # the rest came in
+        ([FAILED, SLEEP_FAILED, FAILED], 1),
     ],
 )
 def test_when_the_next_automatic_sync_is_due(
-    outcomes: list[SyncOutcome], wait_hours: float
+    outcomes: list[tuple[SyncOutcome, str | None]], wait_hours: float
 ) -> None:
-    runs = [(NOW - i * timedelta(hours=1), outcome) for i, outcome in enumerate(outcomes)]
+    runs = [(NOW - i * timedelta(hours=1), *outcome) for i, outcome in enumerate(outcomes)]
     due = NOW + timedelta(hours=wait_hours, minutes=-15)  # the timer's random delay
 
     assert auto_sync_due(runs, timedelta(hours=6), due)

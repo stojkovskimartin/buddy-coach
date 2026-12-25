@@ -363,6 +363,12 @@ def test_a_refused_setting_never_prints_the_key(field: str) -> None:
     assert secret[:8] not in str(refused.value)
 
 
+def test_accounts_sync_by_themselves_only_when_the_owner_says_so() -> None:
+    settings = make_settings()
+    assert settings.auto_sync_hours == 0
+    assert settings.auto_sync_providers == ["whoop", "polar"]  # Withings only when named
+
+
 @pytest.mark.parametrize(
     ("value", "providers"),
     [("whoop, polar", ["whoop", "polar"]), ("", []), ('["withings"]', ["withings"])],

@@ -88,6 +88,7 @@ describe("ConnectionsScreen", () => {
         account({ auto_sync }),
         account({ provider: "polar", auto_sync, imports: [] }),
         account({ provider: "withings", auto_sync: null }),
+        account({ provider: "withings", auto_sync, imports: ["recovery"], needs_permission: ["recovery"] }),
       ]),
     });
     await openConnections(api);

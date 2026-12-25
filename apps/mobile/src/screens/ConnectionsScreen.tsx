@@ -222,7 +222,7 @@ function Account({
         {a.available || linked ? s.connectionStatusLabel[a.status] : t.connections.notSetUp}
         {a.last_sync_at ? ` · ${t.connections.lastSync(when(a.last_sync_at))}` : ""}
       </Text>
-      {a.connected && a.auto_sync && a.imports.length > 0 && (
+      {a.connected && a.auto_sync && a.imports.some((kind) => !a.needs_permission?.includes(kind)) && (
         <Text style={styles.muted}>{s.autoSyncText(a.auto_sync)}</Text>
       )}
       {a.status === "needs_reauth" && <Text style={styles.muted}>{t.connections.reauthText}</Text>}

@@ -4,12 +4,14 @@ Started by a timer through ``python -m buddy_coach.maintenance sync-accounts``. 
 lets only one run work at a time; it goes away with the process, so a crash blocks nothing. The
 accounts are read one after the other with a pause in between, each in its own session, so one
 that fails never stops the others. The state is in the connections and their sync history: a run
-that is cut off is continued by the next one. Only counts leave this module.
+that is cut off is continued by the next one. Only counts leave this module, and the type of an
+error on our side.
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import timedelta
@@ -26,6 +28,8 @@ from buddy_coach.identity.service import IdentityService
 from buddy_coach.integrations.clients import ProviderClient
 from buddy_coach.integrations.deps import build_integrations_service
 from buddy_coach.integrations.domain import Provider, ProviderBusyError
+
+logger = logging.getLogger(__name__)
 
 LOCK = "integrations:auto-sync"
 RUN_LIMIT = timedelta(minutes=20)
@@ -96,7 +100,8 @@ async def _sync_all(
             counts[exc.code] += 1
             if isinstance(exc, ProviderBusyError):
                 busy.add(provider)
-        except Exception:  # never its text: it may hold data of the account
+        except Exception as exc:  # never its text: it may hold data of the account
             counts[INTERNAL_ERROR] += 1
+            logger.error("auto_sync_failed", extra={"error": type(exc).__name__})
         await pause(PAUSE_SECONDS)
     return counts

@@ -131,7 +131,7 @@ Withings and WHOOP (workouts; deregistered on disconnect); Garmin, Strava and Ou
 not available with the reason; Apple Health and Health Connect stay on the phone (the web shows a
 QR code that opens the phone app).
 
-Accounts also sync by themselves (ADR-0029): `integrations/auto_sync.py`, started hourly as the
+Where the owner turned it on, accounts also sync by themselves (ADR-0029): `integrations/auto_sync.py`, started hourly as the
 maintenance command `sync-accounts`, goes through the usable connections one after the other behind a
 Postgres advisory lock and calls `IntegrationsService.sync_if_due`, which checks the consent, the
 choice, the last use of the app (`IdentityService.last_seen`) and the interval or the wait after

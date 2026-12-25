@@ -4752,6 +4752,7 @@ describe("web app", () => {
           account(connected),
           account({ ...connected, provider: "whoop", imports: [] }), // paused
           account({ provider: "polar", status: "needs_reauth", auto_sync }),
+          account({ ...connected, provider: "whoop", imports: ["recovery"], needs_permission: ["recovery"] }),
         ]),
       });
       renderAt("/connections", api, true);

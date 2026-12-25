@@ -5,6 +5,7 @@ the login sessions, which tell when an athlete was last seen, use the real clock
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from collections import Counter
 from collections.abc import Iterator
@@ -20,6 +21,7 @@ from sqlalchemy import func, select, text
 
 from buddy_coach.body.models import BodyWeight
 from buddy_coach.core.deps import get_clock
+from buddy_coach.core.logging import JsonFormatter
 from buddy_coach.integrations import service as integrations_service
 from buddy_coach.integrations.auto_sync import PAUSE_SECONDS, RUN_LIMIT, sync_due_accounts
 from buddy_coach.integrations.clients import Pulled, PulledNights
@@ -83,6 +85,12 @@ class Server:
         self.configure()
 
     def configure(self, **settings: Any) -> None:
+        """Turned on for every provider, unless the test says otherwise."""
+        settings = {
+            "auto_sync_hours": 6,
+            "auto_sync_providers": "withings,whoop,polar",
+            **settings,
+        }
         self.app.state.settings = make_settings(
             database_url=self.app.state.settings.database_url,
             integrations_key=self.app.state.settings.integrations_key
@@ -418,7 +426,33 @@ async def test_too_many_requests_for_sleep_alone_counts_too(server: Server) -> N
     assert (await server.runs(headers, Provider.POLAR))[0] == ("auto", "recovery_failed")
 
 
-async def test_the_report_and_the_log_hold_only_counts(
+async def test_failing_sleep_does_not_slow_down_the_rest(server: Server) -> None:
+    headers = await server.athlete("a", Provider.POLAR)
+    imports = {"imports": ["workouts", "recovery"]}
+    await server.http.put(f"{URL}/polar/imports", json=imports, headers=headers)
+    server.providers[Provider.POLAR].sleep_error = ProviderError("down")
+
+    for _ in range(5):
+        server.now += 6 * HOUR
+        assert await server.run() == {"synced": 1}
+    assert (await server.runs(headers, Provider.POLAR))[0] == ("auto", "recovery_failed")
+
+
+async def test_a_failed_account_goes_behind_the_ones_still_waiting(server: Server) -> None:
+    await server.athlete("a", Provider.POLAR)
+    server.now += timedelta(minutes=1)
+    await server.athlete("b", Provider.WHOOP)
+    server.providers[Provider.POLAR].next = [ProviderError("down")]
+    server.pause_takes = RUN_LIMIT  # one account per run
+    server.now += 6 * HOUR
+
+    assert await server.run() == {"provider_error": 1, "left": 1}
+    server.now += HOUR
+    assert await server.run() == {"synced": 1, "left": 1}
+    assert len(server.providers[Provider.WHOOP].cursors) == 1
+
+
+async def test_the_report_and_the_log_name_no_account_and_no_data(
     server: Server, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     await server.athlete("a", Provider.WHOOP)
@@ -436,4 +470,12 @@ async def test_the_report_and_the_log_hold_only_counts(
     )
 
     assert (report, ok) == ("1 internal_error, 1 synced", False)
-    assert [r for r in caplog.records if r.name.startswith("buddy_coach")] == []
+    [record] = [r for r in caplog.records if r.name.startswith("buddy_coach")]
+    line = json.loads(JsonFormatter().format(record))
+    assert line.pop("ts")
+    assert line == {
+        "level": "ERROR",
+        "logger": "buddy_coach.integrations.auto_sync",
+        "msg": "auto_sync_failed",
+        "error": "RuntimeError",
+    }

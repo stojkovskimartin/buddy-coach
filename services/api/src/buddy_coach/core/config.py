@@ -7,7 +7,7 @@ import binascii
 import ipaddress
 from enum import StrEnum
 from functools import lru_cache
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
@@ -20,7 +20,6 @@ DEV_MEDIA_KEY = "YnVkZHktY29hY2gtZGV2ZWxvcG1lbnQtb25seS1rZXk="
 """Photo key for development and tests (in .env.example too); production and staging refuse it."""
 MEDIA_KEY_BYTES = 32
 AutoSyncProvider = Literal["withings", "whoop", "polar"]
-AUTO_SYNC_PROVIDERS: tuple[AutoSyncProvider, ...] = get_args(AutoSyncProvider)
 
 
 class Environment(StrEnum):
@@ -174,11 +173,12 @@ class Settings(BaseSettings):
     whoop_client_secret: SecretStr | None = None
     polar_client_id: str | None = None
     polar_client_secret: SecretStr | None = None
-    auto_sync_hours: int = Field(default=6, ge=0, le=24)
+    auto_sync_hours: int = Field(default=0, ge=0, le=24)
     """Connected accounts sync by themselves about this often (``sync-accounts``, run hourly by a
-    timer, ADR-0029); 0 turns it off."""
-    auto_sync_providers: Annotated[list[AutoSyncProvider], NoDecode] = list(AUTO_SYNC_PROVIDERS)
-    """The providers that may sync by themselves, comma-separated; the others only on request."""
+    timer, ADR-0029); 0 is off. The hub tells athletes, so set it only where the timer runs."""
+    auto_sync_providers: Annotated[list[AutoSyncProvider], NoDecode] = ["whoop", "polar"]
+    """The providers that may sync by themselves, comma-separated; the others only on request.
+    Withings only when named: whether its terms allow it is an open question (ADR-0029)."""
     fake_providers: bool = False
     """Stand-ins for Withings, WHOOP and Polar without keys or internet; development and tests
     only."""

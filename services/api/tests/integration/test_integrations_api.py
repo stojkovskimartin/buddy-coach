@@ -214,7 +214,7 @@ async def test_connecting_imports_the_last_year_and_keeps_tokens_encrypted(
             "kinds": ["weights", "recovery"],
             "imports": ["weights"],  # sleep and recovery only once chosen
             "needs_permission": [],
-            "auto_sync": {"every_hours": 6, "active_days": 3},
+            "auto_sync": None,  # off unless the owner turns it on
         },
         {
             "provider": "whoop",
@@ -226,7 +226,7 @@ async def test_connecting_imports_the_last_year_and_keeps_tokens_encrypted(
             "kinds": ["workouts", "recovery"],
             "imports": ["workouts"],
             "needs_permission": [],
-            "auto_sync": None,  # not set up on this server
+            "auto_sync": None,
         },
         {
             "provider": "polar",

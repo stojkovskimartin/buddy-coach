@@ -18,6 +18,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Store review for health data: App Store privacy policy and health-data consent (guidelines 5.1.2(i), 5.1.3); Google Play Health Connect data declaration and rationale screen | ADR-0007 | Before store builds |
 | Transactional outbox and a background worker for domain events; events are published after commit and nothing subscribes yet | expert review | With the first event subscriber |
 | WHOOP: edits to workouts older than 7 days and deleted workouts are not mirrored (no "changed since" in the API) | #44 | With webhooks |
+| A container of its own for `sync-accounts`: the job runs inside the API container and shares its 512 MB | #95 (ADR-0029) | When memory gets tight |
 | Webhooks of Withings and WHOOP instead of asking every few hours: a public endpoint with checked signatures and a subscription per account | #95 (ADR-0029) | When there are many users |
 | Check-in card on the web: a night synced while the form is open shows only after a reload; a tab left visible overnight shows last night's values until the form is touched (they are never saved for the new day) | #92 review | With the automatic sync |
 | WHOOP: whether a missing scope answers 401 or 403 is not documented; check with a real account | #92 review | With the first real WHOOP account |
