@@ -15,6 +15,7 @@ export type TokenPair = Schemas["TokenPair"];
 export type AccessToken = Schemas["AccessTokenOut"];
 export type User = Schemas["UserOut"];
 export type ProfileIn = Schemas["ProfileIn"];
+export type ProfileUpdate = Schemas["ProfileUpdate"];
 export type Profile = Schemas["ProfileOut"];
 export type GoalIn = Schemas["GoalIn"];
 export type GoalUpdate = Schemas["GoalUpdate"];
@@ -492,8 +493,17 @@ export class BuddyClient {
     return unwrap(result);
   }
 
+  /** Create the profile. A stored one is changed with `updateProfile`. */
   async saveProfile(profile: ProfileIn): Promise<Profile> {
     return unwrap(await this.raw.PUT("/api/v1/profile", { body: profile }));
+  }
+
+  /** Change only the given fields, so nothing saved elsewhere is overwritten; null before
+   * onboarding (nothing is saved then). */
+  async updateProfile(changes: ProfileUpdate): Promise<Profile | null> {
+    const result = await this.raw.PATCH("/api/v1/profile", { body: changes });
+    if (result.response.status === 404) return null;
+    return unwrap(result);
   }
 
   async listGoals(status?: Goal["status"]): Promise<Goal[]> {

@@ -28,10 +28,14 @@ from buddy_coach.profile.schemas import (
     ProfileExport,
     ProfileIn,
     ProfileOut,
+    ProfileUpdate,
 )
 
 KEPT_WHEN_LEFT_OUT = ("daily_movement", "setup_open")
 """Profile fields an installed phone app does not send: saving there must not clear them."""
+
+
+NO_PROFILE = "Profile not found. Complete onboarding first."
 
 
 class GoalNotActiveError(ConflictError):
@@ -39,6 +43,13 @@ class GoalNotActiveError(ConflictError):
 
     code = "goal_not_active"
     title = "Goal is not active"
+
+
+def _weight_source(stored: Profile | None, weight_kg: float) -> str | None:
+    """The source of a weight saved in the profile: a weight that was not changed (a form may round
+    it) keeps the source it was measured with; None is typed in."""
+    unchanged = stored is not None and abs(stored.weight_kg - weight_kg) < 0.1
+    return stored.weight_source if stored is not None and unchanged else None
 
 
 def _utc_today() -> date:
@@ -63,7 +74,7 @@ class ProfileService:
         """The user's profile, or NotFoundError if onboarding has not created it yet."""
         profile = await self._repo.get_profile(user_id)
         if profile is None:
-            raise NotFoundError("Profile not found. Complete onboarding first.")
+            raise NotFoundError(NO_PROFILE)
         return profile
 
     async def timezone_for(self, user_id: uuid.UUID) -> str | None:
@@ -98,22 +109,38 @@ class ProfileService:
     async def set_current_weight(self, user_id: uuid.UUID, weight_kg: float, source: str) -> None:
         """Set the weight and its source from the latest measurement (body module). Joins the
         caller's transaction and does not commit; does nothing before onboarding."""
-        profile = await self._repo.get_profile(user_id)
+        profile = await self._repo.lock_profile(user_id)
         if profile is not None:
             profile.weight_kg = weight_kg
             profile.weight_source = source
 
     async def upsert_profile(self, user_id: uuid.UUID, data: ProfileIn) -> Profile:
-        """Create or replace the profile; the fields of ``KEPT_WHEN_LEFT_OUT`` only when sent. A
-        weight that was not changed (a form may round it) keeps the source it was measured with."""
+        """Create or replace the profile; the fields of ``KEPT_WHEN_LEFT_OUT`` only when sent.
+        The apps create it with this; only older phone apps still replace it."""
         validate_adult(data.birth_year, self._today())
-        stored = await self._repo.get_profile(user_id)
-        unchanged = stored is not None and abs(stored.weight_kg - data.weight_kg) < 0.1
-        source = stored.weight_source if stored is not None and unchanged else None
+        stored = await self._repo.lock_profile(user_id)
+        source = _weight_source(stored, data.weight_kg)
         left_out = set(KEPT_WHEN_LEFT_OUT) - data.model_fields_set
         values = {**data.model_dump(exclude=left_out), "weight_source": source}
         profile = await self._repo.upsert_profile(user_id, values)
         await self._session.commit()
+        await self._events.publish(ProfileUpdated(user_id=user_id))
+        return profile
+
+    async def update_profile(self, user_id: uuid.UUID, update: ProfileUpdate) -> Profile:
+        """Change only the fields sent, on the profile as it is stored now: changes of other
+        fields made at the same time stay. NotFoundError before onboarding."""
+        profile = await self._repo.lock_profile(user_id)
+        if profile is None:
+            raise NotFoundError(NO_PROFILE)
+        changes = update.model_dump(exclude_unset=True)
+        validate_adult(changes.get("birth_year", profile.birth_year), self._today())
+        if "weight_kg" in changes:
+            changes["weight_source"] = _weight_source(profile, changes["weight_kg"])
+        for name, value in changes.items():
+            setattr(profile, name, value)
+        await self._session.commit()
+        await self._session.refresh(profile)
         await self._events.publish(ProfileUpdated(user_id=user_id))
         return profile
 
