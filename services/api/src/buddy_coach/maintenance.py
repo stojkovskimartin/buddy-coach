@@ -246,7 +246,8 @@ async def encrypt_photos(
 
 
 async def sync_accounts(settings: Settings, database: Database, now: Clock) -> tuple[str, bool]:
-    """Sync the connected accounts that are due; the report holds only counts. False when an
+    """Sync the connected accounts that are due; the report holds only counts and, for an
+    error on our side, its type. False when an
     account failed for a reason on our side."""
     if not settings.auto_sync_hours:
         return "turned off (BUDDY_AUTO_SYNC_HOURS=0)", True
@@ -256,7 +257,7 @@ async def sync_accounts(settings: Settings, database: Database, now: Clock) -> t
     if counts is None:
         return "another run is still at work", True
     report = ", ".join(f"{n} {name}" for name, n in sorted(counts.items())) or "no accounts"
-    return report, not counts[INTERNAL_ERROR]
+    return report, not any(name.startswith(INTERNAL_ERROR) for name in counts)
 
 
 def _per_outcome(counts: Counter[str], outcomes: tuple[str, ...]) -> str:
