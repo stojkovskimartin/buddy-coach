@@ -157,8 +157,11 @@ test("logs yesterday's meal again with one tap, once also after a lost answer, a
   await diary.getByRole("button", { name: "Previous day" }).click();
   await diary.getByRole("button", { name: "Copy to today: lunch" }).click();
   await expect(diary.getByText(/^2 foods added on /)).toBeVisible();
-  await diary.getByRole("button", { name: "Copy to today: lunch" }).click();
-  await expect(diary.getByRole("alert")).toHaveText(/^These foods are already in this meal/);
+  await expect(async () => {
+    // A second tap counts once the diary has loaded again.
+    await diary.getByRole("button", { name: "Copy to today: lunch" }).click();
+    await expect(diary.getByRole("alert")).toHaveText(/^These foods are already in this meal/, { timeout: 1000 });
+  }).toPass();
   await diary.getByRole("button", { name: "Today", exact: true }).click();
   await expect(dayInput).toHaveValue(today);
   await expect(lunch).toHaveCount(2);

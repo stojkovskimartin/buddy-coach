@@ -71,7 +71,8 @@ export function FoodScreen({
   const [added, setAdded] = useState<Said | null>(null);
   /** The entries a copied meal has just added, for "Undo". */
   const [undoable, setUndoable] = useState<string[]>([]);
-  const copying = useRef(false); // a second tap adds and removes nothing twice
+  const copying = useRef(false); // a second tap adds nothing twice, also while the diary loads again
+  const undoing = useRef(false); // of its own: "Undo" is there before the diary has loaded again
   const [once] = useState(() => addingOnce(newMessageId));
   const [refreshing, setRefreshing] = useState(false); // pulled down by hand
   const request = useRef(0);
@@ -303,8 +304,8 @@ export function FoodScreen({
 
   /** Removes exactly what `copy` added. After a failure it can be tried again. */
   async function undo() {
-    if (copying.current) return;
-    copying.current = true;
+    if (undoing.current) return;
+    undoing.current = true;
     const count = undoable.length;
     setError(null);
     try {
@@ -316,7 +317,7 @@ export function FoodScreen({
     } catch (e) {
       await failedAtTop(e);
     } finally {
-      copying.current = false;
+      undoing.current = false;
     }
   }
 

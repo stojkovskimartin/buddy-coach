@@ -2423,6 +2423,17 @@ describe("web app", () => {
         expect(api.deleteMeals).toHaveBeenCalledOnce();
       });
 
+      it("takes a tap on Undo while the diary is still loading again", async () => {
+        const { api } = diary([RICE, TOFU]);
+        renderAt("/food", api, true);
+        const button = await offer();
+        vi.mocked(api.getMealDay).mockImplementation(() => new Promise<MealDay>(() => undefined));
+        await userEvent.click(button);
+        await userEvent.click(await screen.findByRole("button", { name: /^Undo/ }));
+        expect(api.deleteMeals).toHaveBeenCalledOnce();
+        expect(await screen.findByText("The 2 foods just added are removed.")).toBeInTheDocument();
+      });
+
       it("keeps Undo after it failed, and ends it with the next thing done", async () => {
         const { api } = diary([RICE, TOFU, mealOf("Skyr", { id: "t1" })]);
         renderAt("/food", api, true);

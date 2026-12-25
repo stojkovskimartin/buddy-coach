@@ -379,6 +379,16 @@ describe("Food diary: copying a meal", () => {
     expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
 
+  it("takes a tap on Undo while the diary is still loading again", async () => {
+    const api = await openFood(diary([RICE, TOFU]));
+    await screen.findByRole("button", { name: same });
+    api.getMealDay.mockImplementation(() => new Promise(() => undefined));
+    await press(same);
+    await press(/^Undo/);
+    expect(api.deleteMeals).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("The 2 foods just added are removed.")).toBeTruthy();
+  });
+
   it("keeps Undo when it failed", async () => {
     const api = diary([RICE, TOFU]);
     api.deleteMeals.mockRejectedValueOnce(new NetworkError(null));

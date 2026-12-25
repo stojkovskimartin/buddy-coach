@@ -90,7 +90,8 @@ export function FoodPage() {
       undoButton.current?.scrollIntoView?.({ block: "center" });
     }
   }, [undoable]);
-  const copying = useRef(false); // a second tap adds and removes nothing twice
+  const copying = useRef(false); // a second tap adds nothing twice, also while the diary loads again
+  const undoing = useRef(false); // of its own: "Undo" is there before the diary has loaded again
   const [once] = useState(() => addingOnce(newMessageId));
   const request = useRef(0);
   const status = useRecognitionStatus();
@@ -247,8 +248,8 @@ export function FoodPage() {
 
   /** Removes exactly what `copy` added. After a failure it can be tried again. */
   async function undo(button: Element) {
-    if (copying.current) return;
-    copying.current = true;
+    if (undoing.current) return;
+    undoing.current = true;
     const count = undoable.length;
     setError(null);
     try {
@@ -261,7 +262,7 @@ export function FoodPage() {
       await reload();
       setError(failure(e));
     } finally {
-      copying.current = false;
+      undoing.current = false;
     }
   }
 
