@@ -6,6 +6,8 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from buddy_coach.checkin.domain import ValueSource
+from buddy_coach.recovery.domain import HrvMethod, RecoverySource
 from buddy_coach.science.training import ReadinessLevel
 
 
@@ -16,9 +18,27 @@ class CheckinIn(BaseModel):
     soreness: int = Field(ge=1, le=5, description="1 = very sore, 5 = not sore at all")
     mood: int = Field(ge=1, le=5, description="1 = very low, 5 = great")
     sleep_hours: float | None = Field(default=None, ge=0, le=16)
-    hrv_ms: float | None = Field(default=None, gt=0, le=300, description="Overnight HRV (RMSSD)")
-    resting_hr: float | None = Field(default=None, ge=25, le=150, description="Beats per minute")
+    hrv_ms: float | None = Field(
+        default=None,
+        gt=0,
+        le=300,
+        description="Overnight HRV: RMSSD, or as the device value it was taken from. Left out: "
+        "the stored value stays; null clears it",
+    )
+    resting_hr: float | None = Field(
+        default=None,
+        ge=25,
+        le=150,
+        description="Beats per minute. Left out: the stored value stays; null clears it",
+    )
     pain: bool = Field(default=False, description="Pain (not normal muscle soreness) today")
+    sleep_hours_source: ValueSource | None = Field(
+        default=None,
+        description="The device this value was shown with, for each value taken over unchanged; "
+        "null: typed in. Left out (older apps): in doubt it counts as from a device",
+    )
+    hrv_source: ValueSource | None = None
+    resting_hr_source: ValueSource | None = None
 
 
 class ReadinessOut(BaseModel):
@@ -39,7 +59,12 @@ class CheckinOut(CheckinIn):
     model_config = ConfigDict(from_attributes=True)
 
     day: date
+    hrv_method: HrvMethod | None = None
+    """How the HRV value was computed; the two methods are never compared."""
     readiness: ReadinessOut
+    new_baseline: bool = False
+    """The first check-in with heart values from another device: they count towards readiness
+    again after a few check-ins."""
 
 
 class CheckinRecord(CheckinIn):
@@ -48,3 +73,25 @@ class CheckinRecord(CheckinIn):
     model_config = ConfigDict(from_attributes=True)
 
     day: date
+    hrv_method: HrvMethod | None = None
+
+
+class DeviceReadingOut(BaseModel):
+    """A value measured by a device, rounded as the form shows it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    value: float
+    source: RecoverySource
+
+
+class DeviceValuesOut(BaseModel):
+    """What the athlete's devices say about a day, to prefill the check-in; null where there is
+    nothing, which is normal. Nothing is saved until the athlete saves the check-in."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    sleep_hours: DeviceReadingOut | None
+    hrv_ms: DeviceReadingOut | None
+    resting_hr: DeviceReadingOut | None

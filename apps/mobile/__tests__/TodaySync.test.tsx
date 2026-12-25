@@ -15,6 +15,8 @@ const mockSource: HealthSource = {
   }),
   readWeightsSince: jest.fn().mockResolvedValue({ weights: [], nextCursor: null }),
   needsWeightAccess: jest.fn().mockResolvedValue(false),
+  connectRecovery: jest.fn().mockResolvedValue(true),
+  readRecoverySince: jest.fn().mockResolvedValue({ asleep: [], hrv: [], resting: [] }),
 };
 jest.mock("../src/health/sync", () => ({
   ...jest.requireActual("../src/health/sync"),

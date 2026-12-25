@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_LATE_DAYS, checkinEditable, limitingText, parseSleepHours, scaleOptionLabel } from "./checkin";
+import { MAX_LATE_DAYS, checkinEditable, limitingText, parseHrv, parseRestingHr, parseSleepHours, scaleOptionLabel } from "./checkin";
 
 describe("parseSleepHours", () => {
   it.each([
@@ -17,6 +17,17 @@ describe("parseSleepHours", () => {
     ["7,5,1", "invalid"],
   ])("%j -> %j", (input, expected) => {
     expect(parseSleepHours(input)).toBe(expected);
+  });
+});
+
+describe("parseHrv and parseRestingHr", () => {
+  it("keep the server's limits", () => {
+    expect(["", "62", "61,5", "1", "300", "0", "301"].map(parseHrv)).toEqual([
+      null, 62, 61.5, 1, 300, "invalid", "invalid",
+    ]);
+    expect(["", "48", "25", "150", "24", "151", "x"].map(parseRestingHr)).toEqual([
+      null, 48, 25, 150, "invalid", "invalid", "invalid",
+    ]);
   });
 });
 

@@ -1,5 +1,5 @@
-import type { Checkin } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, checkinEditable, daysBefore, formatDate, formatNumber, todayIn } from "@buddy/shared";
+import type { Checkin, ValueSource } from "@buddy/api-client";
+import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, RECOVERY_SOURCE_NAME, checkinEditable, daysBefore, formatDate, formatNumber, todayIn } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -88,8 +88,12 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
     if (showAll) firstMore.current?.focus();
   }, [showAll]);
 
-  const hours = (value: number | null | undefined) =>
+  const number = (value: number | null | undefined) =>
     value === null || value === undefined ? null : formatNumber(value, locale);
+
+  /** " (WHOOP)" after a value taken from a device; nothing after the athlete's own. */
+  const device = (source: ValueSource | null | undefined) =>
+    source ? ` (${source === "device" ? t.checkin.someDevice : RECOVERY_SOURCE_NAME[source]})` : "";
 
   // Days of the last 8 without a check-in can still be filled in.
   const rows: Row[] = [];
@@ -153,9 +157,13 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
                 {c && (
                   <div className="muted small">
                     {[
-                      t.progress.sleep(c.sleep_quality, hours(c.sleep_hours)),
+                      t.progress.sleep(c.sleep_quality, number(c.sleep_hours)) + device(c.sleep_hours_source),
                       t.progress.muscles(c.soreness),
                       t.progress.mood(c.mood),
+                      ...(c.hrv_ms == null ? [] : [t.progress.hrv(number(c.hrv_ms)!) + device(c.hrv_source)]),
+                      ...(c.resting_hr == null
+                        ? []
+                        : [t.progress.restingHr(number(c.resting_hr)!) + device(c.resting_hr_source)]),
                     ].join(" · ")}
                     {limiting && ` · ${limiting}`}
                   </div>

@@ -4,15 +4,29 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, Date, Float, SmallInteger, Uuid
+from sqlalchemy import Boolean, CheckConstraint, Date, Enum, Float, SmallInteger, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
+from buddy_coach.checkin.domain import ValueSource
 from buddy_coach.core.db import Base, TimestampMixin
+from buddy_coach.recovery.domain import HrvMethod
+
+
+def _text_enum(cls: type[StrEnum], name: str, length: int) -> Enum:
+    return Enum(
+        cls,
+        name=name,
+        native_enum=False,
+        length=length,
+        values_callable=lambda c: [str(m.value) for m in c],
+    )
 
 
 class DailyCheckin(TimestampMixin, Base):
-    """One morning check-in per user and local calendar day."""
+    """One morning check-in per user and local calendar day. A ``*_source`` names the device a
+    value was taken from (None: typed in); ``hrv_method`` goes with every HRV value."""
 
     __tablename__ = "checkin_daily"
     __table_args__ = (
@@ -33,3 +47,13 @@ class DailyCheckin(TimestampMixin, Base):
     hrv_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     resting_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
     pain: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sleep_hours_source: Mapped[ValueSource | None] = mapped_column(
+        _text_enum(ValueSource, "sleep_hours_source", 16)
+    )
+    hrv_source: Mapped[ValueSource | None] = mapped_column(
+        _text_enum(ValueSource, "hrv_source", 16)
+    )
+    hrv_method: Mapped[HrvMethod | None] = mapped_column(_text_enum(HrvMethod, "hrv_method", 8))
+    resting_hr_source: Mapped[ValueSource | None] = mapped_column(
+        _text_enum(ValueSource, "resting_hr_source", 16)
+    )

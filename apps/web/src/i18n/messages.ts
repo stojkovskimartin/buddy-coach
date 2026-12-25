@@ -149,10 +149,18 @@ const en = {
     change: "Change today's answers",
     forDay: (day: string) => `These answers are for ${day}, the day you began.`,
     sleepHours: "Hours of sleep (optional)",
+    hrv: "Heart rate variability (ms)",
+    restingHr: "Resting heart rate (beats per minute)",
+    prefilled: "Filled in from your devices. Check it and change what is wrong; nothing is saved until you do.",
+    from: (device: string) => `From ${device}`,
+    someDevice: "a device",
+    use: (value: string, device: string) => `Use ${value} from ${device}`,
+    hrvError: "Enter 1 to 300 ms.",
+    restingHrError: "Enter 25 to 150 beats per minute.",
     save: "Save check-in",
     saving: "Saving…",
   },
-  targets: { title: "Today's food targets" },
+  targets: { title: "Today's food targets", sayMovement: "Say how much you move on an ordinary day" },
   today: {
     quickActions: "Quick actions",
     logMeal: "Log a meal",
@@ -339,6 +347,8 @@ const en = {
     sleep: (quality: number, hours: string | null) => `Sleep ${quality}/5${hours ? `, ${hours} h` : ""}`,
     muscles: (n: number) => `Muscles ${n}/5`,
     mood: (n: number) => `Mood ${n}/5`,
+    hrv: (value: string) => `HRV ${value} ms`,
+    restingHr: (value: string) => `Resting heart rate ${value}`,
     edit: "Edit",
     editDay: (day: string) => `Edit the check-in of ${day}`,
     missing: "No check-in",
@@ -420,10 +430,19 @@ const en = {
       "Connect an account directly, without the phone. If that app already sends the same data to Apple " +
       "Health or Health Connect, use only one of the two, or everything shows up twice.",
     what: {
-      withings: "weight from Withings smart scales",
-      whoop: "workouts from WHOOP",
-      polar: "workouts from Polar watches (uploaded after connecting)",
+      withings: "weight from Withings smart scales, sleep if you choose it",
+      whoop: "workouts from WHOOP, sleep and recovery if you choose it",
+      polar: "workouts from Polar watches (uploaded after connecting), sleep and recovery if you choose it",
     } satisfies Record<IntegrationProvider, string>,
+    recoveryWhat: {
+      withings: "Time asleep fills in your check-in.",
+      whoop: "Time asleep, heart rate variability and resting heart rate fill in your check-in.",
+      polar: "Time asleep and heart rate variability fill in your check-in.",
+    } satisfies Record<IntegrationProvider, string>,
+    recoveryNote:
+      "You can change every value before you save. Kept for 30 days; switching this off deletes them at once.",
+    permissionText: (name: string) =>
+      `${name} has to allow this too: sign in there once more. Your other choices and the history stay.`,
     connect: (name: string) => `Connect ${name}`,
     reconnect: (name: string) => `Sign in to ${name} again`,
     sync: (name: string) => `Sync ${name} now`,
@@ -434,6 +453,7 @@ const en = {
     imports: (name: string) => `What to import from ${name}`,
     paused: "Nothing chosen: syncing is paused.",
     importsSaved: "Saved. The next sync brings in what is chosen.",
+    importsSavedSignIn: (name: string) => `Saved. Sign in to ${name} once more, then sleep and recovery come in.`,
     history: "Sync history",
     noHistory: "No syncs yet.",
     unavailableTitle: "Not available",
@@ -522,7 +542,8 @@ const en = {
   consentGate: {
     title: "Your consent is needed",
     text:
-      "Buddy Coach works with health data: your body measurements, food, training, sleep and wellbeing. " +
+      "Buddy Coach works with health data: your body measurements, food, training, sleep, heart rate values " +
+      "and wellbeing, typed in or from the devices and accounts you connect. " +
       "It needs your explicit consent to process them; without it, nothing is shown, saved or synced and the " +
       "coach is paused.",
     kept:
@@ -554,8 +575,8 @@ const en = {
     wrong: "Email or password is incorrect.",
     accountDeleted: "Your account and all its data have been deleted.",
     consent:
-      "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep and " +
-      "wellbeing) to coach me.",
+      "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep, heart " +
+      "rate values and wellbeing; typed in or from the devices and accounts I connect) to coach me.",
     noticeLink: "Read the privacy notice",
   },
   verify: {
@@ -721,10 +742,37 @@ const en = {
     clearCoach: "Delete the conversation with the coach",
     noticeLink: "Read the privacy notice",
   },
+  start: {
+    step: (n: number, of: number) => `Step ${n} of ${of}`,
+    back: "Back",
+    skip: "Skip this step",
+    goOn: "Continue",
+    notFinished: "Your setup is not finished yet.",
+    movementTitle: "Your ordinary day",
+    movementText:
+      "How much you move outside training changes how much energy you need. Walks and errands count here, and so " +
+      "does the way to work, unless you log it as training. Training is added on its own.",
+    movementQuestion: "What fits an ordinary day best?",
+    movementSkip: 
+      "You can also answer later in your profile. Until you answer, your targets use a careful low value; every " +
+      "answer gives a higher target.",
+    goalTitle: "Your main goal",
+    goalText: "Your targets and your coach follow this goal. You can change it or add others later.",
+    goalSaved: (title: string) => `Your main goal: ${title}. You can change it on the overview.`,
+    connectTitle: "Connect a watch or your phone",
+    connectText: "Then you do not have to type in every workout and weight. You can also do this later under Connections, or not at all.",
+    phoneTitle: "With the phone app",
+    toOverview: "Go to the overview",
+    firstTitle: "First: how are you today?",
+    firstText: "Three short questions about your sleep, your muscles and your mood. Your answers show how ready you are today.",
+    firstButton: "Start the check-in",
+  },
   profile: {
     yours: "Your profile",
     about: "About you",
     intro: "Your coach uses this to calculate your targets. You can change it later.",
+    dailyMovement: "An ordinary day outside training",
+    notAnswered: "Not answered yet",
     form: "Profile",
     body: "Body",
     training: "Training",
@@ -755,9 +803,10 @@ const en = {
         "your authenticator app's key (encrypted) and your recovery codes (only as hashes). If you add a " +
         "backup e-mail address, that address too: it gets only security notices and password reset codes. " +
         "If you ask to remove two-step login after losing your phone, the dates of that request.",
-      "Your profile and goals: birth year, sex, height, weight, experience, training time, coach style.",
-      "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, heart rate values), " +
-        "workouts, your food diary, and meal, progress and profile photos.",
+      "Your profile and goals: birth year, sex, height, weight, how much you move on an ordinary day, " +
+        "experience, training time, coach style.",
+      "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, resting heart rate, heart " +
+        "rate variability), sleep and heart rate values from devices if you switch them on, workouts, your food diary, and meal, progress and profile photos.",
       "Your conversation with the AI coach: what you write, the answers, when and in which language, and " +
         "when you told it to continue after a warning. What you write can contain health data.",
       "Your consents and when you gave or withdrew them.",
@@ -786,7 +835,9 @@ const en = {
       `experience, training time, goals, today's check-in and readiness, food targets, training load, ` +
       `food totals, weight trend and health notes for supplement advice (e.g. pregnancy, medication), ` +
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
-      `sent as written.`,
+      `sent as written. Sleep and heart rate values taken from a device are not sent, only the ` +
+      `readiness calculated with them. Weights from a connected Withings account are not sent either. Your ` +
+      `answer about how much you move on an ordinary day is not sent, only the targets calculated with it.`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
     photoRecipient: (recipient: string) =>
       `Food recognition: the meal photo you choose, made smaller and without location or camera data, goes ` +
@@ -798,14 +849,17 @@ const en = {
       "your device's IP address and the search term, and no account data.",
     connected:
       "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
-      "your weigh-ins or workouts from them, only the kinds you choose. For each sync it keeps the time and how " +
+      "your weigh-ins or workouts from them, only the kinds you choose, and your sleep, heart rate variability " +
+      "and resting heart rate only once you switch that on. The phone app does the same with Apple Health and " +
+      "Health Connect. For each sync it keeps the time and how " +
       "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
       "deletes this history. When you disconnect or delete your account, Buddy Coach tries to end its access " +
       "at Withings, WHOOP and Polar; you can check and remove it in your account there. For Withings and " +
       "Polar it keeps your user id there for this; the id is in your data download.",
     retentionTitle: "How long data is kept",
     retention:
-      "Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
+      "Sleep and heart rate values from devices are deleted after 30 days, and at once when you switch them " +
+      "off or disconnect the account; what you saved in a check-in stays. Photos are stored encrypted and without location data. Meal photos are deleted after 90 days. " +
       "Your conversation with the AI coach is stored encrypted; messages are deleted after 90 days, and only " +
       "the newest 500 questions are kept. If you turn the AI coach off, the conversation stays, is not sent " +
       "any more and nothing is added; you can delete it at any time on the coach page or in Settings. " +
@@ -1000,10 +1054,19 @@ const mk: Messages = {
     change: "Промени ги денешните одговори",
     forDay: (day) => `Овие одговори се за ${day}, денот кога почна.`,
     sleepHours: "Часови сон (по желба)",
+    hrv: "Варијабилност на срцевиот ритам (ms)",
+    restingHr: "Пулс во мирување (отчукувања во минута)",
+    prefilled:
+      "Пополнето од твоите уреди. Провери и промени што не е точно; ништо не се зачувува додека не зачуваш ти.",
+    from: (device) => `Од ${device}`,
+    someDevice: "уред",
+    use: (value, device) => `Користи ${value} од ${device}`,
+    hrvError: "Внеси од 1 до 300 ms.",
+    restingHrError: "Внеси од 25 до 150 отчукувања во минута.",
     save: "Зачувај",
     saving: "Се зачувува…",
   },
-  targets: { title: "Денешни цели за исхрана" },
+  targets: { title: "Денешни цели за исхрана", sayMovement: "Кажи колку се движиш во обичен ден" },
   today: {
     quickActions: "Брзи акции",
     logMeal: "Внеси оброк",
@@ -1194,6 +1257,8 @@ const mk: Messages = {
     sleep: (quality, hours) => `Сон ${quality}/5${hours ? `, ${hours} ч` : ""}`,
     muscles: (n) => `Мускули ${n}/5`,
     mood: (n) => `Расположение ${n}/5`,
+    hrv: (value) => `Варијабилност на срцевиот ритам ${value} ms`,
+    restingHr: (value) => `Пулс во мирување ${value}`,
     edit: "Измени",
     editDay: (day) => `Измени ја проверката за ${day}`,
     missing: "Нема проверка",
@@ -1277,10 +1342,20 @@ const mk: Messages = {
       "Поврзи сметка директно, без телефонот. Ако таа апликација веќе ги праќа истите податоци во " +
       "Apple Health или Health Connect, користи само едното, инаку сè ќе се појави двапати.",
     what: {
-      withings: "тежина од паметните ваги Withings",
-      whoop: "тренинзи од WHOOP",
-      polar: "тренинзи од часовниците Polar (прикачени по поврзувањето)",
+      withings: "тежина од паметните ваги Withings, сон ако го избереш",
+      whoop: "тренинзи од WHOOP, сон и закрепнување ако го избереш тоа",
+      polar: "тренинзи од часовниците Polar (прикачени по поврзувањето), сон и закрепнување ако го избереш тоа",
     },
+    recoveryWhat: {
+      withings: "Времето на спиење ја пополнува твојата проверка.",
+      whoop:
+        "Времето на спиење, варијабилноста на срцевиот ритам и пулсот во мирување ја пополнуваат твојата проверка.",
+      polar: "Времето на спиење и варијабилноста на срцевиот ритам ја пополнуваат твојата проверка.",
+    },
+    recoveryNote:
+      "Секоја вредност можеш да ја промениш пред да зачуваш. Се чуваат 30 дена; ако го исклучиш ова, веднаш се бришат.",
+    permissionText: (name) =>
+      `И ${name} треба да го дозволи ова: најави се таму уште еднаш. Другите избори и историјата остануваат.`,
     connect: (name) => `Поврзи ${name}`,
     reconnect: (name) => `Најави се повторно во ${name}`,
     sync: (name) => `Синхронизирај ${name} сега`,
@@ -1292,6 +1367,7 @@ const mk: Messages = {
     imports: (name) => `Што да се внесува од ${name}`,
     paused: "Ништо не е избрано: синхронизацијата е паузирана.",
     importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",
+    importsSavedSignIn: (name) => `Зачувано. Најави се уште еднаш во ${name}, потоа ќе стигнат сонот и закрепнувањето.`,
     history: "Историја на синхронизации",
     noHistory: "Сè уште нема синхронизации.",
     unavailableTitle: "Не е достапно",
@@ -1385,7 +1461,8 @@ const mk: Messages = {
   consentGate: {
     title: "Потребна е твоја согласност",
     text:
-      "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон и самочувство. " +
+      "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон, вредности на " +
+      "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш. " +
       "За да ги обработува, му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува " +
       "и не се синхронизира, а тренерот е паузиран.",
     kept:
@@ -1418,7 +1495,8 @@ const mk: Messages = {
     accountDeleted: "Твојата сметка и сите нејзини податоци се избришани.",
     consent:
       "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
-      "тренинг, сон и самочувство) за да ме тренира.",
+      "тренинг, сон, вредности на пулсот и самочувство; внесени рачно или од уредите и сметките што ќе ги " +
+      "поврзам) за да ме тренира.",
     noticeLink: "Прочитај ја политиката за приватност",
   },
   verify: {
@@ -1593,10 +1671,38 @@ const mk: Messages = {
     clearCoach: "Избриши го разговорот со тренерот",
     noticeLink: "Прочитај ја политиката за приватност",
   },
+  start: {
+    step: (n, of) => `Чекор ${n} од ${of}`,
+    back: "Назад",
+    skip: "Прескокни го чекорот",
+    goOn: "Продолжи",
+    notFinished: "Поставувањето сè уште не е завршено.",
+    movementTitle: "Твојот обичен ден",
+    movementText:
+      "Колку се движиш надвор од тренинзите влијае на тоа колку енергија ти треба. Тука се бројат пешачењето " +
+      "и обврските, а и патот до работа, освен ако го внесуваш како тренинг. Тренинзите се додаваат посебно.",
+    movementQuestion: "Што најмногу одговара на твојот обичен ден?",
+    movementSkip:
+      "Можеш да одговориш и подоцна во профилот. Дотогаш твоите цели користат претпазлива, ниска вредност; " +
+      "секој одговор дава повисока цел.",
+    goalTitle: "Твојата главна цел",
+    goalText: "Според оваа цел се одредуваат твоите дневни цели и советите од тренерот. Подоцна можеш да ја смениш или да додадеш други.",
+    goalSaved: (title) => `Твојата главна цел: ${title}. Можеш да ја смениш на прегледот.`,
+    connectTitle: "Поврзи часовник или телефон",
+    connectText:
+      "Така не мора рачно да го внесуваш секој тренинг и секоја тежина. Ова можеш да го направиш и подоцна во „Поврзувања“, или воопшто да не го направиш.",
+    phoneTitle: "Со апликацијата на телефонот",
+    toOverview: "Оди на прегледот",
+    firstTitle: "Прво: како си денес?",
+    firstText: "Три кратки прашања за сонот, мускулите и расположението. Одговорите ја покажуваат твојата подготвеност за денес.",
+    firstButton: "Започни ја проверката",
+  },
   profile: {
     yours: "Твојот профил",
     about: "За тебе",
     intro: "Тренерот го користи ова за да ги пресмета твоите цели. Можеш да го промениш подоцна.",
+    dailyMovement: "Обичен ден без тренинзите",
+    notAnswered: "Сè уште без одговор",
     form: "Профил",
     body: "Тело",
     training: "Тренинг",
@@ -1632,9 +1738,11 @@ const mk: Messages = {
         "клучот на апликацијата за автентикација (шифриран) и кодовите за обнова (само како хеш). Ако " +
         "додадеш резервна е-пошта, и таа адреса: добива само безбедносни известувања и кодови за нова " +
         "лозинка. Ако побараш отстранување на најавата во два чекора по изгубен телефон, датумите на тоа барање.",
-      "Твојот профил и цели: година на раѓање, пол, висина, тежина, искуство, време за тренинг, стил на тренерот.",
+      "Твојот профил и цели: година на раѓање, пол, висина, тежина, колку се движиш во обичен ден, " +
+        "искуство, време за тренинг, стил на тренерот.",
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
-        "вредности на пулсот), тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
+        "пулс во мирување, варијабилност на срцевиот ритам), сон и вредности на пулсот од уреди ако го " +
+        "вклучиш тоа, тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
       "Твојот разговор со AI-тренерот: што пишуваш, одговорите, кога и на кој јазик, и кога си му кажал(а) " +
         "да продолжи по предупредување. Тоа што го пишуваш може да содржи здравствени податоци.",
       "Твоите согласности и кога се дадени или повлечени.",
@@ -1665,7 +1773,9 @@ const mk: Messages = {
       `оптоварувањето од тренинзите, збирот на исхраната, трендот на тежината и здравствени напомени ` +
       `за совети за додатоци (на пр. бременост, лекови), одат до: ${recipient}. Апликацијата не додава ` +
       `име, е-пошта, идентификатори или имиња на храна; она што ќе го напишеш се испраќа онака како ` +
-      `што е напишано.`,
+      `што е напишано. Вредностите за сонот и пулсот преземени од уред не се испраќаат, туку само ` +
+      `подготвеноста пресметана со нив. Ни мерењата на тежина од поврзана сметка Withings не се испраќаат. ` +
+      `Твојот одговор колку се движиш во обичен ден не се испраќа, туку само целите пресметани со него.`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
     photoRecipient: (recipient) =>
@@ -1679,7 +1789,9 @@ const mk: Messages = {
       "со IP-адресата на уредот и поимот за пребарување, без податоци од сметката.",
     connected:
       "Поврзани сметки (Withings, WHOOP, Polar): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата " +
-      "на тежина или тренинзите од нив, само видовите што ќе ги избереш. За секоја синхронизација го чува " +
+      "на тежина или тренинзите од нив, само видовите што ќе ги избереш, а сонот, варијабилноста на срцевиот " +
+      "ритам и пулсот во мирување само откако ќе го вклучиш тоа. Апликацијата за телефон го прави истото со " +
+      "Apple Health и Health Connect. За секоја синхронизација го чува " +
       "времето и колку записи стигнале, никогаш вредностите, најмногу 90 дена (последните 50 " +
       "синхронизации); исклучувањето ја брише оваа историја. Кога ќе исклучиш или ќе ја избришеш сметката, " +
       "Buddy Coach се обидува да го прекине својот пристап кај Withings, WHOOP и Polar; можеш да го провериш " +
@@ -1687,7 +1799,8 @@ const mk: Messages = {
       "ID-то е во преземањето на твоите податоци.",
     retentionTitle: "Колку долго се чуваат податоците",
     retention:
-      "Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +
+      "Сонот и вредностите на пулсот од уреди се бришат по 30 дена, а веднаш ако ги исклучиш или ја исклучиш " +
+      "сметката; тоа што си го зачувал(а) во проверка останува. Фотографиите се чуваат шифрирани и без податоци за локацијата. Фотографиите од оброци се бришат по 90 дена. " +
       "Разговорот со AI-тренерот се чува шифриран; пораките се бришат по 90 дена и се чуваат само најновите 500 " +
       "прашања. Ако го исклучиш AI-тренерот, разговорот останува, веќе не се испраќа и ништо не се додава; " +
       "можеш да го избришеш во секое време на страницата на тренерот или во Поставки. " +

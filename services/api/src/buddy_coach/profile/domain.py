@@ -50,6 +50,15 @@ class CoachStyle(StrEnum):
     DATA_DRIVEN = "data_driven"
 
 
+class DailyMovement(StrEnum):
+    """An ordinary day outside training: job, commuting, errands and walks."""
+
+    MOSTLY_SITTING = "mostly_sitting"
+    PARTLY_ON_FEET = "partly_on_feet"
+    MOSTLY_ON_FEET = "mostly_on_feet"
+    PHYSICAL_WORK = "physical_work"
+
+
 class GoalType(StrEnum):
     """What the user wants to achieve."""
 
@@ -202,3 +211,4 @@ class AthleteSnapshot:
     available_days_per_week: int
     minutes_per_session: int
     primary_goal: GoalType | None
+    daily_movement: DailyMovement | None = None  # None: not answered yet

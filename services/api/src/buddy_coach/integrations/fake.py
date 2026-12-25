@@ -14,8 +14,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from buddy_coach.body.domain import WeightSource
 from buddy_coach.body.schemas import ImportedWeight
-from buddy_coach.integrations.clients import Pulled, Tokens
-from buddy_coach.integrations.domain import Provider, ProviderError
+from buddy_coach.integrations.clients import Pulled, PulledNights, Tokens
+from buddy_coach.integrations.domain import RECOVERY_WINDOW, Provider, ProviderError
+from buddy_coach.recovery.domain import Night
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
 from buddy_coach.workouts.schemas import ImportedWorkout
 
@@ -37,8 +38,12 @@ class FakeClient:
     def __init__(self, provider: Provider, redirect_url: str) -> None:
         self._provider = provider
         self._redirect_url = redirect_url
+        # Like the real ones: WHOOP and Withings need a new sign-in for recovery, Polar does not.
+        self.recovery_scopes: frozenset[str] = (
+            frozenset() if provider is Provider.POLAR else frozenset({"recovery"})
+        )
 
-    def authorize_url(self, state: str) -> str:
+    def authorize_url(self, state: str, *, recovery: bool = False) -> str:
         """The web app's callback page itself, as if the athlete had agreed."""
         parts = urlsplit(self._redirect_url)
         query = [*parse_qsl(parts.query), ("code", FAKE_CODE), ("state", state)]
@@ -67,6 +72,15 @@ class FakeClient:
         source = WorkoutSource(self._provider.value)  # whoop, polar
         workouts = [s for d in days if (s := _workout(d, source)) and s.started_at <= now]
         return Pulled(cursor=next_cursor, workouts=workouts)
+
+    async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
+        """A night for each of the last 14 days, ended at this time of day, so the athlete's
+        today always has one whatever the time zone. As the real ones: only WHOOP gives a resting
+        heart rate, Withings only sleep."""
+        nights = [
+            _night(now - timedelta(days=i), self._provider) for i in range(RECOVERY_WINDOW.days)
+        ]
+        return PulledNights(since=now - RECOVERY_WINDOW, nights=nights)
 
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
         """Nothing to end: there is no account."""
@@ -100,4 +114,15 @@ def _workout(day: date, source: WorkoutSource) -> ImportedWorkout | None:
         avg_hr=148 if run else 135,
         max_hr=172 if run else 160,
         kcal=520 if run else 610,
+    )
+
+
+def _night(ended_at: datetime, provider: Provider) -> Night:
+    wave = math.sin(ended_at.toordinal())
+    return Night(
+        ended_at=ended_at,
+        started_at=ended_at - timedelta(hours=9),
+        sleep_min=round(440 + 40 * wave),
+        hrv_ms=None if provider is Provider.WITHINGS else round(60 + 8 * wave),
+        resting_hr=round(50 - 3 * wave) if provider is Provider.WHOOP else None,
     )

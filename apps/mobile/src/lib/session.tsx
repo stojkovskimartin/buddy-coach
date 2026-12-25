@@ -25,6 +25,10 @@ import {
   type ImportedWeight,
   type ImportedWorkout,
   type ImportResult,
+  type DeviceValues,
+  type PhoneHealthStore,
+  type RecoveryImportResult,
+  type RecoveryNight,
   type IntegrationProvider,
   type MailLocale,
   type MealCopyIn,
@@ -68,6 +72,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { forgetConnection } from "../health/sync";
 import { LocalizedError, currentLocale, type Locale } from "../i18n";
 import { MESSAGES, type Messages } from "../i18n/messages";
 import { restoreSession, secureTokenStore } from "./tokenStore";
@@ -113,6 +118,9 @@ export interface CoachApi {
   saveCheckin(day: string, checkin: CheckinIn): Promise<Checkin>;
   importWorkouts(workouts: ImportedWorkout[]): Promise<ImportResult>;
   importWeights(weights: ImportedWeight[]): Promise<WeightImportResult>;
+  importNights(source: PhoneHealthStore, nights: RecoveryNight[]): Promise<RecoveryImportResult>;
+  deleteNights(source: PhoneHealthStore): Promise<void>;
+  deviceValues(day?: string): Promise<DeviceValues>;
   getMealDay(day?: string): Promise<MealDay>;
   logMeal(entry: MealEntryIn): Promise<MealEntry>;
   getMealDayBefore(day: string): Promise<MealDay>;
@@ -260,6 +268,7 @@ export function SessionProvider({
   );
   useEffect(() => {
     if (status !== "loggedIn") setHealthConsent(null); // never carry a refusal to another account
+    if (status === "loggedOut") void forgetConnection().catch(() => undefined);
   }, [status]);
   const healthConsentChanged = useCallback(
     (granted: boolean) => {

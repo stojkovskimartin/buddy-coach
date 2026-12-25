@@ -469,6 +469,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/checkins/device-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Device Values
+         * @description Sleep, HRV and resting heart rate the athlete's devices have for a day (default today, at
+         *     most 7 days back), to prefill the form. Saves nothing.
+         */
+        get: operations["device_values_api_v1_checkins_device_values_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/checkins/today": {
         parameters: {
             query?: never;
@@ -1177,6 +1198,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recovery/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Nights
+         * @description Sync nights from Apple Health or Health Connect. Safe to repeat. Stored as one set of day
+         *     values per source (the day of waking in the athlete's time zone) for 30 days; they prefill
+         *     the check-in and change no saved one.
+         */
+        post: operations["import_nights_api_v1_recovery_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recovery/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Nights
+         * @description Delete what one phone health store brought ("Sleep and recovery" switched off on the
+         *     phone). Safe to repeat; saved check-ins stay. Connected accounts are switched off under
+         *     ``/integrations``.
+         */
+        delete: operations["delete_nights_api_v1_recovery__source__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training/load": {
         parameters: {
             query?: never;
@@ -1761,9 +1826,10 @@ export interface components {
         CheckinIn: {
             /**
              * Hrv Ms
-             * @description Overnight HRV (RMSSD)
+             * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
@@ -1777,11 +1843,14 @@ export interface components {
             pain?: boolean;
             /**
              * Resting Hr
-             * @description Beats per minute
+             * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -1806,16 +1875,23 @@ export interface components {
              * Format: date
              */
             day: string;
+            hrv_method?: components["schemas"]["HrvMethod"] | null;
             /**
              * Hrv Ms
-             * @description Overnight HRV (RMSSD)
+             * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
              */
             mood: number;
+            /**
+             * New Baseline
+             * @default false
+             */
+            new_baseline?: boolean;
             /**
              * Pain
              * @description Pain (not normal muscle soreness) today
@@ -1825,11 +1901,14 @@ export interface components {
             readiness: components["schemas"]["ReadinessOut"];
             /**
              * Resting Hr
-             * @description Beats per minute
+             * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -1851,11 +1930,13 @@ export interface components {
              * Format: date
              */
             day: string;
+            hrv_method?: components["schemas"]["HrvMethod"] | null;
             /**
              * Hrv Ms
-             * @description Overnight HRV (RMSSD)
+             * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
@@ -1869,11 +1950,14 @@ export interface components {
             pain?: boolean;
             /**
              * Resting Hr
-             * @description Beats per minute
+             * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -2051,6 +2135,12 @@ export interface components {
             turns: components["schemas"]["CoachTurnOut"][];
         };
         /**
+         * DailyMovement
+         * @description An ordinary day outside training: job, commuting, errands and walks.
+         * @enum {string}
+         */
+        DailyMovement: "mostly_sitting" | "partly_on_feet" | "mostly_on_feet" | "physical_work";
+        /**
          * DailyTotalsOut
          * @description Totals of one day that has entries.
          */
@@ -2096,6 +2186,8 @@ export interface components {
             /** Photos */
             photos: components["schemas"]["PhotoRecord"][];
             profile: components["schemas"]["ProfileOut"] | null;
+            /** Recovery */
+            recovery: components["schemas"]["RecoveryDayOut"][];
             /** Weights */
             weights: components["schemas"]["WeightOut"][];
             /** Workouts */
@@ -2106,7 +2198,7 @@ export interface components {
          * @description What a provider can bring in; the athlete chooses per connection.
          * @enum {string}
          */
-        DataKind: "weights" | "workouts";
+        DataKind: "weights" | "workouts" | "recovery";
         /**
          * DayLoadOut
          * @description Training load, fitness, fatigue and form of one day.
@@ -2133,6 +2225,30 @@ export interface components {
         DeleteAccountIn: {
             /** Password */
             password: string;
+        };
+        /**
+         * DeviceReadingOut
+         * @description A value measured by a device, rounded as the form shows it.
+         */
+        DeviceReadingOut: {
+            source: components["schemas"]["RecoverySource"];
+            /** Value */
+            value: number;
+        };
+        /**
+         * DeviceValuesOut
+         * @description What the athlete's devices say about a day, to prefill the check-in; null where there is
+         *     nothing, which is normal. Nothing is saved until the athlete saves the check-in.
+         */
+        DeviceValuesOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            hrv_ms: components["schemas"]["DeviceReadingOut"] | null;
+            resting_hr: components["schemas"]["DeviceReadingOut"] | null;
+            sleep_hours: components["schemas"]["DeviceReadingOut"] | null;
         };
         /**
          * EmailCodeIn
@@ -2286,6 +2402,13 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HrvMethod
+         * @description How heart rate variability is computed. The two are different numbers for the same night
+         *     and are never compared with each other.
+         * @enum {string}
+         */
+        HrvMethod: "rmssd" | "sdnn";
         /**
          * ImportIn
          * @description A batch from one sync. Sending the same workouts again updates them, never duplicates.
@@ -2647,6 +2770,44 @@ export interface components {
             mfa_token: string;
         };
         /**
+         * MovementNote
+         * @description The daily movement outside training in the targets: the athlete's choice, or assumed.
+         * @enum {string}
+         */
+        MovementNote: "movement_assumed" | "movement_mostly_sitting" | "movement_partly_on_feet" | "movement_mostly_on_feet" | "movement_physical_work";
+        /**
+         * NightIn
+         * @description A night read from the phone's health store, or a measurement without one (no
+         *     ``sleep_min``). Implausible values are left out by the server.
+         */
+        NightIn: {
+            /**
+             * Ended At
+             * Format: date-time
+             * @description When the athlete woke up, or of the measurement
+             */
+            ended_at: string;
+            /** @description Needed with hrv_ms: sdnn (Apple Health), rmssd (Health Connect) */
+            hrv_method?: components["schemas"]["HrvMethod"] | null;
+            /** Hrv Ms */
+            hrv_ms?: number | null;
+            /**
+             * Resting Hr
+             * @description Beats per minute
+             */
+            resting_hr?: number | null;
+            /**
+             * Sleep Min
+             * @description Minutes asleep
+             */
+            sleep_min?: number | null;
+            /**
+             * Started At
+             * @description When the night began
+             */
+            started_at?: string | null;
+        };
+        /**
          * NutrientTotals
          * @description Sums of a day (or of any set of entries).
          */
@@ -2747,7 +2908,8 @@ export interface components {
         };
         /**
          * ProfileIn
-         * @description Create or replace the profile.
+         * @description Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored
+         *     when they are left out, because installed phone apps do not know them.
          */
         ProfileIn: {
             /** Available Days Per Week */
@@ -2756,6 +2918,7 @@ export interface components {
             birth_year: number;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
             experience: components["schemas"]["ExperienceLevel"];
             /** Height Cm */
             height_cm: number;
@@ -2766,6 +2929,11 @@ export interface components {
             locale?: string;
             /** Minutes Per Session */
             minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
             sex: components["schemas"]["Sex"];
             /**
              * Timezone
@@ -2786,6 +2954,7 @@ export interface components {
             birth_year: number;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
             experience: components["schemas"]["ExperienceLevel"];
             /** Height Cm */
             height_cm: number;
@@ -2796,6 +2965,11 @@ export interface components {
             locale?: string;
             /** Minutes Per Session */
             minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
             sex: components["schemas"]["Sex"];
             /**
              * Timezone
@@ -2826,7 +3000,8 @@ export interface components {
          * @description An account type: offered on this server (set up by the operator), its status, what it can
          *     bring in (``kinds``) and what the athlete imports (``imports``; all kinds when not
          *     connected). ``connected`` is true when the connection is usable (status connected or error);
-         *     ``last_error`` is the error code of the newest sync when it failed.
+         *     ``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:
+         *     chosen kinds the current sign-in does not cover, so the athlete must connect again.
          */
         ProviderOut: {
             /** Available */
@@ -2841,6 +3016,8 @@ export interface components {
             last_error: string | null;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Needs Permission */
+            needs_permission?: components["schemas"]["DataKind"][];
             provider: components["schemas"]["Provider"];
             status: components["schemas"]["ConnectionStatus"];
         };
@@ -2931,6 +3108,47 @@ export interface components {
             recovery_codes: string[];
         };
         /**
+         * RecoveryDayOut
+         * @description The stored values of one source for one day (for the data export).
+         */
+        RecoveryDayOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            hrv_method: components["schemas"]["HrvMethod"] | null;
+            /** Hrv Ms */
+            hrv_ms: number | null;
+            /** Resting Hr */
+            resting_hr: number | null;
+            /** Sleep Min */
+            sleep_min: number | null;
+            source: components["schemas"]["RecoverySource"];
+        };
+        /**
+         * RecoveryImportIn
+         * @description Nights from one phone health store. Send every part of a day together: a value sent for
+         *     a day replaces the stored one, a value left out keeps it.
+         */
+        RecoveryImportIn: {
+            /** Nights */
+            nights: components["schemas"]["NightIn"][];
+            source: components["schemas"]["RecoverySource"];
+        };
+        /**
+         * RecoveryImportResult
+         * @description Days added or changed, and records left out (implausible, in the future or too old).
+         */
+        RecoveryImportResult: {
+            /** Created */
+            created: number;
+            /** Skipped */
+            skipped: number;
+            /** Updated */
+            updated: number;
+        };
+        /**
          * RecoveryPendingOut
          * @description A recovery is open: from ``eligible_at`` a password reset with the e-mailed code alone
          *     removes two-step login, unless a login with the second factor or the owner cancels it.
@@ -2968,6 +3186,12 @@ export interface components {
              */
             requested_at: string;
         };
+        /**
+         * RecoverySource
+         * @description Devices and accounts that bring sleep and recovery values.
+         * @enum {string}
+         */
+        RecoverySource: "whoop" | "polar" | "withings" | "apple_health" | "health_connect";
         /**
          * RecoveryStatus
          * @description An open recovery after a lost phone and lost recovery codes.
@@ -3096,7 +3320,7 @@ export interface components {
         };
         /**
          * SyncOut
-         * @description Weights brought in. ``synced`` is false when the last sync was under 10 minutes ago, or
+         * @description Records brought in. ``synced`` is false when the last sync was under 10 minutes ago, or
          *     when the first sync right after connecting failed (the account is connected).
          */
         SyncOut: {
@@ -3104,6 +3328,8 @@ export interface components {
             created: number;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Missing */
+            missing?: components["schemas"]["DataKind"][];
             /** Skipped */
             skipped: number;
             /** Synced */
@@ -3159,7 +3385,7 @@ export interface components {
          */
         TargetReason: {
             /** Code */
-            code: components["schemas"]["TrainingNote"] | components["schemas"]["TargetNote"];
+            code: components["schemas"]["TrainingNote"] | components["schemas"]["MovementNote"] | components["schemas"]["TargetNote"];
             /** Kcal */
             kcal?: number | null;
             /** Minutes */
@@ -3300,6 +3526,13 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * ValueSource
+         * @description The device a check-in value was taken from: a ``RecoverySource``, or a device whose name
+         *     is not known (an older app did not say, or named one the athlete never had).
+         * @enum {string}
+         */
+        ValueSource: "whoop" | "polar" | "withings" | "apple_health" | "health_connect" | "device";
         /**
          * VerifyRequest
          * @description Confirm the e-mail address with the code sent to it and the password chosen at sign-up.
@@ -4631,6 +4864,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckinOut"][];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    device_values_api_v1_checkins_device_values_get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceValuesOut"];
                 };
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
@@ -6259,6 +6530,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_nights_api_v1_recovery_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoveryImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryImportResult"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_nights_api_v1_recovery__source__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: "apple_health" | "health_connect";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {

@@ -27,6 +27,10 @@ export type Conversation = Schemas["ConversationOut"];
 export type RedFlag = Schemas["RedFlagOut"];
 export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
+/** What the athlete's devices say about a day, to prefill the check-in. */
+export type DeviceValues = Schemas["DeviceValuesOut"];
+/** The device a check-in value was taken from; "device": one whose name is not known. */
+export type ValueSource = Schemas["ValueSource"];
 export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
 export type ImportedWorkout = Schemas["ImportedWorkout"];
@@ -42,6 +46,10 @@ export type Weight = Schemas["WeightOut"];
 export type WeightHistory = Schemas["WeightHistoryOut"];
 export type ImportedWeight = Schemas["ImportedWeight"];
 export type WeightImportResult = Schemas["WeightImportResult"];
+/** A night (or a measurement without one) from the phone's health store. */
+export type RecoveryNight = Schemas["NightIn"];
+export type PhoneHealthStore = "apple_health" | "health_connect";
+export type RecoveryImportResult = Schemas["RecoveryImportResult"];
 export type MealEntryIn = Schemas["MealEntryIn"];
 export type MealEntry = Schemas["MealEntryOut"];
 export type MealEntryEdit = Schemas["MealEntryEdit"];
@@ -252,7 +260,7 @@ export function newMessageId(): string {
  * `CURRENT_VERSIONS` in services/api/src/buddy_coach/consent/domain.py.
  */
 export const CONSENT_TEXT_VERSIONS: Record<ConsentPurpose, number> = {
-  health_data: 1,
+  health_data: 2,
   ai_coach: 2,
   food_photos_ai: 1,
 };
@@ -528,6 +536,12 @@ export class BuddyClient {
     return unwrap(result);
   }
 
+  /** Sleep, HRV and resting heart rate the athlete's devices have for a day (default today). */
+  async deviceValues(day?: string): Promise<DeviceValues> {
+    const query = day === undefined ? {} : { day };
+    return unwrap(await this.raw.GET("/api/v1/checkins/device-values", { params: { query } }));
+  }
+
   /** Create or replace today's check-in; the server picks the day in the athlete's time zone. */
   async saveTodayCheckin(checkin: CheckinIn): Promise<Checkin> {
     return unwrap(await this.raw.PUT("/api/v1/checkins/today", { body: checkin }));
@@ -619,6 +633,18 @@ export class BuddyClient {
   /** Sync smart-scale weights (max 500); implausible readings are skipped and counted. */
   async importWeights(weights: ImportedWeight[]): Promise<WeightImportResult> {
     return unwrap(await this.raw.POST("/api/v1/body/weights/import", { body: { weights } }));
+  }
+
+  /** Send nights from the phone's health store (at most 100, every part of a day together); safe
+   * to repeat. They only prefill the check-in. */
+  async importNights(source: PhoneHealthStore, nights: RecoveryNight[]): Promise<RecoveryImportResult> {
+    return unwrap(await this.raw.POST("/api/v1/recovery/import", { body: { source, nights } }));
+  }
+
+  /** Delete the nights a phone's health store brought; saved check-ins stay. */
+  async deleteNights(source: PhoneHealthStore): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/recovery/{source}", { params: { path: { source } } });
+    if (!result.response.ok) unwrap(result);
   }
 
   /** Add a food with the nutrients of the portion eaten, now or on an earlier `day`. With an `id`

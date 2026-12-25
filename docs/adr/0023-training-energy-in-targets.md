@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
+- Extended by: [ADR-0027](0027-daily-movement.md) (the lifestyle factor follows the athlete's daily movement; the examples below use 1.3, the value until it is answered)
 
 ## Context
 

@@ -401,6 +401,62 @@ button.reveal[aria-pressed="true"] {
   font-weight: 700;
 }
 
+/* Guided start */
+.start-step {
+  margin-bottom: var(--space-2);
+}
+.start-bar {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+.start-bar span {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.start-bar .done {
+  background: var(--accent);
+}
+.day-choices {
+  display: grid;
+  gap: var(--space-2);
+}
+.day-choices legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+.day-choices label {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 400;
+  cursor: pointer;
+}
+.day-choices label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.day-choices input {
+  flex: none;
+}
+.day-choices label > span,
+.day-choices label > span > span {
+  display: block;
+}
+.movement-help {
+  margin: var(--space-2) 0;
+}
+.setup-open {
+  max-width: var(--content);
+  margin: 0 auto var(--space-4);
+}
+
 /* Training: activity chips, a 10-step effort scale, the workout list */
 .choice-chips {
   display: flex;

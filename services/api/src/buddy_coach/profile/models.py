@@ -10,12 +10,13 @@ import uuid
 from datetime import date
 from enum import Enum as PyEnum
 
-from sqlalchemy import Date, Enum, Float, Index, Integer, String, Uuid, text
+from sqlalchemy import Boolean, Date, Enum, Float, Index, Integer, String, Uuid, false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from buddy_coach.core.db import Base, TimestampMixin
 from buddy_coach.profile.domain import (
     CoachStyle,
+    DailyMovement,
     ExperienceLevel,
     GoalPriority,
     GoalStatus,
@@ -44,6 +45,8 @@ class Profile(TimestampMixin, Base):
     sex: Mapped[Sex] = mapped_column(_enum(Sex, "sex"), nullable=False)
     height_cm: Mapped[float] = mapped_column(Float, nullable=False)
     weight_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    weight_source: Mapped[str | None] = mapped_column(String(32))
+    """The source of the weigh-in the weight comes from; None: typed into the profile."""
     experience: Mapped[ExperienceLevel] = mapped_column(
         _enum(ExperienceLevel, "experience_level"), nullable=False
     )
@@ -54,6 +57,10 @@ class Profile(TimestampMixin, Base):
     minutes_per_session: Mapped[int] = mapped_column(Integer, nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     locale: Mapped[str] = mapped_column(String(16), nullable=False)
+    daily_movement: Mapped[DailyMovement | None] = mapped_column(
+        _enum(DailyMovement, "daily_movement"), nullable=True
+    )
+    setup_open: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
 
 
 class Goal(TimestampMixin, Base):

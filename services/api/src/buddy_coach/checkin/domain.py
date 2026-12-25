@@ -6,12 +6,14 @@ forgotten, for up to ``MAX_LATE_DAYS`` days back; never for the future.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from enum import StrEnum
 from statistics import fmean
 
 from buddy_coach.core.errors import ValidationFailedError
+from buddy_coach.recovery.domain import HRV_METHOD, DeviceDay, HrvMethod, Reading, RecoverySource
 from buddy_coach.science.training import Readiness, ReadinessInputs, readiness
 
 MAX_LATE_DAYS = 7
@@ -26,9 +28,22 @@ MIN_RESTING_HR_VALUES = 3
 MAX_RANGE_DAYS = 92
 
 
+class ValueSource(StrEnum):
+    """The device a check-in value was taken from: a ``RecoverySource``, or a device whose name
+    is not known (an older app did not say, or named one the athlete never had)."""
+
+    WHOOP = "whoop"
+    POLAR = "polar"
+    WITHINGS = "withings"
+    APPLE_HEALTH = "apple_health"
+    HEALTH_CONNECT = "health_connect"
+    DEVICE = "device"
+
+
 @dataclass(frozen=True, slots=True)
 class CheckinValues:
-    """What the athlete reported for one day. Self-reports use 1 (bad) to 5 (great)."""
+    """What the athlete reported for one day. Self-reports use 1 (bad) to 5 (great). A source
+    says which device a value was taken from; None means typed in."""
 
     sleep_quality: int
     soreness: int  # 1 = very sore, 5 = not sore at all
@@ -37,6 +52,99 @@ class CheckinValues:
     hrv_ms: float | None = None
     resting_hr: float | None = None
     pain: bool = False
+    sleep_hours_source: ValueSource | None = None
+    hrv_source: ValueSource | None = None
+    hrv_method: HrvMethod | None = None
+    resting_hr_source: ValueSource | None = None
+
+
+def with_sources(
+    values: CheckinValues,
+    sent: Collection[str],
+    stored: CheckinValues | None,
+    device: DeviceDay,
+    known: Collection[str],
+) -> CheckinValues:
+    """The check-in to save, with where each measured value comes from.
+
+    ``values`` carries the sources the client showed; it is believed when it names a source the
+    athlete has had (``known``), else the value counts as from some device. A value without a
+    named source is still a device's when it equals the device's or the stored one, or when the
+    client says nothing about sources although the athlete has devices: device values are kept
+    from the coach's model, so in doubt a value is never called typed in.
+
+    HRV or resting heart rate that were not ``sent`` keep what is stored: a client without these
+    fields (the phone app) must not erase them. Sleep hours not sent are cleared, as both apps do.
+    """
+    old = stored or CheckinValues(1, 1, 1)
+    if "hrv_ms" not in sent:
+        values = replace(values, hrv_ms=old.hrv_ms, hrv_source=None)
+    if "resting_hr" not in sent:
+        values = replace(values, resting_hr=old.resting_hr, resting_hr_source=None)
+
+    def source(
+        name: str,
+        value: float | None,
+        shown: ValueSource | None,
+        reading: Reading | None,
+        old_value: float | None,
+        old_source: ValueSource | None,
+        possible: Collection[str] = known,
+    ) -> ValueSource | None:
+        if value is None:
+            return None
+        if shown is not None:
+            return shown if shown in possible else ValueSource.DEVICE
+        if reading is not None and value == reading.value:
+            return ValueSource(reading.source.value)
+        if value == old_value:
+            return old_source
+        return ValueSource.DEVICE if name not in sent and known else None
+
+    hrv_source = source(
+        "hrv_source",
+        values.hrv_ms,
+        values.hrv_source,
+        device.hrv_ms,
+        old.hrv_ms,
+        old.hrv_source,
+        {s for s in known if s in HRV_METHOD},
+    )
+    return replace(
+        values,
+        sleep_hours_source=source(
+            "sleep_hours_source",
+            values.sleep_hours,
+            values.sleep_hours_source,
+            device.sleep_hours,
+            old.sleep_hours,
+            old.sleep_hours_source,
+        ),
+        hrv_source=hrv_source,
+        hrv_method=_method(replace(values, hrv_source=hrv_source), old, device),
+        resting_hr_source=source(
+            "resting_hr_source",
+            values.resting_hr,
+            values.resting_hr_source,
+            device.resting_hr,
+            old.resting_hr,
+            old.resting_hr_source,
+        ),
+    )
+
+
+def _method(values: CheckinValues, old: CheckinValues, device: DeviceDay) -> HrvMethod | None:
+    """How the HRV value was computed. An unchanged one keeps its method. A typed value corrects
+    what the athlete sees, so it is on the offered value's scale; else RMSSD, which the API has
+    always asked for."""
+    if values.hrv_ms is None:
+        return None
+    if (values.hrv_ms, values.hrv_source) == (old.hrv_ms, old.hrv_source) and old.hrv_method:
+        return old.hrv_method
+    for source in (values.hrv_source, device.hrv_ms.source if device.hrv_ms else None):
+        if source in HRV_METHOD:
+            return HRV_METHOD[RecoverySource(source)]
+    return old.hrv_method or HrvMethod.RMSSD
 
 
 def validate_day(day: date, today: date) -> None:
@@ -71,8 +179,10 @@ def readiness_for(
     """Readiness of ``day`` from its ``values`` and earlier check-ins (any order).
 
     Only the ``BASELINE_DAYS`` days before ``day`` form the device baselines; HRV and resting
-    heart rate only count when such a baseline exists. Readiness is computed when read, so a
-    check-in entered late can change the readiness shown for the days after it.
+    heart rate only count when such a baseline exists. A value is compared only with values from
+    the same source, and HRV only with the same method (RMSSD, SDNN): other devices measure
+    differently. Readiness is computed when read, so a check-in entered late can change the
+    readiness shown for the days after it.
     """
     window = sorted(
         ((d, v) for d, v in previous if 0 < (day - d).days <= BASELINE_DAYS),
@@ -80,8 +190,15 @@ def readiness_for(
         reverse=True,
     )
     earlier = [v for _, v in window]
-    hrv_baseline = _baseline([c.hrv_ms for c in earlier], MIN_HRV_VALUES)
-    rhr_baseline = _baseline([c.resting_hr for c in earlier], MIN_RESTING_HR_VALUES)
+    hrv_series = (values.hrv_source, values.hrv_method)
+    hrv_baseline = _baseline(
+        [c.hrv_ms for c in earlier if (c.hrv_source, c.hrv_method) == hrv_series],
+        MIN_HRV_VALUES,
+    )
+    rhr_baseline = _baseline(
+        [c.resting_hr for c in earlier if c.resting_hr_source == values.resting_hr_source],
+        MIN_RESTING_HR_VALUES,
+    )
     return readiness(
         ReadinessInputs(
             sleep_quality=values.sleep_quality,
@@ -93,4 +210,24 @@ def readiness_for(
             resting_hr_baseline=fmean(rhr_baseline) if rhr_baseline else None,
             pain_reported=values.pain,
         )
+    )
+
+
+def starts_new_baseline(
+    day: date, values: CheckinValues, previous: Sequence[tuple[date, CheckinValues]]
+) -> bool:
+    """Whether HRV or resting heart rate now comes from another device than in the check-ins of
+    the baseline window, so it counts again only after a few check-ins. True on the first
+    check-in with the new device only: the next one has this one before it."""
+    earlier = [v for d, v in previous if 0 < (day - d).days <= BASELINE_DAYS]
+    hrv = [(v.hrv_source, v.hrv_method) for v in earlier if v.hrv_ms is not None]
+    resting = [v.resting_hr_source for v in earlier if v.resting_hr is not None]
+    return (
+        values.hrv_source is not None
+        and bool(hrv)
+        and (values.hrv_source, values.hrv_method) not in hrv
+    ) or (
+        values.resting_hr_source is not None
+        and bool(resting)
+        and values.resting_hr_source not in resting
     )

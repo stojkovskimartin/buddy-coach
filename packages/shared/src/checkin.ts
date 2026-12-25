@@ -33,6 +33,11 @@ export const READINESS_TEXT: Record<ReadinessLevel, string> = {
   red: "Consider rest or light recovery today.",
 };
 
+/** Shown once, on the first check-in with heart values from another device. */
+export const NEW_BASELINE_NOTE =
+  "Your heart values come from another device now. They count towards readiness again after a few " +
+  "check-ins: 3 for resting heart rate, 7 for heart rate variability.";
+
 export const READINESS_NOTE = "A training guide based on your answers, not medical advice.";
 
 export const PAIN_NOTE =
@@ -65,11 +70,25 @@ export const SLEEP_HOURS_ERROR = `Enter 0 to ${MAX_SLEEP_HOURS} hours.`;
  * field, a number for a valid value, and "invalid" otherwise.
  */
 export function parseSleepHours(input: string): number | null | "invalid" {
+  return parseOptional(input, 0, MAX_SLEEP_HOURS);
+}
+
+/** Like `parseSleepHours`, for heart rate variability in ms (the server's limits). */
+export function parseHrv(input: string): number | null | "invalid" {
+  return parseOptional(input, 1, 300);
+}
+
+/** Like `parseSleepHours`, for the resting heart rate (the server's limits). */
+export function parseRestingHr(input: string): number | null | "invalid" {
+  return parseOptional(input, 25, 150);
+}
+
+function parseOptional(input: string, min: number, max: number): number | null | "invalid" {
   const text = input.trim();
   if (!text) return null;
   if (!/^\d+([.,]\d+)?$/.test(text)) return "invalid";
-  const hours = Number(text.replace(",", "."));
-  return hours <= MAX_SLEEP_HOURS ? hours : "invalid";
+  const value = Number(text.replace(",", "."));
+  return value >= min && value <= max ? value : "invalid";
 }
 
 /**

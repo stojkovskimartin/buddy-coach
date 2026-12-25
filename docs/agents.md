@@ -67,19 +67,19 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 
 | Tool | Engine | Returns |
 | --- | --- | --- |
-| `get_profile_summary` | profile service | body data, experience, primary goal |
+| `get_profile_summary` | profile service | body data, experience, primary goal; no weight while it comes from a Withings weigh-in (ADR-0026) |
 | `list_goals` | profile service | active goals with days to target |
-| `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and the reasons as codes with numbers, the same as the app's |
+| `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and the reasons as codes with numbers, the same as the app's without the athlete's answer about daily movement (ADR-0027) |
 | `get_food_today` | meals service | today's calories and macros, per meal (no food names: they can be user-written text) |
 | `get_food_last_days` | meals service | calories and macros per day over the last 7 days |
-| `get_weight_trend` | body service | latest weight and the 7-day trend over 4 weeks |
+| `get_weight_trend` | body service | latest weight and the 7-day trend over 4 weeks; weigh-ins from a connected Withings account are left out, with a note that says so (ADR-0026) |
 | `session_fuelling` | `science/nutrition.py` | carbs per hour during a session |
 | `recovery_nutrition` | `science/recovery.py` | recovery meal, fluids, protein per meal |
 | `supplement_guidance` | `science/supplements.py` | catalogue entries, professional referrals, doping note |
 | `micronutrient_reference` | `science/micronutrients.py` | daily references, upper limits, food sources |
 | `calculate_session_load` | `science/training.py` | session-RPE load |
 | `check_weekly_ramp` | `science/training.py` | safe or too steep, max allowed load |
-| `get_today_readiness` | check-in service | today's check-in and readiness (score 0–100, traffic light, limiting factors); an error when there is no check-in |
+| `get_today_readiness` | check-in service | today's check-in and readiness (score 0–100, traffic light, limiting factors); sleep hours, HRV and resting heart rate taken from a device are left out (ADR-0026); an error when there is no check-in |
 | `get_training_load` | workouts service | fitness, fatigue, form, acute:chronic ratio and this week's ramp (no day-by-day history) |
 
 ## LLM providers

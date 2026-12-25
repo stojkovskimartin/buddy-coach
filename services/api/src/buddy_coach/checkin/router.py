@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Response, status
 
 from buddy_coach.checkin.deps import CheckinServiceDep
-from buddy_coach.checkin.schemas import CheckinIn, CheckinOut
+from buddy_coach.checkin.schemas import CheckinIn, CheckinOut, DeviceValuesOut
 from buddy_coach.identity.deps import CurrentUserDep
 
 router = APIRouter(prefix="/checkins", tags=["checkins"])
@@ -52,6 +52,15 @@ async def list_checkins(
     end = end or await service.local_today(current.id)
     start = start or end - timedelta(days=13)
     return await service.history(current.id, start, end)
+
+
+@router.get("/device-values", response_model=DeviceValuesOut)
+async def device_values(
+    current: CurrentUserDep, service: CheckinServiceDep, day: date | None = None
+) -> DeviceValuesOut:
+    """Sleep, HRV and resting heart rate the athlete's devices have for a day (default today, at
+    most 7 days back), to prefill the form. Saves nothing."""
+    return await service.device_values(current.id, day)
 
 
 @router.get("/{day}", response_model=CheckinOut, responses=_NOT_FOUND)

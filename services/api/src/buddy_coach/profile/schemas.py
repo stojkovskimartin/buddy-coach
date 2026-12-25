@@ -12,6 +12,7 @@ from buddy_coach.profile.domain import (
     MAX_WEIGHT_KG,
     MIN_WEIGHT_KG,
     CoachStyle,
+    DailyMovement,
     ExperienceLevel,
     GoalPriority,
     GoalStatus,
@@ -24,7 +25,8 @@ _TIMEZONES = frozenset(available_timezones())
 
 
 class ProfileIn(BaseModel):
-    """Create or replace the profile."""
+    """Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored
+    when they are left out, because installed phone apps do not know them."""
 
     birth_year: int = Field(ge=1920, le=2100)
     sex: Sex
@@ -36,6 +38,10 @@ class ProfileIn(BaseModel):
     minutes_per_session: int = Field(ge=10, le=600)
     timezone: str = "Europe/Zurich"
     locale: str = Field(default="en", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
+    daily_movement: DailyMovement | None = None
+    """Movement outside training; null: not answered (the targets then assume little)."""
+    setup_open: bool = False
+    """True while the web's guided start is not finished."""
 
     @field_validator("timezone")
     @classmethod

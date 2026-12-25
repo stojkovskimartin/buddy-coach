@@ -17,6 +17,7 @@ pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 11, 18, 23, 30, tzinfo=UTC)
 URL = "/api/v1/nutrition/targets/today"
+ASSUMED = {"code": "movement_assumed", "kcal": None, "minutes": None}
 
 
 @pytest.fixture(autouse=True)
@@ -111,7 +112,10 @@ async def test_targets_say_training_is_estimated(client: httpx.AsyncClient) -> N
     await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
     targets = (await client.get(URL, headers=headers)).json()
     assert targets["training_kcal_estimated"] is True
-    assert targets["reasons"] == [{"code": "training_planned", "kcal": 222, "minutes": 43}]
+    assert targets["reasons"] == [
+        {"code": "training_planned", "kcal": 222, "minutes": 43},
+        ASSUMED,
+    ]
 
 
 async def test_targets_need_authentication(client: httpx.AsyncClient) -> None:
@@ -144,7 +148,10 @@ async def test_a_logged_workout_replaces_the_estimate_until_it_is_edited_or_dele
     run = (await client.post("/api/v1/workouts", json=RUN, headers=headers)).json()
     logged = await _targets(client, headers)
     assert logged["training_kcal_estimated"] is False
-    assert logged["reasons"] == [{"code": "training_logged", "kcal": 516, "minutes": 60}]
+    assert logged["reasons"] == [
+        {"code": "training_logged", "kcal": 516, "minutes": 60},
+        ASSUMED,
+    ]
     assert logged["kcal"] - planned["kcal"] == pytest.approx(516 - 222, abs=1)
     assert logged["carbs_g"] > planned["carbs_g"]
 
@@ -153,7 +160,8 @@ async def test_a_logged_workout_replaces_the_estimate_until_it_is_edited_or_dele
     )
     assert edited.status_code == 200
     assert (await _targets(client, headers))["reasons"] == [
-        {"code": "training_logged", "kcal": 775, "minutes": 90}
+        {"code": "training_logged", "kcal": 775, "minutes": 90},
+        ASSUMED,
     ]
 
     assert (
@@ -177,7 +185,8 @@ async def test_two_workouts_typed_in_a_minute_apart_both_count(
             await client.post("/api/v1/workouts", json=workout, headers=headers)
         ).status_code == 201
     assert (await _targets(client, headers))["reasons"] == [
-        {"code": "training_logged", "kcal": kcal, "minutes": 90}
+        {"code": "training_logged", "kcal": kcal, "minutes": 90},
+        ASSUMED,
     ]
 
 
@@ -213,4 +222,24 @@ async def test_an_imported_workout_counts_the_devices_calories_once(
     assert (await _targets(client, headers))["reasons"] == [
         {"code": "training_logged", "kcal": 450, "minutes": 60},
         {"code": "same_workout", "kcal": None, "minutes": None},
+        ASSUMED,
     ]
+
+
+async def test_daily_movement_from_the_profile_changes_the_target(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    before = await _targets(client, headers)
+    await client.put(
+        "/api/v1/profile",
+        json={**VALID_PROFILE, "daily_movement": "mostly_on_feet"},
+        headers=headers,
+    )
+    after = await _targets(client, headers)
+    assert after["kcal"] - before["kcal"] == pytest.approx(0.5 * 1792.5, abs=1)
+    assert after["reasons"][1] == {
+        "code": "movement_mostly_on_feet",
+        "kcal": None,
+        "minutes": None,
+    }

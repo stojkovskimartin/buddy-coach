@@ -6,25 +6,19 @@ import type {
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { SOURCE_NAME, formatDateTime, type Locale, type UnavailableSource } from "@buddy/shared";
+import { SOURCE_NAME, formatDateTime, syncedData, type Locale, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { keepFocus } from "../lib/focus";
-import { useSession } from "../lib/session";
+import { useSession, type CoachApi } from "../lib/session";
 import { QrCode } from "./QrCode";
 
 /** The provider being connected, kept for the callback page (the provider does not send it). */
 const PENDING_PROVIDER = "buddy.connecting";
 
-/** What a sync counts in its message: weights or workouts (each provider brings one kind). */
-const DATA: Record<IntegrationProvider, "weight" | "workout"> = {
-  withings: "weight",
-  whoop: "workout",
-  polar: "workout",
-};
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 /** Opens the phone app (its URL scheme, apps/mobile/app.json); Today holds the health-app card. */
 const PHONE_APP_URL = "buddycoach://";
@@ -35,6 +29,26 @@ const accountId = (provider: IntegrationProvider) => `account-${provider}`;
 
 function when(iso: string, locale: Locale): string {
   return formatDateTime(new Date(iso), locale);
+}
+
+/** Leaves for the provider's sign-in; it sends the browser back to `/connections/callback`. */
+export async function signIn(api: CoachApi, provider: IntegrationProvider): Promise<void> {
+  sessionStorage.setItem(PENDING_PROVIDER, provider);
+  window.location.assign(await api.connectIntegration(provider));
+}
+
+/** The QR code and the link that open the phone app. */
+export function PhoneApp() {
+  const { t } = useI18n();
+  return (
+    <div className="phone-app">
+      <QrCode value={PHONE_APP_URL} label={t.connections.qrLabel} />
+      <div>
+        <p className="small">{t.connections.qrText}</p>
+        <a href={PHONE_APP_URL}>{t.connections.openApp}</a>
+      </div>
+    </div>
+  );
 }
 
 /** Where the data comes from: the phone's health app (watches and smart scales), watch files,
@@ -87,19 +101,25 @@ export function ConnectionsPage() {
     sessionStorage.removeItem(PENDING_PROVIDER);
     const code = query.get("code");
     const state = query.get("state");
-    if (!provider || !(provider in DATA) || !code || !state) {
+    if (!provider || !(provider in SOURCE_NAME) || !code || !state) {
       setError(({ t }) => t.connections.callbackFailed);
       return;
     }
     const name = SOURCE_NAME[provider];
     setConnecting(provider);
-    api
-      .finishIntegration(provider, code, state)
+    // The choices say what the first sync counted; they are kept from an earlier connection.
+    const finish = async () => {
+      const result = await api.finishIntegration(provider, code, state);
+      const listed = await api.integrations().catch((): ProviderStatus[] => []);
+      const chosen = listed.find((a) => a.provider === provider)?.imports;
+      return { ...result, data: chosen ? syncedData(chosen) : "entry" as const };
+    };
+    finish()
       .then(
         (r) =>
           setConnected(({ t, s }) =>
             r.synced
-              ? t.connections.callbackDone(name, s.syncText(r, DATA[provider]))
+              ? t.connections.callbackDone(name, s.syncText(r, r.data))
               : t.connections.callbackSyncFailed(name),
           ),
         (e: unknown) => setError(failure(e)),
@@ -140,13 +160,13 @@ export function ConnectionsPage() {
     setMessage(null);
     try {
       if (action === "connect") {
-        sessionStorage.setItem(PENDING_PROVIDER, provider);
-        window.location.assign(await api.connectIntegration(provider));
+        await signIn(api, provider);
         return;
       }
       if (action === "sync") {
         const synced = await api.syncIntegration(provider);
-        setMessage(({ s }) => `${s.syncText(synced, DATA[provider])}.`);
+        const data = syncedData(accounts.find((a) => a.provider === provider)?.imports ?? []);
+        setMessage(({ s }) => `${s.syncText(synced, data)}.`);
       } else await api.disconnectIntegration(provider);
       await load();
       if (action === "disconnect") keepFocus(document.getElementById(accountId(provider))); // its button is gone
@@ -167,7 +187,14 @@ export function ConnectionsPage() {
     try {
       const updated = await api.setIntegrationImports(provider, kinds);
       setAccounts((all) => all.map((a) => (a.provider === provider ? updated : a)));
-      setMessage(({ t }) => (updated.imports.length ? t.connections.importsSaved : t.connections.paused));
+      const signIn = !!updated.needs_permission?.length && !accounts.find((a) => a.provider === provider)?.needs_permission?.length;
+      setMessage(({ t }) =>
+        signIn
+          ? t.connections.importsSavedSignIn(SOURCE_NAME[provider])
+          : updated.imports.length
+            ? t.connections.importsSaved
+            : t.connections.paused,
+      );
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -206,13 +233,7 @@ export function ConnectionsPage() {
       <section className="card" aria-labelledby="c-phone">
         <h2 id="c-phone">{t.connections.phoneTitle}</h2>
         <p>{t.connections.phoneText}</p>
-        <div className="phone-app">
-          <QrCode value={PHONE_APP_URL} label={t.connections.qrLabel} />
-          <div>
-            <p className="small">{t.connections.qrText}</p>
-            <a href={PHONE_APP_URL}>{t.connections.openApp}</a>
-          </div>
-        </div>
+        <PhoneApp />
         {workouts && <ul className="entries">{(["apple_health", "health_connect"] as const).map(phone)}</ul>}
       </section>
 
@@ -297,6 +318,7 @@ function Account({
   const { t, s, locale } = useI18n();
   const name = SOURCE_NAME[a.provider];
   const linked = a.status !== "not_connected";
+  const needsPermission = a.connected && (a.needs_permission ?? []).length > 0;
   const status = a.available || linked ? s.connectionStatusLabel[a.status] : t.connections.notSetUp;
   return (
     <li className="account">
@@ -325,15 +347,21 @@ function Account({
               {s.dataKindLabel[kind]}
             </label>
           ))}
+          {a.kinds.includes("recovery") && (
+            <p className="muted small">
+              {t.connections.recoveryWhat[a.provider]} {t.connections.recoveryNote}
+            </p>
+          )}
         </fieldset>
       )}
+      {needsPermission && <p className="small notice">{t.connections.permissionText(name)}</p>}
       <div className="actions">
         {a.available && !linked && (
           <button type="button" disabled={busy} onClick={() => onAct("connect")}>
             {t.connections.connect(name)}
           </button>
         )}
-        {a.available && a.status === "needs_reauth" && (
+        {a.available && (a.status === "needs_reauth" || needsPermission) && (
           <button type="button" disabled={busy} onClick={() => onAct("connect")}>
             {t.connections.reconnect(name)}
           </button>

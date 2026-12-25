@@ -7,6 +7,7 @@ import {
   CHECKIN_QUESTIONS,
   PAIN_LABEL,
   PAIN_NOTE,
+  NEW_BASELINE_NOTE,
   READINESS_NOTE,
   READINESS_TEXT,
   SLEEP_HOURS_ERROR,
@@ -25,6 +26,8 @@ import {
   type ConnectionStatus,
   type DataKind,
   type SyncRunSummary,
+  type SyncCounts,
+  type SyncedData,
   type UnavailableSource,
 } from "./connections";
 import { ALL_NUMBERS } from "./conversation";
@@ -42,10 +45,12 @@ import {
   type Activity,
 } from "./progress";
 import {
+  DAILY_MOVEMENT_TEXT,
   ENERGY_GOAL_TEXT,
   NO_TARGETS_TEXT,
   TARGET_REASON_TEXT,
   targetReasons,
+  type DailyMovement,
   type EnergyGoal,
   type TargetReason,
   type TargetReasonTexts,
@@ -101,6 +106,7 @@ export interface SharedText {
   scaleOptionLabel: (value: number, question: { low: string; high: string }) => string;
   readinessText: Record<ReadinessLevel, string>;
   readinessNote: string;
+  newBaseline: string;
   painNote: string;
   painLabel: string;
   limitingText: (factors: readonly string[]) => string | null;
@@ -112,10 +118,11 @@ export interface SharedText {
   brokenText: string;
   noTargets: string;
   targetReasons: (reasons: readonly TargetReason[]) => string[];
+  dailyMovement: typeof DAILY_MOVEMENT_TEXT;
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
-    result: { synced: boolean; created: number; updated: number },
-    what: "weight" | "workout",
+    result: SyncCounts,
+    what: SyncedData,
   ) => string;
   dataKindLabel: Record<DataKind, string>;
   connectionStatusLabel: Record<ConnectionStatus, string>;
@@ -146,6 +153,7 @@ const en: SharedText = {
   scaleOptionLabel,
   readinessText: READINESS_TEXT,
   readinessNote: READINESS_NOTE,
+  newBaseline: NEW_BASELINE_NOTE,
   painNote: PAIN_NOTE,
   painLabel: PAIN_LABEL,
   limitingText,
@@ -156,6 +164,7 @@ const en: SharedText = {
   brokenText: "Something went wrong here. What you have saved is not affected.",
   noTargets: NO_TARGETS_TEXT,
   targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
+  dailyMovement: DAILY_MOVEMENT_TEXT,
   importText,
   syncText,
   dataKindLabel: DATA_KIND_LABEL,
@@ -191,6 +200,22 @@ const MK_FACTORS: Record<string, string> = {
 const mkNumber = (value: number, digits?: number) => formatNumber(value, "mk", digits);
 const mkShortDate = (day: string) => formatDate(day, "mk", "short");
 
+const MK_DAILY_MOVEMENT: typeof DAILY_MOVEMENT_TEXT = {
+  mostly_sitting: { label: "Главно седење", example: "На пример канцеларија или возење" },
+  partly_on_feet: {
+    label: "Дел од денот на нозе",
+    example: "Седење со повремено одење и стоење, на пример како студент или во лабораторија",
+  },
+  mostly_on_feet: {
+    label: "Поголемиот дел од денот на нозе",
+    example: "На пример продавница, ресторан или работилница",
+  },
+  physical_work: { label: "Физичка работа", example: "На пример градилиште, земјоделство или шумарство" },
+};
+
+const mkMovementReason = (choice: DailyMovement) =>
+  `Го вклучува твојот обичен ден без тренинзите: ${MK_DAILY_MOVEMENT[choice].label.toLowerCase()}.`;
+
 const MK_TARGET_REASON: TargetReasonTexts = {
   training_planned: (kcal, minutes) =>
     `Денес сè уште нема внесен тренинг: целта вклучува околу ${kcal} ккал за тренинг, проценети според времето ` +
@@ -205,6 +230,13 @@ const MK_TARGET_REASON: TargetReasonTexts = {
     `Денес се внесени ${minutes} мин тренинг. Тоа е помалку енергија од планираната проценка, па целта ја ` +
     `задржува проценката од околу ${kcal} ккал за тренинг.`,
   walking_included: () => "Пешачењето е дел од секојдневното движење, кое целта веќе го вклучува.",
+  movement_assumed: () =>
+    "Сè уште нема одговор колку се движиш во обичен ден. Дотогаш твоите цели користат претпазлива, ниска " +
+    "вредност; секој одговор дава повисока цел.",
+  movement_mostly_sitting: () => mkMovementReason("mostly_sitting"),
+  movement_partly_on_feet: () => mkMovementReason("partly_on_feet"),
+  movement_mostly_on_feet: () => mkMovementReason("mostly_on_feet"),
+  movement_physical_work: () => mkMovementReason("physical_work"),
   same_workout: () => "Два записа изгледаат како ист тренинг, па тој се смета само еднаш.",
   workout_kcal_capped: () => "Калориите пријавени за еден тренинг се нереално високи, па затоа се ограничени.",
   maintenance_capped: () => "Потрошените калории за денес се ограничени на највисоката реална вредност за еден ден.",
@@ -229,6 +261,9 @@ const mk: SharedText = {
     red: "Размисли за одмор или лесно закрепнување денес.",
   },
   readinessNote: "Насока за тренингот според твоите одговори, не медицински совет.",
+  newBaseline:
+    "Вредностите на пулсот сега доаѓаат од друг уред. Повторно ќе влијаат на подготвеноста по неколку " +
+    "проверки: 3 за пулсот во мирување, 7 за варијабилноста на срцевиот ритам.",
   painNote:
     "Кажа дека имаш болка. Ако не поминува, оди на лекар или физиотерапевт. Ако болката е силна " +
     "или ненадејна, или имаш болка во градите, веднаш побарај медицинска помош.",
@@ -242,6 +277,7 @@ const mk: SharedText = {
   brokenText: "Нешто тргна наопаку тука. Она што го имаш зачувано не е засегнато.",
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
   targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
+  dailyMovement: MK_DAILY_MOVEMENT,
   importText: (result) => {
     const added =
       mkPlural(result.created) === "one"
@@ -259,15 +295,20 @@ const mk: SharedText = {
   },
   syncText: (result, what) => {
     if (!result.synced) return "Синхронизирано пред помалку од 10 минути, обиди се подоцна";
-    if (!result.created && !result.updated) return what === "weight" ? "Нема нови мерења" : "Нема нови тренинзи";
+    const withMissing = (text: string) =>
+      result.missing?.length ? `${text}. Сонот и закрепнувањето не стигнаа; обиди се подоцна` : text;
+    if (!result.created && !result.updated)
+      return withMissing({ weight: "Нема нови мерења", workout: "Нема нови тренинзи", entry: "Нема нови записи" }[what]);
     const one = mkPlural(result.created) === "one";
-    const added =
-      what === "weight"
-        ? `${result.created} ${one ? "ново мерење" : "нови мерења"}`
-        : `${result.created} ${one ? "нов тренинг" : "нови тренинзи"}`;
-    return result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added;
+    const words = {
+      weight: ["ново мерење", "нови мерења"],
+      workout: ["нов тренинг", "нови тренинзи"],
+      entry: ["нов запис", "нови записи"],
+    }[what];
+    const added = `${result.created} ${one ? words[0] : words[1]}`;
+    return withMissing(result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added);
   },
-  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи" },
+  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи", recovery: "Сон и закрепнување" },
   connectionStatusLabel: {
     not_connected: "Не е поврзано",
     connected: "Поврзано",
@@ -293,6 +334,7 @@ const mk: SharedText = {
     if (run.outcome === "failed") {
       const reasons: Record<string, string> = {
         provider_error: "сервисот не одговори како што се очекува",
+        recovery_failed: "сонот и закрепнувањето не стигнаа, другото стигна",
         reconnect_required: "сервисот ја одби врската",
         consent_required: "недостасува согласноста за здравствени податоци",
       };

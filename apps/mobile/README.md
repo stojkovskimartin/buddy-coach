@@ -63,6 +63,9 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   when it returns to the foreground and on "Sync now". Garmin, Fitbit, Samsung, Xiaomi, WHOOP
   and other apps that write there are
   included. Read only; nothing is written back and no workout is stored on the phone.
+  "Sleep and recovery" is a switch of its own, off at first: time asleep, heart rate variability
+  and resting heart rate of the last 8 days then fill in the morning check-in, with their source,
+  and nothing is saved until you do. Switching it off deletes what the phone sent.
 - **Languages** – English and Macedonian: EN / МК on Today, in Settings and on the login screen (remembered on
   the phone, and saved in the profile when logged in so the coach follows), otherwise the phone's language, else English; chart and sync dates, decimal commas
   and plurals per language.
@@ -116,7 +119,8 @@ Health Connect after its session was already synced are not picked up.
 - Release builds refuse a non-https `EXPO_PUBLIC_API_BASE_URL` or `EXPO_PUBLIC_WEB_URL` on start,
   so tokens never travel in clear text. Plain http is only accepted in development.
 - No health data is stored on the device: only the sync position (an opaque cursor), whether
-  sync is connected and the last sync time.
+  sync is connected, whether sleep and recovery were chosen (both forgotten at logout) and the last
+  sync time.
 - `EXPO_PUBLIC_*` values are bundled into the app: never put secrets there.
 
 ## Tests

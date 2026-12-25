@@ -22,6 +22,7 @@ from buddy_coach.integrations.service import IntegrationsService
 from buddy_coach.integrations.whoop import WhoopClient
 from buddy_coach.integrations.withings import WithingsClient
 from buddy_coach.profile.service import ProfileService
+from buddy_coach.recovery.service import RecoveryService
 from buddy_coach.workouts.service import WorkoutService
 
 
@@ -75,7 +76,10 @@ def get_integrations_service(
     profiles = ProfileService(session, events)
     body = BodyService(session, events, profiles, now=clock)
     workouts = WorkoutService(session, events, profiles, now=clock)
-    return IntegrationsService(session, settings, clients, body, workouts, consents, now=clock)
+    recovery = RecoveryService(session, profiles, now=clock)
+    return IntegrationsService(
+        session, settings, clients, body, workouts, recovery, consents, now=clock
+    )
 
 
 IntegrationsServiceDep = Annotated[IntegrationsService, Depends(get_integrations_service)]

@@ -13,7 +13,7 @@ const isField = (target: unknown): target is Field =>
 function messageFor(field: Field, texts: Messages["fields"], locale: Locale): string {
   const { validity } = field;
   if (validity.valueMissing) {
-    if (field instanceof HTMLSelectElement) return texts.unchosen;
+    if (field instanceof HTMLSelectElement || field.type === "radio") return texts.unchosen;
     return field.type === "checkbox" ? texts.unchecked : texts.missing;
   }
   if (!(field instanceof HTMLInputElement)) return texts.other;
