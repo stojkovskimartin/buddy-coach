@@ -3227,7 +3227,9 @@ describe("web app", () => {
       await userEvent.click(await add());
       await waitFor(() => expect(logMeal).toHaveBeenCalledTimes(2));
       await screen.findByRole("alert");
-      await userEvent.selectOptions(screen.getByLabelText("Meal"), "snack");
+      const meal = screen.getByLabelText("Meal") as HTMLSelectElement;
+      // Default meal depends on the hour (snack from 15:00-17:59 and 22:00-23:59), so pick another.
+      await userEvent.selectOptions(meal, meal.value === "snack" ? "breakfast" : "snack");
       await userEvent.click(await add());
       await screen.findByText("1 food added.");
       await userEvent.click(await add());
