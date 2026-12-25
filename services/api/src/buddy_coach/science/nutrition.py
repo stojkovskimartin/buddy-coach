@@ -63,8 +63,7 @@ NON_EXERCISE_FACTOR = {
     Lifestyle.PHYSICAL_WORK: 2.0,
 }
 """Multiples of resting energy. The four choices are the lower ends of the DGE's PAL ranges for
-these kinds of day, which leave sport out; 1.3 for an unknown day is our own assumption
-(ADR-0027)."""
+these kinds of day; 1.3 for an unknown day is our own assumption (ADR-0027)."""
 
 
 class EnergyGoal(StrEnum):

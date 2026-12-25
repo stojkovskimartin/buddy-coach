@@ -11,6 +11,7 @@ from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.domain import MealSlot
 from buddy_coach.meals.schemas import DailyTotalsOut, NutrientTotals
+from buddy_coach.nutrition.domain import MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.profile.domain import GoalPriority, GoalStatus, age_on
 from buddy_coach.science.micronutrients import (
@@ -124,9 +125,16 @@ async def list_goals(ctx: ToolContext, _: NoArguments) -> GoalList:
     return GoalList(goals=await _active_goals(ctx))
 
 
+MOVEMENT_ANSWERS = frozenset(MovementNote) - {MovementNote.ASSUMED}
+"""The athlete's answer about their ordinary day: never sent to the AI provider (ADR-0027)."""
+
+
 async def get_today_targets(ctx: ToolContext, _: NoArguments) -> TargetsOut:
-    """Today's targets exactly as the app shows them (nutrition module)."""
-    return await ctx.targets.targets_today(ctx.user_id)
+    """Today's targets with the numbers the app shows (nutrition module), without the reason that
+    holds the athlete's daily movement."""
+    targets = await ctx.targets.targets_today(ctx.user_id)
+    kept = [reason for reason in targets.reasons if reason.code not in MOVEMENT_ANSWERS]
+    return targets.model_copy(update={"reasons": kept})
 
 
 class SessionInput(BaseModel):
@@ -511,12 +519,12 @@ def build_default_registry() -> ToolRegistry:
             "a week in the six days before today, so nothing is added until a workout is logged), "
             "training_logged (kcal included for the minutes logged today), training_below_plan "
             "(minutes logged today, less energy than the planned estimate, so the estimate's kcal "
-            "stay), walking_included (walks are part of daily movement), movement_mostly_sitting, "
-            "movement_partly_on_feet, movement_mostly_on_feet and movement_physical_work (the "
-            "daily movement outside training the user chose in the profile), movement_assumed "
-            "(not answered yet, little movement is assumed), same_workout (recorded "
+            "stay), walking_included (walks are part of daily movement), movement_assumed (the "
+            "user has not said yet how much they move outside training, so a careful low value is "
+            "used), same_workout (recorded "
             "twice, counted once), workout_kcal_capped and maintenance_capped (implausibly high, "
-            "limited), safe_minimum (never lower).",
+            "limited), safe_minimum (never lower). The target includes daily movement outside "
+            "training; the user's answer about it is not listed.",
             NoArguments,
             get_today_targets,
         )
