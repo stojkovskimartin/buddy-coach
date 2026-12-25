@@ -63,7 +63,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Phone: an error while drawing a screen is written by React to the phone's own log with its text, which can hold what was entered (it is sent nowhere; the web writes only its type in production) | #90 | With the next native build |
 | API: the answer to an unexpected error (500) carries no `no-store`, `nosniff`, CORS or request-id header, and a cut-off export logs a whole traceback instead of one line | #90 review | With the next core change |
 | Orphan sweep: a connection left without an account (connected in the same second the account was deleted) loses only our tokens; the grant at the provider stays until the athlete removes it there | #78 | When it bites |
-| Web: date and time fields (`<input type="date">`) show the browser's own language and order, not the app's (e.g. 12/22/2026 in an English-US browser); an own date field would change that | #84 | When it bites |
 | Macedonian: the short month and weekday names (`format.ts`: "сеп", "ное", "вто") are plain three-letter forms; a native speaker confirms them or prefers "септ.", "ноем." | #84 review | With the native review |
 | Coach: a native speaker reviews the Macedonian safety patterns and replies and the router keywords, also as typed in Latin letters | #54 review, #85 | Before beta |
 | Coach: a message sent again from another tab while the first request still runs asks the model twice (one answer is stored); a reload during an answer shows "not answered" until the next load | #85 | When it bites |

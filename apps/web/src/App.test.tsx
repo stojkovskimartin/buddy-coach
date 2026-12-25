@@ -3552,6 +3552,7 @@ describe("web app", () => {
       const picker = screen.getByLabelText("Day");
       expect(picker).toHaveAttribute("max", "2026-11-19");
       expect(picker).toHaveAttribute("min", "2025-11-19");
+      expect(picker).toHaveAccessibleDescription("19 November 2026");
       expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
       expect(screen.getByRole("heading", { name: "Add food" })).toBeInTheDocument();
 
@@ -4323,6 +4324,7 @@ describe("web app", () => {
       expect(within(form).getByLabelText("Title")).toHaveFocus();
       expect(within(form).getByLabelText("Distance (km)")).toHaveValue("113");
       expect(within(form).getByLabelText("Target date")).toHaveValue("2027-06-20");
+      expect(within(form).getByLabelText("Target date")).toHaveAccessibleDescription("20 June 2027");
       expect(within(form).queryByRole("checkbox")).not.toBeInTheDocument(); // the priority stays
 
       await userEvent.clear(within(form).getByLabelText("Title"));
@@ -4522,6 +4524,7 @@ describe("web app", () => {
       await userEvent.click(within(form).getByRole("radio", { name: "Effort 7 of 10" }));
       await userEvent.type(within(form).getByLabelText("Distance (km) – optional"), "20.5");
       expect(within(form).getByLabelText("Date")).toHaveValue("2026-11-19");
+      expect(within(form).getByLabelText("Date")).toHaveAccessibleDescription("19 November 2026");
       expect(within(form).getByLabelText("Time")).toHaveValue("09:30");
 
       const feeling = within(form).getByRole("group", { name: "How did it feel?" });
