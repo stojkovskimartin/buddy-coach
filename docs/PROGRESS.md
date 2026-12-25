@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-25, 18:18
+Last update: 2026-12-25, 21:05
 
 ## How to run it
 
@@ -140,8 +140,9 @@ pull request numbers.
 | #100 | Findings of the combined check, on web and phone where both had them. A night that a sync brings fills in an open check-in when the page or the app is shown again, never over what was typed. A kind of data just switched on is read at once with "Sync now", each kind at most once every 10 minutes (migration 0019). "Can I train today?" and "How ready am I today?" reach the training coach, in English, German and Macedonian in both alphabets, without changing what a red flag pauses. "Continue" after connecting an account in the guided start leads back to its last step. After a save whose answer was lost, the old value typed back is saved; a copied meal whose answer was lost is said to be added, with Undo; the last step of the start shows one error at a time. The note about another source names the heart value it is about; the export names the source of the profile's weight; the texts for download, deletion, the consent asked again and the empty weight card say what is true | +12, +19 frontend (shared 2, web 9, mobile 8), +2 e2e |
 | #101 | Small things on the phone and a better food search. Phone: a photo whose upload fails stays in memory with "Try again" until it is uploaded, another one is picked, or its day or the session ends; the numbers to call on the coach's screen are buttons that start a call, and on a small phone with large text or the keyboard open they, the pause and its release button keep their place; Android's back button closes what was opened last first, also after another tab was shown; "Next day" and "Previous day" never skip a day while the new one is loading; of two quick taps on the theme the later one is kept; one resting heart rate per app and day is sent. Web and phone: a screen left open is of another day from the profile's midnight on, not the device's. Food search, both apps: "water" and "ham" list no tuna or hamburger, Macedonian in Latin letters is read ("jajce", "grašok", "grashok"), tinned and frozen foods are found where the row is one, and "150 g rice" takes the grams over; the automatic match after a photo is unchanged – ADR-0022, ADR-0026 | +37 frontend (shared 9, web 3, mobile 25) |
 | #103 | Dates that cannot be misread and sleep in one sign-in, on the web: the goal's, a workout's and the food diary's date fields say the chosen date in words in the app's language, also to screen readers; "Also bring in sleep and recovery" can be ticked before connecting an account, in the hub and in the guided start, and the first sign-in then asks for it (off until ticked; not allowed at the provider: the hub asks to sign in again) – ADR-0026 | +5 API, +10 web, +1 end-to-end |
+| #102 | The phone syncs while the app is closed. A switch "Sync while the app is closed" in "Watch and scale", off at first: the system wakes the app at the earliest every hour, on iPhones also when Apple Health has a new workout, weight or (if chosen) night; Android asks for its background permission. The text says that the phone decides when, that an iPhone must be unlocked and that swiping the app away can stop it; opening the app always syncs. A run needs the switch, a session, the current health-data consent and the connection before it reads anything, uses the same sync as the open app and never runs beside it; off at logout, ended session, withdrawn consent. The session is safe: one token refresh at a time for screens and background, tokens that could not be written on a locked phone are kept, a refresh after a logout is dropped, and an iPhone app started while locked no longer counts as logged out. Needs a new native build. English and Macedonian – ADR-0030 | +49 frontend (client 3, mobile 46) |
 
-Totals: backend 2289 tests, frontend 1342 tests (shared 175, client 88, web 487, mobile 592), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2289 tests, frontend 1391 tests (shared 175, client 91, web 487, mobile 638), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
@@ -151,9 +152,7 @@ Totals: backend 2289 tests, frontend 1342 tests (shared 175, client 88, web 487,
 
 One at a time, each challenged before coding and reviewed after (tracker 12.x):
 
-1. The phone app reads Apple Health and Health Connect in the background (rows "With background
-   sync" in [backlog.md](backlog.md)).
-2. What waits for the owner: the decisions below and the rows marked "Product decision" in
+1. What waits for the owner: the decisions below and the rows marked "Product decision" in
    [backlog.md](backlog.md), e.g. the device list [12.9] and favourite meals.
 
 Passkeys as a second factor on the web [12.9] come after these.

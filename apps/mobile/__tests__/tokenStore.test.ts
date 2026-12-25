@@ -43,6 +43,29 @@ describe("secureTokenStore", () => {
     expect(options?.keychainAccessible).toBe(store.WHEN_UNLOCKED_THIS_DEVICE_ONLY);
   });
 
+  it("keeps renewed tokens that could not be written while the phone was locked", async () => {
+    const store = fakeSecureStore();
+    const tokenStore = secureTokenStore(store as never);
+    await tokenStore.set(tokens as never);
+    const renewed = { ...tokens, refresh_token: "r2" };
+    store.setItemAsync.mockRejectedValueOnce(new Error("locked")).mockRejectedValueOnce(new Error("locked"));
+
+    await expect(tokenStore.set(renewed as never)).rejects.toThrow("locked");
+    expect(await tokenStore.get()).toEqual(renewed); // still locked: never the used-up ones
+    expect(JSON.parse(store.data.get(TOKEN_KEY)!)).toEqual(tokens);
+    expect(await tokenStore.get()).toEqual(renewed); // unlocked: saved
+    expect(JSON.parse(store.data.get(TOKEN_KEY)!)).toEqual(renewed);
+  });
+
+  it("forgets unwritten tokens at logout", async () => {
+    const store = fakeSecureStore();
+    const tokenStore = secureTokenStore(store as never);
+    store.setItemAsync.mockRejectedValueOnce(new Error("locked"));
+    await expect(tokenStore.set(tokens as never)).rejects.toThrow("locked");
+    await tokenStore.set(null);
+    expect(await tokenStore.get()).toBeNull();
+  });
+
   it("drops corrupt data instead of crashing", async () => {
     const store = fakeSecureStore();
     store.data.set(TOKEN_KEY, "{not json");

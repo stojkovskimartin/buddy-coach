@@ -3,6 +3,55 @@ import { healthConnectSource } from "../src/health/healthConnect";
 
 const SINCE = new Date("2026-10-20T00:00:00Z");
 
+describe("while the app is closed", () => {
+  const TYPES = ["HKWorkoutTypeIdentifier", "HKQuantityTypeIdentifierBodyMass"];
+  const SLEEP = "HKCategoryTypeIdentifierSleepAnalysis";
+
+  it.each([
+    [false, TYPES],
+    [true, [...TYPES, SLEEP]],
+  ])("Apple Health wakes the app at most hourly, for sleep only when chosen (%p)", async (recovery, types) => {
+    const kit = { configureBackgroundTypes: jest.fn(async () => true), subscribeToChanges: jest.fn() };
+    const wake = jest.fn();
+    await appleHealthSource(kit as never).watch(recovery, wake);
+    expect(kit.configureBackgroundTypes).toHaveBeenCalledWith(types, 2);
+    expect(kit.subscribeToChanges.mock.calls).toEqual(types.map((type) => [type, wake]));
+  });
+
+  it("Apple Health stops waking the app", async () => {
+    const kit = { clearBackgroundTypes: jest.fn(), disableAllBackgroundDelivery: jest.fn() };
+    await appleHealthSource(kit as never).unwatch();
+    expect(kit.clearBackgroundTypes).toHaveBeenCalled();
+    expect(kit.disableAllBackgroundDelivery).toHaveBeenCalled();
+  });
+
+  it.each([true, false])("an iPhone reads only while it is unlocked (%p)", async (unlocked) => {
+    const kit = { isProtectedDataAvailableAsync: async () => unlocked };
+    expect(await appleHealthSource(kit as never).canReadInBackground()).toBe(unlocked);
+  });
+
+  it.each([true, false])("Health Connect has a permission of its own for it (granted: %p)", async (granted) => {
+    const permission = { accessType: "read", recordType: "BackgroundAccessPermission" };
+    const given = [{ accessType: "read", recordType: "ExerciseSession" }, ...(granted ? [permission] : [])];
+    const hc = {
+      initialize: async () => true,
+      requestPermission: jest.fn(async () => given),
+      getGrantedPermissions: async () => given,
+    };
+    const source = healthConnectSource(hc as never);
+    expect(await source.allowBackground()).toBe(granted);
+    expect(hc.requestPermission).toHaveBeenCalledWith([permission]);
+    expect(await source.canReadInBackground()).toBe(granted);
+  });
+
+  it.each([appleHealthSource(null), healthConnectSource(null)])("is not offered without the native module", async (source) => {
+    expect(await source.allowBackground()).toBe(false);
+    expect(await source.canReadInBackground()).toBe(false);
+    await source.watch(true, jest.fn());
+    await source.unwatch();
+  });
+});
+
 describe("appleHealthSource", () => {
   function fakeHealthKit(overrides: Record<string, unknown> = {}) {
     const proxy = {

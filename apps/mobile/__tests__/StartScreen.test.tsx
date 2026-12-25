@@ -18,6 +18,10 @@ const mockSource: HealthSource = {
   needsWeightAccess: jest.fn(async () => false),
   connectRecovery: jest.fn(async () => true),
   readRecoverySince: jest.fn(async () => ({ asleep: [], hrv: [], resting: [] })),
+  allowBackground: jest.fn(async () => true),
+  canReadInBackground: jest.fn(async () => true),
+  watch: jest.fn(async () => undefined),
+  unwatch: jest.fn(async () => undefined),
 };
 jest.mock("../src/health/sync", () => ({
   ...jest.requireActual("../src/health/sync"),

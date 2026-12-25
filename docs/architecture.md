@@ -119,6 +119,11 @@ same source and HRV method. The client
 sends the source it showed with each value; in doubt a value counts as a device's. Raw device values
 never reach the coach, nor do weights from a connected Withings account (`Profile.weight_source`).
 
+The phone syncs when the app opens or comes back and, once switched on, while it is closed (ADR-0030):
+`health/waking.ts` lets the system wake the app, `health/background.ts` checks the switch, the phone's
+lock or permission, the session and the consent, and then runs the same `HealthSync`. Both share one turn
+and one token store, so there is never a second sync or a second refresh of the same token.
+
 Smart scales take the same phone path to `POST /body/weights/import`, or come straight from a
 connected Withings account (`integrations`, ADR-0008); the newest weight becomes the profile's
 weight, so targets and the coach always use it.

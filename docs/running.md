@@ -318,6 +318,8 @@ Docker database running): `pnpm e2e`. Setup and options: [testing.md](testing.md
   `cp apps/mobile/.env.example apps/mobile/.env` and set `EXPO_PUBLIC_API_BASE_URL` there to
   your computer's Wi-Fi address (e.g. `http://192.168.1.20:8000`), then run
   `pnpm --filter @buddy/mobile start` and scan the QR code. Details: [apps/mobile/README.md](../apps/mobile/README.md).
+  Health sync, also while the app is closed (ADR-0030), needs an installed build instead of Expo Go, built
+  again after its native modules change.
 
 ## Versions
 

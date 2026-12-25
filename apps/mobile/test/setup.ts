@@ -15,6 +15,14 @@ jest.mock("react-native-health-connect", () => ({
   getSdkStatus: async () => 1,
 }));
 
+// The system never wakes the app in tests.
+jest.mock("expo-task-manager", () => ({ defineTask: jest.fn() }));
+jest.mock("expo-background-task", () => ({
+  BackgroundTaskResult: { Success: 1, Failed: 2 },
+  registerTaskAsync: jest.fn(async () => undefined),
+  unregisterTaskAsync: jest.fn(async () => undefined),
+}));
+
 // The camera never opens in tests: pressing the fake camera "scans" globalThis.fakeBarcode.
 jest.mock("expo-camera", () => {
   const { Pressable } = jest.requireActual("react-native");

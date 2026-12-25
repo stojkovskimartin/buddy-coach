@@ -241,6 +241,11 @@ async function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
 
 type RefreshOutcome = "refreshed" | "expired" | "unavailable";
 
+/** The refresh now running, per token store (the web app: per client). Two clients of one store (the
+ * phone's screens and its background sync) must never send the same refresh token twice: the server
+ * takes a late second use for theft and ends every session. */
+const refreshes = new WeakMap<object, Promise<RefreshOutcome>>();
+
 /** The answer of `restoreSession`: signed in, signed out, or not known (the server could not be
  * reached or failed). */
 export type SessionRestore = "active" | "none" | "unavailable";
@@ -269,7 +274,6 @@ export const CONSENT_TEXT_VERSIONS: Record<ConsentPurpose, number> = {
 /** The raw typed client plus convenience methods for the main flows. */
 export class BuddyClient {
   readonly raw: Client<paths>;
-  private refreshing: Promise<RefreshOutcome> | null = null;
   /** The access token of a cookie session; never written to any storage. */
   private accessToken: string | null = null;
   /** Unread copies of outgoing requests, so a request with a body can be retried after 401. */
@@ -960,10 +964,13 @@ export class BuddyClient {
 
   /** Parallel 401s share one refresh call. */
   private refreshOnce(): Promise<RefreshOutcome> {
-    this.refreshing ??= this.refresh().finally(() => {
-      this.refreshing = null;
-    });
-    return this.refreshing;
+    const session = this.options.transport === "cookie" ? this : this.options.tokens;
+    let running = refreshes.get(session);
+    if (!running) {
+      running = this.refresh().finally(() => refreshes.delete(session));
+      refreshes.set(session, running);
+    }
+    return running;
   }
 
   /**
@@ -986,6 +993,15 @@ export class BuddyClient {
         body: { refresh_token: tokens.refresh_token },
       });
     } catch {
+      return "unavailable";
+    }
+    // Logged out (or in again) meanwhile: the store belongs to that now. Unreadable is no logout.
+    const current = await store.get().catch(() => tokens);
+    if (current?.refresh_token !== tokens.refresh_token) {
+      if (result.data) {
+        const body = { refresh_token: result.data.refresh_token };
+        void this.raw.POST("/api/v1/auth/logout", { body }).catch(() => undefined); // best effort
+      }
       return "unavailable";
     }
     if (result.data) {

@@ -133,6 +133,7 @@ it("declares on Android exactly what is read, and says on the iPhone what sleep 
       "READ_ACTIVE_CALORIES_BURNED",
       "READ_DISTANCE",
       "READ_EXERCISE",
+      "READ_HEALTH_DATA_IN_BACKGROUND", // only once syncing while the app is closed is switched on
       "READ_HEART_RATE",
       "READ_HEART_RATE_VARIABILITY",
       "READ_RESTING_HEART_RATE",

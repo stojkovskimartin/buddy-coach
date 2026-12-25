@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
+- Changed by: ADR-0030 (sync while the app is closed)
 
 ## Context
 

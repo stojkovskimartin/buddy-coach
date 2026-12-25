@@ -108,6 +108,54 @@ describe("BuddyClient", () => {
     expect(refreshCalls).toBe(1);
   });
 
+  it("shares one refresh between two clients of one token store", async () => {
+    let refreshCalls = 0;
+    const api = fakeApi({
+      "GET /api/v1/goals": (req) =>
+        req.headers.get("Authorization") === "Bearer access-2"
+          ? json(200, [])
+          : json(401, { code: "unauthenticated", detail: "expired" }),
+      "POST /api/v1/auth/refresh": async () => {
+        refreshCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return json(200, tokens(2));
+      },
+    });
+    const store = memoryTokenStore(tokens(1));
+    const client = () => new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch });
+
+    await Promise.all([client().listGoals(), client().listGoals()]);
+
+    expect(refreshCalls).toBe(1);
+    expect(await store.get()).toEqual(tokens(2));
+  });
+
+  it.each([
+    ["renewed", () => json(200, tokens(2)), ["refresh-1", "refresh-2"]],
+    ["refused", () => json(401, { code: "unauthenticated", detail: "revoked" }), ["refresh-1"]],
+  ])("stays logged out when a refresh is %s after the logout, and leaves no session behind", async (_, answer, revoked) => {
+    let respond: () => void = () => undefined;
+    const api = fakeApi({
+      "GET /api/v1/goals": () => json(401, { code: "unauthenticated", detail: "expired" }),
+      "POST /api/v1/auth/refresh": () => new Promise<Response>((resolve) => (respond = () => resolve(answer()))),
+      "POST /api/v1/auth/logout": () => new Response(null, { status: 204 }),
+    });
+    const store = memoryTokenStore(tokens(1));
+    const onSessionExpired = vi.fn();
+    const client = new BuddyClient({ baseUrl: BASE, tokens: store, fetch: api.fetch, onSessionExpired });
+
+    const call = client.listGoals().catch((e: unknown) => e);
+    await vi.waitFor(() => expect(api.calls).toHaveLength(2));
+    await client.logout();
+    respond();
+
+    expect(await call).toBeInstanceOf(ApiError);
+    expect(await store.get()).toBeNull();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    const logouts = api.calls.filter((c) => c.url.endsWith("/logout"));
+    expect(await Promise.all(logouts.map(async (c) => (await c.json()).refresh_token))).toEqual(revoked);
+  });
+
   it("clears tokens and reports expiry when refresh fails", async () => {
     const api = fakeApi({
       "GET /api/v1/users/me": () => json(401, { code: "unauthenticated", detail: "expired" }),

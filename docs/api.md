@@ -36,7 +36,8 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
 4. Send `Authorization: Bearer <access_token>` on every other call. Access tokens live 15 minutes.
 5. On a 401, call `POST /auth/refresh` `{refresh_token}` → a new pair. The old refresh token is
    revoked. Reusing it later revokes all of the user's sessions (theft detection); reuse within
-   10 seconds is tolerated for parallel refreshes from mobile apps.
+   10 seconds is tolerated for parallel refreshes from mobile apps. Never send one refresh token from
+   two places at once: the phone's screens and its background sync share one refresh (ADR-0030).
 6. `POST /auth/logout` `{refresh_token}` revokes the session.
 7. Forgotten password: `POST /auth/password/forgot` `{email, locale?}` → always 202 (a code goes
    out only if the address has an account, at most once a minute); then

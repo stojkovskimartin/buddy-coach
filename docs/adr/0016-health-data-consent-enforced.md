@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-03
 - Changes: ADR-0009 (the health-data consent can be withdrawn; every module enforces it)
+- Extended by: ADR-0029, ADR-0030 (syncs in the background check the consent too)
 
 ## Context
 
