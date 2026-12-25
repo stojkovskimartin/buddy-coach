@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { changeProfile, firstOpenStep } from "./start";
+import { firstOpenStep, touchedFields } from "./start";
 
 describe("firstOpenStep", () => {
   it.each([
@@ -14,18 +14,16 @@ describe("firstOpenStep", () => {
   });
 });
 
-describe("changeProfile", () => {
-  const stored = { user_id: "u1", updated_at: "2026-12-25T08:00:00Z", locale: "mk", weight_kg: 78.4, setup_open: true };
+describe("touchedFields", () => {
+  const shown = { weight_kg: "79.5", sex: "male", daily_movement: "" };
+  const profile = { weight_kg: 78, sex: "male", daily_movement: null, timezone: "Europe/Zurich" };
 
-  it("changes only the given fields of what is stored now", async () => {
-    const saveProfile = vi.fn(async () => stored);
-    await changeProfile({ getProfile: async () => stored, saveProfile }, { setup_open: false });
-    expect(saveProfile).toHaveBeenCalledWith({ locale: "mk", weight_kg: 78.4, setup_open: false });
+  it("keeps the fields whose text changed, as they are sent", () => {
+    expect(touchedFields(profile, shown, { ...shown, weight_kg: "78" })).toEqual({ weight_kg: 78 });
+    expect(touchedFields(profile, { ...shown, daily_movement: "physical_work" }, shown)).toEqual({ daily_movement: null });
   });
 
-  it("saves nothing without a profile", async () => {
-    const saveProfile = vi.fn(async () => stored);
-    expect(await changeProfile({ getProfile: async () => null, saveProfile }, { setup_open: false })).toBeNull();
-    expect(saveProfile).not.toHaveBeenCalled();
+  it("is empty when nothing was touched", () => {
+    expect(touchedFields(profile, shown, { ...shown })).toEqual({});
   });
 });

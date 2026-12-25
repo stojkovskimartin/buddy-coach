@@ -81,7 +81,7 @@ describe("ConsentScreen", () => {
     await render(<App {...appProps(api, true)} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Се согласувам" }));
     await screen.findByText("Zurich Marathon");
-    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" }));
+    expect(api.updateProfile).toHaveBeenCalledWith({ locale: "mk" });
   });
 
   it("speaks Macedonian", async () => {

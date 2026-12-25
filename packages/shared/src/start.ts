@@ -14,22 +14,12 @@ export function firstOpenStep(
   return hasMainGoal ? 4 : 3;
 }
 
-/** What the server adds to a stored profile; it is never sent back. */
-interface ServerFields {
-  user_id: string;
-  updated_at: string;
-}
-
-/** Changes fields of the profile as it is stored now, so nothing saved elsewhere since (the
- * language, a new weight) is overwritten. Null when there is no profile; nothing is saved then. */
-export async function changeProfile<P extends ServerFields>(
-  api: { getProfile(): Promise<P | null>; saveProfile(profile: Omit<P, keyof ServerFields>): Promise<P> },
-  changes: Partial<Omit<P, keyof ServerFields>>,
-): Promise<P | null> {
-  const stored = await api.getProfile();
-  if (!stored) return null;
-  const { user_id: _user, updated_at: _updated, ...fields } = stored;
-  return api.saveProfile({ ...fields, ...changes });
+/** What a profile form changes: the fields of `profile` whose text differs from what the form
+ * showed at first. Only these are sent, so nothing saved elsewhere meanwhile is overwritten. */
+export function touchedFields<P extends object>(profile: P, shown: object, now: object): Partial<P> {
+  const before = shown as Record<string, unknown>;
+  const after = now as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(profile).filter(([field]) => before[field] !== after[field])) as Partial<P>;
 }
 
 /** The wording of the start and of its question, which the profile form asks too. */

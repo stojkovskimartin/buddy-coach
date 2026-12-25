@@ -20,6 +20,7 @@ import type {
   PhotoKind,
   Profile,
   ProfileIn,
+  ProfileUpdate,
   ProviderStatus,
   Recognition,
   TrainingLoad,
@@ -157,6 +158,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     logout: vi.fn(async () => undefined),
     getProfile: vi.fn(async () => PROFILE),
     saveProfile: vi.fn(async (p: ProfileIn) => ({ ...PROFILE, ...p })),
+    updateProfile: vi.fn(async (changes: ProfileUpdate) => ({ ...PROFILE, ...changes }) as Profile),
     listGoals: vi.fn(async () => [GOAL]),
     createGoal: vi.fn(async () => GOAL),
     updateGoalStatus: vi.fn(async (id: string, status: Goal["status"]) => ({ ...GOAL, id, status })),
@@ -683,7 +685,7 @@ describe("web app", () => {
     render(<App api={api} initiallyLoggedIn locale="mk" />);
     await userEvent.click(await screen.findByRole("button", { name: "Се согласувам" }));
     expect(given).toBe(true);
-    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" })));
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ locale: "mk" }));
   });
 
   it("keeps settings reachable without the health-data consent, to delete the account", async () => {
@@ -735,7 +737,7 @@ describe("web app", () => {
   });
 
   it("sends users without a profile to onboarding and saves it", async () => {
-    const api = fakeApi({ getProfile: vi.fn(async () => null) });
+    const api = fakeApi({ getProfile: vi.fn(async () => null), updateProfile: vi.fn(async () => null) });
     renderAt("/", api, true);
 
     const form = await screen.findByRole("form", { name: "Profile" });
@@ -764,6 +766,7 @@ describe("web app", () => {
       return fakeApi({
         getProfile: vi.fn(async () => profile),
         saveProfile: vi.fn(async (p: ProfileIn) => (profile = { ...PROFILE, ...profile, ...p })),
+        updateProfile: vi.fn(async (changes: ProfileUpdate) => (profile = profile && ({ ...profile, ...changes } as Profile))),
         listGoals: vi.fn(async () => goals),
         createGoal: vi.fn(async (g) => {
           const goal = { ...GOAL, ...g } as Goal;
@@ -795,16 +798,11 @@ describe("web app", () => {
       expect(day).toHaveFocus();
       expect(day).toHaveAccessibleDescription("Step 2 of 4");
       expect(vi.mocked(api.saveProfile).mock.calls[0]?.[0]).toMatchObject({ setup_open: true });
-      expect(vi.mocked(api.saveProfile).mock.calls[0]?.[0]).not.toHaveProperty("daily_movement");
       await userEvent.click(screen.getByRole("radio", { name: /^On your feet most of the day/ }));
       await press("Save and continue");
 
       expect(await title("Your main goal")).toHaveFocus();
-      expect(vi.mocked(api.saveProfile).mock.calls[1]?.[0]).toMatchObject({
-        daily_movement: "mostly_on_feet",
-        setup_open: true,
-        weight_kg: 79,
-      });
+      expect(api.updateProfile).toHaveBeenLastCalledWith({ daily_movement: "mostly_on_feet" });
       expect(screen.queryByRole("checkbox", { name: /main goal/ })).not.toBeInTheDocument();
       await userEvent.selectOptions(screen.getByLabelText("Type"), "strength");
       await press("Save and continue"); // the title may stay empty
@@ -816,10 +814,8 @@ describe("web app", () => {
       await press("Go to the overview");
 
       expect(await screen.findByRole("heading", { name: "First: how are you today?" })).toBeInTheDocument();
-      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).toMatchObject({
-        setup_open: false,
-        daily_movement: "mostly_on_feet",
-      });
+      expect(api.updateProfile).toHaveBeenLastCalledWith({ setup_open: false });
+      expect(api.saveProfile).toHaveBeenCalledTimes(1); // to create it
       await press("Start the check-in");
       await waitFor(() =>
         expect(within(screen.getByRole("form", { name: "Daily check-in" })).getAllByRole("radio")[0]).toHaveFocus(),
@@ -837,11 +833,11 @@ describe("web app", () => {
       await title("Your main goal");
       await press("Skip this step");
       await title("Connect a watch or your phone");
-      expect(api.saveProfile).toHaveBeenCalledTimes(1);
+      expect(api.updateProfile).toHaveBeenCalledTimes(1); // no profile yet: created instead
       await press("Go to the overview");
       await screen.findByRole("heading", { name: "First: how are you today?" });
       expect(api.createGoal).not.toHaveBeenCalled();
-      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0].daily_movement).toBeUndefined();
+      expect(api.updateProfile).toHaveBeenLastCalledWith({ setup_open: false });
     });
 
     it("goes back without losing what was typed or chosen", async () => {
@@ -894,15 +890,26 @@ describe("web app", () => {
       renderAt("/", api, true);
       await title("Your ordinary day");
       await press("Save and continue");
-      expect(api.saveProfile).not.toHaveBeenCalled();
+      expect(api.updateProfile).not.toHaveBeenCalled();
       expect(screen.getByRole("radio", { name: /^Mostly sitting/ })).toBeInvalid();
+    });
+
+    it("only goes forward with a stored answer that was not changed", async () => {
+      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" });
+      renderAt("/", api, true);
+      await title("Your main goal");
+      await press("Back");
+      await title("Your ordinary day");
+      await press("Save and continue");
+      await title("Your main goal");
+      expect(api.updateProfile).not.toHaveBeenCalled();
     });
 
     it("stays on the step and says so when saving fails", async () => {
       const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" }, [GOAL]);
       renderAt("/", api, true);
       await title("Connect a watch or your phone");
-      vi.mocked(api.saveProfile).mockRejectedValueOnce(new ApiError(500, "internal_error", "Something went wrong on our side."));
+      vi.mocked(api.updateProfile).mockRejectedValueOnce(new ApiError(500, "internal_error", "Something went wrong on our side."));
       await press("Go to the overview");
       expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
       await press("Go to the overview");
@@ -916,7 +923,7 @@ describe("web app", () => {
       expect(await title("Your ordinary day")).toBeInTheDocument();
     });
 
-    it("keeps the language switched since the form was opened, in the start and in the profile", async () => {
+    it("keeps what was saved elsewhere since the form was opened, in the start and in the profile", async () => {
       for (const stored of [null, {}]) {
         const api = newAthlete(stored);
         const { unmount } = renderAt("/onboarding", api, true);
@@ -927,12 +934,23 @@ describe("web app", () => {
           await press("Back");
           await title("About you");
         }
-        await api.saveProfile({ ...(await api.getProfile())!, locale: "mk" }); // as the switcher does
+        await api.updateProfile({ locale: "mk", weight_kg: 77.1 }); // the switcher, a scale
+        await userEvent.clear(screen.getByLabelText("Height (cm)"));
+        await userEvent.type(screen.getByLabelText("Height (cm)"), "183");
         await press(stored ? "Save" : "Save and continue");
-        await waitFor(() => expect(api.saveProfile).toHaveBeenCalledTimes(stored ? 2 : 3));
-        expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).toMatchObject({ locale: "mk" });
+        await waitFor(() => expect(api.updateProfile).toHaveBeenLastCalledWith({ height_cm: 183 }));
+        expect(await api.getProfile()).toMatchObject({ locale: "mk", weight_kg: 77.1, height_cm: 183 });
         unmount();
       }
+    });
+
+    it("sends nothing when the profile was opened and not changed", async () => {
+      const api = newAthlete({});
+      renderAt("/onboarding", api, true);
+      await press("Save");
+      expect(await screen.findByRole("heading", { name: "Your goals" })).toBeInTheDocument();
+      expect(api.updateProfile).not.toHaveBeenCalled();
+      expect(api.saveProfile).not.toHaveBeenCalled();
     });
 
     it("does not open again from a second tab once it is finished", async () => {
@@ -940,9 +958,11 @@ describe("web app", () => {
       renderAt("/", api, true);
       await screen.findByLabelText("Birth year");
       await api.saveProfile({ ...PROFILE, setup_open: false }); // the other tab went to the end
+      vi.mocked(api.saveProfile).mockClear();
       await fillProfile();
       await title("Your ordinary day");
-      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).not.toHaveProperty("setup_open");
+      expect(api.updateProfile).toHaveBeenLastCalledWith({ birth_year: 1998, sex: "male", height_cm: 182, weight_kg: 79 });
+      expect(api.saveProfile).not.toHaveBeenCalled();
       expect((await api.getProfile())?.setup_open).toBe(false);
     });
 
@@ -952,8 +972,8 @@ describe("web app", () => {
       await fillProfile();
       await title("Your ordinary day");
       let answer!: () => void;
-      vi.mocked(api.saveProfile).mockImplementationOnce(
-        (p) => new Promise((resolve) => (answer = () => resolve({ ...PROFILE, ...p }))),
+      vi.mocked(api.updateProfile).mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve(PROFILE))),
       );
       await userEvent.click(screen.getByRole("radio", { name: /^Mostly sitting/ }));
       await press("Save and continue");
@@ -997,6 +1017,7 @@ describe("web app", () => {
       renderAt("/", api, true);
       await userEvent.click(await screen.findByRole("link", { name: "Say how much you move on an ordinary day" }));
       const day = await screen.findByLabelText("An ordinary day outside training");
+      expect(day).toHaveFocus(); // the form opens at the question
       expect(day).toHaveDisplayValue("Not answered yet");
       expect(day).toHaveAccessibleDescription(/unless you log it as training/);
       await userEvent.selectOptions(day, "On your feet part of the day");
@@ -1005,7 +1026,7 @@ describe("web app", () => {
       await press("Save");
       expect(await screen.findByText(/^Includes your ordinary day .*: on your feet part of the day\.$/)).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /ordinary day/ })).not.toBeInTheDocument();
-      expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ daily_movement: "partly_on_feet" }));
+      expect(api.updateProfile).toHaveBeenCalledWith({ daily_movement: "partly_on_feet" });
     });
   });
 
@@ -1030,11 +1051,9 @@ describe("web app", () => {
       expect(screen.getByRole("alert"), label).toHaveTextContent(message);
       await type(label, right);
     }
-    expect(api.saveProfile).not.toHaveBeenCalled();
+    expect(api.updateProfile).not.toHaveBeenCalled();
     await save();
-    expect(api.saveProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ weight_kg: 72.5, height_cm: 178.5, available_days_per_week: 4, birth_year: 1998 }),
-    );
+    expect(api.updateProfile).toHaveBeenCalledWith({ weight_kg: 72.5, height_cm: 178.5, available_days_per_week: 4 });
   });
 
   it("shows an error instead of an empty profile form when loading fails", async () => {
@@ -5149,11 +5168,8 @@ describe("web app", () => {
       await userEvent.click(settingsCard("Language and theme").getByRole("radio", { name: "Македонски" }));
 
       expect(await screen.findByRole("heading", { level: 1, name: "Поставки" })).toBeInTheDocument();
-      await waitFor(() => expect(api.saveProfile).toHaveBeenCalledTimes(1));
-      const saved = vi.mocked(api.saveProfile).mock.calls[0]?.[0];
-      expect(saved).toMatchObject({ locale: "mk", weight_kg: 79, timezone: "Europe/Zurich" });
-      expect(saved).not.toHaveProperty("user_id");
-      expect(saved).not.toHaveProperty("updated_at");
+      await waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));
+      expect(api.updateProfile).toHaveBeenCalledWith({ locale: "mk" });
       // The menu's switcher follows.
       const nav = screen.getByRole("navigation", { name: "Главно мени" }).parentElement!;
       expect(within(nav).getByRole("radio", { name: "Македонски" })).toBeChecked();
@@ -5165,8 +5181,7 @@ describe("web app", () => {
       const menu = (await screen.findByRole("navigation", { name: "Main" })).parentElement!;
       await userEvent.click(within(menu).getByRole("radio", { name: "Македонски" }));
 
-      await waitFor(() => expect(api.saveProfile).toHaveBeenCalledTimes(1));
-      expect(vi.mocked(api.saveProfile).mock.calls[0]?.[0]).toMatchObject({ locale: "mk" });
+      await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ locale: "mk" }));
     });
 
     it("does not touch a profile when the language is chosen before logging in", async () => {
@@ -5175,7 +5190,7 @@ describe("web app", () => {
       await userEvent.click(await screen.findByRole("radio", { name: "Македонски" }));
       expect(await screen.findByRole("button", { name: "Најави се" })).toBeInTheDocument();
       expect(api.getProfile).not.toHaveBeenCalled();
-      expect(api.saveProfile).not.toHaveBeenCalled();
+      expect(api.updateProfile).not.toHaveBeenCalled();
     });
 
     it("works before onboarding and keeps the language on the device only", async () => {

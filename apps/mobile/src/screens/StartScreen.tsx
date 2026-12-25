@@ -1,5 +1,5 @@
-import type { Goal, Profile, ProfileIn } from "@buddy/api-client";
-import { START_STEPS, changeProfile, firstOpenStep, type DailyMovement, type StartStep } from "@buddy/shared";
+import type { Goal, Profile, ProfileUpdate } from "@buddy/api-client";
+import { START_STEPS, firstOpenStep, type DailyMovement, type StartStep } from "@buddy/shared";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Keyboard, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 
@@ -37,7 +37,7 @@ export function StartScreen({
   goal: Goal | null;
   /** On screen: only then Android's back button is the start's. */
   active: boolean;
-  /** Settings are open on top; what was typed stays. */
+  /** Settings or Training are open on top; what was typed stays. */
   hidden: boolean;
   headingRef: RefObject<ComponentRef<typeof Text> | null>;
   onProfile: (profile: Profile | null) => void;
@@ -86,13 +86,15 @@ export function StartScreen({
   function goBack() {
     setAsked((step - 1) as StartStep);
   }
-  useBackButton(active && !hidden && step > 1, goBack);
+  useBackButton(active && !hidden && step > 1, () => {
+    if (!(busy && step === 4)) goBack(); // the last save ends the start: nothing to go back to
+  });
 
-  async function change(changes: Partial<ProfileIn>): Promise<Profile | null> {
+  async function change(changes: ProfileUpdate): Promise<Profile | null> {
     setBusy(true);
     setError(null);
     try {
-      const saved = await changeProfile(api, changes);
+      const saved = await api.updateProfile(changes);
       if (!saved) onProfile(null);
       return saved;
     } catch (e) {
@@ -105,9 +107,12 @@ export function StartScreen({
 
   async function saveMovement() {
     if (!movement) return setError(t.start.chooseDay);
-    const saved = await change({ daily_movement: movement });
-    if (!saved) return;
-    onProfile(saved);
+    if (movement !== profile?.daily_movement) {
+      const saved = await change({ daily_movement: movement });
+      if (!saved) return;
+      setChosen(null);
+      onProfile(saved);
+    }
     forward(2);
   }
 
@@ -154,6 +159,7 @@ export function StartScreen({
 
       <View style={only(1)}>
         <ProfileForm
+          key={profile ? "stored" : "new"} // saved on the web meanwhile: the form shows that
           guided
           initial={profile}
           onSaved={(saved) => {
