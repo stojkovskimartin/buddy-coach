@@ -107,7 +107,9 @@ Sleep, HRV and resting heart rate (ADR-0026) go to `recovery`, from connected ac
 user, day of waking and source (minutes asleep, HRV with its method, resting heart rate) for 30 days.
 `checkin` reads a day through its `DeviceValues` protocol to offer values and to note where a saved
 value comes from; readiness is computed from saved check-ins only and compares a value only with the
-same source and HRV method. Raw device values never reach the coach.
+same source and HRV method. The client
+sends the source it showed with each value; in doubt a value counts as a device's. Raw device values
+never reach the coach, nor do weights from a connected Withings account (`Profile.weight_source`).
 
 Smart scales take the same phone path to `POST /body/weights/import`, or come straight from a
 connected Withings account (`integrations`, ADR-0008); the newest weight becomes the profile's
