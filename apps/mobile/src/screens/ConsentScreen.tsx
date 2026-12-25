@@ -21,7 +21,19 @@ export function ConsentScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  /** The athlete agreed to an earlier text of this consent. */
+  const [agreedBefore, setAgreedBefore] = useState(false);
   const heading = useRef<ComponentRef<typeof Text>>(null);
+
+  useEffect(() => {
+    api.getConsents().then(
+      ({ consents }) => {
+        const health = consents.find((c) => c.purpose === "health_data");
+        setAgreedBefore(health !== undefined && health.granted && !health.current);
+      },
+      () => undefined, // the screen works without it
+    );
+  }, [api]);
 
   /** Close Settings and give the screen reader back this screen's heading. */
   const closeSettings = useCallback(() => {
@@ -62,6 +74,7 @@ export function ConsentScreen() {
       <Text ref={heading} accessibilityRole="header" style={styles.title}>
         {t.consentScreen.title}
       </Text>
+      {agreedBefore && <Text style={styles.text}>{t.consentScreen.agreedBefore}</Text>}
       <Text style={styles.text}>{t.consentScreen.text}</Text>
       <Text style={styles.text}>{t.consentScreen.kept}</Text>
       <ErrorBanner message={error} />

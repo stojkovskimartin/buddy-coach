@@ -578,6 +578,7 @@ describe("web app", () => {
     renderAt("/", api, true);
 
     expect(await screen.findByRole("heading", { name: "Your consent is needed" })).toBeInTheDocument();
+    expect(screen.queryByText(/^You agreed before/)).not.toBeInTheDocument();
     expect(screen.queryByText("Half Ironman")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings");
     expect(screen.getByText(/download your data or delete your account/)).toBeInTheDocument();
@@ -585,6 +586,17 @@ describe("web app", () => {
 
     expect(api.setConsent).toHaveBeenCalledWith("health_data", true);
     expect(await screen.findByText("Half Ironman")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["en", /^You agreed before\. .* heart rate values and data from the devices and accounts you connect\.$/],
+    ["mk", /^Веќе се согласи порано\. .*вредностите на пулсот и податоците од уредите и сметките/],
+  ] as const)("tells who agreed to the earlier text what is new in it (%s)", async (locale, said) => {
+    const earlier = { granted: true, current: false, changed_at: "2026-11-24T09:00:00Z" };
+    const api = fakeApi({ getConsents: vi.fn(async () => consents(earlier)) });
+    window.history.pushState({}, "", "/");
+    render(<App api={api} initiallyLoggedIn locale={locale} />);
+    expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
   it("shows the consent screen when the server refuses for want of the health-data consent, then retries", async () => {
@@ -693,6 +705,8 @@ describe("web app", () => {
     renderAt("/settings", api, true);
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
+    expect(screen.getByText(/^One ZIP file with .*, sleep and recovery values from your devices,/)).toBeInTheDocument();
+    expect(screen.getByText("sleep and recovery values from your devices")).toBeInTheDocument();
   });
 
   it("shows the privacy notice to logged-out visitors", async () => {
@@ -914,6 +928,73 @@ describe("web app", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
       await press("Go to the overview");
       expect(await screen.findByRole("heading", { name: "First: how are you today?" })).toBeInTheDocument();
+    });
+
+    it("shows one error at a time in the last step", async () => {
+      const down = async () => Promise.reject(new NetworkError(null));
+      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" }, [GOAL], {
+        connectIntegration: vi.fn(down),
+      });
+      renderAt("/", api, true);
+      await press("Connect Withings");
+      expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be reached/);
+      vi.mocked(api.updateProfile).mockImplementationOnce(down);
+      await press("Go to the overview");
+      await waitFor(() => expect(api.updateProfile).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Go to the overview" })).toBeEnabled());
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+    });
+
+    it("goes on at the last step after connecting there, also when the steps before were skipped", async () => {
+      sessionStorage.setItem("buddy.connecting", "withings");
+      sessionStorage.setItem("buddy.start-step", "4"); // as the sign-in of the last step leaves it
+      renderAt("/connections/callback?code=abc&state=xyz", newAthlete({ setup_open: true }), true);
+      expect(await screen.findByText(/^Withings is connected/)).toBeInTheDocument();
+      expect(window.location.href).toMatch(/\/connections$/);
+      expect(sessionStorage.getItem("buddy.start-step")).toBeNull();
+      await userEvent.click(screen.getByRole("link", { name: "Continue" }));
+      expect(await title("Connect a watch or your phone")).toBeInTheDocument();
+    });
+
+    it("saves an ordinary day chosen again after the answer to another one was lost", async () => {
+      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" });
+      const store = vi.mocked(api.updateProfile).getMockImplementation()!;
+      renderAt("/", api, true);
+      await title("Your main goal");
+      await press("Back");
+      await title("Your ordinary day");
+      vi.mocked(api.updateProfile).mockImplementationOnce(async (changes) => {
+        await store(changes);
+        throw new NetworkError(null);
+      });
+      await userEvent.click(screen.getByRole("radio", { name: /^Physical work/ }));
+      await press("Save and continue");
+      await screen.findByRole("alert");
+      await userEvent.click(screen.getByRole("radio", { name: /^Mostly sitting/ }));
+      await press("Save and continue");
+      await title("Your main goal");
+      expect((await api.getProfile())?.daily_movement).toBe("mostly_sitting");
+    });
+
+    it("saves the old value typed back after the answer to a change was lost", async () => {
+      const api = newAthlete({});
+      const store = vi.mocked(api.updateProfile).getMockImplementation()!;
+      renderAt("/onboarding", api, true);
+      const weight = await screen.findByLabelText("Weight (kg)");
+      vi.mocked(api.updateProfile).mockImplementationOnce(async (changes) => {
+        await store(changes);
+        throw new NetworkError(null);
+      });
+      await userEvent.clear(weight);
+      await userEvent.type(weight, "78");
+      await press("Save");
+      await screen.findByRole("alert");
+      await userEvent.clear(weight);
+      await userEvent.type(weight, "79");
+      await press("Save");
+      expect(await screen.findByRole("heading", { name: "Your goals" })).toBeInTheDocument();
+      expect(api.updateProfile).toHaveBeenLastCalledWith({ weight_kg: 79 });
+      expect((await api.getProfile())?.weight_kg).toBe(79);
     });
 
     it("shows a link back on other pages while it is not finished", async () => {
@@ -2297,6 +2378,29 @@ describe("web app", () => {
       expect(within(form).queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
     });
 
+    it("fills in a night that came by itself when the tab is shown again, never over the athlete's own", async () => {
+      const NONE: DeviceValues = { day: "2026-11-19", sleep_hours: null, hrv_ms: null, resting_hr: null };
+      const api = fakeApi({ deviceValues: vi.fn(async () => NONE) });
+      renderAt("/", api, true);
+      const form = await answerAll("4");
+      expect(within(form).getByLabelText(SLEEP)).toHaveValue("");
+
+      vi.mocked(api.deviceValues).mockResolvedValue(FROM_WHOOP);
+      await showTab();
+      await waitFor(() => expect(within(form).getByLabelText(SLEEP)).toHaveValue("7.3"));
+      expect(within(form).getByLabelText(SLEEP)).toHaveAccessibleDescription("From WHOOP");
+
+      const hrv = within(form).getByLabelText(HRV);
+      await userEvent.clear(hrv);
+      await userEvent.type(hrv, "60");
+      vi.mocked(api.deviceValues).mockResolvedValue({ ...NONE, resting_hr: { value: 47, source: "polar" } });
+      await showTab();
+      await waitFor(() => expect(within(form).getByLabelText(RESTING)).toHaveValue("47"));
+      // What the device no longer has goes with it, or it would be saved as typed in.
+      expect(within(form).getByLabelText(SLEEP)).toHaveValue("");
+      expect(within(form).getByLabelText(HRV)).toHaveValue("60");
+    });
+
     it("works as before when no device has anything or the values cannot be loaded", async () => {
       const api = fakeApi({ deviceValues: vi.fn(async () => Promise.reject(new Error("down"))) });
       renderAt("/", api, true);
@@ -2326,15 +2430,17 @@ describe("web app", () => {
       expect(api.deviceValues).toHaveBeenCalledWith("2026-11-19");
     });
 
-    it("says once that heart values from another device start a new comparison, and names no unknown device", async () => {
+    it("says once that a heart value from another source starts a new comparison, and names no unknown device", async () => {
       const today = {
         ...checkinFor("2026-11-19", { sleep_quality: 4, soreness: 4, mood: 4, resting_hr: 51 }),
         resting_hr_source: "device" as const,
         new_baseline: true,
+        new_baseline_values: ["resting_hr" as const],
       };
       const api = fakeApi({ getTodayCheckin: vi.fn(async () => today) });
       renderAt("/", api, true);
-      expect(await screen.findByText(/^Your heart values come from another device now\./)).toBeInTheDocument();
+      expect(await screen.findByText(/^Your resting heart rate comes from another source now\./)).toBeInTheDocument();
+      expect(screen.queryByText(/^Your heart rate variability comes from/)).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Change today's answers" }));
       expect(screen.getByLabelText(RESTING)).toHaveAccessibleDescription("From a device");
       await userEvent.click(screen.getByRole("button", { name: "Save check-in" }));
@@ -2640,7 +2746,7 @@ describe("web app", () => {
       const api = fakeApi({ listWeights });
       renderAt("/", api, true);
       const card = await screen.findByRole("region", { name: "Weight" });
-      expect(await within(card).findByText(/connect a smart scale/)).toBeInTheDocument();
+      expect(await within(card).findByText(/connect a smart scale: .* account under Connections/)).toBeInTheDocument();
       await userEvent.type(within(card).getByLabelText("Weight now (kg)"), "77,5");
       await userEvent.click(within(card).getByRole("button", { name: "Save weight" }));
       expect(api.logWeight).toHaveBeenCalledWith({ weight_kg: 77.5 });
@@ -2876,6 +2982,23 @@ describe("web app", () => {
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
         const [first, second] = vi.mocked(api.copyMeal).mock.calls.map(([copy]) => copy);
         expect(second).toEqual(first);
+      });
+
+      it("says that the foods were added, with Undo, when only the answer was lost", async () => {
+        const { api, stored } = diary([RICE, TOFU]);
+        const store = vi.mocked(api.copyMeal).getMockImplementation()!;
+        vi.mocked(api.copyMeal).mockImplementationOnce(async (copy) => {
+          await store(copy);
+          throw new NetworkError(null);
+        });
+        renderAt("/food", api, true);
+        await userEvent.click(await offer());
+        expect(await screen.findByText("2 foods added.")).toHaveAttribute("role", "status");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(stored).toHaveLength(4); // stored once
+        await userEvent.click(screen.getByRole("button", { name: "Undo: remove the 2 foods just added" }));
+        expect(await offer()).toBeInTheDocument();
+        expect(stored).toHaveLength(2);
       });
 
       it("shows the meal as it is by now when another tab filled it", async () => {

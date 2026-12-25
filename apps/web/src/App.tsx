@@ -30,6 +30,7 @@ import { TrainingPage } from "./pages/TrainingPage";
 function RequireProfile({ home, children }: { home?: boolean; children: ReactNode }) {
   const { t, s } = useI18n();
   const { api, loggedIn } = useSession();
+  const { state } = useLocation(); // names the step of the start an account was connected from
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useMessage();
 
@@ -58,7 +59,9 @@ function RequireProfile({ home, children }: { home?: boolean; children: ReactNod
     <>
       {profile.setup_open && (
         <p className="setup-open">
-          {t.start.notFinished} <Link to="/onboarding">{s.start.goOn}</Link>
+          {t.start.notFinished} <Link to="/onboarding" state={{ step: (state as { step?: unknown } | null)?.step }}>
+            {s.start.goOn}
+          </Link>
         </p>
       )}
       {children}

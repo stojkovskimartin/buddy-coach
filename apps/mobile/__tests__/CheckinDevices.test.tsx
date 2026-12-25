@@ -76,6 +76,16 @@ describe("The check-in with values from a device", () => {
     expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
   });
 
+  it("fills in a night that came by itself when the app comes back", async () => {
+    const comeBack = watchForeground();
+    const api = fakeApi({ deviceValues: jest.fn().mockResolvedValueOnce(deviceValues(DAY)).mockResolvedValue(FROM_PHONE) });
+    await open(api);
+    await waitFor(() => expect(api.deviceValues).toHaveBeenCalledTimes(1));
+    expect(field(SLEEP).props.value).toBe("");
+    await comeBack();
+    await waitFor(() => expect(field(SLEEP).props.value).toBe("7.3"));
+  });
+
   it("takes over what a sync brought, and empties what is gone, but not the athlete's own", async () => {
     const api = fakeApi({ deviceValues: jest.fn().mockResolvedValueOnce(deviceValues(DAY)).mockResolvedValue(FROM_PHONE) });
     await open(api);

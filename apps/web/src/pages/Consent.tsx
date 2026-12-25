@@ -99,7 +99,8 @@ export function ConsentGate({ children }: { children: ReactNode }) {
       </main>
     );
   if (!consents) return <Loading />;
-  if (healthConsent ?? findConsent(consents, "health_data")?.current) return page;
+  const health = findConsent(consents, "health_data");
+  if (healthConsent ?? health?.current) return page;
 
   async function agree() {
     setBusy(true);
@@ -116,6 +117,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
   return (
     <main className="card stack" aria-labelledby="consent-gate-title">
       <h1 id="consent-gate-title">{t.consentGate.title}</h1>
+      {health?.granted && !health.current && <p>{t.consentGate.agreedBefore}</p>}
       <p>{t.consentGate.text}</p>
       <p>{t.consentGate.kept}</p>
       <p>

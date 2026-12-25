@@ -35,6 +35,7 @@ describe("ConsentScreen", () => {
     await render(<App {...appProps(api, true)} />);
 
     expect(await screen.findByRole("header", { name: "Your consent is needed" })).toBeTruthy();
+    expect(screen.queryByText(/^You agreed before/)).toBeNull();
     expect(screen.getByText(/In Settings you can download your data, delete your account/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open Settings" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Food" })).toBeNull();
@@ -46,6 +47,20 @@ describe("ConsentScreen", () => {
     expect(await screen.findByText("Zurich Marathon")).toBeTruthy();
     expect(goals.call.mock.calls.length).toBeGreaterThan(calls);
     expect(screen.getByRole("tab", { name: "Food" })).toBeTruthy();
+  });
+
+  it.each([
+    ["en", /^You agreed before\. .* heart rate values and data from the devices and accounts you connect\.$/],
+    ["mk", /^Веќе се согласи порано\. .*вредностите на пулсот и податоците од уредите и сметките/],
+  ])("tells who agreed to the earlier text what is new in it (%s)", async (languageCode, said) => {
+    deviceLocales.mockImplementation(() => [{ languageTag: languageCode, languageCode }]);
+    const health = { purpose: "health_data", granted: true, current: false, changed_at: "2026-11-24T09:00:00Z" };
+    const api = fakeApi({
+      listGoals: refusedUntilGiven([]).call,
+      getConsents: jest.fn(async () => ({ consents: [health], ai_recipient: "" })),
+    });
+    await render(<App {...appProps(api, true)} />);
+    expect(await screen.findByText(said)).toBeTruthy();
   });
 
   it("logs out from the consent screen", async () => {
