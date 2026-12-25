@@ -1,6 +1,6 @@
 import type { Checkin, CheckinIn, Readiness } from "@buddy/api-client";
 import { SCALE_VALUES, dayMark, formatDate, localToday, parseSleepHours, type CheckinScale } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -13,9 +13,10 @@ import {
 } from "react-native";
 
 import { useI18n } from "../i18n";
+import { useMoveFocus } from "../lib/a11y";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
-import { Button, Card, ErrorBanner } from "./ui";
+import { Button, Card, ErrorBanner, InfoBanner } from "./ui";
 
 /** Background and text colour per readiness level (also used for the ramp check on Today). */
 export const LEVEL_COLORS: Record<Readiness["level"], { background: string; text: string }> = {
@@ -39,14 +40,19 @@ export function CheckinCard({
   serverDay?: string | null;
   onToday?: (checkin: Checkin | null) => void;
   /** The card's heading, for moving screen-reader focus to it. */
-  headingRef?: Ref<ComponentRef<typeof Text>>;
+  headingRef?: RefObject<ComponentRef<typeof Text> | null>;
 }) {
   const { api } = useSession();
-  const { t, s } = useI18n();
+  const { t, s, locale } = useI18n();
   const [today, setToday] = useState<Checkin | null>(null);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** A check-in just saved for a day that is over: said here, because today's is shown next. */
+  const [savedLate, setSavedLate] = useState<Checkin | null>(null);
+  const ownHeading = useRef<ComponentRef<typeof Text>>(null);
+  const heading = headingRef ?? ownHeading;
+  const focusLater = useMoveFocus();
   const request = useRef(0);
   const [loaded] = useState(dayMark);
   /** The day a new check-in is for: the one on which its first answer was given (`on`: that day on
@@ -60,6 +66,16 @@ export function CheckinCard({
   const [forms, setForms] = useState(0); // a new number is a new, empty form
   /** Its day once that is over, else undefined: the server then picks today. */
   const lateDay = () => (draft.current && draft.current.on !== localToday() ? draft.current.day : undefined);
+
+  /** Today's check-in from the server, in a new form when there is none yet. */
+  const startToday = () => {
+    draft.current = null;
+    setEditing(false);
+    setLoad({ state: "loading" });
+    setToday(null);
+    setForms((n) => n + 1);
+    void fetchToday();
+  };
 
   const fetchToday = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
@@ -116,16 +132,24 @@ export function CheckinCard({
           initial={today}
           onBegin={begin}
           lateDay={lateDay}
-          onSaving={() => setSaveError(null)}
+          onStartToday={() => {
+            startToday();
+            focusLater(() => heading.current); // its button goes
+          }}
+          onSaving={() => {
+            setSaveError(null);
+            setSavedLate(null);
+          }}
           onSaved={(saved, wasLate) => {
+            if (wasLate) {
+              setSavedLate(saved);
+              startToday();
+              return announce(t.checkin.savedFor(formatDate(saved.day, locale, "medium"), saved.readiness.score));
+            }
             request.current++; // a load started before the save must not undo it
             setEditing(false);
-            if (wasLate || loaded.past()) {
-              // Of the day before, or the card is: today's comes from the server.
-              setLoad({ state: "loading" });
-              setToday(null);
-              setForms((n) => n + 1);
-              void fetchToday();
+            if (loaded.past()) {
+              startToday(); // the card is of the day before
             } else {
               setToday(saved);
               onToday?.(saved);
@@ -143,9 +167,15 @@ export function CheckinCard({
 
   return (
     <Card>
-      <Text ref={headingRef} accessibilityRole="header" style={styles.title}>
+      <Text ref={heading} accessibilityRole="header" style={styles.title}>
         {t.checkin.title}
       </Text>
+      <InfoBanner
+        message={
+          savedLate &&
+          t.checkin.savedFor(formatDate(savedLate.day, locale, "medium"), savedLate.readiness.score)
+        }
+      />
       {body}
     </Card>
   );
@@ -184,6 +214,7 @@ function CheckinForm({
   initial,
   onBegin,
   lateDay,
+  onStartToday,
   onSaving,
   onSaved,
   onError,
@@ -193,6 +224,8 @@ function CheckinForm({
   onBegin: (answered: boolean) => void;
   /** The day a new check-in was begun for, when that is over by now. */
   lateDay: () => string | undefined;
+  /** Puts a check-in begun for a day that is over aside, for today's. */
+  onStartToday: () => void;
   onSaving: () => void;
   /** `wasLate`: for a day that is over. */
   onSaved: (checkin: Checkin, wasLate: boolean) => void;
@@ -253,7 +286,12 @@ function CheckinForm({
 
   return (
     <View style={styles.gap}>
-      {late && <Text style={styles.body}>{t.checkin.forDay(formatDate(late, locale, "medium"))}</Text>}
+      {late && (
+        <>
+          <Text style={styles.body}>{t.checkin.forDay(formatDate(late, locale, "medium"))}</Text>
+          <Button variant="secondary" label={t.checkin.startToday} disabled={busy} onPress={onStartToday} />
+        </>
+      )}
       {s.checkinQuestions.map((q) => (
         <View key={q.key} style={styles.question}>
           <Text style={styles.label} importantForAccessibility="no" accessible={false}>

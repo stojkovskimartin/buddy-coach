@@ -265,6 +265,13 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     editMeal: jest.fn().mockResolvedValue({}),
     recentFoods: jest.fn().mockResolvedValue([]),
     deleteMeal: jest.fn().mockResolvedValue(undefined),
+    getMealDayBefore: jest.fn(async (day: string): Promise<MealDay> => ({
+      day,
+      entries: [],
+      totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+    })),
+    copyMeal: jest.fn().mockResolvedValue([]),
+    deleteMeals: jest.fn().mockResolvedValue(undefined),
     listDailyTotals: jest.fn().mockResolvedValue([]),
     getTrainingLoad: jest.fn().mockResolvedValue(trainingLoad([])),
     listWorkouts: jest.fn().mockResolvedValue([]),

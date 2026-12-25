@@ -1,5 +1,15 @@
-import type { MealDay, MealEntry, NutritionTargets, Photo } from "@buddy/api-client";
-import { dayMark, daysBefore, diaryDay, formatDate, mealForHour } from "@buddy/shared";
+import { newMessageId, type MealDay, type MealEntry, type NutritionTargets, type Photo } from "@buddy/api-client";
+import {
+  addingOnce,
+  copyable,
+  dayMark,
+  daysBefore,
+  diaryDay,
+  formatDate,
+  mealForHour,
+  sameAsBefore,
+  sumValues,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   Alert,
@@ -35,7 +45,7 @@ import { TOUCH_TARGET, colors, font, space } from "../theme";
 type Said = string | { count: number; day: string };
 
 /** The food diary of one day, today or up to a year back, like the web: what was eaten against the
- * targets, food from a photo, entries per meal to correct or delete, and adding food. Loads when
+ * targets, food from a photo, entries per meal to correct, delete or copy, and adding food. Loads when
  * first shown. A new `start` (a quick action on Today) goes to today and opens the camera, the
  * search or the scanner. */
 export function FoodScreen({
@@ -51,12 +61,18 @@ export function FoodScreen({
   const [picked, setPicked] = useState(""); // "" = today in the athlete's time zone
   const [today, setToday] = useState<string | null>(null); // the athlete's today, from the server
   const [day, setDay] = useState<MealDay | null>(null);
+  /** The day before the one shown: its meals are offered for the empty ones. */
+  const [before, setBefore] = useState<MealDay | null>(null);
   const [targets, setTargets] = useState<NutritionTargets | null>(null);
   const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** What was done, said once and where the user is: in the diary, or in "Add food" below it. */
   const [done, setDone] = useState<Said | null>(null);
   const [added, setAdded] = useState<Said | null>(null);
+  /** The entries a copied meal has just added, for "Undo". */
+  const [undoable, setUndoable] = useState<string[]>([]);
+  const copying = useRef(false); // a second tap adds and removes nothing twice
+  const [once] = useState(() => addingOnce(newMessageId));
   const [refreshing, setRefreshing] = useState(false); // pulled down by hand
   const request = useRef(0);
   const shownOnce = useRef(false);
@@ -94,6 +110,7 @@ export function FoodScreen({
   /** Where "Add food" is, and whether it stays in view when the diary above it grows by the food. */
   const addFoodY = useRef(0);
   const keepAddFood = useRef(false);
+  const goToDone = useRef(false); // scroll to what was done once it has its place
   const goToPanel = useRef(false); // scroll to the recognition panel once it has its place
 
   /** The app was away: the server's today may be another one than the screen says. */
@@ -114,8 +131,10 @@ export function FoodScreen({
         api.recentFoods().catch(() => []),
         picked && stale.current ? api.getMealDay().then((other) => other.day) : null,
       ]);
+      const b = await api.getMealDayBefore(d.day).catch(() => null); // optional too
       if (id !== request.current) return;
       stale.current = false;
+      setBefore(b);
       loaded.set();
       setOutdated(false);
       setDay(d);
@@ -191,6 +210,7 @@ export function FoodScreen({
   function nothingDone() {
     setDone(null);
     setAdded(null);
+    setUndoable([]);
     keepAddFood.current = false;
   }
 
@@ -259,6 +279,53 @@ export function FoodScreen({
     }
   }
 
+  /** Adds the foods of a meal to the day shown, or to today (the server's), all or none. */
+  async function copy(foods: readonly MealEntry[], day?: string) {
+    if (copying.current) return;
+    copying.current = true;
+    nothingDone();
+    setError(null);
+    try {
+      // "Same as yesterday" is for the empty meal on screen; "Copy to today" adds to what is there.
+      const request = { entries: foods.map((e) => e.id), ...(day ? { day, only_if_empty: true } : {}) };
+      const added = await once(request, (id) => api.copyMeal({ ...request, id }));
+      goToDone.current = !isTyping();
+      setDone({ count: added.length, day: added[0]!.day });
+      setUndoable(added.map((e) => e.id));
+      focusLater(() => title.current); // the offer goes, and its button with it
+      await reload();
+    } catch (e) {
+      await failedAtTop(e); // the server may have stored it, or the meal is another one by now
+    } finally {
+      copying.current = false;
+    }
+  }
+
+  /** Removes exactly what `copy` added. After a failure it can be tried again. */
+  async function undo() {
+    if (copying.current) return;
+    copying.current = true;
+    const count = undoable.length;
+    setError(null);
+    try {
+      await api.deleteMeals(undoable);
+      nothingDone();
+      setDone(t.food.undone(count));
+      focusLater(() => title.current);
+      await reload();
+    } catch (e) {
+      await failedAtTop(e);
+    } finally {
+      copying.current = false;
+    }
+  }
+
+  async function failedAtTop(e: unknown) {
+    await reload();
+    setError(errorMessage(e));
+    if (!isTyping()) scrollTo(0);
+  }
+
   function closeEdit(entry: MealEntry) {
     if (formOpen.current !== entry.id) return; // saved late: another entry's form is open by now
     edit(null);
@@ -286,7 +353,8 @@ export function FoodScreen({
     nothingDone();
     try {
       const day = photoDay ?? (!picked && stale.current ? (await api.getMealDay()).day : current);
-      const logged = await api.logMeal({ ...entry, day });
+      const request = { ...entry, day };
+      const logged = await once(request, (id) => api.logMeal({ ...request, id }));
       loggedOn.current = day;
       return logged;
     } catch (e) {
@@ -404,17 +472,69 @@ export function FoodScreen({
             />
           </View>
         )}
-        <InfoBanner message={doneText} />
+        {doneText && (
+          <View
+            style={styles.done}
+            onLayout={(e) => {
+              if (goToDone.current) scrollTo(e.nativeEvent.layout.y);
+              goToDone.current = false;
+            }}
+          >
+            <InfoBanner message={doneText} />
+            {shown && undoable.length > 0 && (
+              <Button
+                variant="secondary"
+                label={t.food.undo}
+                accessibilityLabel={t.food.undoAdded(undoable.length)}
+                onPress={() => void undo()}
+              />
+            )}
+          </View>
+        )}
         {shown && (
           <Card>
             {MEALS.map((slot) => {
               const entries = shown.entries.filter((e) => e.meal === slot);
-              if (entries.length === 0) return null;
+              if (entries.length === 0) {
+                const same = canAdd && before ? sameAsBefore(shown.entries, before.entries, slot) : [];
+                if (same.length === 0) return null;
+                const label = isToday ? t.food.sameAsYesterday : t.food.sameAsDayBefore;
+                return (
+                  <View key={slot} style={styles.sameMeal}>
+                    <Text accessibilityRole="header" style={styles.heading}>
+                      {s.mealLabel[slot]}
+                    </Text>
+                    <Text style={styles.muted}>
+                      {same.map((e) => `${e.name} ${num(e.grams)} ${t.units.g}`).join(" · ")}
+                      {` – ${num(Math.round(sumValues(same).kcal))} ${t.units.kcal}`}
+                    </Text>
+                    <Button
+                      variant="secondary"
+                      label={label}
+                      accessibilityLabel={t.food.addSame(label, same.length, s.mealLabel[slot])}
+                      onPress={() => void copy(same, shown.day)}
+                    />
+                  </View>
+                );
+              }
+              const forToday = !isToday ? copyable(entries, slot) : [];
               return (
                 <View key={slot} style={styles.meal}>
-                  <Text accessibilityRole="header" style={styles.heading}>
-                    {s.mealLabel[slot]}
-                  </Text>
+                  <View style={styles.mealHead}>
+                    <Text accessibilityRole="header" style={styles.heading}>
+                      {s.mealLabel[slot]}
+                    </Text>
+                    {forToday.length > 0 && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t.food.copyMealToday(s.mealLabel[slot])}
+                        onPress={() => void copy(forToday)}
+                        style={styles.linkButton}
+                      >
+                        <Text style={styles.link}>{t.food.copyToday}</Text>
+                      </Pressable>
+                    )}
+                  </View>
                   {entries.map((e) =>
                     editing === e.id ? (
                       <EditEntry
@@ -570,7 +690,16 @@ const styles = StyleSheet.create({
   },
   dayText: { fontSize: font.body, fontWeight: "600", color: colors.text },
   photoStart: { gap: space.sm },
+  done: { gap: space.sm },
   meal: { gap: space.xs },
+  mealHead: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: space.md,
+  },
+  sameMeal: { gap: space.sm },
   entry: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm },
   // On narrow screens the actions go below the name instead of squeezing it.
   entryText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, fontSize: font.body, color: colors.text },
