@@ -6,7 +6,8 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from buddy_coach.checkin.schemas import CheckinIn, ReadinessOut
+from buddy_coach.body.domain import WeightSource
+from buddy_coach.checkin.schemas import ReadinessOut
 from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.domain import MealSlot
@@ -43,6 +44,15 @@ from buddy_coach.workouts.schemas import DayLoadOut, RampOut
 ONBOARDING_NEEDED = "The user has not completed onboarding; ask them to fill in their profile."
 
 
+WITHHELD_WEIGHT_SOURCES = frozenset({WeightSource.WITHINGS})
+"""Withings' API terms (11.2) forbid giving its data to an AI model (ADR-0026)."""
+WEIGHT_WITHHELD = (
+    "The app has newer or more weights from the user's Withings scale, but they are not available "
+    "to you: Withings does not allow its data to be used with AI. Say so honestly, point to the "
+    "Progress page for the weight and its trend, and never guess or work out the weight."
+)
+
+
 class NoArguments(BaseModel):
     """Input for tools that take no arguments."""
 
@@ -70,6 +80,7 @@ class ProfileSummary(BaseModel):
     sex: str | None = None
     height_cm: float | None = None
     weight_kg: float | None = None
+    weight_note: str | None = None
     experience: str | None = None
     available_days_per_week: int | None = None
     minutes_per_session: int | None = None
@@ -103,6 +114,7 @@ async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummar
     profile = await ctx.profiles.find_profile(ctx.user_id)
     if profile is None:
         return ProfileSummary(onboarding_complete=False)
+    withheld = profile.weight_source in WITHHELD_WEIGHT_SOURCES
     primary = next(
         (g for g in await _active_goals(ctx) if g.priority == GoalPriority.PRIMARY.value), None
     )
@@ -111,7 +123,8 @@ async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummar
         age_years=age_on(profile.birth_year, ctx.today),
         sex=profile.sex.value,
         height_cm=profile.height_cm,
-        weight_kg=profile.weight_kg,
+        weight_kg=None if withheld else profile.weight_kg,
+        weight_note=WEIGHT_WITHHELD if withheld else None,
         experience=profile.experience.value,
         available_days_per_week=profile.available_days_per_week,
         minutes_per_session=profile.minutes_per_session,
@@ -194,10 +207,17 @@ async def check_weekly_ramp_tool(ctx: ToolContext, args: RampInput) -> RampOutpu
     return RampOutput(verdict=result.verdict.value, max_allowed_load=result.max_allowed_load)
 
 
-class TodayCheckin(CheckinIn):
+class TodayCheckin(BaseModel):
     """Today's check-in answers and the readiness the app computed from them (no date). Values
     taken from a device are null: only the readiness made with them goes to the model."""
 
+    sleep_quality: int = Field(description="1 = very poor, 5 = excellent")
+    soreness: int = Field(description="1 = very sore, 5 = not sore at all")
+    mood: int = Field(description="1 = very low, 5 = great")
+    sleep_hours: float | None = None
+    hrv_ms: float | None = None
+    resting_hr: float | None = None
+    pain: bool
     readiness: ReadinessOut
 
 
@@ -211,7 +231,7 @@ async def get_today_readiness(ctx: ToolContext, _: NoArguments) -> TodayCheckin:
         "resting_hr": checkin.resting_hr_source,
     }
     hidden = {field for field, source in sources.items() if source is not None}
-    return TodayCheckin.model_validate(checkin.model_dump(exclude={"day", *hidden}))
+    return TodayCheckin.model_validate(checkin.model_dump(exclude=hidden))
 
 
 LOAD_DAYS = 42
@@ -246,13 +266,17 @@ class WeightTrendOutput(BaseModel):
     trend_end_kg: float | None
     trend_change_kg: float | None
     measurements: int
+    note: str | None = None
 
 
 async def get_weight_trend(ctx: ToolContext, _: NoArguments) -> WeightTrendOutput:
-    """Latest weight and the trend over 4 weeks (body module)."""
+    """Latest weight and the trend over 4 weeks (body module), without the weigh-ins the model
+    may not have; the note says that there are some."""
+    start = ctx.today - timedelta(days=WEIGHT_DAYS - 1)
     history = await ctx.weights.history(
-        ctx.user_id, ctx.today - timedelta(days=WEIGHT_DAYS - 1), ctx.today
+        ctx.user_id, start, ctx.today, without=WITHHELD_WEIGHT_SOURCES
     )
+    withheld = await ctx.weights.has_weights(ctx.user_id, start, ctx.today, WITHHELD_WEIGHT_SOURCES)
     latest = history.weights[0] if history.weights else None
     first = history.trend[0].weight_kg if history.trend else None
     last = history.trend[-1].weight_kg if history.trend else None
@@ -263,6 +287,7 @@ async def get_weight_trend(ctx: ToolContext, _: NoArguments) -> WeightTrendOutpu
         trend_end_kg=last,
         trend_change_kg=round(last - first, 2) if first is not None and last is not None else None,
         measurements=len(history.weights),
+        note=WEIGHT_WITHHELD if withheld else None,
     )
 
 
