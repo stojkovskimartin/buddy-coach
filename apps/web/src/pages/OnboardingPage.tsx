@@ -190,13 +190,13 @@ export function ProfileForm({
         {!guided && (
           <div className="span">
             <label>
-              {t.profile.dailyMovement}
+              {s.start.dailyMovement}
               <select
                 aria-describedby="movement-example movement-hint"
                 value={form.daily_movement}
                 onChange={(e) => set("daily_movement", e.target.value as FormState["daily_movement"])}
               >
-                <option value="">{t.profile.notAnswered}</option>
+                <option value="">{s.start.notAnswered}</option>
                 {DAILY_MOVEMENTS.map((choice) => (
                   <option key={choice} value={choice}>
                     {s.dailyMovement[choice].label}
@@ -208,7 +208,7 @@ export function ProfileForm({
               {form.daily_movement && s.dailyMovement[form.daily_movement].example}
             </p>
             <p id="movement-hint" className="muted small">
-              {t.start.movementText}
+              {s.start.movementText}
             </p>
           </div>
         )}

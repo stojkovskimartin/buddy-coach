@@ -28,7 +28,7 @@ const HISTORY_DAYS = 7;
 /** The athlete's day at a glance: quick actions, check-in, training, food, goals, weight and the
  * last days. */
 export function DashboardPage() {
-  const { t, locale } = useI18n();
+  const { t, s, locale } = useI18n();
   const { state } = useLocation();
   const [now, setNow] = useState(() => new Date());
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -65,10 +65,10 @@ export function DashboardPage() {
       </header>
       {(state as { started?: string } | null)?.started === localToday(now) && checkin === null && (
         <section className="card" aria-labelledby="first-title">
-          <h2 id="first-title">{t.start.firstTitle}</h2>
-          <p>{t.start.firstText}</p>
+          <h2 id="first-title">{s.start.firstTitle}</h2>
+          <p>{s.start.firstText}</p>
           <button type="button" onClick={() => setOpenCheckin((n) => n + 1)}>
-            {t.start.firstButton}
+            {s.start.firstButton}
           </button>
         </section>
       )}
