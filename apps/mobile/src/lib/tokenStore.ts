@@ -23,8 +23,21 @@ function options(store: SecureStoreLike): SecureStore.SecureStoreOptions {
 
 export function secureTokenStore(store: SecureStoreLike = SecureStore): TokenStore {
   const opts = options(store);
+  // Renewed tokens that could not be written (the phone was locked meanwhile). The stored ones are
+  // used up, and sending them again would end every session, so these count until they are saved.
+  let unsaved: TokenPair | null = null;
+  const save = async (tokens: TokenPair) => {
+    unsaved = tokens;
+    await store.setItemAsync(TOKEN_KEY, JSON.stringify(tokens), opts);
+    if (unsaved === tokens) unsaved = null;
+  };
   return {
     get: async () => {
+      if (unsaved) {
+        const tokens = unsaved;
+        await save(tokens).catch(() => undefined);
+        return tokens;
+      }
       const raw = await store.getItemAsync(TOKEN_KEY, opts);
       if (!raw) return null;
       try {
@@ -35,10 +48,19 @@ export function secureTokenStore(store: SecureStoreLike = SecureStore): TokenSto
       }
     },
     set: async (tokens) => {
-      if (tokens) await store.setItemAsync(TOKEN_KEY, JSON.stringify(tokens), opts);
-      else await store.deleteItemAsync(TOKEN_KEY, opts);
+      if (tokens) return save(tokens);
+      unsaved = null;
+      await store.deleteItemAsync(TOKEN_KEY, opts);
     },
   };
+}
+
+let shared: TokenStore | undefined;
+
+/** The app's one token store. The screens and the background sync must use the same object: the
+ * client allows one refresh at a time per store. */
+export function phoneTokenStore(): TokenStore {
+  return (shared ??= secureTokenStore());
 }
 
 /**
