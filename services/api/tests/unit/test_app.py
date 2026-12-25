@@ -86,6 +86,41 @@ async def test_unhandled_error_does_not_leak_details(unit_client: httpx.AsyncCli
     assert response.json()["code"] == "internal_error"
 
 
+async def test_unhandled_error_carries_security_cors_and_request_id_headers() -> None:
+    app: FastAPI = create_app(
+        make_settings(cors_origins=["http://localhost:5173"]),
+        database=Database(UNREACHABLE_DB_URL, use_null_pool=True),
+    )
+    api_test = APIRouter(prefix="/api/v1/_test")
+
+    @api_test.get("/crash")
+    async def api_crash() -> None:
+        raise RuntimeError("secret internal detail")
+
+    app.include_router(api_test)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        allowed = await client.get(
+            "/api/v1/_test/crash",
+            headers={"Origin": "http://localhost:5173", "X-Request-ID": "req-500-ok"},
+        )
+        denied = await client.get(
+            "/api/v1/_test/crash",
+            headers={"Origin": "https://evil.example", "X-Request-ID": "req-500-bad"},
+        )
+    assert allowed.status_code == 500
+    assert allowed.headers["cache-control"] == "no-store"
+    assert allowed.headers["x-content-type-options"] == "nosniff"
+    assert allowed.headers["x-request-id"] == "req-500-ok"
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert allowed.headers["access-control-allow-credentials"] == "true"
+    assert denied.status_code == 500
+    assert denied.headers["cache-control"] == "no-store"
+    assert denied.headers["x-content-type-options"] == "nosniff"
+    assert denied.headers["x-request-id"] == "req-500-bad"
+    assert "access-control-allow-origin" not in denied.headers
+
+
 async def test_an_answer_cut_off_by_an_error_never_looks_complete(
     unit_client: httpx.AsyncClient,
 ) -> None:

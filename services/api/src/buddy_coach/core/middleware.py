@@ -10,9 +10,11 @@ import uuid
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from buddy_coach.core.errors import internal_error_response
 from buddy_coach.core.logging import request_id_var
 
 logger = logging.getLogger("buddy_coach.access")
+errors_logger = logging.getLogger("buddy_coach.core.errors")
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
@@ -73,3 +75,33 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send_with_headers)
         finally:
             request_id_var.reset(token)
+
+
+class UnhandledErrorMiddleware:
+    """Turns unexpected exceptions into the RFC 9457 500 response inside CORS and
+    ``RequestContextMiddleware``, so 500 answers carry ``no-store``, security, CORS and
+    ``X-Request-ID`` headers. Errors raised after response headers started propagate untouched."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Process one HTTP request."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        response_attempted = False
+
+        async def track_send(message: Message) -> None:
+            nonlocal response_attempted
+            if message["type"] == "http.response.start":
+                response_attempted = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, track_send)
+        except Exception as exc:
+            if response_attempted:
+                raise
+            errors_logger.error("unhandled_error", exc_info=exc)
+            await internal_error_response()(scope, receive, send)

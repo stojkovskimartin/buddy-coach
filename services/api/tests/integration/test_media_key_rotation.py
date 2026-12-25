@@ -21,7 +21,7 @@ from sqlalchemy import text
 from buddy_coach import maintenance
 from buddy_coach.core.config import DEV_MEDIA_KEY
 from buddy_coach.core.events import InProcessEventBus
-from buddy_coach.core.security import UnsealError, media_derived_keyring, seal, unseal
+from buddy_coach.core.security import media_derived_keyring, seal, unseal
 from buddy_coach.identity.repository import IdentityRepository
 from buddy_coach.identity.service import TOTP_KEY_LABEL, IdentityService
 from buddy_coach.main import create_app
@@ -183,11 +183,13 @@ async def test_a_missing_key_is_a_server_fault_and_the_job_fails(
 
     broken = server(keys)
     assert (await broken.get(f"/api/v1/photos/{photo}/image", headers=headers)).status_code == 500
-    # The test transport re-raises what a client sees as a 500: never a 400 "wrong code".
-    with pytest.raises(UnsealError):
-        await _login(broken, "totp", totp_code(secret, 1))
-    with pytest.raises(UnsealError):
-        await _login(broken, "recovery_code", codes[0])
+    # A server fault (500 internal_error), never a 400 "wrong code".
+    totp_failed = await _login(broken, "totp", totp_code(secret, 1))
+    assert totp_failed.status_code == 500
+    assert totp_failed.json()["code"] == "internal_error"
+    code_failed = await _login(broken, "recovery_code", codes[0])
+    assert code_failed.status_code == 500
+    assert code_failed.json()["code"] == "internal_error"
 
     report, ok = await job("rotate-media-key", keys)
     assert not ok
@@ -213,8 +215,9 @@ async def test_the_key_removed_while_old_recovery_codes_remain(
 
     new = server(AFTER)
     assert await _app_code_works(app, new, secret)  # re-sealed
-    with pytest.raises(UnsealError):
-        await _login(new, "recovery_code", codes[0])
+    failed = await _login(new, "recovery_code", codes[0])
+    assert failed.status_code == 500
+    assert failed.json()["code"] == "internal_error"
     report, ok = await job("rotate-media-key", AFTER)
     assert not ok
     assert "1 missing key" in report
@@ -347,8 +350,9 @@ async def test_a_file_under_the_current_id_but_the_previous_key_is_not_already_d
     assert not ok
     assert "1 missing key" in report
     assert "PROBLEM" in report
-    with pytest.raises(UnsealError):
-        await _login(server(new_key), "recovery_code", codes[1])
+    failed = await _login(server(new_key), "recovery_code", codes[1])
+    assert failed.status_code == 500
+    assert failed.json()["code"] == "internal_error"
     assert await _app_code_works(app, server(new_key), secret)
 
 

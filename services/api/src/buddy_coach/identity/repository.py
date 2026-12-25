@@ -70,7 +70,10 @@ class IdentityRepository:
     async def get_refresh_token(self, jti_hash: str) -> RefreshToken | None:
         """Return a refresh token by the hash of its id, locked for update."""
         result = await self._session.execute(
-            select(RefreshToken).where(RefreshToken.jti_hash == jti_hash).with_for_update()
+            select(RefreshToken)
+            .where(RefreshToken.jti_hash == jti_hash)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 
@@ -97,12 +100,21 @@ class IdentityRepository:
     async def revoke_all_for_user(
         self, user_id: uuid.UUID, at: datetime, reason: str = "reuse"
     ) -> None:
-        """Revoke every active refresh token of a user (token reuse, account deletion)."""
-        await self._session.execute(
-            update(RefreshToken)
+        """Revoke every active refresh token of a user (token reuse, account deletion), locking
+        active rows in id order to avoid deadlocks with child-locking refresh/logout paths."""
+        active = (
+            select(RefreshToken.id)
             .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
-            .values(revoked_at=at, revoked_reason=reason)
+            .order_by(RefreshToken.id)
+            .with_for_update()
         )
+        ids = list((await self._session.execute(active)).scalars().all())
+        if ids:
+            await self._session.execute(
+                update(RefreshToken)
+                .where(RefreshToken.id.in_(ids))
+                .values(revoked_at=at, revoked_reason=reason)
+            )
 
     async def get_code(self, user_id: uuid.UUID, purpose: str) -> EmailCode | None:
         """The user's active code for a purpose, locked for update."""

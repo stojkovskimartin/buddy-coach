@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -27,6 +28,7 @@ from buddy_coach.privacy.schemas import DataExport
 from buddy_coach.privacy.service import PrivacyService
 
 router = APIRouter(tags=["privacy"])
+logger = logging.getLogger(__name__)
 
 _ZIP: dict[str, Any] = {"application/zip": {"schema": {"type": "string", "format": "binary"}}}
 _BUSY: dict[int | str, dict[str, Any]] = {
@@ -63,8 +65,13 @@ class ArchiveResponse(StreamingResponse):
             with fail_after(SEND_TIMEOUT_S):
                 await send(message)
 
-        with fail_after(EXPORT_LIMIT_S):
-            await super().__call__(scope, receive, send_in_time)
+        try:
+            with fail_after(EXPORT_LIMIT_S):
+                await super().__call__(scope, receive, send_in_time)
+        except TimeoutError:
+            # One line without traceback; returning without more_body=False lets the server close
+            # the socket so the receiver never treats an incomplete ZIP as complete.
+            logger.warning("export_stream_aborted")
 
 
 async def _archive_response(
