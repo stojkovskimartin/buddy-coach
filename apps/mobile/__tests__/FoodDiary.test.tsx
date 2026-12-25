@@ -550,6 +550,17 @@ describe("Food diary: adding food", () => {
     });
   });
 
+  it("takes over the grams typed with the food", async () => {
+    const api = await openFood(fakeApi());
+    await screen.findByText("Today · 19 Nov 2026");
+    await type("Search food", "150 g rice");
+    await press("Search");
+    await press("Choose Rice");
+    expect(new URL((globalThis.fetch as jest.Mock).mock.calls[0]![0]).searchParams.get("search_terms")).toBe("rice");
+    await press(/^Add to/);
+    expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Rice", grams: 150, kcal: 195 }));
+  });
+
   it("adds a common food while Open Food Facts is still searching, and drops its late answer", async () => {
     let answer: (r: unknown) => void = () => undefined;
     globalThis.fetch = jest.fn(() => new Promise((resolve) => (answer = resolve))) as unknown as typeof fetch;

@@ -3369,6 +3369,17 @@ describe("web app", () => {
       expect(screen.getByText(/Open Food Facts \(ODbL\)/)).toBeInTheDocument();
     });
 
+    it("takes over the grams typed with the food", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) })));
+      const api = fakeApi();
+      renderAt("/food", api, true);
+      await userEvent.type(await screen.findByRole("textbox", { name: "Search food" }), "150 g rice");
+      await userEvent.click(screen.getByRole("button", { name: "Search" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Choose Rice" }));
+      await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Rice", grams: 150, kcal: 195 }));
+    });
+
     it("adds a common food while Open Food Facts is still searching, and drops its late answer", async () => {
       let answer: (r: unknown) => void = () => undefined;
       vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => (answer = resolve))));
