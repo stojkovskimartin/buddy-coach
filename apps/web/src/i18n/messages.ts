@@ -745,10 +745,12 @@ const en = {
     notFinished: "Your setup is not finished yet.",
     movementTitle: "Your ordinary day",
     movementText:
-      "How much you move outside training changes how much energy you need. Walks, errands and the way to work " +
-      "count here. Training does not: it is added on its own.",
+      "How much you move outside training changes how much energy you need. Walks and errands count here, and so " +
+      "does the way to work, unless you log it as training. Training is added on its own.",
     movementQuestion: "What fits an ordinary day best?",
-    movementSkip: "If you skip this, your targets assume little movement. You can answer later in your profile.",
+    movementSkip: 
+      "You can also answer later in your profile. Until you answer, your targets use a careful low value; every " +
+      "answer gives a higher target.",
     goalTitle: "Your main goal",
     goalText: "Your targets and your coach follow this goal. You can change it or add others later.",
     goalSaved: (title: string) => `Your main goal: ${title}. You can change it on the overview.`,
@@ -829,7 +831,8 @@ const en = {
       `food totals, weight trend and health notes for supplement advice (e.g. pregnancy, medication), ` +
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
       `sent as written. Sleep and heart rate values taken from a device are not sent, only the ` +
-      `readiness calculated with them.`,
+      `readiness calculated with them. Your answer about how much you move on an ordinary day is not sent ` +
+      `either, only the targets calculated with it.`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
     photoRecipient: (recipient: string) =>
       `Food recognition: the meal photo you choose, made smaller and without location or camera data, goes ` +
@@ -1646,11 +1649,12 @@ const mk: Messages = {
     notFinished: "Поставувањето сè уште не е завршено.",
     movementTitle: "Твојот обичен ден",
     movementText:
-      "Колку се движиш надвор од тренинзите влијае на тоа колку енергија ти треба. Тука се бројат пешачењето, " +
-      "обврските и патот до работа. Тренинзите не се бројат тука: тие се додаваат посебно.",
+      "Колку се движиш надвор од тренинзите влијае на тоа колку енергија ти треба. Тука се бројат пешачењето " +
+      "и обврските, а и патот до работа, освен ако го внесуваш како тренинг. Тренинзите се додаваат посебно.",
     movementQuestion: "Што најмногу одговара на твојот обичен ден?",
     movementSkip:
-      "Ако го прескокнеш ова, целите претпоставуваат малку движење. Можеш да одговориш подоцна во профилот.",
+      "Можеш да одговориш и подоцна во профилот. Дотогаш твоите цели користат претпазлива, ниска вредност; " +
+      "секој одговор дава повисока цел.",
     goalTitle: "Твојата главна цел",
     goalText: "Според оваа цел се одредуваат твоите дневни цели и советите од тренерот. Подоцна можеш да ја смениш или да додадеш други.",
     goalSaved: (title) => `Твојата главна цел: ${title}. Можеш да ја смениш на прегледот.`,
@@ -1740,7 +1744,8 @@ const mk: Messages = {
       `за совети за додатоци (на пр. бременост, лекови), одат до: ${recipient}. Апликацијата не додава ` +
       `име, е-пошта, идентификатори или имиња на храна; она што ќе го напишеш се испраќа онака како ` +
       `што е напишано. Вредностите за сонот и пулсот преземени од уред не се испраќаат, туку само ` +
-      `подготвеноста пресметана со нив.`,
+      `подготвеноста пресметана со нив. Ни твојот одговор колку се движиш во обичен ден не се испраќа, туку ` +
+      `само целите пресметани со него.`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
     photoRecipient: (recipient) =>

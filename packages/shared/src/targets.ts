@@ -24,10 +24,10 @@ export type DailyMovement = (typeof DAILY_MOVEMENTS)[number];
 
 /** The choices and the examples under them. */
 export const DAILY_MOVEMENT_TEXT: Record<DailyMovement, { label: string; example: string }> = {
-  mostly_sitting: { label: "Mostly sitting", example: "For example at a desk, studying or driving" },
+  mostly_sitting: { label: "Mostly sitting", example: "For example at a desk or driving" },
   partly_on_feet: {
     label: "On your feet part of the day",
-    example: "Sitting, with walking and standing in between, for example in a laboratory",
+    example: "Sitting, with walking and standing in between, for example as a student or in a laboratory",
   },
   mostly_on_feet: {
     label: "On your feet most of the day",
@@ -57,7 +57,8 @@ export const TARGET_REASON_TEXT = {
     `the estimate of about ${kcal} kcal for training.`,
   walking_included: () => "Walks are part of your daily movement, which the target already includes.",
   movement_assumed: () =>
-    "Assumes little movement outside training, because your profile does not say yet what an ordinary day looks like.",
+    "You have not said yet how much you move on an ordinary day. Until you answer, your targets use a careful low " +
+    "value; every answer gives a higher target.",
   movement_mostly_sitting: () => movementReason("mostly_sitting"),
   movement_partly_on_feet: () => movementReason("partly_on_feet"),
   movement_mostly_on_feet: () => movementReason("mostly_on_feet"),

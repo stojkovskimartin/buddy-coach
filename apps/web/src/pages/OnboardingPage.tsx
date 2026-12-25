@@ -98,7 +98,7 @@ export function OnboardingPage({ initial, children }: { initial: ProfileIn; chil
 }
 
 /** Body data and availability: everything the engines need for the first targets. In the guided
- * start (`guided`) saving opens the setup, and daily movement has a step of its own. */
+ * start (`guided`) the first save opens the setup, and daily movement has a step of its own. */
 export function ProfileForm({
   initial,
   guided,
@@ -125,8 +125,13 @@ export function ProfileForm({
     setError(null);
     setBusy(true);
     try {
-      const extra = guided ? { setup_open: true } : { daily_movement: form.daily_movement || null };
-      onSaved(await api.saveProfile({ ...toProfile(form, numbers, initial, locale), ...extra }));
+      // As it is stored now: the language may have been switched since the form was filled in, and
+      // another tab may have finished the start, which must not open again.
+      const stored = await api.getProfile();
+      const profile = toProfile(form, numbers, stored, locale);
+      if (!guided) profile.daily_movement = form.daily_movement || null;
+      else if (!stored) profile.setup_open = true;
+      onSaved(await api.saveProfile(profile));
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -183,20 +188,29 @@ export function ProfileForm({
           />
         </label>
         {!guided && (
-          <label className="span">
-            {t.profile.dailyMovement}
-            <select
-              value={form.daily_movement}
-              onChange={(e) => set("daily_movement", e.target.value as FormState["daily_movement"])}
-            >
-              <option value="">{t.profile.notAnswered}</option>
-              {DAILY_MOVEMENTS.map((choice) => (
-                <option key={choice} value={choice}>
-                  {s.dailyMovement[choice].label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="span">
+            <label>
+              {t.profile.dailyMovement}
+              <select
+                aria-describedby="movement-example movement-hint"
+                value={form.daily_movement}
+                onChange={(e) => set("daily_movement", e.target.value as FormState["daily_movement"])}
+              >
+                <option value="">{t.profile.notAnswered}</option>
+                {DAILY_MOVEMENTS.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {s.dailyMovement[choice].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p id="movement-example" className="muted small movement-help">
+              {form.daily_movement && s.dailyMovement[form.daily_movement].example}
+            </p>
+            <p id="movement-hint" className="muted small">
+              {t.start.movementText}
+            </p>
+          </div>
         )}
       </fieldset>
       <fieldset className="grid">

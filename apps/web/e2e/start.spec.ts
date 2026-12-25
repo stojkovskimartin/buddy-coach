@@ -92,6 +92,15 @@ test("leaving and coming back goes on at the first open step, and going back kee
   await button(page, "Skip this step").click();
   await expect(page.getByLabel(/^Title/)).toHaveValue("Stay fit");
 
+  // The page's own Back leaves no entry behind: one browser Back leads to the step before.
+  await button(page, "Back").click();
+  await expect(title(page, "Your ordinary day")).toBeVisible();
+  await page.goBack();
+  await expect(title(page, "About you")).toBeVisible();
+  await page.goForward();
+  await page.goForward();
+  await expect(title(page, "Your main goal")).toBeVisible();
+
   // Nothing about the body or the day is kept in the browser.
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(stored).not.toMatch(/sitting|weight|79|1998/);
@@ -111,7 +120,7 @@ test("skipping leads to the overview, and the profile answers the day later", as
 
   await expect(page.getByRole("heading", { name: "First: how are you today?" })).toBeVisible();
   await expect(page.getByText("0 of 2,552 kcal")).toBeVisible();
-  await expect(page.getByText(/^Assumes little movement outside training/)).toBeVisible();
+  await expect(page.getByText(/^You have not said yet how much you move on an ordinary day/)).toBeVisible();
   await page.reload();
   await expect(title(page, /^Good /)).toBeVisible(); // finished: not asked again
 

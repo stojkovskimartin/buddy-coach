@@ -178,10 +178,10 @@ const mkNumber = (value: number, digits?: number) => formatNumber(value, "mk", d
 const mkShortDate = (day: string) => formatDate(day, "mk", "short");
 
 const MK_DAILY_MOVEMENT: typeof DAILY_MOVEMENT_TEXT = {
-  mostly_sitting: { label: "Главно седење", example: "На пример канцеларија, учење или возење" },
+  mostly_sitting: { label: "Главно седење", example: "На пример канцеларија или возење" },
   partly_on_feet: {
     label: "Дел од денот на нозе",
-    example: "Седење со повремено одење и стоење, на пример во лабораторија",
+    example: "Седење со повремено одење и стоење, на пример како студент или во лабораторија",
   },
   mostly_on_feet: {
     label: "Поголемиот дел од денот на нозе",
@@ -208,8 +208,8 @@ const MK_TARGET_REASON: TargetReasonTexts = {
     `задржува проценката од околу ${kcal} ккал за тренинг.`,
   walking_included: () => "Пешачењето е дел од секојдневното движење, кое целта веќе го вклучува.",
   movement_assumed: () =>
-    "Претпоставува малку движење надвор од тренинзите, бидејќи во профилот сè уште не пишува како изгледа " +
-    "твојот обичен ден.",
+    "Сè уште нема одговор колку се движиш во обичен ден. Дотогаш твоите цели користат претпазлива, ниска " +
+    "вредност; секој одговор дава повисока цел.",
   movement_mostly_sitting: () => mkMovementReason("mostly_sitting"),
   movement_partly_on_feet: () => mkMovementReason("partly_on_feet"),
   movement_mostly_on_feet: () => mkMovementReason("mostly_on_feet"),

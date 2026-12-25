@@ -1,5 +1,5 @@
 import type { Goal, Profile, ProfileIn, ProviderStatus } from "@buddy/api-client";
-import { DAILY_MOVEMENTS, SOURCE_NAME, type DailyMovement } from "@buddy/shared";
+import { DAILY_MOVEMENTS, SOURCE_NAME, localToday, type DailyMovement } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -73,9 +73,24 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
   const heading = useRef<HTMLHeadingElement>(null);
 
   // The step lives in the browser's history, so its Back button goes one step back too.
-  const asked = STEPS.find((n) => n === (state as { step?: unknown } | null)?.step) ?? first;
-  const step = hasProfile ? asked : 1;
+  const entry = state as { step?: unknown; forward?: boolean } | null;
+  const asked = STEPS.find((n) => n === entry?.step);
+  const step = hasProfile ? (asked ?? first) : 1;
   const shown = useRef(step);
+  /** The step on screen, null once the page is left: a late answer never moves anyone elsewhere. */
+  const here = useRef<Step | null>(null);
+
+  useEffect(() => {
+    here.current = step;
+    return () => {
+      here.current = null;
+    };
+  }, [step]);
+
+  useEffect(() => {
+    // The entry names its step, so coming back to it does not depend on what is stored by then.
+    if (asked === undefined) void navigate("/onboarding", { replace: true, state: { step } });
+  }, [asked, navigate, step]);
 
   useEffect(() => {
     if (shown.current === step) return;
@@ -85,7 +100,15 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     heading.current?.focus({ preventScroll: true });
   }, [step, setError]);
 
-  const go = (next: Step) => void navigate("/onboarding", { state: { step: next } });
+  function forward(from: Step) {
+    if (here.current === from) void navigate("/onboarding", { state: { step: from + 1, forward: true } });
+  }
+
+  /** The entry before is the step before when a step led here; else this entry becomes it. */
+  function goBack() {
+    if (entry?.forward) void navigate(-1);
+    else void navigate("/onboarding", { replace: true, state: { step: step - 1 } });
+  }
 
   /** Changes fields of the profile as it is stored now (the language may have been switched). */
   async function change(changes: Partial<ProfileIn>): Promise<boolean> {
@@ -110,11 +133,12 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 
   async function saveMovement(event: FormEvent) {
     event.preventDefault();
-    if (movement && (await change({ daily_movement: movement }))) go(3);
+    if (movement && (await change({ daily_movement: movement }))) forward(2);
   }
 
   async function finish() {
-    if (await change({ setup_open: false })) void navigate("/", { state: { started: true } });
+    if ((await change({ setup_open: false })) && here.current === 4)
+      void navigate("/", { state: { started: localToday() } });
   }
 
   const title = {
@@ -125,12 +149,12 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
   }[step];
   const text = { 1: t.profile.intro, 2: t.start.movementText, 3: t.start.goalText, 4: t.start.connectText }[step];
   const back = (
-    <button type="button" className="ghost" disabled={busy} onClick={() => go((step - 1) as Step)}>
+    <button type="button" className="ghost" disabled={busy} onClick={goBack}>
       {t.start.back}
     </button>
   );
   const skip = (
-    <button type="button" className="secondary" disabled={busy} onClick={() => go((step + 1) as Step)}>
+    <button type="button" className="secondary" disabled={busy} onClick={() => forward(step)}>
       {t.start.skip}
     </button>
   );
@@ -159,7 +183,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
           initial={profile}
           onSaved={() => {
             setHasProfile(true);
-            go(2);
+            forward(1);
           }}
         />
       </section>
@@ -206,7 +230,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
           <>
             <p>{t.start.goalSaved(goal.title)}</p>
             <div className="actions">
-              <button type="button" onClick={() => go(4)}>
+              <button type="button" onClick={() => forward(3)}>
                 {t.start.goOn}
               </button>
               {back}
@@ -223,7 +247,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
             }
             onSaved={(created) => {
               if (created) setGoal(created);
-              go(4);
+              forward(3);
             }}
           />
         )}

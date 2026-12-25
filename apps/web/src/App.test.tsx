@@ -901,6 +901,62 @@ describe("web app", () => {
       expect(await title("Your ordinary day")).toBeInTheDocument();
     });
 
+    it("keeps the language switched since the form was opened, in the start and in the profile", async () => {
+      for (const stored of [null, {}]) {
+        const api = newAthlete(stored);
+        const { unmount } = renderAt("/onboarding", api, true);
+        if (stored) await screen.findByRole("button", { name: "Save" });
+        else {
+          await fillProfile();
+          await title("Your ordinary day");
+          await press("Back");
+          await title("About you");
+        }
+        await api.saveProfile({ ...(await api.getProfile())!, locale: "mk" }); // as the switcher does
+        await press(stored ? "Save" : "Save and continue");
+        await waitFor(() => expect(api.saveProfile).toHaveBeenCalledTimes(stored ? 2 : 3));
+        expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).toMatchObject({ locale: "mk" });
+        unmount();
+      }
+    });
+
+    it("does not open again from a second tab once it is finished", async () => {
+      const api = newAthlete();
+      renderAt("/", api, true);
+      await screen.findByLabelText("Birth year");
+      await api.saveProfile({ ...PROFILE, setup_open: false }); // the other tab went to the end
+      await fillProfile();
+      await title("Your ordinary day");
+      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).not.toHaveProperty("setup_open");
+      expect((await api.getProfile())?.setup_open).toBe(false);
+    });
+
+    it("stays where the athlete went when a slow save answers late", async () => {
+      const api = newAthlete();
+      renderAt("/", api, true);
+      await fillProfile();
+      await title("Your ordinary day");
+      let answer!: () => void;
+      vi.mocked(api.saveProfile).mockImplementationOnce(
+        (p) => new Promise((resolve) => (answer = () => resolve({ ...PROFILE, ...p }))),
+      );
+      await userEvent.click(screen.getByRole("radio", { name: /^Mostly sitting/ }));
+      await press("Save and continue");
+      await waitFor(() => expect(answer).toBeDefined());
+      act(() => window.history.back());
+      await title("About you");
+      await act(async () => answer());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled());
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("About you");
+    });
+
+    it("shows the first check-in only on the day the start was finished", async () => {
+      window.history.pushState({ usr: { started: "2026-01-01" }, key: "k", idx: 0 }, "", "/");
+      render(<App api={newAthlete({})} initiallyLoggedIn />);
+      expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "First: how are you today?" })).not.toBeInTheDocument();
+    });
+
     it("never sends an existing athlete into it, whatever is missing", async () => {
       renderAt("/", newAthlete({}), true); // no daily movement, no goal
       expect(await screen.findByRole("heading", { name: "Your goals" })).toBeInTheDocument();
@@ -927,7 +983,9 @@ describe("web app", () => {
       await userEvent.click(await screen.findByRole("link", { name: "Say how much you move on an ordinary day" }));
       const day = await screen.findByLabelText("An ordinary day outside training");
       expect(day).toHaveDisplayValue("Not answered yet");
+      expect(day).toHaveAccessibleDescription(/unless you log it as training/);
       await userEvent.selectOptions(day, "On your feet part of the day");
+      expect(day).toHaveAccessibleDescription(/^Sitting, with walking and standing in between.*unless you log it/);
       vi.mocked(api.getTodayTargets).mockResolvedValue({ ...TARGETS, reasons: [{ code: "movement_partly_on_feet" }] });
       await press("Save");
       expect(await screen.findByText(/^Includes your ordinary day .*: on your feet part of the day\.$/)).toBeInTheDocument();

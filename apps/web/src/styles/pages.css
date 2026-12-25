@@ -440,6 +440,9 @@ button.reveal[aria-pressed="true"] {
 .day-choices label > span > span {
   display: block;
 }
+.movement-help {
+  margin: var(--space-2) 0;
+}
 .setup-open {
   max-width: var(--content);
   margin: 0 auto var(--space-4);

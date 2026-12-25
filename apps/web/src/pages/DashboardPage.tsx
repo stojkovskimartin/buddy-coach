@@ -6,6 +6,7 @@ import {
   editableNumber,
   formatDate,
   goalDateBounds,
+  localToday,
   parseOptionalNumber,
   weighedToday,
 } from "@buddy/shared";
@@ -59,7 +60,7 @@ export function DashboardPage() {
           <p className="muted">{formatDate(now, locale, "long")}</p>
         </div>
       </header>
-      {(state as { started?: boolean } | null)?.started && checkin === null && (
+      {(state as { started?: string } | null)?.started === localToday(now) && checkin === null && (
         <section className="card" aria-labelledby="first-title">
           <h2 id="first-title">{t.start.firstTitle}</h2>
           <p>{t.start.firstText}</p>
