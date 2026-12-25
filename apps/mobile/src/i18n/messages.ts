@@ -258,6 +258,14 @@ const en = {
     change: "Change today's answers",
     forDay: (day: string) => `These answers are for ${day}, the day you began.`,
     sleepHours: "Hours of sleep (optional)",
+    hrv: "Heart rate variability (ms)",
+    restingHr: "Resting heart rate (beats per minute)",
+    prefilled: "Filled in from your devices. Check it and change what is wrong; nothing is saved until you do.",
+    from: (device: string) => `From ${device}`,
+    someDevice: "a device",
+    use: (value: string, device: string) => `Use ${value} from ${device}`,
+    hrvError: "Enter 1 to 300 ms.",
+    restingHrError: "Enter 25 to 150 beats per minute.",
     save: "Save check-in",
   },
   health: {
@@ -280,6 +288,15 @@ const en = {
     needsWeight: (store: string) =>
       `Keep your weight up to date from a smart scale: allow Buddy Coach to read body weight from ${store}.`,
     allowWeight: "Allow weight",
+    recoveryText: (store: string) =>
+      `Fills in your morning check-in with sleep, heart rate variability and resting heart rate from ${store}. ` +
+      "Switched off, what this phone sent is deleted from the server; saved check-ins stay.",
+    recoveryHint: (store: string) =>
+      `Nothing in your check-in? Wear your watch at night and check what Buddy Coach may read in ${store}.`,
+    recoveryRefused: (store: string) =>
+      `Nothing is read: access was not allowed. You can allow it for Buddy Coach in ${store}, then switch this on again.`,
+    recoveryUpdated: "Sleep and recovery updated.",
+    recoveryFailed: "Sleep and recovery could not be synced this time.",
     syncNow: "Sync now",
     stop: (store: string) => `Stop syncing ${store}`,
   },
@@ -981,6 +998,15 @@ const mk: Messages = {
     change: "Промени ги денешните одговори",
     forDay: (day) => `Овие одговори се за ${day}, денот кога почна.`,
     sleepHours: "Часови сон (по желба)",
+    hrv: "Варијабилност на срцевиот ритам (ms)",
+    restingHr: "Пулс во мирување (отчукувања во минута)",
+    prefilled:
+      "Пополнето од твоите уреди. Провери и промени што не е точно; ништо не се зачувува додека не зачуваш ти.",
+    from: (device) => `Од ${device}`,
+    someDevice: "уред",
+    use: (value, device) => `Користи ${value} од ${device}`,
+    hrvError: "Внеси од 1 до 300 ms.",
+    restingHrError: "Внеси од 25 до 150 отчукувања во минута.",
     save: "Зачувај",
   },
   health: {
@@ -1006,6 +1032,15 @@ const mk: Messages = {
       `Тежината од паметна вага нека ти биде секогаш ажурна: дозволи му на Buddy Coach да ја чита ` +
       `телесната тежина од ${store}.`,
     allowWeight: "Дозволи читање на тежината",
+    recoveryText: (store) =>
+      `Ја пополнува утринската проверка со сон, варијабилност на срцевиот ритам и пулс во мирување од ${store}. ` +
+      "Кога ќе го исклучиш, испратеното од овој телефон се брише од серверот; зачуваните проверки остануваат.",
+    recoveryHint: (store) =>
+      `Нема ништо во проверката? Носи го часовникот ноќе и провери во ${store} што смее да чита Buddy Coach.`,
+    recoveryRefused: (store) =>
+      `Ништо не се чита: пристапот не е дозволен. Можеш да му го дозволиш на Buddy Coach во ${store}, па повторно вклучи.`,
+    recoveryUpdated: "Сонот и закрепнувањето се ажурирани.",
+    recoveryFailed: "Сонот и закрепнувањето не можеа да се синхронизираат овојпат.",
     syncNow: "Синхронизирај сега",
     stop: (store) => `Прекини ја синхронизацијата со ${store}`,
   },

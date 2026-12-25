@@ -1,16 +1,26 @@
 /**
- * Phone health store → POST /workouts/import and POST /body/weights/import (smart scales). Runs in the foreground (on "Sync now" and when the
- * app becomes active); one sync at a time; the store's cursor is saved only after the server
- * accepted every batch, so a failed sync is simply repeated. Workouts and weights are never stored
- * on the phone: only the cursors, the connected flag and the last sync time.
+ * Phone health store → POST /workouts/import, POST /body/weights/import (smart scales) and, when
+ * chosen, POST /recovery/import (sleep, HRV, resting heart rate). Runs in the foreground (on
+ * "Sync now" and when the app becomes active); one sync at a time; the store's cursor is saved only after the server
+ * accepted every batch, so a failed sync is simply repeated. Nights have no cursor: the
+ * last days are sent again each time. Nothing read is ever stored on the phone: only the cursors,
+ * the connected flag, the choice of sleep and recovery, and the last sync time.
  */
-import type { ImportedWeight, ImportedWorkout, ImportResult, WeightImportResult } from "@buddy/api-client";
+import type {
+  ImportedWeight,
+  ImportedWorkout,
+  ImportResult,
+  RecoveryImportResult,
+  RecoveryNight,
+  WeightImportResult,
+} from "@buddy/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
 import { appleHealthSource } from "./appleHealth";
 import { healthConnectSource } from "./healthConnect";
 import { chunk, prepareWorkout } from "./prepare";
+import { READ_DAYS, toNights } from "./recovery";
 import type { HealthPlatform, HealthSource } from "./types";
 
 /** Health Connect cannot read further back than 30 days before access was granted. */
@@ -19,6 +29,9 @@ export const FIRST_SYNC_DAYS = 30;
 export interface SyncApi {
   importWorkouts(workouts: ImportedWorkout[]): Promise<ImportResult>;
   importWeights(weights: ImportedWeight[]): Promise<WeightImportResult>;
+  importNights(source: HealthPlatform, nights: RecoveryNight[]): Promise<RecoveryImportResult>;
+  /** Deletes what this phone's store brought. */
+  deleteNights(source: HealthPlatform): Promise<void>;
 }
 
 export interface SyncState {
@@ -36,10 +49,14 @@ export interface SyncOutcome {
   deleted: number;
   /** New weights from a smart scale. */
   weights: number;
+  /** Days with new or changed sleep and recovery values. */
+  nights: number;
+  /** Sleep and recovery could not be read or sent; the rest was. */
+  nightsFailed: boolean;
   syncedAt: string;
 }
 
-const key = (platform: HealthPlatform, name: "cursor" | "weight_cursor" | "connected" | "last_sync") =>
+const key = (platform: HealthPlatform, name: "cursor" | "weight_cursor" | "connected" | "recovery" | "last_sync") =>
   `buddy-coach.health.${platform}.${name}`;
 
 export const asyncStorageState: SyncState = {
@@ -47,6 +64,12 @@ export const asyncStorageState: SyncState = {
   set: (k, v) => AsyncStorage.setItem(k, v),
   remove: (k) => AsyncStorage.removeItem(k),
 };
+
+/** The choice of sleep and recovery is one person's: it ends with their session, so the next one on
+ * this phone starts without it. */
+export async function forgetRecoveryChoice(state: SyncState = asyncStorageState): Promise<void> {
+  await Promise.all([state.remove(key("apple_health", "recovery")), state.remove(key("health_connect", "recovery"))]);
+}
 
 /** The store of this phone, or null on other platforms. */
 export function phoneHealthSource(os: string = Platform.OS): HealthSource | null {
@@ -80,8 +103,39 @@ export class HealthSync {
     return granted;
   }
 
+  /** Whether sleep and recovery were chosen; off until then. */
+  async recoveryChosen(): Promise<boolean> {
+    return (await this.state.get(key(this.source.platform, "recovery"))) === "true";
+  }
+
+  /** Asks for access to sleep, HRV and resting heart rate; false (and still off) when none of it
+   * was allowed. */
+  async chooseRecovery(): Promise<boolean> {
+    const granted = await this.source.connectRecovery();
+    if (granted) await this.state.set(key(this.source.platform, "recovery"), "true");
+    // Coming back from the system's question may have started a sync without it: let it end, so
+    // the next one is new.
+    await this.running?.catch(() => undefined);
+    return granted;
+  }
+
+  /** Stops reading sleep and recovery and deletes what was sent. When that fails it stays chosen,
+   * so it can be switched off again. */
+  async endRecovery(): Promise<void> {
+    const chosen = key(this.source.platform, "recovery");
+    await this.state.remove(chosen);
+    await this.running?.catch(() => undefined); // nothing may arrive after the deletion
+    try {
+      await this.api.deleteNights(this.source.platform);
+    } catch (error) {
+      await this.state.set(chosen, "true");
+      throw error;
+    }
+  }
+
   /** Stops syncing here. Access itself is withdrawn in the phone's health settings. */
   async disconnect(): Promise<void> {
+    if (await this.recoveryChosen()) await this.endRecovery();
     await this.running?.catch(() => undefined); // a running sync must not write after this
     const platform = this.source.platform;
     await Promise.all([
@@ -103,6 +157,11 @@ export class HealthSync {
   private async run(): Promise<SyncOutcome> {
     const platform = this.source.platform;
     const now = this.now();
+    // First, for the morning check-in; its failure never stops workouts and weights.
+    const { nights, nightsFailed } = await this.sendNights(now).then(
+      (count) => ({ nights: count, nightsFailed: false }),
+      () => ({ nights: 0, nightsFailed: true }),
+    );
     const cursor = await this.state.get(key(platform, "cursor"));
     const since = new Date(now.getTime() - FIRST_SYNC_DAYS * 86_400_000);
     const { workouts, nextCursor } = await this.source.readSince(cursor, since);
@@ -132,6 +191,18 @@ export class HealthSync {
 
     const syncedAt = this.now().toISOString();
     await this.state.set(key(platform, "last_sync"), syncedAt);
-    return { created, updated, skipped: workouts.length - ready.length, deleted, weights, syncedAt };
+    return { created, updated, skipped: workouts.length - ready.length, deleted, weights, nights, nightsFailed, syncedAt };
+  }
+
+  /** Sends the last days' nights when chosen; returns how many days changed. */
+  private async sendNights(now: Date): Promise<number> {
+    if (!(await this.recoveryChosen())) return 0;
+    const { platform } = this.source;
+    const since = new Date(now.getTime() - READ_DAYS * 86_400_000);
+    const nights = toNights(await this.source.readRecoverySince(since), platform, now);
+    // Switched off or logged out while reading: not sent.
+    if (nights.length === 0 || !(await this.recoveryChosen())) return 0;
+    const { created, updated } = await this.api.importNights(platform, nights);
+    return created + updated;
   }
 }

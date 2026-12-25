@@ -1,12 +1,14 @@
 import { memoryTokenStore } from "@buddy/api-client";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 
+import App from "../App";
 import { HealthSyncCard } from "../src/components/HealthSyncCard";
 import type { SyncState } from "../src/health/sync";
 import type { HealthSource } from "../src/health/types";
 import { SessionProvider } from "../src/lib/session";
-import { fakeApi } from "../test/fakeApi";
+import { appProps, fakeApi } from "../test/fakeApi";
 import { renderWithI18n } from "../test/renderWithI18n";
 
 function memoryState(initial: Record<string, string> = {}): SyncState {
@@ -32,6 +34,8 @@ function fakeSource(granted = true): HealthSource {
     }),
     readWeightsSince: jest.fn().mockResolvedValue({ weights: [], nextCursor: null }),
     needsWeightAccess: jest.fn().mockResolvedValue(false),
+    connectRecovery: jest.fn().mockResolvedValue(true),
+    readRecoverySince: jest.fn().mockResolvedValue({ asleep: [], hrv: [], resting: [] }),
   };
 }
 
@@ -169,5 +173,96 @@ describe("HealthSyncCard", () => {
       api,
     );
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Server unavailable"));
+  });
+
+  describe("sleep and recovery", () => {
+    const CONNECTED = { "buddy-coach.health.apple_health.connected": "true" };
+    const CHOSEN = "buddy-coach.health.apple_health.recovery";
+    const toggle = () => screen.getByRole("switch", { name: "Sleep and recovery" });
+    const change = (on: boolean) => fireEvent(toggle(), "valueChange", on);
+
+    /** A phone with one night; the workouts do not change. */
+    function night(overrides: Parameters<typeof fakeApi>[0] = {}) {
+      const source = fakeSource();
+      const end = Date.now() - 3_600_000;
+      (source.readRecoverySince as jest.Mock).mockResolvedValue({
+        asleep: [{ app: "watch", start: end - 7 * 3_600_000, end }],
+        hrv: [],
+        resting: [],
+      });
+      const importNights = jest.fn().mockResolvedValue({ created: 1, updated: 0, skipped: 0 });
+      return { source, api: fakeApi({ importNights, ...overrides }), onSynced: jest.fn() };
+    }
+
+    it("is off, and unasked, until it is switched on; then it asks and syncs", async () => {
+      const { source, api, onSynced } = night();
+      const state = memoryState(CONNECTED);
+      await renderCard(source, state, api, onSynced);
+      await screen.findByText("0 new workouts.");
+      expect(toggle().props.value).toBe(false);
+      expect(source.connectRecovery).not.toHaveBeenCalled();
+      expect(source.readRecoverySince).not.toHaveBeenCalled();
+      expect(onSynced).not.toHaveBeenCalled();
+
+      await change(true);
+      expect(await screen.findByText("0 new workouts. Sleep and recovery updated.")).toBeTruthy();
+      expect(toggle().props.value).toBe(true);
+      expect(source.connectRecovery).toHaveBeenCalledTimes(1);
+      expect(source.connect).not.toHaveBeenCalled(); // nothing else is asked for
+      expect(api.importNights).toHaveBeenCalledWith("apple_health", [expect.objectContaining({ sleep_min: 420 })]);
+      expect(onSynced).toHaveBeenCalledTimes(1); // the check-in asks for the values again
+      expect(await state.get(CHOSEN)).toBe("true");
+    });
+
+    it("stays off without an alarm when nothing was allowed", async () => {
+      const { source, api } = night();
+      (source.connectRecovery as jest.Mock).mockResolvedValue(false);
+      await renderCard(source, memoryState(CONNECTED), api);
+      await screen.findByText("0 new workouts.");
+      await change(true);
+      expect(await screen.findByText(/^Nothing is read: access was not allowed/)).toBeTruthy();
+      expect(toggle().props.value).toBe(false);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(api.importNights).not.toHaveBeenCalled();
+    });
+
+    it("deletes on the server when switched off, and stays on when that fails", async () => {
+      const deleteNights = jest.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(undefined);
+      const { source, api, onSynced } = night({ deleteNights });
+      const state = memoryState({ ...CONNECTED, [CHOSEN]: "true" });
+      await renderCard(source, state, api, onSynced);
+      await screen.findByText(/Sleep and recovery updated/);
+      await change(false);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Offline");
+      expect(toggle().props.value).toBe(true);
+
+      await change(false);
+      await waitFor(() => expect(toggle().props.value).toBe(false));
+      expect(deleteNights).toHaveBeenCalledWith("apple_health");
+      expect(await state.get(CHOSEN)).toBeNull();
+      expect(onSynced).toHaveBeenCalledTimes(2); // after the sync and after the deletion
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says calmly that only sleep failed", async () => {
+      const { source, api } = night({
+        importNights: jest.fn().mockRejectedValue(new Error("Down")),
+        importWorkouts: jest.fn().mockResolvedValue({ created: 2, updated: 0 }),
+      });
+      await renderCard(source, memoryState({ ...CONNECTED, [CHOSEN]: "true" }), api);
+      expect(
+        await screen.findByText("2 new workouts. Sleep and recovery could not be synced this time."),
+      ).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
+  it("forgets the choice of sleep and recovery at logout", async () => {
+    const key = "buddy-coach.health.apple_health.recovery";
+    await AsyncStorage.setItem(key, "true");
+    await render(<App {...appProps(fakeApi(), true)} />);
+    expect(await AsyncStorage.getItem(key)).toBe("true");
+    await fireEvent.press(await screen.findByRole("button", { name: "Log out" }));
+    await waitFor(async () => expect(await AsyncStorage.getItem(key)).toBeNull());
   });
 });
