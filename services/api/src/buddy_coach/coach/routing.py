@@ -302,7 +302,7 @@ def _latin(keywords: tuple[str, ...]) -> list[str]:
     son = "|".join(
         rf"(?<=\b{word} )son\b" for word in ("my", "our", "your", "his", "her", "the", "a")
     )
-    words = rf"glad\b|mast\b|jade\b|motive?\b|spie(?:l|gel|s|ß)|{son}"
+    words = rf"glad\b|mast\b|jade\b|motive\b|spie(?:l|gel|ß)|{son}"
     return [rf"(?!{words})(?:{mk(*macedonian).pattern})"] if macedonian else []
 
 

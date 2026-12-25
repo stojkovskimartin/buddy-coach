@@ -281,7 +281,6 @@ class IntegrationsService:
         if recent and not kinds:
             await self._session.rollback()
             return SyncOut(synced=False, last_sync_at=previous, created=0, updated=0, skipped=0)
-        kinds_previous = connection.recent_kinds
         cursor = connection.cursor
         limit = AUTO_CALL_LIMIT if trigger is SyncTrigger.AUTO else None
         busy: ProviderBusyError | None = None
@@ -338,12 +337,11 @@ class IntegrationsService:
             # Release the claim, so "Sync now" works again at once.
             await self._session.rollback()
             if connection := await self._claimed(user_id, provider, claimed):
+                # Only its own: another sync may have claimed other kinds meanwhile.
+                mine = {k.value for k in kinds}
+                connection.recent_kinds = [k for k in connection.recent_kinds if k not in mine]
                 if connection.last_sync_at == now:
                     connection.last_sync_at = previous
-                    connection.recent_kinds = kinds_previous
-                else:  # another sync claimed other kinds meanwhile: its claim stays
-                    mine = {k.value for k in kinds}
-                    connection.recent_kinds = [k for k in connection.recent_kinds if k not in mine]
                 code = exc.code if isinstance(exc, DomainError) else "internal_error"
                 await self._run(connection, now, trigger, SyncOutcome.FAILED, error_code=code)
             await self._session.commit()

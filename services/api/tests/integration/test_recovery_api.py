@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -58,6 +59,10 @@ class Watch(FakeClient):
         self.cursors: list[int | None] = []
         self.meanwhile: Callable[[], Awaitable[None]] | None = None
         """Runs once while the workouts are being read, which then fail."""
+        self.overlap: asyncio.Task[httpx.Response] | None = None
+        self.hold_sleep = False
+        """Reading the sleep waits for `release_sleep` and then fails."""
+        self.sleep_asked, self.release_sleep = asyncio.Event(), asyncio.Event()
 
     def authorize_url(self, state: str, *, recovery: bool = False) -> str:
         self.asked.append(recovery)
@@ -73,6 +78,10 @@ class Watch(FakeClient):
 
     async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
         self.recovery_pulls += 1
+        if self.hold_sleep:
+            self.sleep_asked.set()
+            await self.release_sleep.wait()
+            raise ProviderError("The service is down.")
         if self.fail is not None:
             raise self.fail
         return PulledNights(since=now - RECOVERY_WINDOW, nights=self.nights)
@@ -458,6 +467,34 @@ async def test_a_failed_sync_leaves_the_claim_of_another_one(
     again = await client.post(f"{URL}/whoop/sync", headers=headers)
     assert again.json()["synced"] is True  # the failed workouts
     assert watch.recovery_pulls == pulls  # not the sleep read ten seconds ago
+
+
+async def test_two_overlapping_syncs_that_both_fail_leave_no_claim(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "workouts")
+    clock.now += timedelta(minutes=11)
+
+    async def sleep_fails_after_the_workouts() -> None:
+        clock.now += timedelta(seconds=5)
+        await _choose(client, headers, "workouts", "recovery")
+        watch.overlap = asyncio.create_task(client.post(f"{URL}/whoop/sync", headers=headers))
+        await watch.sleep_asked.wait()  # it claimed its kind and waits
+
+    watch.hold_sleep = True
+    watch.meanwhile = sleep_fails_after_the_workouts
+    assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 502
+    watch.release_sleep.set()
+    assert watch.overlap is not None
+    assert (await watch.overlap).status_code == 502
+
+    watch.hold_sleep = False
+    read = (len(watch.cursors), watch.recovery_pulls)
+    clock.now += timedelta(seconds=5)
+    again = await client.post(f"{URL}/whoop/sync", headers=headers)
+    assert again.json()["synced"] is True
+    assert (len(watch.cursors), watch.recovery_pulls) == (read[0] + 1, read[1] + 1)
 
 
 async def test_the_first_check_in_with_another_device_says_so_once(

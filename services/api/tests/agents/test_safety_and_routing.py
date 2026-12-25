@@ -191,6 +191,7 @@ def test_routing_word_boundaries(message: str, agent: AgentName) -> None:
                 "Ich habe keine Lust",
                 "Немам мотивација",
                 "Nemam motivacija",
+                "Nemam motiv denes",
             ],
         ),
         (
