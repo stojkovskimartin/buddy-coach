@@ -214,6 +214,7 @@ async def test_connecting_imports_the_last_year_and_keeps_tokens_encrypted(
             "kinds": ["weights", "recovery"],
             "imports": ["weights"],  # sleep and recovery only once chosen
             "needs_permission": [],
+            "auto_sync": {"every_hours": 6, "active_days": 3},
         },
         {
             "provider": "whoop",
@@ -225,6 +226,7 @@ async def test_connecting_imports_the_last_year_and_keeps_tokens_encrypted(
             "kinds": ["workouts", "recovery"],
             "imports": ["workouts"],
             "needs_permission": [],
+            "auto_sync": None,  # not set up on this server
         },
         {
             "provider": "polar",
@@ -236,6 +238,7 @@ async def test_connecting_imports_the_last_year_and_keeps_tokens_encrypted(
             "kinds": ["workouts", "recovery"],
             "imports": ["workouts"],
             "needs_permission": [],
+            "auto_sync": None,
         },
     ]
     async with app.state.db.engine.connect() as conn:

@@ -410,6 +410,7 @@ async def test_too_many_requests_for_sleep_alone_counts_too(server: Server) -> N
     imports = {"imports": ["workouts", "recovery"]}
     await server.http.put(f"{URL}/polar/imports", json=imports, headers=headers)
     server.providers[Provider.POLAR].sleep_error = ProviderBusyError("429")
+    server.now += timedelta(minutes=1)  # so that this account, synced longest ago, comes first
     await server.athlete("b", Provider.POLAR)
     server.now += 6 * HOUR
 

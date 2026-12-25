@@ -362,7 +362,7 @@ class IntegrationsService:
     async def auto_candidates(self) -> Sequence[tuple[uuid.UUID, Provider]]:
         """User and provider of the connections that may sync by themselves on this server, the
         ones synced longest ago first; ``sync_if_due`` decides on each."""
-        providers = [p for p in Provider if self._available(p) and self._auto_sync(p)]
+        providers = [p for p in Provider if self._auto_sync(p)]
         return await self._repo.with_tokens(providers)
 
     async def sync_if_due(
@@ -585,7 +585,8 @@ class IntegrationsService:
     def _auto_sync(self, provider: Provider) -> AutoSync | None:
         """How this provider syncs by itself on this server, None when it does not."""
         hours = self._settings.auto_sync_hours
-        if not hours or provider.value not in self._settings.auto_sync_providers:
+        allowed = provider.value in self._settings.auto_sync_providers
+        if not hours or not allowed or self._available(provider) is None:
             return None
         return AutoSync(every_hours=hours, active_days=AUTO_ACTIVE_DAYS[provider])
 

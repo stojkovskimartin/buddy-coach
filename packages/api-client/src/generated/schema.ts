@@ -1659,6 +1659,17 @@ export interface components {
             authorize_url: string;
         };
         /**
+         * AutoSync
+         * @description How an account syncs by itself on this server: about every ``every_hours``, while the
+         *     athlete used the app in the last ``active_days``.
+         */
+        AutoSync: {
+            /** Active Days */
+            active_days: number;
+            /** Every Hours */
+            every_hours: number;
+        };
+        /**
          * BackupEmailIn
          * @description Add or replace the backup address: the password, and a code from the app or a recovery
          *     code while two-step login is on.
@@ -2896,8 +2907,10 @@ export interface components {
          *     connected). ``connected`` is true when the connection is usable (status connected or error);
          *     ``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:
          *     chosen kinds the current sign-in does not cover, so the athlete must connect again.
+         *     ``auto_sync``: null when this provider syncs only on request.
          */
         ProviderOut: {
+            auto_sync?: components["schemas"]["AutoSync"] | null;
             /** Available */
             available: boolean;
             /** Connected */
@@ -3263,7 +3276,7 @@ export interface components {
          * @description What started a sync.
          * @enum {string}
          */
-        SyncTrigger: "connect" | "manual";
+        SyncTrigger: "connect" | "manual" | "auto";
         /**
          * TargetNote
          * @description Why the targets are what they are, as codes; the apps hold the wording.

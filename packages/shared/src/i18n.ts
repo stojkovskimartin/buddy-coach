@@ -20,9 +20,11 @@ import {
   CONNECTION_STATUS_LABEL,
   DATA_KIND_LABEL,
   UNAVAILABLE_REASON,
+  autoSyncText,
   importText,
   runText,
   syncText,
+  type AutoSync,
   type ConnectionStatus,
   type DataKind,
   type SyncRunSummary,
@@ -125,6 +127,7 @@ export interface SharedText {
   connectionStatusLabel: Record<ConnectionStatus, string>;
   unavailableReason: Record<UnavailableSource, string>;
   runText: (run: SyncRunSummary) => string;
+  autoSyncText: (auto: AutoSync) => string;
   weightEmpty: string;
   weightInputError: string;
   trendChangeText: (trend: readonly { day: string; weight_kg: number }[]) => string | null;
@@ -167,6 +170,7 @@ const en: SharedText = {
   connectionStatusLabel: CONNECTION_STATUS_LABEL,
   unavailableReason: UNAVAILABLE_REASON,
   runText,
+  autoSyncText,
   weightEmpty: WEIGHT_EMPTY_TEXT,
   weightInputError: WEIGHT_INPUT_ERROR,
   trendChangeText,
@@ -301,7 +305,7 @@ const mk: SharedText = {
       "стигнуваат преку здравствената апликација на телефонот.",
   },
   runText: (run) => {
-    const how = run.trigger === "connect" ? "При поврзување" : "Синхронизирај сега";
+    const how = { connect: "При поврзување", manual: "Синхронизирај сега", auto: "Автоматски" }[run.trigger];
     if (run.outcome === "reauth") return `${how} · одбиено: најави се повторно`;
     if (run.outcome === "failed") {
       const reasons: Record<string, string> = {
@@ -319,6 +323,9 @@ const mk: SharedText = {
       "прескокнати",
     )}`;
   },
+  autoSyncText: ({ every_hours: hours, active_days: days }) =>
+    `Се синхронизира само, приближно ${hours === 1 ? "на секој час" : `на секои ${mkCount(hours, "час", "часа")}`}, ` +
+    `ако си го користел(а) Buddy Coach во последните ${days} дена.`,
   weightEmpty: "Внеси ја тежината или поврзи паметна вага преку Apple Health или Health Connect.",
   weightInputError: "Внеси тежина помеѓу 30 и 300 кг.",
   trendChangeText: (trend) => {

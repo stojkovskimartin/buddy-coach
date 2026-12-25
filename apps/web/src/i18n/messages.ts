@@ -812,7 +812,9 @@ const en = {
     connected:
       "Connected accounts (Withings, WHOOP, Polar): if you connect them, they are sources: Buddy Coach reads " +
       "your weigh-ins or workouts from them, only the kinds you choose, and your sleep, heart rate variability " +
-      "and resting heart rate only once you switch that on. For each sync it keeps the time and how " +
+      "and resting heart rate only once you switch that on. They may sync by themselves a few times a day while " +
+      "you use the app (Connections shows how often); whether you do is seen from your newest login session. " +
+      "With nothing chosen to import, nothing is read. For each sync it keeps the time and how " +
       "many records came in, never the values, for at most 90 days (the newest 50 syncs); disconnecting " +
       "deletes this history. When you disconnect or delete your account, Buddy Coach tries to end its access " +
       "at Withings, WHOOP and Polar; you can check and remove it in your account there. For Withings and " +
@@ -1712,7 +1714,10 @@ const mk: Messages = {
     connected:
       "Поврзани сметки (Withings, WHOOP, Polar): ако ги поврзеш, тие се извори: Buddy Coach ги чита мерењата " +
       "на тежина или тренинзите од нив, само видовите што ќе ги избереш, а сонот, варијабилноста на срцевиот " +
-      "ритам и пулсот во мирување само откако ќе го вклучиш тоа. За секоја синхронизација го чува " +
+      "ритам и пулсот во мирување само откако ќе го вклучиш тоа. Сметките може да се синхронизираат и сами " +
+      "неколку пати на ден додека ја користиш апликацијата (во „Поврзувања“ пишува колку често); дали ја " +
+      "користиш се гледа од твојата последна сесија на најава. Ако не е избрано ништо за внесување, ништо не " +
+      "се чита. За секоја синхронизација го чува " +
       "времето и колку записи стигнале, никогаш вредностите, најмногу 90 дена (последните 50 " +
       "синхронизации); исклучувањето ја брише оваа историја. Кога ќе исклучиш или ќе ја избришеш сметката, " +
       "Buddy Coach се обидува да го прекине својот пристап кај Withings, WHOOP и Polar; можеш да го провериш " +
