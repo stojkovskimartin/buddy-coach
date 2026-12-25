@@ -31,7 +31,7 @@ recognised food had to be searched in Open Food Facts or typed in, one by one, a
 - **The search is more forgiving than the match**, because the user sees the name and picks: beginnings of
   words, tinned and frozen foods where the row is one ("canned sardines", never "canned peaches"), grams typed
   with the food, and Latin letters read as Macedonian when they find nothing else, with or without diacritics
-  and digraphs. A word in brackets alone finds nothing ("water" and "Tuna (in water)"), nor does "ham" find the
+  and digraphs; words under five letters only as whole words, so "sole" finds no pretzels ("солени переци"). A word in brackets alone finds nothing ("water" and "Tuna (in water)"), nor does "ham" find the
   hamburger. The automatic match after a photo knows none of this.
 - **The food assumed is named** when another name was typed ("As Chicken breast: about …"), and the
   entry is logged under it in the user's language, so the diary says whose values it has.

@@ -121,6 +121,8 @@ describe("searchFoodTable", () => {
       expect(searchFoodTable(typed, "mk")[0]?.name.en, typed).toBe(food);
     }
     expect(en("pita")).toEqual(["Pita bread"]); // an English name comes before "пита" (pie)
+    // Short words only as whole ones: no pretzels for "sole", no mozzarella for "mocha".
+    for (const typed of ["sol", "sole", "mocha", "gra"]) expect(en(typed).filter((f) => /Pretz|Mozz|Peas/.test(f)), typed).toEqual([]);
     for (const typed of ["riba", "chaj", "burek"]) expect(en(typed), typed).toEqual([]); // no such row
   });
 
@@ -138,6 +140,10 @@ describe("searchFoodTable", () => {
     expect(splitGrams("100 g rice")).toEqual({ text: "rice", grams: "100" });
     expect(splitGrams(" 62,5g of oats ")).toEqual({ text: "oats", grams: "62,5" });
     expect(splitGrams("ориз 150 гр")).toEqual({ text: "ориз", grams: "150" });
+    for (const text of ["100 g. rice", "100 gr. rice", "rice (100 g)", "rice (100 gr.)", "rice 100g."]) {
+      expect(splitGrams(text), text).toEqual({ text: "rice", grams: "100" });
+      expect(en(text)[0], text).toBe("Rice");
+    }
     for (const text of ["100 green beans", "100 g", "0 g rice", "milk 3.5%", "2 eggs", "200 ml milk"]) {
       expect(splitGrams(text), text).toEqual({ text, grams: null });
     }

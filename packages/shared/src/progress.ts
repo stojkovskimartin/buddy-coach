@@ -25,9 +25,14 @@ export function localToday(now: Date = new Date()): string {
 function dayIn(timeZone: string | null | undefined): (at: Date) => string {
   if (!timeZone) return localToday;
   try {
-    // en-CA formats as YYYY-MM-DD.
-    const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-    return (at) => format.format(at);
+    const format = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    // From its parts: how a language orders and joins them differs between engines.
+    const day = (at: Date) => {
+      const parts = Object.fromEntries(format.formatToParts(at).map((part) => [part.type, part.value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    };
+    day(new Date(0)); // an engine without the parts: this device's day
+    return day;
   } catch {
     return localToday;
   }

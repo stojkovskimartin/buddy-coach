@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from "rea
 import {
   AccessibilityInfo,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   Pressable,
@@ -25,7 +26,7 @@ import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { useClearConversation } from "../lib/clearConversation";
-import { useForeground } from "../lib/phone";
+import { useForeground, useKeyboardOpen } from "../lib/phone";
 import { recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, radius, space, themed, useColors } from "../theme";
@@ -162,6 +163,8 @@ export function CoachScreen() {
     try {
       const reply = await api.chat(trimmed, id);
       showFlag(reply.flag);
+      // A new emergency or crisis: what each number is for has to be read in full.
+      if (reply.flag && reply.flag.turn_id !== flag?.turn_id && flagNumbers(reply.flag)) Keyboard.dismiss();
       if (reply.degraded) {
         settle({ state: "unanswered" });
         announce(t.coach.unanswered);
@@ -204,6 +207,8 @@ export function CoachScreen() {
     follow.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR_END;
   };
 
+  /** On a small phone the keyboard leaves about 290 points: only what is needed to write stays. */
+  const typing = useKeyboardOpen();
   const bar = allowed && !busy ? flag : null;
   const urgent = bar !== null && flagNumbers(bar) !== null; // an emergency or a crisis
 
@@ -213,39 +218,48 @@ export function CoachScreen() {
       keyboardVerticalOffset={insets.top}
       style={styles.screen}
     >
+      {!typing && (
+        <View style={styles.head}>
+          <Text ref={title} accessibilityRole="header" style={styles.title}>
+            {t.tabs.coach}
+          </Text>
+          {turns.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy || clear.busy || loading !== null }}
+              disabled={busy || clear.busy || loading !== null}
+              onPress={clear.ask}
+              style={styles.clear}
+            >
+              <Text style={styles.clearText}>{t.coach.clear}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {/* Always in view, also with the keyboard open and the largest text: a message that never
-          reaches the server gets no reply. */}
-      <View style={styles.head}>
-        <Text ref={title} accessibilityRole="header" style={styles.title}>
-          {t.tabs.coach}
-        </Text>
-        {turns.length > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy || clear.busy || loading !== null }}
-            disabled={busy || clear.busy || loading !== null}
-            onPress={clear.ask}
-            style={styles.clear}
-          >
-            <Text style={styles.clearText}>{t.coach.clear}</Text>
-          </Pressable>
-        )}
-      </View>
-      <Text style={[styles.numbers, urgent && styles.urgent]}>{s.allNumbers}</Text>
+          reaches the server gets no reply. While typing one line of the text, and every button. */}
+      <Text
+        numberOfLines={typing ? 1 : undefined}
+        style={[styles.numbers, urgent && styles.urgent, typing && styles.numbersTyping]}
+      >
+        {s.allNumbers}
+      </Text>
       <CallNumbers text={s.allNumbers} />
-      {clear.error && (
+      {clear.error && !typing && (
         <View style={styles.clearError}>
           <ErrorBanner message={clear.error} />
         </View>
       )}
       <FlatList
         ref={list}
+        testID="conversation"
         style={styles.list}
         data={turns}
         keyExtractor={(turn) => turn.id}
         initialNumToRender={PAGE}
         contentContainerStyle={styles.messages}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="handled" // a tap beside a button closes the keyboard
+        keyboardDismissMode="on-drag"
         // Earlier messages put above keep the place of the one being read.
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onContentSizeChange={() => toEnd(true)}
@@ -312,7 +326,7 @@ export function CoachScreen() {
         }
       />
       {bar && (
-        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <RedFlagBar
             key={bar.turn_id + bar.safety_category}
             flag={bar}
@@ -329,7 +343,7 @@ export function CoachScreen() {
       )}
       {!allowed && (
         // Scrolls on small screens, and leaves room for the conversation, which stays readable.
-        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <ConsentCard
             style={styles.panel}
             title={t.coach.consentTitle}
@@ -351,7 +365,7 @@ export function CoachScreen() {
           multiline
           value={message}
           onChangeText={setMessage}
-          style={styles.input}
+          style={[styles.input, (bar || !allowed) && (typing ? styles.inputLow : styles.inputLine)]}
         />
         <Button
           label={t.coach.send}
@@ -359,7 +373,7 @@ export function CoachScreen() {
           disabled={busy || clear.busy || !allowed || !message.trim()}
         />
       </View>
-      <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>
+      {!typing && <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>}
     </KeyboardAvoidingView>
   );
 }
@@ -372,9 +386,6 @@ function CallNumbers({ text }: { text: string }) {
   const { t } = useI18n();
   return (
     <View style={styles.calls}>
-      <Text accessible={false} importantForAccessibility="no" style={styles.muted}>
-        {t.coach.call}
-      </Text>
       {text.match(/\d+/g)?.map((number) => (
         <Pressable
           key={number}
@@ -383,7 +394,9 @@ function CallNumbers({ text }: { text: string }) {
           onPress={() => void Linking.openURL(`tel:${number}`).catch(() => undefined)}
           style={styles.callButton}
         >
-          <Text style={styles.callText}>{number}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.callText}>
+            {number}
+          </Text>
         </Pressable>
       ))}
     </View>
@@ -452,7 +465,7 @@ const useStyles = themed((colors) => StyleSheet.create({
   clear: { minHeight: TOUCH_TARGET, justifyContent: "center", flexShrink: 1 },
   clearText: { color: colors.primary, fontSize: font.small, fontWeight: "600", textAlign: "right" },
   clearError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
-  list: { flex: 1 },
+  list: { flex: 1, minHeight: 56 }, // beside a red flag or the consent card, which scroll
   messages: { padding: space.lg, gap: space.sm, flexGrow: 1 },
   exchange: { gap: space.sm },
   day: { color: colors.muted, fontSize: font.small, fontWeight: "600", textAlign: "center" },
@@ -496,6 +509,9 @@ const useStyles = themed((colors) => StyleSheet.create({
     fontSize: font.body,
     color: colors.text,
   },
+  // Beside a red flag or the consent card a long draft leaves them room; it scrolls.
+  inputLow: { maxHeight: 72 },
+  inputLine: { maxHeight: TOUCH_TARGET },
   muted: { color: colors.muted, fontSize: font.small },
   half: { flexGrow: 0, flexShrink: 1, maxHeight: "50%" },
   panel: {
@@ -507,14 +523,14 @@ const useStyles = themed((colors) => StyleSheet.create({
   numbers: { color: colors.muted, fontSize: font.small, paddingHorizontal: space.lg, paddingBottom: space.sm },
   calls: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
     gap: space.sm,
     paddingHorizontal: space.lg,
     paddingBottom: space.sm,
   },
   callButton: {
-    minWidth: TOUCH_TARGET + space.lg,
+    flex: 1, // one row: four fit on the smallest phone
+    minWidth: TOUCH_TARGET,
+    maxWidth: 120,
     minHeight: TOUCH_TARGET,
     alignItems: "center",
     justifyContent: "center",
@@ -524,6 +540,7 @@ const useStyles = themed((colors) => StyleSheet.create({
     backgroundColor: colors.surface,
   },
   callText: { color: colors.primary, fontSize: font.body, fontWeight: "700" },
+  numbersTyping: { fontSize: font.small },
   urgent: { color: colors.text, fontSize: font.body, fontWeight: "700" },
   disclaimer: {
     color: colors.muted,

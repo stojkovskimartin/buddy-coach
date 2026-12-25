@@ -413,6 +413,7 @@ const en = {
     cameraOff: "Camera access is off for Buddy Coach. Turn it on in the phone's settings.",
     libraryOff: "Photo access is off for Buddy Coach. Turn it on in the phone's settings.",
     none: "No photos from this day.",
+    ofAnotherDay: "The photo that was not uploaded is of another day, so it was dropped.",
   },
   food: {
     title: "Food",
@@ -1180,6 +1181,7 @@ const mk: Messages = {
     cameraOff: "Пристапот до камерата е исклучен за Buddy Coach. Вклучи го во поставките на телефонот.",
     libraryOff: "Пристапот до фотографиите е исклучен за Buddy Coach. Вклучи го во поставките на телефонот.",
     none: "Нема фотографии од овој ден.",
+    ofAnotherDay: "Фотографијата што не се прикачи е од друг ден, па е отстранета.",
   },
   food: {
     title: "Исхрана",

@@ -1,10 +1,11 @@
 import type { Photo } from "@buddy/api-client";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
 import { PhotoStrip } from "../src/components/PhotoStrip";
 import { SessionProvider } from "../src/lib/session";
 import { fakeApi } from "../test/fakeApi";
+import { setPhoneDate, watchForeground } from "../test/foreground";
 import { renderWithI18n } from "../test/renderWithI18n";
 
 const { pickPhoto } = jest.requireMock("../src/lib/photos");
@@ -89,6 +90,59 @@ describe("PhotoStrip", () => {
     await show(fakeApi());
     await screen.findByRole("button", { name: "Take a photo" });
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  describe("a failed photo of the evening", () => {
+    const failing = () => jest.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(PHOTO);
+    const again = () => screen.queryByRole("button", { name: "Try again" });
+    async function evening(kind: "progress" | "avatar") {
+      setPhoneDate(new Date(2026, 10, 19, 21, 0));
+      const back = watchForeground();
+      const api = fakeApi({ uploadPhoto: failing() });
+      await show(api, { kind });
+      await fireEvent.press(await screen.findByRole("button", { name: /^Take a/ }));
+      expect(await screen.findByText("offline")).toBeTruthy();
+      await back(); // the same evening
+      expect(again()).toBeTruthy();
+      jest.setSystemTime(new Date(2026, 10, 20, 7, 30));
+      return { api, back };
+    }
+    afterEach(() => jest.useRealTimers());
+
+    it("is gone when the app comes back the next morning, and says why", async () => {
+      const { back } = await evening("progress");
+      await back();
+      expect(again()).toBeNull();
+      expect(screen.getByText(/is of another day, so it was dropped/)).toBeTruthy();
+    });
+
+    it("is not filed under the new day on a screen left open", async () => {
+      const { api } = await evening("progress");
+      await fireEvent.press(again()!);
+      expect(api.uploadPhoto).toHaveBeenCalledTimes(1);
+      expect(again()).toBeNull();
+      expect(screen.getByText(/is of another day, so it was dropped/)).toBeTruthy();
+    });
+
+    it("stays when it is the profile picture, which has no day", async () => {
+      const { api, back } = await evening("avatar");
+      await back();
+      await fireEvent.press(again()!);
+      expect(api.uploadPhoto).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("sends a failed photo once when Try again is tapped twice", async () => {
+    const api = fakeApi({ uploadPhoto: jest.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(PHOTO) });
+    await show(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Take a photo" }));
+    const button = await screen.findByRole("button", { name: "Try again" });
+    await act(async () => {
+      void fireEvent.press(button);
+      void fireEvent.press(button);
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2); // the failed one and one more
   });
 
   it("opens a photo and deletes it after confirming", async () => {

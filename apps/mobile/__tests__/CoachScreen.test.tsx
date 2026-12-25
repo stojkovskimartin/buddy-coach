@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { AccessibilityInfo, Alert, Linking, Platform, StyleSheet } from "react-native";
+import { AccessibilityInfo, Alert, Keyboard, Linking, Platform, StyleSheet } from "react-native";
 
 import App from "../App";
 import { ApiError, NetworkError, type CoachTurn } from "@buddy/api-client";
@@ -594,6 +594,60 @@ describe("CoachScreen", () => {
       expect(openURL).toHaveBeenCalledTimes(numbers.length);
       expect(screen.getAllByRole("button", { name: new RegExp(`^${call} \\d`) })).toHaveLength(numbers.length);
       openURL.mockRestore();
+    });
+
+    describe("with the keyboard open on a small phone", () => {
+      /** Call before rendering: the functions open and close the keyboard. */
+      function keyboard() {
+        const listeners: Record<string, Set<() => void>> = {};
+        jest.spyOn(Keyboard, "addListener").mockImplementation((event, listener) => {
+          (listeners[event] ??= new Set()).add(listener as () => void);
+          return { remove: () => listeners[event]!.delete(listener as () => void) } as never;
+        });
+        const emit = (event: string) => act(async () => listeners[event]?.forEach((listener) => listener()));
+        return { open: () => emit("keyboardDidShow"), close: () => emit("keyboardDidHide") };
+      }
+      const DISCLAIMER = "Buddy Coach is not a doctor. For medical questions, see a professional.";
+      const flag = { turn_id: "turn-1", safety_category: "mental_health", also: ["emergency"] };
+      afterEach(() => jest.restoreAllMocks());
+
+      it("leave room for the conversation and the pause, and come back in full", async () => {
+        const keys = keyboard();
+        await openCoach(fakeApi({ coachConversation: jest.fn().mockResolvedValue({ ...page([stored(1)]), flag }) }));
+        await screen.findByText("answer 1");
+        const box = () => StyleSheet.flatten(screen.getByLabelText("Your message").props.style).maxHeight;
+        expect(box()).toBe(44); // a long draft leaves the pause its room
+        await keys.open();
+        expect(screen.queryByText(DISCLAIMER)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Delete the conversation" })).toBeNull();
+        expect(screen.getByText(NUMBERS).props.numberOfLines).toBe(1);
+        expect(screen.getByText(NUMBERS)).toHaveStyle({ fontSize: 13 });
+        const row = screen.getByRole("button", { name: "Call 143" }).parent!;
+        expect(StyleSheet.flatten(row.props.style).flexWrap).toBeUndefined(); // one row
+        expect(screen.queryByText("Call")).toBeNull();
+        expect(screen.getByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+        expect(box()).toBe(72);
+        // The conversation keeps a height; a drag or a tap in it closes the keyboard.
+        const list = screen.getByTestId("conversation");
+        expect(StyleSheet.flatten(list.props.style).minHeight).toBe(56);
+        expect(list.props.keyboardDismissMode).toBe("on-drag");
+        expect(list.props.keyboardShouldPersistTaps).toBe("handled");
+
+        await keys.close();
+        expect(screen.getByText(DISCLAIMER)).toBeTruthy();
+        expect(screen.getByText(NUMBERS).props.numberOfLines).toBeUndefined();
+      });
+
+      it("are shown in full when a message raises an emergency, not again at each message after it", async () => {
+        const dismiss = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => undefined);
+        await openCoach(fakeApi({ chat: jest.fn().mockResolvedValue(reply({ flag: flag as never })) }));
+        await ask("first");
+        await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1));
+        await ask("second");
+        await waitFor(() => expect(messages()).toHaveLength(2));
+        expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+        expect(dismiss).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("stay beside a pause that shows no numbers or only those for an emergency", async () => {

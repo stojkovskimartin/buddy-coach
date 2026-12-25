@@ -96,6 +96,17 @@ describe("the athlete's day", () => {
     }
   });
 
+  it("is an ISO day however the engine writes dates", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype as unknown as { format: object }, "format", "get").mockReturnValue(() => "11/20/2026");
+    setAthleteZone("Pacific/Auckland");
+    expect(athleteDay(new Date("2026-11-19T12:00:00Z"))).toBe("2026-11-20");
+    vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockImplementation(() => {
+      throw new TypeError("not a function");
+    });
+    device(ZURICH);
+    expect(todayIn("Pacific/Auckland", new Date("2026-11-19T12:00:00Z"))).toBe("2026-11-19"); // the device's
+  });
+
   it("counts right when the zone becomes known only after something was loaded", () => {
     device(ZURICH);
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-19T12:00:00Z") }); // the 20th in Auckland

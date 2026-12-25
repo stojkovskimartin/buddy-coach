@@ -367,10 +367,11 @@ export function FoodScreen({
     focusLater(() => title.current); // the panel and its buttons are gone
   }
 
-  useBackButton(editing !== null || recognising !== null, active, () => {
+  useBackButton(recognising?.run ?? false, active, closePanel);
+  useBackButton(editing ?? false, active, () => {
     const entry = shown?.entries.find((e) => e.id === editing);
     if (entry) closeEdit(entry);
-    else closePanel();
+    else edit(null);
   });
 
   /** Logs a food on the day shown, also today: the server's day may be the next one by now, on a

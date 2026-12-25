@@ -303,7 +303,8 @@ const SEARCH_NAMES: Readonly<Record<number, string>> = {
 const NOT_A_BEGINNING = new Set(["ham", "water"]);
 
 /** An amount in grams at the start or at the end. */
-const GRAMS = /^\s*(\d+(?:[.,]\d+)?)\s*(?:g|gr|grams?|г|гр|грама?)(?:\s+(?:of\s+)?|$)|(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:g|gr|grams?|г|гр|грама?)\s*$/i;
+const GRAMS =
+  /^\s*(\d+(?:[.,]\d+)?)\s*(?:grams?|грама?|gr?\.?|гр?\.?)(?:\s+(?:of\s+)?|$)|(?:^|\s)\(?(\d+(?:[.,]\d+)?)\s*(?:grams?|грама?|gr?\.?|гр?\.?)\)?\s*$/i;
 
 /** "100 g rice", "ориз 150 г": the food searched for and the grams typed with it (null without). */
 export function splitGrams(query: string): { text: string; grams: string | null } {
@@ -356,12 +357,18 @@ const searchNames = (split: (text: string) => string[], only: (name: string) => 
 const NAMES = searchNames(words);
 const MACEDONIAN_IN_LATIN = searchNames(latin, (name) => /[\u0400-\u04ff]/.test(name));
 
-const begins = (word: string, wanted: string) =>
-  NOT_A_BEGINNING.has(wanted) ? word === wanted : word.startsWith(wanted);
+/** Shorter words in Latin letters are only read as whole Macedonian ones: "sole" is no "солени". */
+const SHORT = 5;
 
 /** How well a name fits the words searched for, best first; null when it does not. The name shown
  * counts before the food's other names, which the user does not see. */
-function rank({ words: name, main }: SearchName, wanted: readonly string[], isShown: boolean): number | null {
+function rank(
+  { words: name, main }: SearchName,
+  wanted: readonly string[],
+  isShown: boolean,
+  wholeOnly: ReadonlySet<string>,
+): number | null {
+  const begins = (word: string, w: string) => (wholeOnly.has(w) ? word === w : word.startsWith(w));
   if (name.join(" ") === wanted.join(" ")) return 0;
   if (!wanted.every((w) => name.some((word) => begins(word, w)))) return null;
   if (!wanted.some((w) => main.some((word) => begins(word, w)))) return null;
@@ -376,7 +383,9 @@ function rank({ words: name, main }: SearchName, wanted: readonly string[], isSh
 export function searchFoodTable(query: string, locale: Locale): TableFood[] {
   const { text } = splitGrams(query);
   const found = search(text, NAMES, words, locale);
-  return found.length > 0 ? found : search(text, MACEDONIAN_IN_LATIN, latin, locale);
+  if (found.length > 0) return found;
+  const short = latin(text).filter((word) => word.length < SHORT);
+  return search(text, MACEDONIAN_IN_LATIN, latin, locale, new Set(short));
 }
 
 function search(
@@ -384,13 +393,14 @@ function search(
   names: readonly SearchName[][],
   split: (text: string) => string[],
   locale: Locale,
+  whole: ReadonlySet<string> = NOT_A_BEGINNING,
 ): TableFood[] {
   const wanted = split(query);
   if (wanted.length === 0) return [];
   return FOOD_TABLE.flatMap((food, index) => {
     const shown = split(food.name[locale]).join(" ");
     const hits = names[index]!.flatMap((name) => {
-      const tier = rank(name, wanted, name.words.join(" ") === shown);
+      const tier = rank(name, wanted, name.words.join(" ") === shown, whole);
       return tier === null ? [] : [{ tier, length: name.words.length }];
     }).sort((a, b) => a.tier - b.tier || a.length - b.length);
     if (!hits[0]) return [];

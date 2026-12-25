@@ -908,6 +908,43 @@ describe("Food diary: late and closed", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/cannot be reached/);
   });
 
+  it("closes with Android's back button what was opened last, whichever that is", async () => {
+    // As Android does it: the newest listener is asked first, until one handles it.
+    const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+    jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, listener) => {
+      listeners.push(listener);
+      return { remove: () => void listeners.splice(listeners.indexOf(listener), 1) } as never;
+    });
+    const back = () => act(async () => void [...listeners].reverse().some((listener) => listener({} as never)));
+    const form = () => screen.queryByRole("button", { name: "Save changes" });
+    const panel = () => screen.queryByText("Pasta with tomato sauce");
+    await openFood(
+      fakeApi({
+        getMealDay: dayWith(meal("Oats"), meal("Soup")),
+        recognitionStatus: jest.fn().mockResolvedValue({ enabled: true, provider_label: null }),
+        listPhotos: jest.fn().mockResolvedValue([{ id: "p1", kind: "meal", day: TODAY }]),
+        getConsents: jest.fn().mockResolvedValue(consents(true, "x", true)),
+      }),
+    );
+    const recognise = async () => {
+      await press("Recognise the food on meal photo 1");
+      await screen.findByText("Pasta with tomato sauce");
+    };
+    await press("Edit Oats");
+    await recognise();
+    await back();
+    expect(panel()).toBeNull();
+    expect(form()).toBeTruthy();
+
+    await recognise();
+    await press("Edit Soup"); // in place of the other form: opened last now
+    await back();
+    expect(form()).toBeNull();
+    expect(panel()).toBeTruthy();
+    await back();
+    expect(panel()).toBeNull();
+  });
+
   it("closes the edit form with Android's back button, not the app", async () => {
     const add = jest.spyOn(BackHandler, "addEventListener");
     const goBack = () => (add.mock.calls.at(-1)![1] as () => boolean)();
