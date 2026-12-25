@@ -753,7 +753,7 @@ const en = {
     goalText: "Your targets and your coach follow this goal. You can change it or add others later.",
     goalSaved: (title: string) => `Your main goal: ${title}. You can change it on the overview.`,
     connectTitle: "Connect a watch or your phone",
-    connectText: "Workouts and weight can come in by themselves. You can also do this later under Connections, or not at all.",
+    connectText: "Then you do not have to type in every workout and weight. You can also do this later under Connections, or not at all.",
     phoneTitle: "With the phone app",
     toOverview: "Go to the overview",
     firstTitle: "First: how are you today?",
@@ -1656,7 +1656,7 @@ const mk: Messages = {
     goalSaved: (title) => `Твојата главна цел: ${title}. Можеш да ја смениш на прегледот.`,
     connectTitle: "Поврзи часовник или телефон",
     connectText:
-      "Тренинзите и тежината можат да пристигнуваат сами. Ова можеш да го направиш и подоцна во „Поврзувања“, или воопшто да не го направиш.",
+      "Така не мора рачно да го внесуваш секој тренинг и секоја тежина. Ова можеш да го направиш и подоцна во „Поврзувања“, или воопшто да не го направиш.",
     phoneTitle: "Со апликацијата на телефонот",
     toOverview: "Оди на прегледот",
     firstTitle: "Прво: како си денес?",
