@@ -46,6 +46,11 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
       excluded_activities: [],
     })),
     recentFoods: vi.fn(async () => []),
+    getMealDayBefore: vi.fn(async (day: string) => ({
+      day,
+      entries: [],
+      totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+    })),
     getMealDay: vi.fn(async () => ({
       day: "2026-11-20",
       entries: [
