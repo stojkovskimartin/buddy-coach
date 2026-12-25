@@ -107,7 +107,8 @@ with the keyboard open, and the largest text size in Macedonian.
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
-- **Backend:** ruff, ruff format, mypy and the full pytest suite against Postgres 16.
+- **Backend:** ruff, ruff format, mypy and the full pytest suite against Postgres 16, in three
+  parallel parts; every test file runs in exactly one of them.
 - **Frontend:** `pnpm typecheck` and `pnpm test` for every workspace package.
 - **Contract drift:** regenerates the API client and fails if it differs from the commit.
 - **End-to-end (browser):** Postgres 16 as a service, `uv sync --locked`, `pnpm install`,
