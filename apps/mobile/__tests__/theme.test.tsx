@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as SecureStore from "expo-secure-store";
 import { getLocales } from "expo-localization";
 import { Appearance, StyleSheet } from "react-native";
@@ -284,6 +284,20 @@ describe("choice in Settings", () => {
     expect(shown()).toBe(palettes.dark.text);
     expect(native()).toEqual(["dark", "light", "auto"]);
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(THEME_KEY, expect.anything());
+  });
+
+  it("keeps the later one of two quick taps, however long the first takes to store", async () => {
+    let stored: string | null = null;
+    let finish: () => void = () => undefined;
+    (SecureStore.setItemAsync as jest.Mock)
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finish = () => resolve(void (stored = "dark")))))
+      .mockImplementationOnce(async () => void (stored = "light"));
+    await openSettings();
+    await fireEvent.press(option("Dark"));
+    await fireEvent.press(option("Light"));
+    await act(async () => finish());
+    await waitFor(() => expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(2));
+    expect(stored).toBe("light");
   });
 
   it("applies even when it cannot be kept", async () => {

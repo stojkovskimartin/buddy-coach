@@ -5,6 +5,7 @@ import {
   AccessibilityInfo,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -231,6 +232,7 @@ export function CoachScreen() {
         )}
       </View>
       <Text style={[styles.numbers, urgent && styles.urgent]}>{s.allNumbers}</Text>
+      <CallNumbers text={s.allNumbers} />
       {clear.error && (
         <View style={styles.clearError}>
           <ErrorBanner message={clear.error} />
@@ -362,6 +364,32 @@ export function CoachScreen() {
   );
 }
 
+/** A button for each number in the text above it. The phone itself asks or shows its dialler before
+ * it calls. A device that cannot call does nothing, and neither does this: iPhones report a call
+ * cancelled in their question the same way, so the buttons stay. */
+function CallNumbers({ text }: { text: string }) {
+  const styles = useStyles();
+  const { t } = useI18n();
+  return (
+    <View style={styles.calls}>
+      <Text accessible={false} importantForAccessibility="no" style={styles.muted}>
+        {t.coach.call}
+      </Text>
+      {text.match(/\d+/g)?.map((number) => (
+        <Pressable
+          key={number}
+          accessibilityRole="button"
+          accessibilityLabel={`${t.coach.call} ${number}`}
+          onPress={() => void Linking.openURL(`tel:${number}`).catch(() => undefined)}
+          style={styles.callButton}
+        >
+          <Text style={styles.callText}>{number}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const limited = (error: unknown) => error instanceof ApiError && error.code === "too_many_attempts";
 
 /** The user's message and the coach's answer, or why there is none, with "Try again". Android reads
@@ -477,6 +505,25 @@ const useStyles = themed((colors) => StyleSheet.create({
     backgroundColor: colors.surface,
   },
   numbers: { color: colors.muted, fontSize: font.small, paddingHorizontal: space.lg, paddingBottom: space.sm },
+  calls: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  callButton: {
+    minWidth: TOUCH_TARGET + space.lg,
+    minHeight: TOUCH_TARGET,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  callText: { color: colors.primary, fontSize: font.body, fontWeight: "700" },
   urgent: { color: colors.text, fontSize: font.body, fontWeight: "700" },
   disclaimer: {
     color: colors.muted,

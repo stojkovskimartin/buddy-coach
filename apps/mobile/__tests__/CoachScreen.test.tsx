@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { AccessibilityInfo, Alert, Platform } from "react-native";
+import { AccessibilityInfo, Alert, Linking, Platform, StyleSheet } from "react-native";
 
 import App from "../App";
 import { ApiError, NetworkError, type CoachTurn } from "@buddy/api-client";
@@ -239,9 +239,9 @@ describe("CoachScreen", () => {
         coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag: crisis }),
       }),
     );
-    // One line with every number, once: not again beside "not a doctor".
+    // One line with every number, once: not again beside "not a doctor". (Its buttons show digits only.)
     expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
-    expect(screen.getAllByText(/\b144\b/)).toHaveLength(1);
+    expect(screen.getAllByText(/\b144\b./)).toHaveLength(1);
     expect(screen.getByText(NUMBERS)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "I am safe now – continue" }));
     await fireEvent.press(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
@@ -573,6 +573,27 @@ describe("CoachScreen", () => {
           "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). За разговор во секое време: 143 (Швајцарија).",
         ),
       ).toBeTruthy();
+    });
+
+    it.each([
+      ["en", "Coach", "Call", ["144", "112", "143"]],
+      ["mk", "Тренер", "Повикај", ["112", "194", "144", "143"]],
+    ])("start a call when tapped, each on its own (%s)", async (locale, tab, call, numbers) => {
+      (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: locale, languageCode: locale }]);
+      // As on a tablet, and as an iPhone reports a cancelled call: the numbers stay.
+      const openURL = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("Unable to open URL"));
+      await render(<App {...appProps(fakeApi(), true)} />);
+      await fireEvent.press(await screen.findByRole("tab", { name: tab }));
+      for (const number of numbers) {
+        const button = screen.getByRole("button", { name: `${call} ${number}` });
+        const { minHeight, minWidth } = StyleSheet.flatten(button.props.style);
+        expect(Math.min(minHeight, minWidth)).toBeGreaterThanOrEqual(44);
+        await fireEvent.press(button);
+        expect(openURL).toHaveBeenLastCalledWith(`tel:${number}`);
+      }
+      expect(openURL).toHaveBeenCalledTimes(numbers.length);
+      expect(screen.getAllByRole("button", { name: new RegExp(`^${call} \\d`) })).toHaveLength(numbers.length);
+      openURL.mockRestore();
     });
 
     it("stay beside a pause that shows no numbers or only those for an emergency", async () => {

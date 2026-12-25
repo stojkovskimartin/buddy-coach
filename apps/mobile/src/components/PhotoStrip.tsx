@@ -40,7 +40,9 @@ function PhotoImage({ photo, size, label }: { photo: Photo; size: "full" | "thum
   );
 }
 
-/** "Take a photo" and "Choose from photos": uploads the photo and hands it over. */
+/** "Take a photo" and "Choose from photos": uploads the photo and hands it over. One whose upload
+ * failed stays in memory only, for "Try again", until it is uploaded, another one is picked or these
+ * buttons go (another day, logout). */
 export function PhotoButtons({
   kind,
   purpose,
@@ -62,7 +64,8 @@ export function PhotoButtons({
   const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
-  const [busy, setBusy] = useState<PhotoSource | null>(null);
+  const [busy, setBusy] = useState<PhotoSource | "again" | null>(null);
+  const [failed, setFailed] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const gone = useRef(false);
   useEffect(() => {
@@ -72,12 +75,17 @@ export function PhotoButtons({
     };
   }, []);
 
-  async function add(source: PhotoSource) {
-    setBusy(source);
-    setError(null);
+  async function add(from: PhotoSource | "again") {
+    setBusy(from);
+    if (!failed) setError(null); // else it says why there is "Try again", also when no other is picked
     try {
-      const image = await pickPhoto(source);
-      if (image) await onUploaded(await api.uploadPhoto(kind, image));
+      const image = from === "again" ? failed : await pickPhoto(from);
+      if (!image) return;
+      setError(null);
+      setFailed(image);
+      const photo = await api.uploadPhoto(kind, image);
+      setFailed(null);
+      await onUploaded(photo);
     } catch (e) {
       if (gone.current) onUnseen?.(errorMessage(e));
       else setError(errorMessage(e));
@@ -100,6 +108,15 @@ export function PhotoButtons({
   return (
     <View style={styles.actions}>
       <ErrorBanner message={error} />
+      {failed && (error || busy === "again") && (
+        <Button
+          label={t.tryAgain}
+          accessibilityLabel={spoken(t.tryAgain)}
+          busy={busy === "again"}
+          disabled={busy !== null}
+          onPress={() => void add("again")}
+        />
+      )}
       <Button
         variant="secondary"
         label={take}

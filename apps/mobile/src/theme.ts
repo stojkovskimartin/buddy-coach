@@ -103,16 +103,21 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+let writes: Promise<unknown> = Promise.resolve();
+
 /** Applies the choice at once and remembers it on this phone. */
 export function setTheme(theme: Theme): void {
   choice = theme;
   tellSystem(theme);
   listeners.forEach((listener) => listener());
-  const saved =
-    theme === "system"
-      ? SecureStore.deleteItemAsync(THEME_KEY, STORE)
-      : SecureStore.setItemAsync(THEME_KEY, theme, STORE);
-  saved.catch(() => undefined); // still applies until restart
+  // One after the other: of two quick taps the later one is kept.
+  writes = writes
+    .then(() =>
+      theme === "system"
+        ? SecureStore.deleteItemAsync(THEME_KEY, STORE)
+        : SecureStore.setItemAsync(THEME_KEY, theme, STORE),
+    )
+    .catch(() => undefined); // still applies until restart
 }
 
 /** The choice in Settings. */
