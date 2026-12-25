@@ -11,6 +11,12 @@ import { SessionProvider, type CoachApi } from "../lib/session";
 import { ClearConversation } from "./ClearConversation";
 import { CoachPage } from "./CoachPage";
 
+/** The tab is shown again. First lets the page finish drawing, so that it listens. */
+async function showTab(): Promise<void> {
+  await act(async () => undefined);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
+
 function turn(n: number, changes: Partial<CoachTurn> = {}): CoachTurn {
   return {
     id: `turn-${n}`,
@@ -118,7 +124,7 @@ describe("the coach page", () => {
       show(fakeApi([turn(1)]));
       expect(await screen.findByRole("heading", { name: "Today" })).toBeInTheDocument();
       vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
-      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      await showTab();
       expect(screen.getByRole("heading", { name: "Yesterday" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
