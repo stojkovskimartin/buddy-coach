@@ -365,6 +365,21 @@ describe("Food diary: copying a meal", () => {
     expect(api.copyMeal.mock.calls[1]).toEqual(api.copyMeal.mock.calls[0]);
   });
 
+  it("says that the foods were added, with Undo, when only the answer was lost", async () => {
+    const api = diary([RICE, TOFU]);
+    const store = api.copyMeal.getMockImplementation()!;
+    api.copyMeal.mockImplementationOnce(async (copy: MealCopyIn) => {
+      await store(copy);
+      throw new NetworkError(null);
+    });
+    await openFood(api);
+    await press(same);
+    expect(await screen.findByText("2 foods added.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("Undo: remove the 2 foods just added");
+    expect(await screen.findByRole("button", { name: same })).toBeTruthy();
+  });
+
   it("copies a meal of an earlier day to today, says to which day, and ends Undo on another day", async () => {
     const api = await openFood(diary([RICE, TOFU, TEA]));
     await screen.findByRole("button", { name: same });

@@ -5,8 +5,7 @@ import { newAthlete } from "./support";
 test("a page that cannot be drawn keeps the menu, and Reload brings it back", async ({ page }) => {
   await newAthlete(page, "broken");
   // An answer the page cannot read, as an old tab gets after an update of the API.
-  const diary = /\/api\/v1\/meals\/entries/;
-  await page.route(diary, async (route) => {
+  await page.route(/\/api\/v1\/meals\/entries/, async (route) => {
     const response = await route.fetch();
     const { entries: _, ...rest } = (await response.json()) as Record<string, unknown>;
     await route.fulfill({ response, json: rest });
@@ -27,7 +26,7 @@ test("a page that cannot be drawn keeps the menu, and Reload brings it back", as
   await menu.getByRole("link", { name: "Food" }).click();
   await expect(main.getByRole("heading", { level: 1, name: "This page could not be shown" })).toBeVisible();
 
-  await page.unroute(diary);
+  await page.unrouteAll({ behavior: "wait" }); // an answer may still be on its way
   await main.getByRole("button", { name: "Reload" }).click();
   await expect(page.getByRole("heading", { name: "Add food" })).toBeVisible();
   await expect(page).toHaveURL(/\/food$/);

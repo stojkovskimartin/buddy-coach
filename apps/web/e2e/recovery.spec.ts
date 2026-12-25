@@ -42,3 +42,19 @@ test("sleep from a connected WHOOP fills in the check-in, the athlete changes it
     .first();
   await expect(today).toContainText(`Sleep 4/5, 5.5 h · Muscles 4/5 · Mood 4/5 · HRV ${hrv} ms (WHOOP)`);
 });
+
+test("sleep chosen right after connecting comes in with Sync now, and only once", async ({ page }) => {
+  await newAthlete(page, "recovery-now");
+  await page.goto("/connections");
+  const accounts = page.getByRole("region", { name: "Accounts" });
+  const polar = accounts.locator("li.account").filter({ hasText: "Polar" });
+  await polar.getByRole("button", { name: "Connect Polar" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^Polar is connected/);
+  await polar.getByRole("checkbox", { name: "Sleep and recovery" }).click();
+  await expect(accounts.getByText(/^Saved/)).toBeVisible();
+  const sync = polar.getByRole("button", { name: "Sync Polar now" });
+  await sync.click();
+  await expect(accounts.getByText(/^\d+ new entries/)).toBeVisible();
+  await sync.click();
+  await expect(accounts.getByText("Synced less than 10 minutes ago, try again later.")).toBeVisible();
+});

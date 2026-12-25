@@ -230,6 +230,18 @@ async def test_a_patched_weight_keeps_its_source_only_when_it_is_unchanged(
     assert await _weight_and_source(app) == (80, None)
 
 
+async def test_the_export_says_where_the_weight_comes_from(client: httpx.AsyncClient) -> None:
+    headers = await _with_profile(client)
+
+    async def exported() -> str | None:
+        data = (await client.get("/api/v1/privacy/export", headers=headers)).json()
+        return str(source) if (source := data["profile"]["weight_source"]) else None
+
+    assert await exported() is None  # typed in
+    await _import_weight(client, headers, 77.64)
+    assert await exported() == "health_connect"
+
+
 async def test_a_patch_next_to_a_weight_import_keeps_both(
     client: httpx.AsyncClient, app: FastAPI
 ) -> None:

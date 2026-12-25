@@ -232,6 +232,39 @@ describe("The guided start on the phone", () => {
     expect(await title("First: how are you today?")).toBeTruthy();
   });
 
+  it("shows one error at a time in the last step", async () => {
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    await start(api);
+    await title("Connect your health app");
+    jest.mocked(mockSource.connect).mockRejectedValueOnce(new Error("Server unavailable"));
+    await press("Connect Apple Health");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
+    api.updateProfile.mockRejectedValueOnce(new Error("Server unavailable"));
+    await press("Go to Today");
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalled());
+    expect(await screen.findAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("saves an ordinary day chosen again after the answer to another one was lost", async () => {
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" });
+    const store = api.updateProfile.getMockImplementation()!;
+    await start(api);
+    await title("Your main goal");
+    await press("Back");
+    await title("Your ordinary day");
+    api.updateProfile.mockImplementationOnce(async (changes) => {
+      await store(changes);
+      throw new Error("Server unavailable");
+    });
+    await choose(/^Physical work/);
+    await press("Save and continue");
+    await screen.findByRole("alert");
+    await choose(/^Mostly sitting/);
+    await press("Save and continue");
+    await title("Your main goal");
+    expect(await api.getProfile()).toMatchObject({ daily_movement: "mostly_sitting" });
+  });
+
   it("keeps a language and a weight saved elsewhere meanwhile", async () => {
     const api = rememberingApi(null);
     await start(api);

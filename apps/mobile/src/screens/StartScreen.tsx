@@ -56,6 +56,8 @@ export function StartScreen({
   /** Null until chosen here; the stored answer shows until then. */
   const [chosen, setChosen] = useState<DailyMovement | null>(null);
   const movement = chosen ?? profile?.daily_movement ?? null;
+  /** A save of it failed: it may be stored all the same, so the next one is sent whatever it is. */
+  const unsure = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -108,9 +110,11 @@ export function StartScreen({
 
   async function saveMovement() {
     if (!movement) return setError(t.start.chooseDay);
-    if (movement !== profile?.daily_movement) {
+    if (unsure.current || movement !== profile?.daily_movement) {
+      unsure.current = true;
       const saved = await change({ daily_movement: movement });
       if (!saved) return;
+      unsure.current = false;
       setChosen(null);
       onProfile(saved);
     }
@@ -208,7 +212,7 @@ export function StartScreen({
 
       {step === 4 && (
         <>
-          <HealthSyncCard onSynced={onSynced} />
+          <HealthSyncCard onSynced={onSynced} onError={setError} />
           <ErrorBanner message={error} />
           <Button label={t.start.toToday} busy={busy} onPress={() => void finish()} />
           {back}

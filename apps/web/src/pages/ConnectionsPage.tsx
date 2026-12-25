@@ -6,7 +6,7 @@ import type {
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { SOURCE_NAME, formatDateTime, syncedData, type Locale, type UnavailableSource } from "@buddy/shared";
+import { SOURCE_NAME, formatDateTime, syncedData, type Locale, type StartStep, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -18,6 +18,9 @@ import { QrCode } from "./QrCode";
 
 /** The provider being connected, kept for the callback page (the provider does not send it). */
 const PENDING_PROVIDER = "buddy.connecting";
+
+/** The step of the guided start the sign-in was begun from, when it was. */
+const START_STEP = "buddy.start-step";
 
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 /** Opens the phone app (its URL scheme, apps/mobile/app.json); Today holds the health-app card. */
@@ -31,8 +34,11 @@ function when(iso: string, locale: Locale): string {
   return formatDateTime(new Date(iso), locale);
 }
 
-/** Leaves for the provider's sign-in; it sends the browser back to `/connections/callback`. */
-export async function signIn(api: CoachApi, provider: IntegrationProvider): Promise<void> {
+/** Leaves for the provider's sign-in; it sends the browser back to `/connections/callback`.
+ * From the guided start, "Continue" on that page leads back to `startStep`. */
+export async function signIn(api: CoachApi, provider: IntegrationProvider, startStep?: StartStep): Promise<void> {
+  if (startStep) sessionStorage.setItem(START_STEP, String(startStep));
+  else sessionStorage.removeItem(START_STEP);
   sessionStorage.setItem(PENDING_PROVIDER, provider);
   window.location.assign(await api.connectIntegration(provider));
 }
@@ -95,7 +101,9 @@ export function ConnectionsPage() {
     started.current = true;
     const query = new URLSearchParams(location.search);
     // The code leaves the address and the history at once, so a reload never sends it again.
-    void navigate("/connections", { replace: true });
+    const step = Number(sessionStorage.getItem(START_STEP));
+    sessionStorage.removeItem(START_STEP);
+    void navigate("/connections", { replace: true, state: step ? { step } : null });
     if (!location.search) return; // no answer from a provider (e.g. an old bookmark): just the page
     const provider = sessionStorage.getItem(PENDING_PROVIDER) as IntegrationProvider | null;
     sessionStorage.removeItem(PENDING_PROVIDER);

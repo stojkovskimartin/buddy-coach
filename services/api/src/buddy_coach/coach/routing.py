@@ -1,7 +1,7 @@
 """Intent routing: which specialist handles a message.
 
-Deterministic keyword scoring (English, German and Macedonian in Cyrillic) keeps routing cheap,
-fast and testable.
+Deterministic keyword scoring (English, German and Macedonian) keeps routing cheap, fast and
+testable.
 Keywords match whole words with common endings ("run", "runs", "running"); a trailing ``*``
 marks a stem that may continue ("motivat*" -> "motivation"); Macedonian words are stems, because
 their endings carry the article and the person. An LLM classifier can replace
@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from buddy_coach.coach.contracts import AgentName
+from buddy_coach.coach.patterns import mk
 
 _MK_EATING = ("јада*", "јаде*", "изеде*", "изедов*", "каснув*")
 _MK_SUPPLEMENTS = (
@@ -274,23 +275,84 @@ _STRONG: dict[AgentName, re.Pattern[str]] = {
 }
 
 
+# Read only when a message has no keyword from above, so they move no message away from another
+# specialist ("I slept badly, should I train?" stays with recovery).
+_TRAIN_OR_READY = (
+    r"re:(?<!by )(?<!the )(?<!a )(?<!my )(?<!which )(?<!next )(?<!this )(?<!early )(?<!last )"
+    r"\btrain(?:s|ed)?\b",
+    "exercise",
+    r"re:\bwork(?:ing)? out\b",
+    r"re:\bgo hard\b",
+    r"re:\b(?:how|am i)(?: \w+)? ready\b",
+    "readiness",
+    "trainier*",
+    "sport",
+    r"re:\bbin ich(?: \w+){0,2} (?:bereit|fit)\b",
+    r"re:\bwie (?:bereit|fit)\b",
+    r"re:\bподготвен(?:а|ост|оста)?\b",
+    r"re:\bспрем(?:ен|на)\b",
+)
+_CYRILLIC = re.compile("[\u0400-\u04ff]")
+
+
+def _latin(keywords: tuple[str, ...]) -> list[str]:
+    """The Macedonian keywords, also as typed in Latin letters, but not where they would be an
+    English or German word (glad, mast, my son, motive, Spiel, Spiegel)."""
+    macedonian = [_pattern(k) for k in keywords if _CYRILLIC.search(k)]
+    son = "|".join(
+        rf"(?<=\b{word} )son\b" for word in ("my", "our", "your", "his", "her", "the", "a")
+    )
+    words = rf"glad\b|mast\b|jade\b|motive\b|spie(?:l|gel|ß)|{son}"
+    return [rf"(?!{words})(?:{mk(*macedonian).pattern})"] if macedonian else []
+
+
+_FALLBACK_WORDS: dict[AgentName, list[str]] = {
+    AgentName.TRAINING: [_pattern(k) for k in _TRAIN_OR_READY] + _latin(_TRAIN_OR_READY),
+    AgentName.RECOVERY: ["geschlafen"],
+}
+_FALLBACK = {
+    agent: re.compile("|".join(_latin(words) + _FALLBACK_WORDS.get(agent, [])), re.IGNORECASE)
+    for agent, words in _KEYWORDS.items()
+}
+_FALLBACK_STRONG = {
+    AgentName.NUTRITION: re.compile("|".join(_latin(_MK_EATING + _MK_SUPPLEMENTS)), re.IGNORECASE),
+    AgentName.RECOVERY: re.compile("|".join(["geschlafen", *_latin(_MK_SLEEPING)]), re.IGNORECASE),
+}
+
+
+def _leader(
+    message: str,
+    patterns: dict[AgentName, re.Pattern[str]],
+    strong: dict[AgentName, re.Pattern[str]],
+) -> AgentName | None:
+    """The specialist with the most hits, the Head Coach for a tie, None without any hit."""
+    scores = {
+        agent: len(pattern.findall(message))
+        + 2 * (len(strong[agent].findall(message)) if agent in strong else 0)
+        for agent, pattern in patterns.items()
+    }
+    best = max(scores.values())
+    if best == 0:
+        return None
+    winners = [agent for agent, score in scores.items() if score == best]
+    return winners[0] if len(winners) == 1 else AgentName.HEAD_COACH
+
+
 class IntentRouter:
     """Picks the specialist with the most keyword hits; ties go to the Head Coach."""
 
     def topics(self, message: str) -> frozenset[AgentName]:
-        """Every specialist with a keyword in the message."""
-        return frozenset(agent for agent, pattern in _PATTERNS.items() if pattern.search(message))
+        """Every specialist with a keyword in the message, and the Head Coach when none of them
+        leads. The fallback words do not count: what a red flag in force pauses stays the same."""
+        found = {agent for agent, pattern in _PATTERNS.items() if pattern.search(message)}
+        leader = _leader(message, _PATTERNS, _STRONG) or AgentName.HEAD_COACH
+        return frozenset(found | {leader})
 
     def route(self, message: str, previous: AgentName = AgentName.HEAD_COACH) -> AgentName:
         """Return the agent that should handle the message. Without any keyword ("and on rest
         days?") the ``previous`` specialist answers the follow-up."""
-        scores = {
-            agent: len(pattern.findall(message))
-            + 2 * (len(_STRONG[agent].findall(message)) if agent in _STRONG else 0)
-            for agent, pattern in _PATTERNS.items()
-        }
-        best = max(scores.values())
-        if best == 0:
-            return previous
-        winners = [agent for agent, score in scores.items() if score == best]
-        return winners[0] if len(winners) == 1 else AgentName.HEAD_COACH
+        return (
+            _leader(message, _PATTERNS, _STRONG)
+            or _leader(message, _FALLBACK, _FALLBACK_STRONG)
+            or previous
+        )

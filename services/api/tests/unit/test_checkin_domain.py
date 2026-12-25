@@ -10,9 +10,10 @@ from buddy_coach.checkin.domain import (
     MAX_LATE_DAYS,
     MAX_RANGE_DAYS,
     CheckinValues,
+    HeartValue,
     ValueSource,
+    new_baselines,
     readiness_for,
-    starts_new_baseline,
     validate_day,
     validate_range,
     with_sources,
@@ -260,8 +261,30 @@ def test_another_device_starts_a_new_baseline_and_typing_does_not() -> None:
     whoop = CheckinValues(3, 3, 3, hrv_ms=60, hrv_source=ValueSource.WHOOP, hrv_method=RMSSD)
     apple = replace(whoop, hrv_source=ValueSource.APPLE_HEALTH, hrv_method=SDNN)
     typed = replace(whoop, hrv_source=None)
-    assert starts_new_baseline(TODAY, apple, _days([whoop] * 3)) is True
-    assert starts_new_baseline(TODAY, apple, _days([apple, whoop])) is False
-    assert starts_new_baseline(TODAY, typed, _days([whoop] * 3)) is False
-    assert starts_new_baseline(TODAY, whoop, []) is False
-    assert starts_new_baseline(TODAY, apple, _days([whoop], start=BASELINE_DAYS + 1)) is False
+    assert new_baselines(TODAY, apple, _days([whoop] * 3)) == [HeartValue.HRV]
+    assert new_baselines(TODAY, apple, _days([apple, whoop])) == []
+    assert new_baselines(TODAY, typed, _days([whoop] * 3)) == []
+    assert new_baselines(TODAY, whoop, []) == []
+    assert new_baselines(TODAY, apple, _days([whoop], start=BASELINE_DAYS + 1)) == []
+
+
+def test_only_the_heart_values_with_another_source_are_named() -> None:
+    whoop = CheckinValues(
+        3,
+        3,
+        3,
+        hrv_ms=60,
+        hrv_source=ValueSource.WHOOP,
+        hrv_method=RMSSD,
+        resting_hr=48,
+        resting_hr_source=ValueSource.WHOOP,
+    )
+    polar_hrv = replace(whoop, hrv_source=ValueSource.POLAR)
+    no_resting = replace(polar_hrv, resting_hr=None, resting_hr_source=None)
+    other_resting = replace(whoop, resting_hr_source=ValueSource.APPLE_HEALTH)
+    both = replace(polar_hrv, resting_hr_source=ValueSource.APPLE_HEALTH)
+    before = _days([whoop] * 3)
+    assert new_baselines(TODAY, polar_hrv, before) == [HeartValue.HRV]
+    assert new_baselines(TODAY, no_resting, before) == [HeartValue.HRV]
+    assert new_baselines(TODAY, other_resting, before) == [HeartValue.RESTING_HR]
+    assert new_baselines(TODAY, both, before) == [HeartValue.HRV, HeartValue.RESTING_HR]

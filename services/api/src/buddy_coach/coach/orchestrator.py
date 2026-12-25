@@ -96,8 +96,7 @@ class HeadCoach:
         verdict = self._guard.check_input(message, language)
         raised = stays_in_force(message, verdict.category)
         if verdict.allowed:
-            topics = self._router.topics(message) | {self._router.route(message)}
-            flag = blocking_flag(message, topics, earlier, self._guard)
+            flag = blocking_flag(message, self._router.topics(message), earlier, self._guard)
             if flag is SafetyCategory.NONE:
                 return None
             verdict = self._guard.escalate_again(flag, language)

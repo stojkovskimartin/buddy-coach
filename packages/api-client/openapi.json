@@ -541,6 +541,14 @@
             "title": "New Baseline",
             "type": "boolean"
           },
+          "new_baseline_values": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/HeartValue"
+            },
+            "title": "New Baseline Values",
+            "type": "array"
+          },
           "pain": {
             "default": false,
             "description": "Pain (not normal muscle soreness) today",
@@ -1202,7 +1210,7 @@
           "profile": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ProfileOut"
+                "$ref": "#/components/schemas/ProfileRecord"
               },
               {
                 "type": "null"
@@ -1801,6 +1809,15 @@
         },
         "title": "HTTPValidationError",
         "type": "object"
+      },
+      "HeartValue": {
+        "description": "The heart values that are compared with a baseline.",
+        "enum": [
+          "hrv_ms",
+          "resting_hr"
+        ],
+        "title": "HeartValue",
+        "type": "string"
       },
       "HrvMethod": {
         "description": "How heart rate variability is computed. The two are different numbers for the same night\nand are never compared with each other.",
@@ -3098,6 +3115,112 @@
           "updated_at"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ProfileRecord": {
+        "description": "The stored profile for the data export.",
+        "properties": {
+          "available_days_per_week": {
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Available Days Per Week",
+            "type": "integer"
+          },
+          "birth_year": {
+            "maximum": 2100.0,
+            "minimum": 1920.0,
+            "title": "Birth Year",
+            "type": "integer"
+          },
+          "coach_style": {
+            "$ref": "#/components/schemas/CoachStyle",
+            "default": "friendly"
+          },
+          "daily_movement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyMovement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "experience": {
+            "$ref": "#/components/schemas/ExperienceLevel"
+          },
+          "height_cm": {
+            "maximum": 250.0,
+            "minimum": 100.0,
+            "title": "Height Cm",
+            "type": "number"
+          },
+          "locale": {
+            "default": "en",
+            "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+            "title": "Locale",
+            "type": "string"
+          },
+          "minutes_per_session": {
+            "maximum": 600.0,
+            "minimum": 10.0,
+            "title": "Minutes Per Session",
+            "type": "integer"
+          },
+          "setup_open": {
+            "default": false,
+            "title": "Setup Open",
+            "type": "boolean"
+          },
+          "sex": {
+            "$ref": "#/components/schemas/Sex"
+          },
+          "timezone": {
+            "default": "Europe/Zurich",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "weight_kg": {
+            "maximum": 300.0,
+            "minimum": 30.0,
+            "title": "Weight Kg",
+            "type": "number"
+          },
+          "weight_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Source"
+          }
+        },
+        "required": [
+          "birth_year",
+          "sex",
+          "height_cm",
+          "weight_kg",
+          "experience",
+          "available_days_per_week",
+          "minutes_per_session",
+          "user_id",
+          "updated_at",
+          "weight_source"
+        ],
+        "title": "ProfileRecord",
         "type": "object"
       },
       "ProfileUpdate": {

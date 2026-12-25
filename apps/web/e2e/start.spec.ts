@@ -131,6 +131,19 @@ test("skipping leads to the overview, and the profile answers the day later", as
   await expect(page.getByRole("link", { name: /ordinary day/ })).toHaveCount(0);
 });
 
+test("connecting an account leads back to the last step, not to the ones skipped", async ({ page }) => {
+  await logIn(page, await createAthlete("start-connect", { profile: false }));
+  await fillProfile(page);
+  await button(page, "Skip this step").click();
+  await expect(title(page, "Your main goal")).toBeVisible();
+  await button(page, "Skip this step").click();
+  await button(page, "Connect Withings").click();
+  await expect(page.getByText(/^Withings is connected/)).toBeVisible();
+  await expect(page).toHaveURL(/\/connections$/);
+  await page.getByRole("link", { name: "Continue" }).click();
+  await expect(title(page, "Connect a watch or your phone")).toBeVisible();
+});
+
 test("an athlete from before is not sent into the start", async ({ page }) => {
   await newAthlete(page, "start-old"); // no daily movement, no goal: straight to the overview
   await expect(page.getByRole("heading", { name: "First: how are you today?" })).toHaveCount(0);

@@ -6,7 +6,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from buddy_coach.checkin.domain import ValueSource
+from buddy_coach.checkin.domain import HeartValue, ValueSource
 from buddy_coach.recovery.domain import HrvMethod, RecoverySource
 from buddy_coach.science.training import ReadinessLevel
 
@@ -63,8 +63,10 @@ class CheckinOut(CheckinIn):
     """How the HRV value was computed; the two methods are never compared."""
     readiness: ReadinessOut
     new_baseline: bool = False
-    """The first check-in with heart values from another device: they count towards readiness
-    again after a few check-ins."""
+    """Whether ``new_baseline_values`` names any (for installed phone apps)."""
+    new_baseline_values: list[HeartValue] = []
+    """The heart values that come from another source for the first time: they count towards
+    readiness again after a few check-ins."""
 
 
 class CheckinRecord(CheckinIn):

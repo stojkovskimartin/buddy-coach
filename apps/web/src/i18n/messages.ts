@@ -541,6 +541,9 @@ const en = {
   },
   consentGate: {
     title: "Your consent is needed",
+    agreedBefore:
+      "You agreed before. The text has changed since then, so we ask again: it now also names heart rate values " +
+      "and data from the devices and accounts you connect.",
     text:
       "Buddy Coach works with health data: your body measurements, food, training, sleep, heart rate values " +
       "and wellbeing, typed in or from the devices and accounts you connect. " +
@@ -702,8 +705,8 @@ const en = {
     lookTitle: "Language and theme",
     exportTitle: "Download my data",
     exportText:
-      "One ZIP file with your account, profile, goals, check-ins, workouts, weights, food diary, coach " +
-      "conversation, connected accounts and consents (data.json) and all your photos at full size. You can " +
+      "One ZIP file with your account, profile, goals, check-ins, sleep and recovery values from your devices, " +
+      "workouts, weights, food diary, coach conversation, connected accounts and consents (data.json) and all your photos at full size. You can " +
       "download it 3 times an hour.",
     exportButton: "Download my data",
     exporting: "Preparing…",
@@ -713,6 +716,7 @@ const en = {
     deleteItems: [
       "your profile and goals",
       "check-ins, workouts and weights",
+      "sleep and recovery values from your devices",
       "your food diary",
       "your conversation with the coach",
       "all photos",
@@ -1443,6 +1447,9 @@ const mk: Messages = {
   },
   consentGate: {
     title: "Потребна е твоја согласност",
+    agreedBefore:
+      "Веќе се согласи порано. Оттогаш текстот е изменет, затоа прашуваме повторно: сега ги наведува и " +
+      "вредностите на пулсот и податоците од уредите и сметките што ќе ги поврзеш.",
     text:
       "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон, вредности на " +
       "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш. " +
@@ -1611,8 +1618,8 @@ const mk: Messages = {
     lookTitle: "Јазик и изглед",
     exportTitle: "Преземи ги моите податоци",
     exportText:
-      "Една ZIP-датотека со твојата сметка, профилот, целите, дневните проверки, тренинзите, тежината, " +
-      "дневникот за исхрана, разговорот со тренерот, поврзаните сметки и согласностите (data.json) и сите твои фотографии во полна " +
+      "Една ZIP-датотека со твојата сметка, профилот, целите, дневните проверки, вредностите за сон и " +
+      "закрепнување од твоите уреди, тренинзите, тежината, дневникот за исхрана, разговорот со тренерот, поврзаните сметки и согласностите (data.json) и сите твои фотографии во полна " +
       "големина. Може да ја преземеш 3 пати на час.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
@@ -1622,6 +1629,7 @@ const mk: Messages = {
     deleteItems: [
       "профилот и целите",
       "дневните проверки, тренинзите и мерењата на тежина",
+      "вредностите за сон и закрепнување од твоите уреди",
       "дневникот за исхрана",
       "разговорот со тренерот",
       "сите фотографии",

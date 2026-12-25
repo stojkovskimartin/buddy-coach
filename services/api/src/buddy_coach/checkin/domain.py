@@ -40,6 +40,13 @@ class ValueSource(StrEnum):
     DEVICE = "device"
 
 
+class HeartValue(StrEnum):
+    """The heart values that are compared with a baseline."""
+
+    HRV = "hrv_ms"
+    RESTING_HR = "resting_hr"
+
+
 @dataclass(frozen=True, slots=True)
 class CheckinValues:
     """What the athlete reported for one day. Self-reports use 1 (bad) to 5 (great). A source
@@ -213,21 +220,18 @@ def readiness_for(
     )
 
 
-def starts_new_baseline(
+def new_baselines(
     day: date, values: CheckinValues, previous: Sequence[tuple[date, CheckinValues]]
-) -> bool:
-    """Whether HRV or resting heart rate now comes from another device than in the check-ins of
-    the baseline window, so it counts again only after a few check-ins. True on the first
-    check-in with the new device only: the next one has this one before it."""
+) -> list[HeartValue]:
+    """The heart values that now come from another source than in the check-ins of the baseline
+    window, so they count again only after a few check-ins. Named on the first check-in with the
+    new source only: the next one has this one before it."""
     earlier = [v for d, v in previous if 0 < (day - d).days <= BASELINE_DAYS]
     hrv = [(v.hrv_source, v.hrv_method) for v in earlier if v.hrv_ms is not None]
     resting = [v.resting_hr_source for v in earlier if v.resting_hr is not None]
-    return (
-        values.hrv_source is not None
-        and bool(hrv)
-        and (values.hrv_source, values.hrv_method) not in hrv
-    ) or (
-        values.resting_hr_source is not None
-        and bool(resting)
-        and values.resting_hr_source not in resting
-    )
+    changed = []
+    if values.hrv_source is not None and hrv and (values.hrv_source, values.hrv_method) not in hrv:
+        changed.append(HeartValue.HRV)
+    if values.resting_hr_source is not None and resting and values.resting_hr_source not in resting:
+        changed.append(HeartValue.RESTING_HR)
+    return changed

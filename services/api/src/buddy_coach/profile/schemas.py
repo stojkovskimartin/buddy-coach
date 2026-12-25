@@ -98,6 +98,13 @@ class ProfileOut(ProfileIn):
     updated_at: datetime
 
 
+class ProfileRecord(ProfileOut):
+    """The stored profile for the data export."""
+
+    weight_source: str | None
+    """Where the weight was measured (null: typed in)."""
+
+
 class GoalIn(BaseModel):
     """Create a goal."""
 
@@ -152,5 +159,5 @@ class GoalOut(BaseModel):
 class ProfileExport(BaseModel):
     """The user's profile (None before onboarding) and all goals, for the data export."""
 
-    profile: ProfileOut | None
+    profile: ProfileRecord | None
     goals: list[GoalOut]

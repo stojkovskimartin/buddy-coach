@@ -20,7 +20,7 @@ Google Health are gated.
   with the athlete's own bearer token. `state` is a signed, 10-minute token naming the user and
   provider, so a code is only ever linked to the account that started the sign-in. The redirect
   URL comes from configuration only; it must be https in production.
-- Sync is on demand ("Sync now", and once right after connecting), at most every 10 minutes
+- Sync is on demand ("Sync now", and once right after connecting), each kind of data at most every 10 minutes
   (Withings' polling rule). A row lock serialises syncs, so a rotated refresh token is never used
   twice; the claim and any new token are committed before data is fetched, and the cursor is
   saved only after every page was imported. The first sync brings in the last year.

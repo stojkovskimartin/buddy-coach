@@ -1,3 +1,4 @@
+import { NetworkError, type ProfileUpdate } from "@buddy/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Linking, ScrollView, Share } from "react-native";
@@ -102,6 +103,30 @@ describe("Profile on the phone", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("header", { name: "Today" })).toBeTruthy();
+  });
+
+  it("saves the old value typed back after the answer to a change was lost", async () => {
+    let stored = profile({ weight_kg: 79 });
+    let lost = true;
+    const api = fakeApi({
+      getProfile: jest.fn(async () => stored),
+      updateProfile: jest.fn(async (changes: ProfileUpdate) => {
+        stored = { ...stored, ...changes } as typeof stored;
+        if (!lost) return stored;
+        lost = false;
+        throw new NetworkError(null);
+      }),
+    });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+    await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "78");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("alert");
+    await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "79");
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "Edit profile" })).toBeTruthy();
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ weight_kg: 79 });
+    expect(stored.weight_kg).toBe(79);
   });
 
   it("is in Macedonian with the web's words and saves the app's language", async () => {
