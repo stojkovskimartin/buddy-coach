@@ -65,6 +65,18 @@ class CheckinRepository:
             select(DailyCheckin).where(DailyCheckin.user_id == user_id).order_by(DailyCheckin.day),
         )
 
+    async def sources(self, user_id: uuid.UUID) -> set[str]:
+        """Every device named in the user's check-ins."""
+        columns = (
+            DailyCheckin.sleep_hours_source,
+            DailyCheckin.hrv_source,
+            DailyCheckin.resting_hr_source,
+        )
+        found = await self._session.execute(
+            select(*columns).where(DailyCheckin.user_id == user_id).distinct()
+        )
+        return {source.value for row in found for source in row if source is not None}
+
     async def erase(self, user_id: uuid.UUID) -> None:
         """Delete every check-in of a user."""
         await self._session.execute(delete(DailyCheckin).where(DailyCheckin.user_id == user_id))

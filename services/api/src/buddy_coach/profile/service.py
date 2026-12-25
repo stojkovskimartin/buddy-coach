@@ -91,17 +91,23 @@ class ProfileService:
         """The user's profile or None. Used by other modules that can work without it."""
         return await self._repo.get_profile(user_id)
 
-    async def set_current_weight(self, user_id: uuid.UUID, weight_kg: float) -> None:
-        """Set the weight from the latest measurement (body module). Joins the caller's
-        transaction and does not commit; does nothing before onboarding."""
+    async def set_current_weight(self, user_id: uuid.UUID, weight_kg: float, source: str) -> None:
+        """Set the weight and its source from the latest measurement (body module). Joins the
+        caller's transaction and does not commit; does nothing before onboarding."""
         profile = await self._repo.get_profile(user_id)
         if profile is not None:
             profile.weight_kg = weight_kg
+            profile.weight_source = source
 
     async def upsert_profile(self, user_id: uuid.UUID, data: ProfileIn) -> Profile:
-        """Create or replace the profile."""
+        """Create or replace the profile. A weight that was not changed (a form may round it)
+        keeps the source it was measured with."""
         validate_adult(data.birth_year, self._today())
-        profile = await self._repo.upsert_profile(user_id, data.model_dump())
+        stored = await self._repo.get_profile(user_id)
+        unchanged = stored is not None and abs(stored.weight_kg - data.weight_kg) < 0.1
+        source = stored.weight_source if stored is not None and unchanged else None
+        values = {**data.model_dump(), "weight_source": source}
+        profile = await self._repo.upsert_profile(user_id, values)
         await self._session.commit()
         await self._events.publish(ProfileUpdated(user_id=user_id))
         return profile

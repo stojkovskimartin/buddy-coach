@@ -16,6 +16,7 @@ from buddy_coach.integrations.schemas import ConnectionRecord
 from buddy_coach.meals.schemas import MealEntryOut
 from buddy_coach.media.schemas import PhotoRecord
 from buddy_coach.profile.schemas import GoalOut, ProfileOut
+from buddy_coach.recovery.schemas import RecoveryDayOut
 from buddy_coach.workouts.schemas import WorkoutRecord
 
 
@@ -28,6 +29,7 @@ class DataExport(BaseModel):
     profile: ProfileOut | None
     goals: list[GoalOut]
     checkins: list[CheckinRecord]
+    recovery: list[RecoveryDayOut]
     workouts: list[WorkoutRecord]
     weights: list[WeightOut]
     meals: list[MealEntryOut]

@@ -1,7 +1,9 @@
-"""WHOOP API v2 client: OAuth 2 tokens and workouts.
+"""WHOOP API v2 client: OAuth 2 tokens, workouts, sleep and recovery.
 
 WHOOP returns workouts newest first and rescores them for a while, so every sync reads again
 from 7 days before the previous one; imports are idempotent by (source, WHOOP's workout id).
+Sleep (time asleep) and recovery (HRV as RMSSD, resting heart rate) need scopes of their own,
+asked for only when the athlete chose them; a recovery belongs to the sleep it names.
 Disconnecting revokes the access token at WHOOP (``DELETE /v2/user/access``), which also ends
 the user's grant to Buddy Coach. Codes, tokens and response bodies are never logged.
 """
@@ -15,21 +17,26 @@ from urllib.parse import urlencode
 import httpx
 from pydantic import ValidationError
 
-from buddy_coach.integrations.clients import Pulled, Tokens
+from buddy_coach.integrations.clients import Pulled, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
     FIRST_SYNC,
     FUTURE_TOLERANCE,
     MAX_PAGES,
+    RECOVERY_WINDOW,
     ProviderError,
     ReconnectRequiredError,
+    RecoveryNotAllowedError,
 )
 from buddy_coach.integrations.http import request
+from buddy_coach.recovery.domain import Night
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
 from buddy_coach.workouts.schemas import ImportedWorkout
 
 AUTHORIZE_URL = "https://api.prod.whoop.com/oauth/oauth2/auth"
 TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token"  # noqa: S105  # a URL, not a secret
 WORKOUTS_URL = "https://api.prod.whoop.com/developer/v2/activity/workout"
+SLEEP_URL = "https://api.prod.whoop.com/developer/v2/activity/sleep"
+RECOVERY_URL = "https://api.prod.whoop.com/developer/v2/recovery"
 ACCESS_URL = "https://api.prod.whoop.com/developer/v2/user/access"
 SCOPE = "offline read:workout"
 """``offline`` is what makes WHOOP issue a refresh token."""
@@ -76,13 +83,16 @@ class WhoopClient:
         self._client_secret = client_secret
         self._redirect_url = redirect_url
 
-    def authorize_url(self, state: str) -> str:
-        """Where the browser goes to let the athlete allow access to their workouts."""
+    recovery_scopes = frozenset({"read:sleep", "read:recovery"})
+
+    def authorize_url(self, state: str, *, recovery: bool = False) -> str:
+        """Where the browser goes to let the athlete allow access to their workouts and, when
+        they chose it, sleep and recovery."""
         query = urlencode(
             {
                 "response_type": "code",
                 "client_id": self._client_id,
-                "scope": SCOPE,
+                "scope": " ".join([SCOPE, *sorted(self.recovery_scopes)]) if recovery else SCOPE,
                 "redirect_uri": self._redirect_url,
                 "state": state,
             }
@@ -121,22 +131,69 @@ class WhoopClient:
         }
         workouts: list[ImportedWorkout] = []
         skipped = 0
+        for record in await self._records(WORKOUTS_URL, params, access_token):
+            workout = workout_from_whoop(record, now) if isinstance(record, dict) else None
+            if workout is None:
+                skipped += 1
+            else:
+                workouts.append(workout)
+        return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
+
+    async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
+        """Scored sleeps without naps, each with the recovery that names it."""
+        since = now - RECOVERY_WINDOW
+        params = {
+            "start": since.isoformat().replace("+00:00", "Z"),
+            "end": now.isoformat().replace("+00:00", "Z"),
+            "limit": PAGE_SIZE,
+        }
+        try:
+            sleeps = await self._records(SLEEP_URL, dict(params), access_token, recovery=True)
+            recoveries = await self._records(
+                RECOVERY_URL, dict(params), access_token, recovery=True
+            )
+        except ReconnectRequiredError as exc:
+            # WHOOP does not document whether a missing scope is a 401 or a 403 (unverified). A
+            # token that still reads workouts is good: only sleep is not allowed.
+            await self._get(WORKOUTS_URL, {"limit": 1}, access_token)
+            raise RecoveryNotAllowedError("WHOOP does not give sleep and recovery.") from exc
+        scores = {
+            str(r.get("sleep_id")): r["score"]
+            for r in recoveries
+            if isinstance(r, dict)
+            and r.get("score_state") == "SCORED"
+            and isinstance(r.get("score"), dict)
+        }
+        nights: list[Night] = []
+        skipped = 0
+        for sleep in sleeps:
+            if isinstance(sleep, dict) and (
+                sleep.get("nap") is True or sleep.get("score_state") != "SCORED"
+            ):
+                continue  # a nap, or not scored yet: the next sync has it
+            night = night_from_whoop(sleep, scores) if isinstance(sleep, dict) else None
+            if night is None:
+                skipped += 1
+            else:
+                nights.append(night)
+        return PulledNights(since=since, nights=nights, skipped=skipped)
+
+    async def _records(
+        self, url: str, params: dict[str, Any], access_token: str, *, recovery: bool = False
+    ) -> list[Any]:
+        """Every record of a collection, newest first, up to ``MAX_PAGES`` pages."""
+        found: list[Any] = []
         for _ in range(MAX_PAGES):
-            page = await self._get(WORKOUTS_URL, params, access_token)
+            page = await self._get(url, params, access_token, recovery=recovery)
             records = page.get("records")
             if not isinstance(records, list):
                 raise ProviderError("WHOOP did not answer as expected. Try again later.")
-            for record in records:
-                workout = workout_from_whoop(record, now) if isinstance(record, dict) else None
-                if workout is None:
-                    skipped += 1
-                else:
-                    workouts.append(workout)
+            found += records
             next_token = page.get("next_token")
             if not next_token:
                 break
             params["nextToken"] = next_token
-        return Pulled(cursor=int(now.timestamp()), skipped=skipped, workouts=workouts)
+        return found
 
     revoke_needs_token = True
 
@@ -163,11 +220,14 @@ class WhoopClient:
                 access_token=str(body["access_token"]),
                 refresh_token=str(body["refresh_token"]),
                 expires_at=now + timedelta(seconds=int(body["expires_in"])),
+                scopes=frozenset(str(body["scope"]).split()) if body.get("scope") else None,
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("WHOOP did not answer as expected. Try again later.") from exc
 
-    async def _get(self, url: str, params: dict[str, Any], access_token: str) -> dict[str, Any]:
+    async def _get(
+        self, url: str, params: dict[str, Any], access_token: str, *, recovery: bool = False
+    ) -> dict[str, Any]:
         response = await request(
             self._http,
             "GET",
@@ -176,6 +236,8 @@ class WhoopClient:
             params=params,
             headers={"Authorization": f"Bearer {access_token}"},
         )
+        if recovery and response.status_code == httpx.codes.FORBIDDEN:
+            raise RecoveryNotAllowedError("WHOOP does not give sleep and recovery.")
         if response.status_code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
             raise ReconnectRequiredError("WHOOP no longer accepts this connection.")
         return _json(response)
@@ -232,6 +294,34 @@ def workout_from_whoop(record: dict[str, Any], now: datetime) -> ImportedWorkout
         )
     except ValidationError:  # anything else implausible: leave the record out, never the sync
         return None
+
+
+def night_from_whoop(sleep: dict[str, Any], scores: dict[str, dict[str, Any]]) -> Night | None:
+    """A scored WHOOP sleep and its recovery, or None when it cannot be used. Time asleep is
+    light, slow-wave and REM sleep together, never the time in bed."""
+    score = sleep.get("score")
+    stages = score.get("stage_summary") if isinstance(score, dict) else None
+    if not isinstance(stages, dict):
+        return None
+    recovery = scores.get(str(sleep.get("id")), {})
+    try:
+        start = datetime.fromisoformat(str(sleep["start"]))
+        end = datetime.fromisoformat(str(sleep["end"]))
+        asleep_ms = sum(
+            int(stages[f"total_{stage}_time_milli"])
+            for stage in ("light_sleep", "slow_wave_sleep", "rem_sleep")
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    if start.tzinfo is None or end.tzinfo is None:
+        return None
+    return Night(
+        ended_at=end,
+        started_at=start,
+        sleep_min=asleep_ms / 60_000,
+        hrv_ms=_within(recovery.get("hrv_rmssd_milli"), 0, 1000),
+        resting_hr=_within(recovery.get("resting_heart_rate"), 0, 300),
+    )
 
 
 def _within(value: Any, low: float, high: float) -> float | None:

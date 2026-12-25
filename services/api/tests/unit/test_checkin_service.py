@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.checkin.service import CheckinService
 from buddy_coach.core.events import InProcessEventBus
+from buddy_coach.recovery.domain import DeviceDay
 
 USER = uuid.uuid4()
 
@@ -24,9 +25,19 @@ class FakeProfiles:
         return self._timezone
 
 
+class NoDevices:
+    async def device_day(self, user_id: uuid.UUID, day: date) -> DeviceDay:
+        raise AssertionError("local_today never asks the devices")
+
+    async def sources(self, user_id: uuid.UUID) -> set[str]:
+        raise AssertionError("local_today never asks the devices")
+
+
 def _service(timezone: str | None, now: datetime) -> CheckinService:
     session = cast(AsyncSession, object())  # local_today never touches the database
-    return CheckinService(session, InProcessEventBus(), FakeProfiles(timezone), now=lambda: now)
+    return CheckinService(
+        session, InProcessEventBus(), FakeProfiles(timezone), NoDevices(), now=lambda: now
+    )
 
 
 @pytest.mark.parametrize(

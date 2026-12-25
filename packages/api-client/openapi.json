@@ -371,8 +371,18 @@
                 "type": "null"
               }
             ],
-            "description": "Overnight HRV (RMSSD)",
+            "description": "Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it",
             "title": "Hrv Ms"
+          },
+          "hrv_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mood": {
             "description": "1 = very low, 5 = great",
@@ -398,8 +408,18 @@
                 "type": "null"
               }
             ],
-            "description": "Beats per minute",
+            "description": "Beats per minute. Left out: the stored value stays; null clears it",
             "title": "Resting Hr"
+          },
+          "resting_hr_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sleep_hours": {
             "anyOf": [
@@ -413,6 +433,17 @@
               }
             ],
             "title": "Sleep Hours"
+          },
+          "sleep_hours_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -445,6 +476,16 @@
             "title": "Day",
             "type": "string"
           },
+          "hrv_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HrvMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hrv_ms": {
             "anyOf": [
               {
@@ -456,8 +497,18 @@
                 "type": "null"
               }
             ],
-            "description": "Overnight HRV (RMSSD)",
+            "description": "Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it",
             "title": "Hrv Ms"
+          },
+          "hrv_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mood": {
             "description": "1 = very low, 5 = great",
@@ -465,6 +516,11 @@
             "minimum": 1.0,
             "title": "Mood",
             "type": "integer"
+          },
+          "new_baseline": {
+            "default": false,
+            "title": "New Baseline",
+            "type": "boolean"
           },
           "pain": {
             "default": false,
@@ -486,8 +542,18 @@
                 "type": "null"
               }
             ],
-            "description": "Beats per minute",
+            "description": "Beats per minute. Left out: the stored value stays; null clears it",
             "title": "Resting Hr"
+          },
+          "resting_hr_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sleep_hours": {
             "anyOf": [
@@ -501,6 +567,17 @@
               }
             ],
             "title": "Sleep Hours"
+          },
+          "sleep_hours_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -535,6 +612,16 @@
             "title": "Day",
             "type": "string"
           },
+          "hrv_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HrvMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hrv_ms": {
             "anyOf": [
               {
@@ -546,8 +633,18 @@
                 "type": "null"
               }
             ],
-            "description": "Overnight HRV (RMSSD)",
+            "description": "Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it",
             "title": "Hrv Ms"
+          },
+          "hrv_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mood": {
             "description": "1 = very low, 5 = great",
@@ -573,8 +670,18 @@
                 "type": "null"
               }
             ],
-            "description": "Beats per minute",
+            "description": "Beats per minute. Left out: the stored value stays; null clears it",
             "title": "Resting Hr"
+          },
+          "resting_hr_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sleep_hours": {
             "anyOf": [
@@ -588,6 +695,17 @@
               }
             ],
             "title": "Sleep Hours"
+          },
+          "sleep_hours_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -1061,6 +1179,13 @@
               }
             ]
           },
+          "recovery": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryDayOut"
+            },
+            "title": "Recovery",
+            "type": "array"
+          },
           "weights": {
             "items": {
               "$ref": "#/components/schemas/WeightOut"
@@ -1082,6 +1207,7 @@
           "profile",
           "goals",
           "checkins",
+          "recovery",
           "workouts",
           "weights",
           "meals",
@@ -1097,7 +1223,8 @@
         "description": "What a provider can bring in; the athlete chooses per connection.",
         "enum": [
           "weights",
-          "workouts"
+          "workouts",
+          "recovery"
         ],
         "title": "DataKind",
         "type": "string"
@@ -1151,6 +1278,72 @@
           "password"
         ],
         "title": "DeleteAccountIn",
+        "type": "object"
+      },
+      "DeviceReadingOut": {
+        "description": "A value measured by a device, rounded as the form shows it.",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/RecoverySource"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "title": "DeviceReadingOut",
+        "type": "object"
+      },
+      "DeviceValuesOut": {
+        "description": "What the athlete's devices say about a day, to prefill the check-in; null where there is\nnothing, which is normal. Nothing is saved until the athlete saves the check-in.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "hrv_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceReadingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resting_hr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceReadingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sleep_hours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceReadingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "sleep_hours",
+          "hrv_ms",
+          "resting_hr"
+        ],
+        "title": "DeviceValuesOut",
         "type": "object"
       },
       "EmailCodeIn": {
@@ -1579,6 +1772,15 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HrvMethod": {
+        "description": "How heart rate variability is computed. The two are different numbers for the same night\nand are never compared with each other.",
+        "enum": [
+          "rmssd",
+          "sdnn"
+        ],
+        "title": "HrvMethod",
+        "type": "string"
+      },
       "ImportIn": {
         "description": "A batch from one sync. Sending the same workouts again updates them, never duplicates.",
         "properties": {
@@ -1806,7 +2008,7 @@
             "items": {
               "$ref": "#/components/schemas/DataKind"
             },
-            "maxItems": 2,
+            "maxItems": 3,
             "title": "Imports",
             "type": "array"
           }
@@ -2356,6 +2558,87 @@
         "title": "MfaTokenIn",
         "type": "object"
       },
+      "NightIn": {
+        "description": "A night read from the phone's health store, or a measurement without one (no\n``sleep_min``). Implausible values are left out by the server.",
+        "properties": {
+          "ended_at": {
+            "description": "When the athlete woke up, or of the measurement",
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "hrv_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HrvMethod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed with hrv_ms: sdnn (Apple Health), rmssd (Health Connect)"
+          },
+          "hrv_ms": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hrv Ms"
+          },
+          "resting_hr": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 300.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Beats per minute",
+            "title": "Resting Hr"
+          },
+          "sleep_min": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2880.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minutes asleep",
+            "title": "Sleep Min"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the night began",
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "ended_at"
+        ],
+        "title": "NightIn",
+        "type": "object"
+      },
       "NutrientTotals": {
         "description": "Sums of a day (or of any set of entries).",
         "properties": {
@@ -2696,7 +2979,7 @@
         "type": "string"
       },
       "ProviderOut": {
-        "description": "An account type: offered on this server (set up by the operator), its status, what it can\nbring in (``kinds``) and what the athlete imports (``imports``; all kinds when not\nconnected). ``connected`` is true when the connection is usable (status connected or error);\n``last_error`` is the error code of the newest sync when it failed.",
+        "description": "An account type: offered on this server (set up by the operator), its status, what it can\nbring in (``kinds``) and what the athlete imports (``imports``; all kinds when not\nconnected). ``connected`` is true when the connection is usable (status connected or error);\n``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:\nchosen kinds the current sign-in does not cover, so the athlete must connect again.",
         "properties": {
           "available": {
             "title": "Available",
@@ -2742,6 +3025,13 @@
               }
             ],
             "title": "Last Sync At"
+          },
+          "needs_permission": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Needs Permission",
+            "type": "array"
           },
           "provider": {
             "$ref": "#/components/schemas/Provider"
@@ -2928,6 +3218,119 @@
         "title": "RecoveryCodesOut",
         "type": "object"
       },
+      "RecoveryDayOut": {
+        "description": "The stored values of one source for one day (for the data export).",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "hrv_method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HrvMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hrv_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hrv Ms"
+          },
+          "resting_hr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resting Hr"
+          },
+          "sleep_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Min"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RecoverySource"
+          }
+        },
+        "required": [
+          "day",
+          "source",
+          "sleep_min",
+          "hrv_ms",
+          "hrv_method",
+          "resting_hr"
+        ],
+        "title": "RecoveryDayOut",
+        "type": "object"
+      },
+      "RecoveryImportIn": {
+        "description": "Nights from one phone health store. Send every part of a day together: a value sent for\na day replaces the stored one, a value left out keeps it.",
+        "properties": {
+          "nights": {
+            "items": {
+              "$ref": "#/components/schemas/NightIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Nights",
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RecoverySource"
+          }
+        },
+        "required": [
+          "source",
+          "nights"
+        ],
+        "title": "RecoveryImportIn",
+        "type": "object"
+      },
+      "RecoveryImportResult": {
+        "description": "Days added or changed, and records left out (implausible, in the future or too old).",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "updated",
+          "skipped"
+        ],
+        "title": "RecoveryImportResult",
+        "type": "object"
+      },
       "RecoveryPendingOut": {
         "description": "A recovery is open: from ``eligible_at`` a password reset with the e-mailed code alone\nremoves two-step login, unless a login with the second factor or the owner cancels it.",
         "properties": {
@@ -2995,6 +3398,18 @@
         ],
         "title": "RecoveryRecord",
         "type": "object"
+      },
+      "RecoverySource": {
+        "description": "Devices and accounts that bring sleep and recovery values.",
+        "enum": [
+          "whoop",
+          "polar",
+          "withings",
+          "apple_health",
+          "health_connect"
+        ],
+        "title": "RecoverySource",
+        "type": "string"
       },
       "RecoveryStatus": {
         "description": "An open recovery after a lost phone and lost recovery codes.",
@@ -3214,7 +3629,7 @@
         "type": "object"
       },
       "SyncOut": {
-        "description": "Weights brought in. ``synced`` is false when the last sync was under 10 minutes ago, or\nwhen the first sync right after connecting failed (the account is connected).",
+        "description": "Records brought in. ``synced`` is false when the last sync was under 10 minutes ago, or\nwhen the first sync right after connecting failed (the account is connected).",
         "properties": {
           "created": {
             "title": "Created",
@@ -3231,6 +3646,13 @@
               }
             ],
             "title": "Last Sync At"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Missing",
+            "type": "array"
           },
           "skipped": {
             "title": "Skipped",
@@ -3629,6 +4051,19 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "ValueSource": {
+        "description": "The device a check-in value was taken from: a ``RecoverySource``, or a device whose name\nis not known (an older app did not say, or named one the athlete never had).",
+        "enum": [
+          "whoop",
+          "polar",
+          "withings",
+          "apple_health",
+          "health_connect",
+          "device"
+        ],
+        "title": "ValueSource",
+        "type": "string"
       },
       "VerifyRequest": {
         "description": "Confirm the e-mail address with the code sent to it and the password chosen at sign-up.",
@@ -5811,6 +6246,65 @@
         ]
       }
     },
+    "/api/v1/checkins/device-values": {
+      "get": {
+        "description": "Sleep, HRV and resting heart rate the athlete's devices have for a day (default today, at\nmost 7 days back), to prefill the form. Saves nothing.",
+        "operationId": "device_values_api_v1_checkins_device_values_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceValuesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Device Values",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
     "/api/v1/checkins/today": {
       "get": {
         "description": "Today's check-in (in the athlete's time zone); 404 until it is entered.",
@@ -7809,6 +8303,56 @@
         "summary": "Put Profile",
         "tags": [
           "profile"
+        ]
+      }
+    },
+    "/api/v1/recovery/import": {
+      "post": {
+        "description": "Sync nights from Apple Health or Health Connect. Safe to repeat. Stored as one set of day\nvalues per source (the day of waking in the athlete's time zone) for 30 days; they prefill\nthe check-in and change no saved one.",
+        "operationId": "import_nights_api_v1_recovery_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Nights",
+        "tags": [
+          "recovery"
         ]
       }
     },

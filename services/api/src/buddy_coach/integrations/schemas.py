@@ -19,7 +19,8 @@ class ProviderOut(BaseModel):
     """An account type: offered on this server (set up by the operator), its status, what it can
     bring in (``kinds``) and what the athlete imports (``imports``; all kinds when not
     connected). ``connected`` is true when the connection is usable (status connected or error);
-    ``last_error`` is the error code of the newest sync when it failed."""
+    ``last_error`` is the error code of the newest sync when it failed. ``needs_permission``:
+    chosen kinds the current sign-in does not cover, so the athlete must connect again."""
 
     provider: Provider
     available: bool
@@ -29,6 +30,7 @@ class ProviderOut(BaseModel):
     last_error: str | None
     kinds: list[DataKind]
     imports: list[DataKind]
+    needs_permission: list[DataKind] = Field(default_factory=list)
 
 
 class ImportsIn(BaseModel):
@@ -65,7 +67,7 @@ class CallbackIn(BaseModel):
 
 
 class SyncOut(BaseModel):
-    """Weights brought in. ``synced`` is false when the last sync was under 10 minutes ago, or
+    """Records brought in. ``synced`` is false when the last sync was under 10 minutes ago, or
     when the first sync right after connecting failed (the account is connected)."""
 
     synced: bool
@@ -73,6 +75,8 @@ class SyncOut(BaseModel):
     created: int
     updated: int
     skipped: int
+    missing: list[DataKind] = Field(default_factory=list)
+    """Chosen kinds that did not come in although the rest did; the next sync tries again."""
 
 
 class ConnectionRecord(BaseModel):

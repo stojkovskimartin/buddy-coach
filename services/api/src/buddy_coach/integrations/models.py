@@ -41,8 +41,9 @@ class Connection(TimestampMixin, Base):
     """A connected account. Tokens are stored encrypted (Fernet); ``cursor`` is the provider's
     "changed since" mark of the last complete sync. ``needs_reauth``: the provider refused the
     tokens (they are blanked) until the athlete connects again. ``excluded_kinds``: data kinds the
-    athlete switched off. ``provider_user_id``: the account's id at the provider, where revoking
-    needs it (Polar, Withings)."""
+    athlete switched off; ``opted_in_kinds``: kinds that are off until switched on.
+    ``recovery_granted``: this sign-in covers sleep and recovery. ``provider_user_id``: the
+    account's id at the provider, where revoking needs it (Polar, Withings)."""
 
     __tablename__ = "integrations_connections"
     __table_args__ = (
@@ -64,6 +65,12 @@ class Connection(TimestampMixin, Base):
         ARRAY(String(16)), nullable=False, default=list, server_default=text("'{}'")
     )
     provider_user_id: Mapped[str | None] = mapped_column(String(64))
+    opted_in_kinds: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), nullable=False, default=list, server_default=text("'{}'")
+    )
+    recovery_granted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class SyncRun(Base):

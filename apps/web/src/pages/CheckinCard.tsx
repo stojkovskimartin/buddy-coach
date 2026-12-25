@@ -1,11 +1,12 @@
 import type { Checkin, CheckinIn } from "@buddy/api-client";
-import { SCALE_VALUES, dayMark, editableNumber, formatDate, localToday, parseSleepHours, type CheckinScale } from "@buddy/shared";
+import { SCALE_VALUES, dayMark, formatDate, localToday, type CheckinScale } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { checkinSkippedOn, dayPart, skipCheckinOn } from "../lib/greeting";
 import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
+import { useDeviceFields } from "./DeviceFields";
 
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready" };
 
@@ -48,9 +49,10 @@ export function CheckinCard({
   /** The day a new check-in is for: the one on which its first answer was given (`on`: that day on
    * this device). Null while nothing is answered. */
   const draft = useRef<{ on: string; day: string } | null>(null);
-  const begin = (answered: boolean) => {
-    // What the page knows of the server's day may be from the day before.
-    const day = loaded.past() ? null : serverDay;
+  const begin = (answered: boolean, deviceDay?: string) => {
+    // What the page knows of the server's day may be from the day before. The day of the devices'
+    // values on screen is the server's too.
+    const day = deviceDay ?? (loaded.past() ? null : serverDay);
     draft.current = answered ? { on: localToday(), day: day ?? localToday() } : null;
   };
   const [forms, setForms] = useState(0); // a new number is a new, empty form
@@ -236,6 +238,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
         <strong>{t.checkin.readiness(score)}</strong> – {s.readinessText[level]}
       </p>
       {limiting && <p className="muted">{limiting}</p>}
+      {checkin.new_baseline && <p className="muted small">{s.newBaseline}</p>}
       {checkin.pain && <p>{s.painNote}</p>}
       <p className="muted small">{s.readinessNote}</p>
       <button type="button" className="link" onClick={onEdit}>
@@ -246,7 +249,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
 }
 
 /**
- * The three questions, sleep hours and pain. Saves the loaded check-in's day when editing, `day`
+ * The three questions, the measured values (`useDeviceFields`) and pain. Saves the loaded check-in's day when editing, `day`
  * for a missed day, else today (the server picks it).
  */
 export function CheckinForm({
@@ -263,7 +266,7 @@ export function CheckinForm({
   /** A missed day to fill in (ISO date); ignored when editing `initial`. */
   day?: string;
   /** A new check-in got its first answer, or has none any more. */
-  onBegin?: (answered: boolean) => void;
+  onBegin?: (answered: boolean, deviceDay?: string) => void;
   /** The day a new check-in was begun for, when that is over by now. */
   lateDay?: () => string | undefined;
   onSaving: () => void;
@@ -280,16 +283,18 @@ export function CheckinForm({
       ? { sleep_quality: initial.sleep_quality, soreness: initial.soreness, mood: initial.mood }
       : {},
   );
-  const [sleepHours, setSleepHours] = useState(() =>
-    initial?.sleep_hours == null ? "" : editableNumber(initial.sleep_hours, locale),
-  );
+  const measured = useDeviceFields(initial, initial?.day ?? day, day ? undefined : lateDay);
   const [pain, setPain] = useState(initial?.pain ?? false);
   const [busy, setBusy] = useState(false);
 
-  const answered = !initial && (Object.keys(answers).length > 0 || sleepHours !== "" || pain);
-  const reportBegin = useRef(onBegin);
+  const answered = !initial && (Object.keys(answers).length > 0 || measured.typed || pain);
+  const reportBegin = useRef<(answered: boolean) => void>(undefined);
   useEffect(() => {
-    reportBegin.current = onBegin; // the server's day may arrive after the form
+    // Read anew after each render: the server's day may arrive after the form.
+    reportBegin.current = (answered) => {
+      onBegin?.(answered, measured.deviceDay);
+      if (answered) measured.renew();
+    };
   });
   useEffect(() => {
     // Only the first answer decides the day, not those given after midnight.
@@ -298,28 +303,27 @@ export function CheckinForm({
     report?.(true);
     return () => report?.(false);
   }, [answered]);
-  const late = lateDay?.();
+  const over = day ? undefined : lateDay?.();
+  const late = over && (measured.boundDay ?? over);
 
-  const hours = parseSleepHours(sleepHours);
-  const complete =
-    s.checkinQuestions.every((q) => answers[q.key] !== undefined) && hours !== "invalid";
+  const complete = s.checkinQuestions.every((q) => answers[q.key] !== undefined) && measured.valid;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (hours === "invalid" || !complete) return;
+    if (!complete) return;
     const body: CheckinIn = {
       sleep_quality: answers.sleep_quality!,
       soreness: answers.soreness!,
       mood: answers.mood!,
       pain,
-      ...(hours !== null ? { sleep_hours: hours } : {}),
+      ...measured.values(),
     };
     onSaving();
     setBusy(true);
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
       const over = day ? undefined : lateDay?.();
-      const target = initial?.day ?? day ?? over;
+      const target = initial?.day ?? day ?? measured.boundDay ?? over;
       const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
       onSaved(saved, over !== undefined);
     } catch (e) {
@@ -330,7 +334,7 @@ export function CheckinForm({
   }
 
   return (
-    <form onSubmit={submit} aria-label={t.checkin.form}>
+    <form onSubmit={submit} onFocus={measured.renew} aria-label={t.checkin.form}>
       {late && <p>{t.checkin.forDay(formatDate(late, locale, "medium"))}</p>}
       {s.checkinQuestions.map((q) => (
         <fieldset key={q.key} className="scale">
@@ -356,22 +360,7 @@ export function CheckinForm({
           </div>
         </fieldset>
       ))}
-      <label>
-        {t.checkin.sleepHours}
-        <input
-          type="text"
-          inputMode="decimal"
-          value={sleepHours}
-          aria-invalid={hours === "invalid"}
-          aria-describedby={hours === "invalid" ? "sleep-hours-error" : undefined}
-          onChange={(e) => setSleepHours(e.target.value)}
-        />
-      </label>
-      {hours === "invalid" && (
-        <p id="sleep-hours-error" className="error">
-          {s.sleepHoursError}
-        </p>
-      )}
+      {measured.inputs}
       <label className="checkbox">
         <input type="checkbox" checked={pain} onChange={(e) => setPain(e.target.checked)} />
         {s.painLabel}

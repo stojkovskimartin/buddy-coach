@@ -33,8 +33,9 @@ from buddy_coach.core.errors import (
     NotFoundError,
     ValidationFailedError,
 )
-from buddy_coach.integrations.clients import ProviderClient, Tokens
+from buddy_coach.integrations.clients import ProviderClient, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
+    OPT_IN_KINDS,
     PROVIDER_KINDS,
     REFRESH_MARGIN,
     SYNC_INTERVAL,
@@ -42,6 +43,8 @@ from buddy_coach.integrations.domain import (
     Provider,
     ProviderError,
     ReconnectRequiredError,
+    RecoveryFailedError,
+    RecoveryNotAllowedError,
     SyncCounts,
     SyncOutcome,
     SyncTrigger,
@@ -52,6 +55,8 @@ from buddy_coach.integrations.domain import (
 from buddy_coach.integrations.models import Connection, SyncRun
 from buddy_coach.integrations.repository import ConnectionRepository
 from buddy_coach.integrations.schemas import ConnectionRecord, ProviderOut, SyncOut, SyncRunOut
+from buddy_coach.recovery.domain import Night, RecoverySource
+from buddy_coach.recovery.schemas import RecoveryImportResult
 from buddy_coach.workouts.domain import MAX_IMPORT_BATCH as MAX_WORKOUTS
 from buddy_coach.workouts.schemas import ImportedWorkout, ImportResult
 
@@ -76,6 +81,20 @@ class WorkoutImporter(Protocol):
     async def import_workouts(
         self, user_id: uuid.UUID, workouts: Sequence[ImportedWorkout]
     ) -> ImportResult: ...
+
+
+class RecoveryStore(Protocol):
+    """What the integrations module needs from the recovery module."""
+
+    async def import_nights(
+        self,
+        user_id: uuid.UUID,
+        source: RecoverySource,
+        nights: Sequence[Night],
+        window_start: datetime | None = None,
+    ) -> RecoveryImportResult: ...
+
+    async def forget(self, user_id: uuid.UUID, source: RecoverySource) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +136,7 @@ class IntegrationsService:
         clients: Mapping[Provider, ProviderClient],
         weights: WeightImporter,
         workouts: WorkoutImporter,
+        recovery: RecoveryStore,
         consents: ConsentCheck,
         now: Clock,
     ) -> None:
@@ -126,6 +146,7 @@ class IntegrationsService:
         self._clients = clients
         self._weights = weights
         self._workouts = workouts
+        self._recovery = recovery
         self._consents = consents
         self._now = now
         key = settings.integrations_key
@@ -144,6 +165,8 @@ class IntegrationsService:
                 needs_reauth=bool(connection and connection.needs_reauth),
                 last_outcome=run.outcome if run else None,
             )
+            imports = _chosen(connection) if connection else chosen_kinds(p, None)
+            lacking = connection is not None and _lacks_permission(connection)
             result.append(
                 ProviderOut(
                     provider=p,
@@ -153,25 +176,36 @@ class IntegrationsService:
                     last_sync_at=connection.last_sync_at if connection else None,
                     last_error=run.error_code if run and status == "error" else None,
                     kinds=list(PROVIDER_KINDS[p]),
-                    imports=chosen_kinds(p, connection.excluded_kinds if connection else None),
+                    imports=imports,
+                    needs_permission=[DataKind.RECOVERY] if lacking else [],
                 )
             )
         return result
 
     async def authorize_url(self, user_id: uuid.UUID, provider: Provider) -> str:
-        """The provider's consent page; ``state`` binds the answer to this user for 10 minutes."""
+        """The provider's consent page; ``state`` binds the answer to this user for 10 minutes.
+        Sleep and recovery are asked for only when the athlete has switched them on."""
         await self._check_consent(user_id)
-        return self._client(provider).authorize_url(self._state(user_id, provider))
+        connection = await self._repo.get(user_id, provider)
+        recovery = connection is not None and DataKind.RECOVERY in _chosen(connection)
+        state = self._state(user_id, provider, recovery=recovery)
+        return self._client(provider).authorize_url(state, recovery=recovery)
 
     async def finish(
         self, user_id: uuid.UUID, provider: Provider, code: str, state: str
     ) -> SyncOut:
         """Store the tokens for the code the provider sent back, then run the first sync. When
-        the provider names another account than the stored one, the old one's access is ended."""
-        self._check_state(state, user_id, provider)
+        the provider names another account than the stored one, the old one's access is ended;
+        when it names the same one, the sync goes on where it was, so records deleted in the app
+        do not come back."""
+        asked_recovery = self._check_state(state, user_id, provider)
         await self._check_consent(user_id)
         now = self._now()
-        tokens = await self._client(provider).exchange(code, now)
+        client = self._client(provider)
+        tokens = await client.exchange(code, now)
+        granted = not client.recovery_scopes or (
+            asked_recovery and (tokens.scopes is None or client.recovery_scopes <= tokens.scopes)
+        )
         old = await self._repo.get(user_id, provider)
         if (
             old is not None
@@ -184,12 +218,19 @@ class IntegrationsService:
         for attempt in range(2):  # a second tab may insert the same connection at the same time
             connection = await self._repo.get(user_id, provider, lock=True)
             if connection is None:
-                connection = Connection(user_id=user_id, provider=provider, excluded_kinds=[])
+                connection = Connection(
+                    user_id=user_id, provider=provider, excluded_kinds=[], opted_in_kinds=[]
+                )
                 self._repo.add(connection)
-            connection.cursor = None  # possibly another account: start over
+            if (
+                tokens.provider_user_id is None
+                or connection.provider_user_id != tokens.provider_user_id
+            ):
+                connection.cursor = None  # possibly another account: start over
             connection.last_sync_at = None
             connection.needs_reauth = False
             connection.provider_user_id = tokens.provider_user_id
+            connection.recovery_granted = granted
             self._store(connection, tokens)
             try:
                 await self._session.commit()
@@ -223,7 +264,11 @@ class IntegrationsService:
             await self._session.rollback()
             return SyncOut(synced=False, last_sync_at=previous, created=0, updated=0, skipped=0)
         cursor = connection.cursor
-        kinds = chosen_kinds(provider, connection.excluded_kinds)
+        kinds = _chosen(connection)
+        if not connection.recovery_granted:
+            kinds = [k for k in kinds if k is not DataKind.RECOVERY]
+        others = any(k is not DataKind.RECOVERY for k in kinds)
+        recovery_refused = recovery_failed = False
         try:
             if connection.access_expires_at - now < REFRESH_MARGIN:
                 refresh_token = self._decrypt(connection.refresh_token)
@@ -248,6 +293,22 @@ class IntegrationsService:
             result, new_cursor = await self._import(
                 client, user_id, access_token, now, cursor, kinds
             )
+            if DataKind.RECOVERY in kinds:
+                # What came in is done, whatever happens to the sleep: reading it again would
+                # bring back weigh-ins deleted in the app.
+                if others and (connection := await self._claimed(user_id, provider, claimed)):
+                    connection.cursor = new_cursor
+                await self._session.commit()
+                try:
+                    pulled = await client.pull_recovery(access_token, now)
+                except RecoveryNotAllowedError:  # the rest came in; the hub asks to sign in again
+                    recovery_refused = True
+                except ProviderError:
+                    if not others:
+                        raise
+                    recovery_failed = True
+                else:
+                    result = await self._import_nights(user_id, provider, claimed, pulled, result)
         except ReconnectRequiredError:
             await self._session.rollback()
             if connection := await self._claimed(user_id, provider, claimed):
@@ -263,10 +324,22 @@ class IntegrationsService:
             await self._session.commit()
             raise
         if connection := await self._claimed(user_id, provider, claimed):
-            connection.cursor = new_cursor
-            await self._run(connection, now, trigger, SyncOutcome.OK, counts=result)
+            if DataKind.RECOVERY not in kinds:  # else saved before the sleep
+                connection.cursor = new_cursor
+            if recovery_refused:
+                connection.recovery_granted = False
+            outcome = SyncOutcome.FAILED if recovery_failed else SyncOutcome.OK
+            await self._run(
+                connection,
+                now,
+                trigger,
+                outcome,
+                counts=result,
+                error_code=RecoveryFailedError.code if recovery_failed else None,
+            )
         await self._session.commit()
-        return SyncOut(synced=True, last_sync_at=now, **result.as_dict())
+        missing = [DataKind.RECOVERY] if recovery_failed else []
+        return SyncOut(synced=True, last_sync_at=now, missing=missing, **result.as_dict())
 
     async def set_imports(
         self, user_id: uuid.UUID, provider: Provider, imports: Sequence[DataKind]
@@ -274,16 +347,23 @@ class IntegrationsService:
         """Choose the kinds to import from now on. A kind switched on again is read from the
         start of the provider's window only when another kind kept the cursor moving meanwhile
         (``rereads_on_resume``); otherwise nothing was skipped, and records deleted in the app
-        must not come back."""
+        must not come back. Switching sleep and recovery off deletes the device values at once;
+        saved check-ins keep theirs."""
         supported = PROVIDER_KINDS[provider]
         if any(kind not in supported for kind in imports):
             raise ValidationFailedError("This account cannot bring in that kind of data.")
         connection = await self._repo.get(user_id, provider, lock=True)
         if connection is None:
             raise NotFoundError("This account is not connected.")
-        if rereads_on_resume(chosen_kinds(provider, connection.excluded_kinds), imports):
+        before = _chosen(connection)
+        if rereads_on_resume(before, imports):
             connection.cursor = None
-        connection.excluded_kinds = [k.value for k in supported if k not in imports]
+        connection.excluded_kinds = [
+            k.value for k in supported if k not in imports and k not in OPT_IN_KINDS
+        ]
+        connection.opted_in_kinds = [k.value for k in OPT_IN_KINDS if k in imports]
+        if DataKind.RECOVERY in before and DataKind.RECOVERY not in imports:
+            await self._recovery.forget(user_id, RecoverySource(provider.value))
         await self._session.commit()
         return next(p for p in await self.providers(user_id) if p.provider == provider)
 
@@ -296,7 +376,8 @@ class IntegrationsService:
 
     async def disconnect(self, user_id: uuid.UUID, provider: Provider) -> None:
         """End the access at the provider where it offers that (outside the row lock), forget
-        the tokens and the history. Data already brought in stays."""
+        the tokens and the history. Weights, workouts and saved check-ins stay; the device
+        values offered to the check-in go."""
         connection = await self._repo.get(user_id, provider)
         if connection is None:
             raise NotFoundError("This account is not connected.")
@@ -305,6 +386,7 @@ class IntegrationsService:
         await self._revoke(access)
         if connection := await self._repo.get(user_id, provider, lock=True):
             await self._repo.remove(connection)
+            await self._recovery.forget(user_id, RecoverySource(provider.value))
         await self._session.commit()
 
     async def revoke_user(self, user_id: uuid.UUID) -> None:
@@ -326,7 +408,7 @@ class IntegrationsService:
                 last_sync_at=c.last_sync_at,
                 needs_reauth=c.needs_reauth,
                 provider_user_id=c.provider_user_id,
-                imports=chosen_kinds(c.provider, c.excluded_kinds),
+                imports=_chosen(c),
                 runs=[SyncRunOut.model_validate(r) for r in runs if r.connection_id == c.id],
             )
             for c in connections
@@ -346,7 +428,7 @@ class IntegrationsService:
         cursor: int | None,
         kinds: Sequence[DataKind],
     ) -> tuple[SyncCounts, int | None]:
-        if not kinds:  # paused: nothing is asked of the provider
+        if not set(kinds) - {DataKind.RECOVERY}:  # paused: the provider is not asked for these
             return SyncCounts(), cursor
         pulled = await client.pull(access_token, now, cursor)
         counts = SyncCounts(skipped=pulled.skipped)
@@ -363,6 +445,26 @@ class IntegrationsService:
             done = await self._workouts.import_workouts(user_id, workouts)
             counts = counts.add(done.created, done.updated, done.skipped)
         return counts, pulled.cursor
+
+    async def _import_nights(
+        self,
+        user_id: uuid.UUID,
+        provider: Provider,
+        claimed: str,
+        pulled: PulledNights,
+        counts: SyncCounts,
+    ) -> SyncCounts:
+        """Store the nights unless the athlete switched them off, disconnected or withdrew the
+        consent while they were read (the connection stays locked until they are stored)."""
+        await self._check_consent(user_id)
+        connection = await self._claimed(user_id, provider, claimed)
+        if connection is None or DataKind.RECOVERY not in _chosen(connection):
+            await self._session.rollback()
+            return counts
+        done = await self._recovery.import_nights(
+            user_id, RecoverySource(provider.value), pulled.nights, pulled.since
+        )
+        return counts.add(done.created, done.updated, done.skipped + pulled.skipped)
 
     async def _claimed(
         self, user_id: uuid.UUID, provider: Provider, claimed: str
@@ -456,11 +558,12 @@ class IntegrationsService:
         except InvalidToken as exc:  # the key was changed: the stored tokens are unusable
             raise ReconnectRequiredError("Connect the account again.") from exc
 
-    def _state(self, user_id: uuid.UUID, provider: Provider) -> str:
+    def _state(self, user_id: uuid.UUID, provider: Provider, *, recovery: bool) -> str:
         now = self._now()
         claims = {
             "sub": str(user_id),
             "provider": provider.value,
+            "recovery": recovery,
             "aud": STATE_AUDIENCE,
             "iat": int(now.timestamp()),
             "exp": int((now + STATE_TTL).timestamp()),
@@ -469,7 +572,9 @@ class IntegrationsService:
         secret = self._settings.jwt_secret.get_secret_value()
         return jwt.encode(claims, secret, algorithm=self._settings.jwt_algorithm)
 
-    def _check_state(self, state: str, user_id: uuid.UUID, provider: Provider) -> None:
+    def _check_state(self, state: str, user_id: uuid.UUID, provider: Provider) -> bool:
+        """Refuse a foreign or late ``state``; returns whether the sign-in asked for sleep and
+        recovery."""
         try:
             claims = jwt.decode(
                 state,
@@ -495,3 +600,13 @@ class IntegrationsService:
             raise ValidationFailedError(
                 "The sign-in took too long or is invalid.", reason="connection_expired"
             )
+        return claims.get("recovery") is True
+
+
+def _chosen(connection: Connection) -> list[DataKind]:
+    return chosen_kinds(connection.provider, connection.excluded_kinds, connection.opted_in_kinds)
+
+
+def _lacks_permission(connection: Connection) -> bool:
+    """Sleep and recovery are switched on, but the current sign-in does not cover them."""
+    return DataKind.RECOVERY in _chosen(connection) and not connection.recovery_granted

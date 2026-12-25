@@ -1,7 +1,11 @@
-"""Withings Public API client: OAuth 2 tokens and weight measurements.
+"""Withings Public API client: OAuth 2 tokens, weight measurements and sleep duration.
 
 Withings answers HTTP 200 with a ``status`` field; anything but 0 is an error. Codes, tokens and
 response bodies are never logged.
+
+Sleep needs the scope ``user.activity``, asked for only when the athlete chose it. Only the time
+asleep is read: Withings gives no resting heart rate (only the average and lowest heart rate of the
+night) and HRV only as two averages, at the start and the end of the night.
 
 Disconnecting revokes the access at Withings (``action=revoke`` on the OAuth endpoint), which
 invalidates the user's access and refresh tokens. It names the Withings user id from the token
@@ -14,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 
@@ -23,27 +27,33 @@ import httpx
 from buddy_coach.body.domain import WeightSource
 from buddy_coach.body.schemas import ImportedWeight
 from buddy_coach.core.db import utcnow
-from buddy_coach.integrations.clients import Pulled, Tokens
+from buddy_coach.integrations.clients import Pulled, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
     FIRST_SYNC,
     MAX_PAGES,
+    RECOVERY_WINDOW,
     WITHINGS_WEIGHT,
     MeasurePage,
     ProviderError,
     ReconnectRequiredError,
+    RecoveryNotAllowedError,
     parse_withings_measures,
 )
 from buddy_coach.integrations.http import request
+from buddy_coach.recovery.domain import Night
 
 AUTHORIZE_URL = "https://account.withings.com/oauth2_user/authorize2"
 TOKEN_URL = "https://wbsapi.withings.net/v2/oauth2"  # noqa: S105  # a URL, not a secret
 MEASURE_URL = "https://wbsapi.withings.net/measure"
+SLEEP_URL = "https://wbsapi.withings.net/v2/sleep"
 SIGNATURE_URL = "https://wbsapi.withings.net/v2/signature"
 SCOPE = "user.metrics"
 REAL_MEASURES = 1
 """``category`` 1: real measurements (2 would be the user's goals)."""
 REFUSED = frozenset({100, 101, 102, 200, 343, 401})
 """Statuses meaning Withings no longer accepts the token; any other error is passing."""
+NOT_ALLOWED = frozenset({214, 277, 2553, 2555})
+"""Withings' "Unauthorized": the token is good, but not for this data."""
 REFUSED_GRANT = REFUSED | {304, 503}
 """On the token endpoint also a bad or used code and an invalid refresh token."""
 
@@ -65,13 +75,16 @@ class WithingsClient:
         self._client_secret = client_secret
         self._redirect_url = redirect_url
 
-    def authorize_url(self, state: str) -> str:
-        """Where the browser goes to let the athlete allow access to their weights."""
+    recovery_scopes = frozenset({"user.activity"})
+
+    def authorize_url(self, state: str, *, recovery: bool = False) -> str:
+        """Where the browser goes to let the athlete allow access to their weights and, when they
+        chose it, sleep."""
         query = urlencode(
             {
                 "response_type": "code",
                 "client_id": self._client_id,
-                "scope": SCOPE,
+                "scope": ",".join([SCOPE, *self.recovery_scopes]) if recovery else SCOPE,
                 "redirect_uri": self._redirect_url,
                 "state": state,
             }
@@ -150,6 +163,46 @@ class WithingsClient:
         except (KeyError, TypeError, ValueError) as exc:
             raise ProviderError("Withings did not answer as expected. Try again later.") from exc
 
+    async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
+        """The time asleep of every night (sleep summaries)."""
+        since = now - RECOVERY_WINDOW
+        params: dict[str, Any] = {
+            "action": "getsummary",
+            "startdateymd": since.date().isoformat(),
+            "enddateymd": (now + timedelta(days=1)).date().isoformat(),
+            "data_fields": "total_sleep_time,asleepduration",
+        }
+        nights: list[Night] = []
+        skipped = offset = 0
+        for _ in range(MAX_PAGES):
+            payload = await self._post(
+                SLEEP_URL, params, headers={"Authorization": f"Bearer {access_token}"}
+            )
+            status = payload.get("status")
+            if status in NOT_ALLOWED:
+                raise RecoveryNotAllowedError("Withings does not give the sleep data.")
+            if status in REFUSED:
+                raise ReconnectRequiredError("Withings no longer accepts this connection.")
+            if status != 0:
+                raise ProviderError("Withings could not return the sleep. Try again later.")
+            body = _body(payload)
+            series = body.get("series")
+            if not isinstance(series, list):
+                raise ProviderError("Withings did not answer as expected. Try again later.")
+            for record in series:
+                night = night_from_withings(record) if isinstance(record, dict) else None
+                if night is None:
+                    skipped += 1
+                else:
+                    nights.append(night)
+            if not body.get("more"):
+                return PulledNights(since=since, nights=nights, skipped=skipped)
+            following = body.get("offset")
+            if not isinstance(following, int) or following <= offset:
+                break
+            params["offset"] = offset = following
+        raise ProviderError("Withings did not answer as expected. Try again later.")
+
     revoke_needs_token = False
 
     async def revoke(self, access_token: str, provider_user_id: str | None) -> None:
@@ -221,6 +274,22 @@ class WithingsClient:
         return payload
 
 
+def night_from_withings(record: dict[str, Any]) -> Night | None:
+    """A sleep summary, or None when it cannot be used. ``asleepduration`` replaces the sum of
+    the stages for nights from an external source."""
+    data = record.get("data")
+    data = data if isinstance(data, dict) else {}
+    seconds = data.get("total_sleep_time") or data.get("asleepduration")
+    try:
+        return Night(
+            ended_at=datetime.fromtimestamp(int(record["enddate"]), UTC),
+            started_at=datetime.fromtimestamp(int(record["startdate"]), UTC),
+            sleep_min=float(seconds) / 60 if seconds is not None else None,
+        )
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
 def _body(payload: dict[str, Any]) -> dict[str, Any]:
     body = payload.get("body")
     if not isinstance(body, dict):
@@ -238,6 +307,11 @@ def _user_id(value: Any) -> str | None:
     return text if _is_number(text) else None
 
 
+def _scopes(value: Any) -> frozenset[str] | None:
+    """The scopes the athlete accepted, which Withings lists separated by commas."""
+    return frozenset(s.strip() for s in value.split(",")) if isinstance(value, str) else None
+
+
 def _tokens(body: dict[str, Any], now: datetime) -> Tokens:
     try:
         return Tokens(
@@ -245,6 +319,7 @@ def _tokens(body: dict[str, Any], now: datetime) -> Tokens:
             refresh_token=str(body["refresh_token"]),
             expires_at=now + timedelta(seconds=int(body["expires_in"])),
             provider_user_id=_user_id(body.get("userid")),
+            scopes=_scopes(body.get("scope")),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ProviderError("Withings did not answer as expected. Try again later.") from exc

@@ -7,6 +7,7 @@ import {
   CHECKIN_QUESTIONS,
   PAIN_LABEL,
   PAIN_NOTE,
+  NEW_BASELINE_NOTE,
   READINESS_NOTE,
   READINESS_TEXT,
   SLEEP_HOURS_ERROR,
@@ -25,6 +26,8 @@ import {
   type ConnectionStatus,
   type DataKind,
   type SyncRunSummary,
+  type SyncCounts,
+  type SyncedData,
   type UnavailableSource,
 } from "./connections";
 import { ALL_NUMBERS } from "./conversation";
@@ -101,6 +104,7 @@ export interface SharedText {
   scaleOptionLabel: (value: number, question: { low: string; high: string }) => string;
   readinessText: Record<ReadinessLevel, string>;
   readinessNote: string;
+  newBaseline: string;
   painNote: string;
   painLabel: string;
   limitingText: (factors: readonly string[]) => string | null;
@@ -114,8 +118,8 @@ export interface SharedText {
   targetReasons: (reasons: readonly TargetReason[]) => string[];
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
-    result: { synced: boolean; created: number; updated: number },
-    what: "weight" | "workout",
+    result: SyncCounts,
+    what: SyncedData,
   ) => string;
   dataKindLabel: Record<DataKind, string>;
   connectionStatusLabel: Record<ConnectionStatus, string>;
@@ -146,6 +150,7 @@ const en: SharedText = {
   scaleOptionLabel,
   readinessText: READINESS_TEXT,
   readinessNote: READINESS_NOTE,
+  newBaseline: NEW_BASELINE_NOTE,
   painNote: PAIN_NOTE,
   painLabel: PAIN_LABEL,
   limitingText,
@@ -229,6 +234,9 @@ const mk: SharedText = {
     red: "Размисли за одмор или лесно закрепнување денес.",
   },
   readinessNote: "Насока за тренингот според твоите одговори, не медицински совет.",
+  newBaseline:
+    "Вредностите на пулсот сега доаѓаат од друг уред. Повторно ќе влијаат на подготвеноста по неколку " +
+    "проверки: 3 за пулсот во мирување, 7 за варијабилноста на срцевиот ритам.",
   painNote:
     "Кажа дека имаш болка. Ако не поминува, оди на лекар или физиотерапевт. Ако болката е силна " +
     "или ненадејна, или имаш болка во градите, веднаш побарај медицинска помош.",
@@ -259,15 +267,20 @@ const mk: SharedText = {
   },
   syncText: (result, what) => {
     if (!result.synced) return "Синхронизирано пред помалку од 10 минути, обиди се подоцна";
-    if (!result.created && !result.updated) return what === "weight" ? "Нема нови мерења" : "Нема нови тренинзи";
+    const withMissing = (text: string) =>
+      result.missing?.length ? `${text}. Сонот и закрепнувањето не стигнаа; обиди се подоцна` : text;
+    if (!result.created && !result.updated)
+      return withMissing({ weight: "Нема нови мерења", workout: "Нема нови тренинзи", entry: "Нема нови записи" }[what]);
     const one = mkPlural(result.created) === "one";
-    const added =
-      what === "weight"
-        ? `${result.created} ${one ? "ново мерење" : "нови мерења"}`
-        : `${result.created} ${one ? "нов тренинг" : "нови тренинзи"}`;
-    return result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added;
+    const words = {
+      weight: ["ново мерење", "нови мерења"],
+      workout: ["нов тренинг", "нови тренинзи"],
+      entry: ["нов запис", "нови записи"],
+    }[what];
+    const added = `${result.created} ${one ? words[0] : words[1]}`;
+    return withMissing(result.updated ? `${added}, ${mkCount(result.updated, "ажурирано", "ажурирани")}` : added);
   },
-  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи" },
+  dataKindLabel: { weights: "Тежина", workouts: "Тренинзи", recovery: "Сон и закрепнување" },
   connectionStatusLabel: {
     not_connected: "Не е поврзано",
     connected: "Поврзано",
@@ -293,6 +306,7 @@ const mk: SharedText = {
     if (run.outcome === "failed") {
       const reasons: Record<string, string> = {
         provider_error: "сервисот не одговори како што се очекува",
+        recovery_failed: "сонот и закрепнувањето не стигнаа, другото стигна",
         reconnect_required: "сервисот ја одби врската",
         consent_required: "недостасува согласноста за здравствени податоци",
       };

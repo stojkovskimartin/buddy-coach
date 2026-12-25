@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from "@buddy/api-client";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -34,6 +34,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
     getProfile: vi.fn(async () => PROFILE as never),
     listGoals: vi.fn(async () => []),
     getTodayCheckin: vi.fn(async () => null),
+    deviceValues: vi.fn(async () => ({ day: "2026-11-20", sleep_hours: null, hrv_ms: null, resting_hr: null })),
     getTodayTargets: vi.fn(async () => null),
     listWeights: vi.fn(async () => ({ weights: [], trend: [] })),
     listCheckins: vi.fn(async () => []),
@@ -130,6 +131,25 @@ describe("Macedonian", () => {
     const sleep = within(form).getByRole("group", { name: "Како спиеше?" });
     expect(within(sleep).getByRole("radio", { name: "1 од 5 (Многу лошо)" })).toBeInTheDocument();
     expect(screen.getByText("Твоите цели")).toBeInTheDocument();
+  });
+
+  it("fills in the devices' values in Macedonian, with a decimal comma", async () => {
+    const values = {
+      day: "2026-11-20",
+      sleep_hours: { value: 7.3, source: "whoop" as const },
+      hrv_ms: { value: 48, source: "apple_health" as const },
+      resting_hr: null,
+    };
+    renderIn("/", api({ deviceValues: vi.fn(async () => values) }), true, "mk");
+    const form = await screen.findByRole("form", { name: "Дневна проверка" });
+    const sleep = within(form).getByLabelText("Часови сон (по желба)");
+    await waitFor(() => expect(sleep).toHaveValue("7,3"));
+    expect(sleep).toHaveAccessibleDescription("Од WHOOP");
+    expect(within(form).getByLabelText("Варијабилност на срцевиот ритам (ms)")).toHaveAccessibleDescription(
+      "Од Apple Health",
+    );
+    await userEvent.clear(sleep);
+    expect(within(form).getByRole("button", { name: "Користи 7,3 од WHOOP" })).toBeInTheDocument();
   });
 
   it("shows the quick actions and today's training in Macedonian", async () => {

@@ -614,7 +614,7 @@ describe("BuddyClient", () => {
       email: "a@b.ch",
       password: "long-password",
       health_data_consent: true,
-      health_data_consent_version: 1,
+      health_data_consent_version: 2,
       locale: "mk",
     });
   });

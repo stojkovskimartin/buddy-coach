@@ -94,6 +94,21 @@ def test_every_kind_is_imported_unless_switched_off() -> None:
     assert chosen_kinds(Provider.POLAR, ["weights"]) == [DataKind.WORKOUTS]
 
 
+def test_recovery_is_off_until_it_is_switched_on() -> None:
+    assert DataKind.RECOVERY not in chosen_kinds(Provider.WHOOP, [], [])
+    assert chosen_kinds(Provider.WHOOP, [], ["recovery"]) == [
+        DataKind.WORKOUTS,
+        DataKind.RECOVERY,
+    ]
+    assert chosen_kinds(Provider.WHOOP, ["workouts"], ["recovery"]) == [DataKind.RECOVERY]
+
+
+def test_switching_recovery_never_reads_the_other_kinds_again() -> None:
+    weights, recovery = DataKind.WEIGHTS, DataKind.RECOVERY
+    assert rereads_on_resume([weights], [weights, recovery]) is False
+    assert rereads_on_resume([recovery], [recovery, weights]) is False  # the cursor stood still
+
+
 def test_resuming_reads_again_only_when_another_kind_kept_the_cursor_moving() -> None:
     weights, workouts = DataKind.WEIGHTS, DataKind.WORKOUTS
     assert rereads_on_resume([], [weights]) is False  # paused: the provider was not asked

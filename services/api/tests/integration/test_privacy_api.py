@@ -160,6 +160,24 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
         "/api/v1/coach/chat", json={"message": "What should I eat?"}, headers=a.headers
     )
     assert chat.json()["turn_id"], chat.text
+    # A night from the phone's health store (recovery_days).
+    night = await client.post(
+        "/api/v1/recovery/import",
+        json={
+            "source": "apple_health",
+            "nights": [
+                {
+                    "ended_at": NOW.isoformat(),
+                    "sleep_min": 430,
+                    "hrv_ms": 61,
+                    "hrv_method": "sdnn",
+                    "resting_hr": 52,
+                }
+            ],
+        },
+        headers=a.headers,
+    )
+    assert night.json()["created"] == 1, night.text
     # A confirmed backup address (identity_backup_emails), set with another recovery code.
     backup = await client.put(
         "/api/v1/users/me/backup-email",
@@ -395,6 +413,16 @@ async def test_the_export_has_every_section_and_no_secrets(
     assert data["profile"]["locale"] == "en"
     assert len(data["goals"]) == counts["profile_goals"]
     assert len(data["checkins"]) == counts["checkin_daily"]
+    assert data["recovery"] == [
+        {
+            "day": data["recovery"][0]["day"],
+            "source": "apple_health",
+            "sleep_min": 430,
+            "hrv_ms": 61.0,
+            "hrv_method": "sdnn",
+            "resting_hr": 52.0,
+        }
+    ]
     assert len(data["workouts"]) == counts["workouts_sessions"]
     assert len(data["weights"]) == counts["body_weights"]
     assert len(data["meals"]) == counts["meals_entries"]
@@ -424,7 +452,7 @@ async def test_the_export_has_every_section_and_no_secrets(
         "error_code",
     }
     assert [(c["purpose"], c["granted"], c["version"]) for c in data["consents"]] == [
-        ("health_data", True, 1),
+        ("health_data", True, 2),
         ("ai_coach", True, 2),
     ]
     assert set(data["consents"][0]) == {"purpose", "granted", "version", "changed_at"}

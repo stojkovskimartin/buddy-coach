@@ -6,7 +6,7 @@ import type {
   WeightSourceSummary,
   WorkoutSourceSummary,
 } from "@buddy/api-client";
-import { SOURCE_NAME, formatDateTime, type SharedText, type UnavailableSource } from "@buddy/shared";
+import { SOURCE_NAME, formatDateTime, syncedData, type SharedText, type UnavailableSource } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
@@ -15,12 +15,6 @@ import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 
-/** What a sync counts in its message (each provider brings one kind). */
-const DATA: Record<IntegrationProvider, "weight" | "workout"> = {
-  withings: "weight",
-  whoop: "workout",
-  polar: "workout",
-};
 const UNAVAILABLE: readonly UnavailableSource[] = ["garmin", "strava", "oura"];
 
 
@@ -82,7 +76,8 @@ export function ConnectionsScreen({ active = true }: { active?: boolean }) {
     setError(null);
     setMessage(null);
     try {
-      if (action === "sync") setMessage(`${s.syncText(await api.syncIntegration(provider), DATA[provider])}.`);
+      const chosen = accounts.find((a) => a.provider === provider)?.imports ?? [];
+      if (action === "sync") setMessage(`${s.syncText(await api.syncIntegration(provider), syncedData(chosen))}.`);
       else await api.disconnectIntegration(provider);
       await load();
     } catch (e) {
@@ -228,6 +223,9 @@ function Account({
         {a.last_sync_at ? ` · ${t.connections.lastSync(when(a.last_sync_at))}` : ""}
       </Text>
       {a.status === "needs_reauth" && <Text style={styles.muted}>{t.connections.reauthText}</Text>}
+      {a.connected && (a.needs_permission ?? []).length > 0 && (
+        <Text style={styles.warn}>{t.connections.permissionText(name)}</Text>
+      )}
       {linked &&
         a.kinds.map((kind) => (
           <View key={kind} style={styles.row}>

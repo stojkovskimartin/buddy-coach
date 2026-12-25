@@ -73,7 +73,7 @@ export async function createAthlete(prefix: string, { profile = true } = {}): Pr
   const api = await request.newContext({ baseURL: `${API_URL}/api/v1/` });
   try {
     const registered = await api.post("auth/register", {
-      data: { email, password: PASSWORD, health_data_consent: true, health_data_consent_version: 1 },
+      data: { email, password: PASSWORD, health_data_consent: true, health_data_consent_version: 2 },
     });
     expect(registered.status()).toBe(202);
     const verified = await api.post("auth/verify", {

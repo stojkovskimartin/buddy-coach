@@ -30,6 +30,8 @@ from buddy_coach.privacy.gate import ExportGate
 from buddy_coach.privacy.service import PrivacyService
 from buddy_coach.profile.deps import get_profile_service
 from buddy_coach.profile.service import ProfileService
+from buddy_coach.recovery.deps import get_recovery_service
+from buddy_coach.recovery.service import RecoveryService
 from buddy_coach.workouts.deps import get_workout_service
 from buddy_coach.workouts.service import WorkoutService
 
@@ -39,6 +41,7 @@ def get_privacy_service(  # one argument per module with user data
     accounts: Annotated[IdentityService, Depends(get_identity_service)],
     profiles: Annotated[ProfileService, Depends(get_profile_service)],
     checkins: Annotated[CheckinService, Depends(get_checkin_service)],
+    recovery: Annotated[RecoveryService, Depends(get_recovery_service)],
     workouts: Annotated[WorkoutService, Depends(get_workout_service)],
     weights: Annotated[BodyService, Depends(get_body_service)],
     meals: Annotated[MealService, Depends(get_meal_service)],
@@ -53,6 +56,7 @@ def get_privacy_service(  # one argument per module with user data
         accounts=accounts,
         profiles=profiles,
         checkins=checkins,
+        recovery=recovery,
         workouts=workouts,
         weights=weights,
         meals=meals,

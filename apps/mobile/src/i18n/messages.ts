@@ -28,13 +28,14 @@ const en = {
     haveAccount: "I have an account",
     newAccount: "Create an account",
     consent:
-      "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep and " +
-      "wellbeing) to coach me. The privacy notice is in the web app.",
+      "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep, heart " +
+      "rate values and wellbeing; typed in or from the devices and accounts I connect) to coach me. The privacy notice is in the web app.",
   },
   consentScreen: {
     title: "Your consent is needed",
     text:
-      "Buddy Coach works with health data: your body measurements, food, training, sleep and wellbeing. It " +
+      "Buddy Coach works with health data: your body measurements, food, training, sleep, heart rate values " +
+      "and wellbeing, typed in or from the devices and accounts you connect. It " +
       "needs your explicit consent to process them; without it, nothing is shown, saved or synced and the coach " +
       "is paused.",
     kept:
@@ -655,6 +656,8 @@ const en = {
     lastSync: (when: string) => `last sync ${when}`,
     notSetUp: "Not set up on this server yet",
     reauthText: "The service refused the connection. Sign in again in the web app (Connections); your choices and history are kept.",
+    permissionText: (name: string) =>
+      `${name} has to allow sleep and recovery too: sign in there once more in the web app (Connections).`,
     importKind: (kind: string, name: string) => `Import ${kind} from ${name}`,
     paused: "Nothing chosen: syncing is paused.",
     importsSaved: "Saved. The next sync brings in what is chosen.",
@@ -736,12 +739,14 @@ const mk: Messages = {
     newAccount: "Направи нова сметка",
     consent:
       "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
-      "тренинг, сон и самочувство) за да ме тренира. Политиката за приватност е во веб-апликацијата.",
+      "тренинг, сон, вредности на пулсот и самочувство; внесени рачно или од уредите и сметките што ќе ги " +
+      "поврзам) за да ме тренира. Политиката за приватност е во веб-апликацијата.",
   },
   consentScreen: {
     title: "Потребна е твоја согласност",
     text:
-      "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон и самочувство. За " +
+      "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон, вредности на " +
+      "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш. За " +
       "да ги обработува, му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува и не " +
       "се синхронизира, а тренерот е паузиран.",
     kept:
@@ -1387,6 +1392,9 @@ const mk: Messages = {
     reauthText:
       "Сервисот ја одби врската. Најави се повторно во веб-апликацијата (Поврзувања); твоите избори и " +
       "историјата остануваат.",
+    permissionText: (name) =>
+      `И ${name} треба да ги дозволи сонот и закрепнувањето: најави се таму уште еднаш во веб-апликацијата ` +
+      `(Поврзувања).`,
     importKind: (kind, name) => `Внесувај ${kind} од ${name}`,
     paused: "Ништо не е избрано: синхронизацијата е паузирана.",
     importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",

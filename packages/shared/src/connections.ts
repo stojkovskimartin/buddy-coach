@@ -9,19 +9,39 @@ export function importText(result: { created: number; updated: number; skipped?:
   return parts.join(", ");
 }
 
+/** What a sync counts: one kind, or entries of several (nights with weights or workouts). */
+export type SyncedData = "weight" | "workout" | "entry";
+
+/** What the syncs of an account count, from the kinds chosen for it. */
+export function syncedData(imports: readonly DataKind[]): SyncedData {
+  if (imports.includes("recovery")) return "entry";
+  return imports.includes("weights") ? "weight" : "workout";
+}
+
+/** The counts of a sync and what did not come in although the rest did. */
+export interface SyncCounts {
+  synced: boolean;
+  created: number;
+  updated: number;
+  missing?: readonly DataKind[];
+}
+
 /** "2 new weights, 1 updated" after an account sync, or why nothing happened. */
 export function syncText(
-  result: { synced: boolean; created: number; updated: number },
-  what: "weight" | "workout",
+  result: SyncCounts,
+  what: SyncedData,
 ): string {
   if (!result.synced) return "Synced less than 10 minutes ago, try again later";
-  if (!result.created && !result.updated) return `No new ${what}s`;
-  const added = result.created === 1 ? `1 new ${what}` : `${result.created} new ${what}s`;
-  return result.updated ? `${added}, ${result.updated} updated` : added;
+  const many = what === "entry" ? "entries" : `${what}s`;
+  const withMissing = (text: string) =>
+    result.missing?.length ? `${text}. Sleep and recovery did not come in; try again later` : text;
+  if (!result.created && !result.updated) return withMissing(`No new ${many}`);
+  const added = result.created === 1 ? `1 new ${what}` : `${result.created} new ${many}`;
+  return withMissing(result.updated ? `${added}, ${result.updated} updated` : added);
 }
 
 /** What an account can bring in (the API's `DataKind`). */
-export type DataKind = "weights" | "workouts";
+export type DataKind = "weights" | "workouts" | "recovery";
 /** How an account stands (the API's `ConnectionStatus`). */
 export type ConnectionStatus = "not_connected" | "connected" | "error" | "needs_reauth";
 /** Sources shown in the hub that cannot be connected directly, with the reason. */
@@ -46,7 +66,23 @@ export const SOURCE_NAME: Record<"withings" | "whoop" | "polar" | UnavailableSou
   oura: "Oura",
 };
 
-export const DATA_KIND_LABEL: Record<DataKind, string> = { weights: "Weights", workouts: "Workouts" };
+/** The devices and accounts that fill in the check-in (the API's `RecoverySource`). */
+export const RECOVERY_SOURCE_NAME: Record<
+  "whoop" | "polar" | "withings" | "apple_health" | "health_connect",
+  string
+> = {
+  whoop: "WHOOP",
+  polar: "Polar",
+  withings: "Withings",
+  apple_health: "Apple Health",
+  health_connect: "Health Connect",
+};
+
+export const DATA_KIND_LABEL: Record<DataKind, string> = {
+  weights: "Weights",
+  workouts: "Workouts",
+  recovery: "Sleep and recovery",
+};
 
 export const CONNECTION_STATUS_LABEL: Record<ConnectionStatus, string> = {
   not_connected: "Not connected",
@@ -69,6 +105,7 @@ export const UNAVAILABLE_REASON: Record<UnavailableSource, string> = {
 
 const ERROR_TEXT: Record<string, string> = {
   provider_error: "the service did not answer as expected",
+  recovery_failed: "sleep and recovery did not come in, the rest did",
   reconnect_required: "the service refused the connection",
   consent_required: "the health-data consent is missing",
 };

@@ -160,6 +160,8 @@ The server runs `encrypt-photos` on every deploy and the others every night
   (the API also removes a user's expired meal photos on their next upload).
 - `purge-coach` removes messages to the coach and their answers past
   `BUDDY_COACH_RETENTION_DAYS` for every user.
+- `purge-recovery` removes sleep and recovery values from devices older than 30 days for every user;
+  saved check-ins stay.
 - `sweep-photo-folders` removes photo folders whose account no longer exists.
 - `sweep-orphans` deletes rows of every table with a `user_id` column whose account no longer
   exists (a request still running while the account was deleted); it prints the count per table.
@@ -201,16 +203,21 @@ its own (free) Withings developer app:
    ```
 4. Restart the API. In the web app, Connections → Accounts → Connect Withings.
 
+Time asleep comes in too once "Sleep and recovery" is switched on there; Withings then asks for the
+`user.activity` permission in a second sign-in.
+
 **WHOOP** works the same way for workouts: create an app at https://developer-dashboard.whoop.com
-with the redirect URL `http://localhost:5173/connections/callback` and the scopes `read:workout`
-and `offline`, then add `BUDDY_WHOOP_CLIENT_ID` and `BUDDY_WHOOP_CLIENT_SECRET` (the key from
+with the redirect URL `http://localhost:5173/connections/callback` and the scopes `read:workout`,
+`offline`, `read:sleep` and `read:recovery` (the last two are asked for only when an athlete switches
+on "Sleep and recovery"), then add `BUDDY_WHOOP_CLIENT_ID` and `BUDDY_WHOOP_CLIENT_SECRET` (the key from
 step 2 is shared). WHOOP needs an active WHOOP membership on the account being connected.
 
 **Polar** (workouts from Polar watches): sign in with a Polar Flow account at
 https://admin.polaraccesslink.com, create an API client (free) with the redirect URL
 `http://localhost:5173/connections/callback`, then add `BUDDY_POLAR_CLIENT_ID` and
 `BUDDY_POLAR_CLIENT_SECRET`. Polar lists only exercises uploaded after connecting (its API's
-rule), so the first sync brings in nothing older; disconnecting deregisters the user at Polar.
+rule), so the first sync brings in nothing older; sleep and HRV cover its last 28 days without another
+sign-in; disconnecting deregisters the user at Polar.
 
 Changing the key later disconnects every account; they connect again with one click. If the
 Withings app already sends weights to Apple Health or Health Connect, use one of the two paths,
@@ -227,7 +234,8 @@ BUDDY_FAKE_PROVIDERS=true
 
 and restart the API. Withings, WHOOP and Polar are then offered; "Connect" returns at once without
 a provider page, and the first sync brings 30 days of made-up weigh-ins (Withings) or a run or ride
-every other day (WHOOP, Polar). Syncing again the same day updates those records. The API refuses to
+every other day (WHOOP, Polar). With "Sleep and recovery" switched on they also bring the last 14
+nights; WHOOP and Withings ask for a second sign-in first, like the real ones. Syncing again the same day updates those records. The API refuses to
 start with this on unless `BUDDY_ENVIRONMENT` is `development` or `test`. Real keys, when set, win over the fake.
 
 Fake data counts like real data (weight trend, targets, training load), so use the demo athlete
@@ -236,6 +244,7 @@ or a throwaway account. Its records have ids starting with `fake-`; to remove th
 ```sql
 DELETE FROM body_weights WHERE source = 'withings' AND external_id LIKE 'fake-%';
 DELETE FROM workouts_sessions WHERE source = 'whoop' AND external_id LIKE 'fake-%';
+-- nights: switch "Sleep and recovery" off, or disconnect the account
 ```
 
 ## Update after `git pull`

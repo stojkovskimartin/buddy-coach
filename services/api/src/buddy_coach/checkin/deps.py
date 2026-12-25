@@ -12,6 +12,7 @@ from buddy_coach.core.db import get_session
 from buddy_coach.core.deps import Clock, get_clock, get_event_bus
 from buddy_coach.core.events import EventBus
 from buddy_coach.profile.service import ProfileService
+from buddy_coach.recovery.service import RecoveryService
 
 
 def get_checkin_service(
@@ -20,7 +21,9 @@ def get_checkin_service(
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> CheckinService:
     """Build the check-in service for one request (sharing the request's session)."""
-    return CheckinService(session, events, ProfileService(session, events), now=clock)
+    profiles = ProfileService(session, events)
+    devices = RecoveryService(session, profiles, now=clock)
+    return CheckinService(session, events, profiles, devices, now=clock)
 
 
 CheckinServiceDep = Annotated[CheckinService, Depends(get_checkin_service)]

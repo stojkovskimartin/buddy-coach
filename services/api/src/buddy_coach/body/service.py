@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from datetime import date, datetime, timedelta
 from typing import Protocol
 
@@ -37,7 +37,9 @@ class ProfileWeight(Protocol):
 
     async def timezone_for(self, user_id: uuid.UUID) -> str | None: ...
 
-    async def set_current_weight(self, user_id: uuid.UUID, weight_kg: float) -> None: ...
+    async def set_current_weight(
+        self, user_id: uuid.UUID, weight_kg: float, source: str
+    ) -> None: ...
 
 
 class BodyService:
@@ -119,10 +121,20 @@ class BodyService:
         await self._repo.remove(weight)
         await self._finish(user_id, day)
 
-    async def history(self, user_id: uuid.UUID, start: date, end: date) -> WeightHistoryOut:
-        """Measurements in a range and the trend; earlier days fill the first trend windows."""
+    async def history(
+        self,
+        user_id: uuid.UUID,
+        start: date,
+        end: date,
+        without: Collection[WeightSource] = (),
+    ) -> WeightHistoryOut:
+        """Measurements in a range and the trend; earlier days fill the first trend windows.
+        ``without`` leaves out these sources, from the trend too."""
         validate_range(start, end)
-        rows = await self._repo.between(user_id, start - timedelta(days=TREND_WINDOW_DAYS - 1), end)
+        found = await self._repo.between(
+            user_id, start - timedelta(days=TREND_WINDOW_DAYS - 1), end
+        )
+        rows = [row for row in found if row.source not in without]
         morning: dict[date, float] = {}
         for row in reversed(rows):  # oldest first: the first of each day is the morning one
             morning.setdefault(row.day, row.weight_kg)
@@ -135,6 +147,12 @@ class BodyService:
                 if t.day >= start
             ],
         )
+
+    async def has_weights(
+        self, user_id: uuid.UUID, start: date, end: date, sources: Collection[WeightSource]
+    ) -> bool:
+        """Whether a range has a measurement from one of these sources."""
+        return any(r.source in sources for r in await self._repo.between(user_id, start, end))
 
     async def sources(self, user_id: uuid.UUID) -> list[WeightSourceOut]:
         """Where the weights come from, latest first (the connections overview)."""
@@ -165,6 +183,6 @@ class BodyService:
         await self._session.flush()
         latest = await self._repo.latest(user_id)
         if latest is not None:
-            await self._profiles.set_current_weight(user_id, latest.weight_kg)
+            await self._profiles.set_current_weight(user_id, latest.weight_kg, latest.source.value)
         await self._session.commit()
         await self._events.publish(BodyWeightChanged(user_id=user_id, first_day=first_day))

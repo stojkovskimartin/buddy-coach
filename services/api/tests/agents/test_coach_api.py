@@ -6,16 +6,18 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from sqlalchemy import text
 
 from buddy_coach.coach.llm import LLMProvider, ScriptedLLMProvider
 from buddy_coach.core.deps import get_clock
 from tests.agents.fakes import answer, call
-from tests.support import VALID_PROFILE, allow_ai_coach, register_and_login
+from tests.support import VALID_PROFILE, allow_ai_coach, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -294,3 +296,102 @@ async def test_without_the_health_data_consent_the_coach_refuses(
     assert response.json()["code"] == "consent_required"
     assert response.json()["purpose"] == "health_data"
     assert llm_provider.requests == []
+
+
+async def test_the_model_gets_the_readiness_but_no_raw_device_value(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    night = {
+        "ended_at": NOW.isoformat(),
+        "sleep_min": 420,
+        "hrv_ms": 45,
+        "hrv_method": "rmssd",
+        "resting_hr": 53,
+    }
+    imported = await client.post(
+        "/api/v1/recovery/import",
+        json={"source": "health_connect", "nights": [night]},
+        headers=headers,
+    )
+    assert imported.json()["created"] == 1
+    values = {
+        "sleep_quality": 4,
+        "soreness": 4,
+        "mood": 4,
+        "sleep_hours": 6.8,  # shown from the device before it was corrected
+        "sleep_hours_source": "health_connect",
+        "hrv_ms": 45,
+        "resting_hr": 55,
+        "resting_hr_source": None,
+    }
+    await client.put("/api/v1/checkins/today", json=values, headers=headers)
+
+    result = await _tool_result(
+        client, llm_provider, headers, "get_today_readiness", "Am I recovered enough?"
+    )
+
+    assert (result["hrv_ms"], result["sleep_hours"]) == (None, None)  # taken from the device
+    assert result["resting_hr"] == 55  # typed in by the athlete, as before
+    assert result["readiness"]["score"] == 75
+    assert "health_connect" not in str(result)
+
+
+async def _withings(app: FastAPI, client: httpx.AsyncClient, headers: dict[str, str]) -> None:
+    """Connect the fake Withings: a weigh-in on each of the last days, about 78 kg."""
+    app.state.settings = make_settings(
+        database_url=app.state.settings.database_url,
+        integrations_key=Fernet.generate_key().decode(),
+        fake_providers=True,
+    )
+    started = await client.post("/api/v1/integrations/withings/connect", headers=headers)
+    query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
+    done = await client.post("/api/v1/integrations/withings/callback", json=query, headers=headers)
+    assert done.json()["created"] > 20
+
+
+async def test_withings_weights_never_reach_the_model(
+    app: FastAPI, client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    typed = {"weight_kg": 80.5, "measured_at": (NOW - timedelta(days=9)).isoformat()}
+    await client.post("/api/v1/body/weights", json=typed, headers=headers)
+    await _withings(app, client, headers)
+
+    trend = await _tool_result(client, llm_provider, headers, "get_weight_trend", "My weight?")
+    profile = await _tool_result(client, llm_provider, headers, "get_profile_summary", "My weight?")
+
+    # Only what the athlete typed in; the note says that there is more.
+    assert (trend["latest_kg"], trend["measurements"]) == (80.5, 1)
+    assert (trend["trend_start_kg"], trend["trend_end_kg"]) == (80.5, 80.5)
+    assert "not available to you" in trend["note"]
+    assert profile["weight_kg"] is None
+    assert "not available to you" in profile["weight_note"]
+    shown = (await client.get("/api/v1/profile", headers=headers)).json()
+    assert shown["weight_kg"] != 80.5  # the app itself still uses the newest weigh-in
+
+
+async def test_the_profile_weight_stays_withheld_until_it_is_typed_in(
+    app: FastAPI, client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+
+    async def seen() -> float | None:
+        result = await _tool_result(
+            client, llm_provider, headers, "get_profile_summary", "My weight?"
+        )
+        weight: float | None = result["weight_kg"]
+        return weight
+
+    assert await seen() == VALID_PROFILE["weight_kg"]
+    await _withings(app, client, headers)
+    weights = (await client.get("/api/v1/body/weights", headers=headers)).json()["weights"]
+    for weight in weights:
+        await client.delete(f"/api/v1/body/weights/{weight['id']}", headers=headers)
+    assert await seen() is None  # the deleted weigh-in is still the profile's weight
+    current = (await client.get("/api/v1/profile", headers=headers)).json()["weight_kg"]
+    same = {**VALID_PROFILE, "height_cm": 183, "weight_kg": current}
+    await client.put("/api/v1/profile", json=same, headers=headers)
+    assert await seen() is None  # saving the form does not make it typed in
+    await client.put("/api/v1/profile", json={**same, "weight_kg": current + 2}, headers=headers)
+    assert await seen() == current + 2
