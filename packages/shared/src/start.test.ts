@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+
+import { firstOpenStep, touchedFields } from "./start";
+
+describe("firstOpenStep", () => {
+  it.each([
+    ["about you without a profile", null, false, 1],
+    ["the ordinary day", {}, false, 2],
+    ["the ordinary day, also with a goal", { daily_movement: null }, true, 2],
+    ["the goal", { daily_movement: "mostly_sitting" }, false, 3],
+    ["the connection", { daily_movement: "mostly_sitting" }, true, 4],
+  ])("is %s", (_, profile, hasMainGoal, step) => {
+    expect(firstOpenStep(profile, hasMainGoal)).toBe(step);
+  });
+});
+
+describe("touchedFields", () => {
+  const shown = { weight_kg: "79.5", sex: "male", daily_movement: "" };
+  const profile = { weight_kg: 78, sex: "male", daily_movement: null, timezone: "Europe/Zurich" };
+
+  it("keeps the fields whose text changed, as they are sent", () => {
+    expect(touchedFields(profile, shown, { ...shown, weight_kg: "78" })).toEqual({ weight_kg: 78 });
+    expect(touchedFields(profile, { ...shown, daily_movement: "physical_work" }, shown)).toEqual({ daily_movement: null });
+  });
+
+  it("is empty when nothing was touched", () => {
+    expect(touchedFields(profile, shown, { ...shown })).toEqual({});
+  });
+});

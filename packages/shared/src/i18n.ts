@@ -46,6 +46,7 @@ import {
   average,
   type Activity,
 } from "./progress";
+import { START_TEXT } from "./start";
 import {
   DAILY_MOVEMENT_TEXT,
   ENERGY_GOAL_TEXT,
@@ -121,6 +122,7 @@ export interface SharedText {
   noTargets: string;
   targetReasons: (reasons: readonly TargetReason[]) => string[];
   dailyMovement: typeof DAILY_MOVEMENT_TEXT;
+  start: typeof START_TEXT;
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
     result: SyncCounts,
@@ -168,6 +170,7 @@ const en: SharedText = {
   noTargets: NO_TARGETS_TEXT,
   targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
   dailyMovement: DAILY_MOVEMENT_TEXT,
+  start: START_TEXT,
   importText,
   syncText,
   dataKindLabel: DATA_KIND_LABEL,
@@ -215,6 +218,32 @@ const MK_DAILY_MOVEMENT: typeof DAILY_MOVEMENT_TEXT = {
     example: "На пример продавница, ресторан или работилница",
   },
   physical_work: { label: "Физичка работа", example: "На пример градилиште, земјоделство или шумарство" },
+};
+
+const MK_START: typeof START_TEXT = {
+  step: (n, of) => `Чекор ${n} од ${of}`,
+  back: "Назад",
+  skip: "Прескокни го чекорот",
+  goOn: "Продолжи",
+  movementTitle: "Твојот обичен ден",
+  movementText:
+    "Колку се движиш надвор од тренинзите влијае на тоа колку енергија ти треба. Тука се бројат пешачењето " +
+    "и обврските, а и патот до работа, освен ако го внесуваш како тренинг. Тренинзите се додаваат посебно.",
+  movementQuestion: "Што најмногу одговара на твојот обичен ден?",
+  movementSkip:
+    "Можеш да одговориш и подоцна во профилот. Дотогаш твоите цели користат претпазлива, ниска вредност; " +
+    "секој одговор дава повисока цел.",
+  dailyMovement: "Обичен ден без тренинзите",
+  notAnswered: "Сè уште без одговор",
+  sayMovement: "Кажи колку се движиш во обичен ден",
+  goalTitle: "Твојата главна цел",
+  goalText:
+    "Според оваа цел се одредуваат твоите дневни цели и советите од тренерот. Подоцна можеш да ја смениш или да " +
+    "додадеш други.",
+  firstTitle: "Прво: како си денес?",
+  firstText:
+    "Три кратки прашања за сонот, мускулите и расположението. Одговорите ја покажуваат твојата подготвеност за денес.",
+  firstButton: "Започни ја проверката",
 };
 
 const mkMovementReason = (choice: DailyMovement) =>
@@ -282,6 +311,7 @@ const mk: SharedText = {
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
   targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
   dailyMovement: MK_DAILY_MOVEMENT,
+  start: MK_START,
   importText: (result) => {
     const added =
       mkPlural(result.created) === "one"

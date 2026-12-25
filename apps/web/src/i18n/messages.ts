@@ -160,7 +160,7 @@ const en = {
     save: "Save check-in",
     saving: "Saving…",
   },
-  targets: { title: "Today's food targets", sayMovement: "Say how much you move on an ordinary day" },
+  targets: { title: "Today's food targets" },
   today: {
     quickActions: "Quick actions",
     logMeal: "Log a meal",
@@ -743,36 +743,17 @@ const en = {
     noticeLink: "Read the privacy notice",
   },
   start: {
-    step: (n: number, of: number) => `Step ${n} of ${of}`,
-    back: "Back",
-    skip: "Skip this step",
-    goOn: "Continue",
     notFinished: "Your setup is not finished yet.",
-    movementTitle: "Your ordinary day",
-    movementText:
-      "How much you move outside training changes how much energy you need. Walks and errands count here, and so " +
-      "does the way to work, unless you log it as training. Training is added on its own.",
-    movementQuestion: "What fits an ordinary day best?",
-    movementSkip: 
-      "You can also answer later in your profile. Until you answer, your targets use a careful low value; every " +
-      "answer gives a higher target.",
-    goalTitle: "Your main goal",
-    goalText: "Your targets and your coach follow this goal. You can change it or add others later.",
     goalSaved: (title: string) => `Your main goal: ${title}. You can change it on the overview.`,
     connectTitle: "Connect a watch or your phone",
     connectText: "Then you do not have to type in every workout and weight. You can also do this later under Connections, or not at all.",
     phoneTitle: "With the phone app",
     toOverview: "Go to the overview",
-    firstTitle: "First: how are you today?",
-    firstText: "Three short questions about your sleep, your muscles and your mood. Your answers show how ready you are today.",
-    firstButton: "Start the check-in",
   },
   profile: {
     yours: "Your profile",
     about: "About you",
     intro: "Your coach uses this to calculate your targets. You can change it later.",
-    dailyMovement: "An ordinary day outside training",
-    notAnswered: "Not answered yet",
     form: "Profile",
     body: "Body",
     training: "Training",
@@ -1068,7 +1049,7 @@ const mk: Messages = {
     save: "Зачувај",
     saving: "Се зачувува…",
   },
-  targets: { title: "Денешни цели за исхрана", sayMovement: "Кажи колку се движиш во обичен ден" },
+  targets: { title: "Денешни цели за исхрана" },
   today: {
     quickActions: "Брзи акции",
     logMeal: "Внеси оброк",
@@ -1674,37 +1655,18 @@ const mk: Messages = {
     noticeLink: "Прочитај ја политиката за приватност",
   },
   start: {
-    step: (n, of) => `Чекор ${n} од ${of}`,
-    back: "Назад",
-    skip: "Прескокни го чекорот",
-    goOn: "Продолжи",
     notFinished: "Поставувањето сè уште не е завршено.",
-    movementTitle: "Твојот обичен ден",
-    movementText:
-      "Колку се движиш надвор од тренинзите влијае на тоа колку енергија ти треба. Тука се бројат пешачењето " +
-      "и обврските, а и патот до работа, освен ако го внесуваш како тренинг. Тренинзите се додаваат посебно.",
-    movementQuestion: "Што најмногу одговара на твојот обичен ден?",
-    movementSkip:
-      "Можеш да одговориш и подоцна во профилот. Дотогаш твоите цели користат претпазлива, ниска вредност; " +
-      "секој одговор дава повисока цел.",
-    goalTitle: "Твојата главна цел",
-    goalText: "Според оваа цел се одредуваат твоите дневни цели и советите од тренерот. Подоцна можеш да ја смениш или да додадеш други.",
     goalSaved: (title) => `Твојата главна цел: ${title}. Можеш да ја смениш на прегледот.`,
     connectTitle: "Поврзи часовник или телефон",
     connectText:
       "Така не мора рачно да го внесуваш секој тренинг и секоја тежина. Ова можеш да го направиш и подоцна во „Поврзувања“, или воопшто да не го направиш.",
     phoneTitle: "Со апликацијата на телефонот",
     toOverview: "Оди на прегледот",
-    firstTitle: "Прво: како си денес?",
-    firstText: "Три кратки прашања за сонот, мускулите и расположението. Одговорите ја покажуваат твојата подготвеност за денес.",
-    firstButton: "Започни ја проверката",
   },
   profile: {
     yours: "Твојот профил",
     about: "За тебе",
     intro: "Тренерот го користи ова за да ги пресмета твоите цели. Можеш да го промениш подоцна.",
-    dailyMovement: "Обичен ден без тренинзите",
-    notAnswered: "Сè уште без одговор",
     form: "Профил",
     body: "Тело",
     training: "Тренинг",

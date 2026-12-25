@@ -1,8 +1,9 @@
 import type { Checkin, Goal, Profile } from "@buddy/api-client";
-import { daysUntil, weighedToday } from "@buddy/shared";
+import { daysUntil, localToday, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   Alert,
   BackHandler,
   KeyboardAvoidingView,
@@ -26,14 +27,17 @@ import { WeightCard } from "../components/WeightCard";
 import { Button, Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
+import { useMoveFocus } from "../lib/a11y";
 import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import { StartScreen } from "./StartScreen";
 import { TrainingScreen } from "./TrainingScreen";
 
-/** `active` is true while the Today tab is shown; data reloads each time it becomes active. */
+/** Today; for a new athlete the guided start in its place until that is finished. `active` is true
+ * while the Today tab is shown; data reloads each time it becomes active. */
 export function HomeScreen({
   onOpenCoach,
   onLogMeal = () => undefined,
@@ -48,13 +52,19 @@ export function HomeScreen({
   active?: boolean;
 }) {
   const { api, logout } = useSession();
-  const { t } = useI18n();
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const { t, s } = useI18n();
+  /** Undefined until the server answered: only its "no profile" (null) means a new athlete. */
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tried, setTried] = useState(false); // the first load has ended, well or not
+  const request = useRef(0);
+  /** The day the guided start was finished here: Today then begins with the check-in. */
+  const [startedOn, setStartedOn] = useState<string | null>(null);
+  const focusLater = useMoveFocus();
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
-  const [editingProfile, setEditingProfile] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<false | "top" | "movement">(false);
   const [addingGoal, setAddingGoal] = useState(false);
   const [changing, setChanging] = useState<{ id: string; status: Goal["status"] } | null>(null);
   const insets = useSafeAreaInsets();
@@ -81,18 +91,33 @@ export function HomeScreen({
   }
 
   const load = useCallback(async () => {
+    const id = ++request.current; // only the newest request may change the screen
     setLoading(true);
     setError(null);
     try {
       const [p, g] = await Promise.all([api.getProfile(), api.listGoals("active")]);
+      if (id !== request.current) return;
       setProfile(p);
       setGoals(g);
     } catch (e) {
-      setError(errorMessage(e));
+      if (id === request.current) setError(errorMessage(e));
     } finally {
-      setLoading(false);
+      if (id === request.current) {
+        setLoading(false);
+        setTried(true);
+      }
     }
   }, [api]);
+
+  /** Only the language: an answer that comes late must not bring back a start finished meanwhile. */
+  const languageSaved = ({ locale }: Profile) => setProfile((now) => now && { ...now, locale });
+
+  /** What the guided start saved: an answer still on its way is older. */
+  const keep = (save: () => void) => {
+    request.current++;
+    setLoading(false);
+    save();
+  };
 
   /** Reload goals and the cards (pull to refresh, tab shown again). */
   const reload = useCallback(() => {
@@ -117,7 +142,7 @@ export function HomeScreen({
   /** A new weight also becomes the profile's. */
   const weightChanged = useCallback(() => {
     targetsChanged();
-    api.getProfile().then(setProfile, () => undefined); // the form asks again before it saves
+    api.getProfile().then(setProfile, () => undefined); // a form open sends only what is changed in it
   }, [api, targetsChanged]);
 
   /** Close Training and give the screen reader back the card it belongs to. */
@@ -125,7 +150,8 @@ export function HomeScreen({
     setTraining(false);
     // After Today is shown again (the next frame), not while it is still hidden.
     setTimeout(() => {
-      if (sessionHeading.current) AccessibilityInfo.sendAccessibilityEvent(sessionHeading.current, "focus");
+      const heading = sessionHeading.current ?? titleRef.current; // the start may be in Today's place
+      if (heading) AccessibilityInfo.sendAccessibilityEvent(heading, "focus");
     }, 0);
   }, []);
 
@@ -183,10 +209,11 @@ export function HomeScreen({
     );
   }
 
-  if (editingProfile) {
+  if (editingProfile && profile) {
     return (
       <ProfileScreen
         initial={profile}
+        atMovement={editingProfile === "movement"}
         onCancel={() => setEditingProfile(false)}
         onOpenSettings={openSettings}
         onSaved={(saved) => {
@@ -199,6 +226,16 @@ export function HomeScreen({
   }
 
   const primary = goals.find((g) => g.priority === "primary");
+  const starting = profile === null || profile?.setup_open === true;
+
+  /** Under Today and under the guided start. */
+  const account = (
+    <>
+      <Button variant="secondary" label={t.settings.open} onPress={openSettings} />
+      <Button variant="secondary" label={t.home.logout} onPress={() => void logout()} />
+      <LanguageSwitch onProfileSaved={languageSaved} />
+    </>
+  );
 
   const goalActions = (g: Goal) => (
     <View style={styles.actions}>
@@ -227,8 +264,9 @@ export function HomeScreen({
 
   return (
     <KeyboardAvoidingView
-      // On an iPhone the training screen moves the field typed in above the keyboard itself.
-      enabled={!training || Platform.OS === "android"}
+      // On an iPhone the training screen and the guided start move the field typed in above the
+      // keyboard themselves.
+      enabled={(!training && !starting) || Platform.OS === "android"}
       behavior="padding"
       keyboardVerticalOffset={insets.top}
       style={styles.fill}
@@ -243,114 +281,149 @@ export function HomeScreen({
       {settings && (
         <SettingsScreen
           onClose={closeSettings}
-          onProfileSaved={setProfile}
+          onProfileSaved={languageSaved}
           onConversationCleared={onConversationCleared}
         />
       )}
-      {/* Today stays mounted under the training and settings screens, so it keeps its place and
-          its cards. */}
-      <ScrollView
-        ref={scroll}
-        style={(training || settings) && styles.hidden}
-        contentContainerStyle={styles.screen}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
-      >
-        <Text ref={titleRef} accessibilityRole="header" style={styles.title}>
-          {t.home.title}
-        </Text>
-        <ErrorBanner message={error} />
-        <QuickActions
-          // Unknown (still loading, failed, or the server's day not known) counts as done: the
-          // cards below are there anyway.
-          checkedIn={checkin !== null || serverToday === null}
-          weighedToday={weighedToday(weighedOn, serverToday) !== false}
-          onCheckIn={() => goTo(positions.current.checkin, checkinHeading.current)}
-          onLogMeal={onLogMeal}
-          onLogWeight={() => goTo(positions.current.weight, weightHeading.current)}
-          onLogWorkout={() => setTraining(true)}
-          onAskCoach={onOpenCoach}
-        />
-        <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
-          <CheckinCard serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
-        </View>
-        <SessionCard
-          // A saved, rated or deleted workout refreshes the card as well, and the targets below.
-          reloadKey={reloads + workoutChanges}
-          onDay={setServerToday}
-          onLogWorkout={() => setTraining(true)}
-          headingRef={sessionHeading}
-        />
-        {profile && <TargetsCard reloadKey={reloads + workoutChanges + targetChanges} />}
-        <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
-          <WeightCard
-            reloadKey={reloads}
-            onLatestDay={setWeighedOn}
-            onChanged={weightChanged}
-            headingRef={weightHeading}
-          />
-        </View>
-        <HealthSyncCard onSynced={reload} />
-        {!loading && !error && !profile && (
-          <Card>
-            <Text style={styles.body}>{t.home.setUpText}</Text>
-            <Button label={t.home.setUp} onPress={() => setEditingProfile(true)} />
-          </Card>
-        )}
-        {primary && (
-          <Card>
-            <Text style={styles.label}>{t.home.mainGoal}</Text>
-            <Text style={styles.heading}>{primary.title}</Text>
-            <Text style={styles.body}>{t.home.goalTypes[primary.goal_type]}</Text>
-            {primary.target_date && <Countdown date={primary.target_date} />}
-            {goalActions(primary)}
-          </Card>
-        )}
-        {goals
-          .filter((g) => g !== primary)
-          .map((g) => (
-            <Card key={g.id}>
-              <Text style={styles.label}>{t.home.otherGoal}</Text>
-              <Text style={styles.heading}>{g.title}</Text>
-              {goalActions(g)}
+      {!tried ? (
+        <ScrollView style={settings && styles.hidden} contentContainerStyle={styles.screen}>
+          <ActivityIndicator accessibilityLabel={t.loading} color={colors.primary} />
+          {account}
+        </ScrollView>
+      ) : starting ? (
+        <StartScreen
+          profile={profile ?? null}
+          goal={primary ?? null}
+          active={active}
+          hidden={settings || training}
+          headingRef={titleRef}
+          onProfile={(saved) => keep(() => setProfile(saved))}
+          onGoal={(created) => keep(() => setGoals((all) => [...all, created]))}
+          onSynced={() => void load()}
+          onFinished={(saved) => {
+            keep(() => setProfile(saved));
+            setError(null); // of a load during the start
+            setStartedOn(localToday());
+            if (active) focusLater(() => titleRef.current);
+          }}
+        >
+          {account}
+        </StartScreen>
+      ) : (
+        // Today stays mounted under the training and settings screens, so it keeps its place and
+        // its cards.
+        <ScrollView
+          ref={scroll}
+          style={(training || settings) && styles.hidden}
+          contentContainerStyle={styles.screen}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
+        >
+          <Text ref={titleRef} accessibilityRole="header" style={styles.title}>
+            {t.home.title}
+          </Text>
+          <ErrorBanner message={error} />
+          {startedOn === localToday() && checkin === null && (
+            <Card>
+              <Text accessibilityRole="header" style={styles.heading}>
+                {s.start.firstTitle}
+              </Text>
+              <Text style={styles.body}>{s.start.firstText}</Text>
+              <Button
+                label={s.start.firstButton}
+                onPress={() => goTo(positions.current.checkin, checkinHeading.current)}
+              />
             </Card>
-          ))}
-        {!loading && !error && profile && goals.length === 0 && (
-          <Text style={styles.body}>{t.home.noGoal}</Text>
-        )}
-        {profile && (
-          <Button
-            variant="secondary"
-            label={addingGoal ? t.close : t.goals.newGoal}
-            onPress={() => setAddingGoal((open) => !open)}
+          )}
+          <QuickActions
+            // Unknown (still loading, failed, or the server's day not known) counts as done: the
+            // cards below are there anyway.
+            checkedIn={checkin !== null || serverToday === null}
+            weighedToday={weighedToday(weighedOn, serverToday) !== false}
+            onCheckIn={() => goTo(positions.current.checkin, checkinHeading.current)}
+            onLogMeal={onLogMeal}
+            onLogWeight={() => goTo(positions.current.weight, weightHeading.current)}
+            onLogWorkout={() => setTraining(true)}
+            onAskCoach={onOpenCoach}
           />
-        )}
-        {profile && addingGoal && (
-          <GoalForm
-            hasPrimary={primary !== undefined}
-            currentWeightKg={profile.weight_kg}
-            onCreated={() => {
-              setAddingGoal(false);
-              targetsChanged();
-              void load();
-            }}
+          <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
+            <CheckinCard serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
+          </View>
+          <SessionCard
+            // A saved, rated or deleted workout refreshes the card as well, and the targets below.
+            reloadKey={reloads + workoutChanges}
+            onDay={setServerToday}
+            onLogWorkout={() => setTraining(true)}
+            headingRef={sessionHeading}
           />
-        )}
-        {profile && (
-          <Card>
-            <Text accessibilityRole="header" style={styles.heading}>
-              {t.home.profilePicture}
-            </Text>
-            <PhotoStrip kind="avatar" title={t.home.profilePicture} one={t.home.onePicture} reloadKey={reloads} />
-          </Card>
-        )}
-        {profile && (
-          <Button variant="secondary" label={t.home.editProfile} onPress={() => setEditingProfile(true)} />
-        )}
-        <Button variant="secondary" label={t.settings.open} onPress={openSettings} />
-        <Button variant="secondary" label={t.home.logout} onPress={() => void logout()} />
-        <LanguageSwitch onProfileSaved={setProfile} />
-      </ScrollView>
+          {profile && (
+            <TargetsCard
+              reloadKey={reloads + workoutChanges + targetChanges}
+              onSayMovement={() => setEditingProfile("movement")}
+            />
+          )}
+          <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
+            <WeightCard
+              reloadKey={reloads}
+              onLatestDay={setWeighedOn}
+              onChanged={weightChanged}
+              headingRef={weightHeading}
+            />
+          </View>
+          <HealthSyncCard onSynced={reload} />
+          {primary && (
+            <Card>
+              <Text style={styles.label}>{t.home.mainGoal}</Text>
+              <Text style={styles.heading}>{primary.title}</Text>
+              <Text style={styles.body}>{t.home.goalTypes[primary.goal_type]}</Text>
+              {primary.target_date && <Countdown date={primary.target_date} />}
+              {goalActions(primary)}
+            </Card>
+          )}
+          {goals
+            .filter((g) => g !== primary)
+            .map((g) => (
+              <Card key={g.id}>
+                <Text style={styles.label}>{t.home.otherGoal}</Text>
+                <Text style={styles.heading}>{g.title}</Text>
+                {goalActions(g)}
+              </Card>
+            ))}
+          {!loading && !error && profile && goals.length === 0 && (
+            <Text style={styles.body}>{t.home.noGoal}</Text>
+          )}
+          {profile && (
+            <Button
+              variant="secondary"
+              label={addingGoal ? t.close : t.goals.newGoal}
+              onPress={() => setAddingGoal((open) => !open)}
+            />
+          )}
+          {profile && addingGoal && (
+            <GoalForm
+              hasPrimary={primary !== undefined}
+              currentWeightKg={profile.weight_kg}
+              onCreated={() => {
+                setAddingGoal(false);
+                targetsChanged();
+                void load();
+              }}
+            />
+          )}
+          {profile && (
+            <Card>
+              <Text accessibilityRole="header" style={styles.heading}>
+                {t.home.profilePicture}
+              </Text>
+              <PhotoStrip kind="avatar" title={t.home.profilePicture} one={t.home.onePicture} reloadKey={reloads} />
+            </Card>
+          )}
+          {profile && (
+            <Button variant="secondary" label={t.home.editProfile} onPress={() => setEditingProfile("top")} />
+          )}
+          {account}
+        </ScrollView>
+      )}
     </KeyboardAvoidingView>
   );
 }

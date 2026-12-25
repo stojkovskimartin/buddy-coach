@@ -28,7 +28,7 @@ import { TrainingPage } from "./pages/TrainingPage";
 /** Logged-in users without a profile go to the guided start first. While that is not finished, the
  * overview (`home`) leads back to it and the other pages show a link. */
 function RequireProfile({ home, children }: { home?: boolean; children: ReactNode }) {
-  const { t } = useI18n();
+  const { t, s } = useI18n();
   const { api, loggedIn } = useSession();
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useMessage();
@@ -58,7 +58,7 @@ function RequireProfile({ home, children }: { home?: boolean; children: ReactNod
     <>
       {profile.setup_open && (
         <p className="setup-open">
-          {t.start.notFinished} <Link to="/onboarding">{t.start.goOn}</Link>
+          {t.start.notFinished} <Link to="/onboarding">{s.start.goOn}</Link>
         </p>
       )}
       {children}

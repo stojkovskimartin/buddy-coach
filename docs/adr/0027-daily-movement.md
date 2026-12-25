@@ -51,16 +51,24 @@ Man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, nothing logged, keeping his w
 | on your feet most of the day | 3,226 | 3,449 | 3,014 |
 | physical work | 3,585 | 3,807 | 3,373 |
 
-**The guided start** on the web: about you, the ordinary day, the main goal, a connection. Only the
+**The guided start** on the web and the phone: about you, the ordinary day, the main goal, a connection. Only the
 first is needed; the others can be skipped. The step shown on coming back is the first whose answer
 is not stored, so no step number is stored.
 
 **One stored flag, `setup_open`.** "Profile without daily movement" describes both a new athlete who
 left after the first step and every athlete from before. Only the start itself sets the flag, with
 the first save, and clears it on the way to the overview. It is false for all existing profiles and
-for those made on the phone, so none of them is ever sent into the start.
+for those made by phone apps without the start, so none of them is ever sent into it. Web and phone read
+the same flag, so a start begun on one goes on on the other.
 
-**Fields left out are kept.** `PUT /profile` replaces the profile, but installed phone apps do not
+**A change sends only what was changed.** `PATCH /profile` changes the fields sent on the profile as it is
+stored, under one row lock. A client that reads the whole profile and writes it back can undo a weight from
+a scale, an answer given elsewhere or the end of the start.
+Web and phone use it for the language, each step of the start and the profile form, which sends only the
+fields that were touched. The profile is created with `PUT`. A weight import takes the same lock, so a
+weight and its source always belong together.
+
+**Fields left out are kept.** `PUT /profile` also replaces the profile, but installed phone apps do not
 know the two fields; without them the stored values stay. `daily_movement: null` clears the answer.
 
 ## Alternatives
@@ -73,6 +81,8 @@ know the two fields; without them the stored values stay. `daily_movement: null`
 - **1.4 for athletes who have not answered:** would raise everyone's target without asking.
 - **A mark in the browser instead of `setup_open`:** lost on another device, and on a shared one it
   could send somebody else into the start.
+- **A version number on the profile, refusing an older one:** the athlete would have to solve conflicts
+  between fields that have nothing to do with each other.
 - **Saving the profile only after the second step:** loses the first form when the athlete leaves.
 
 ## Consequences
@@ -86,7 +96,8 @@ know the two fields; without them the stored values stay. `daily_movement: null`
 - The coach can say that daily movement is included, but not which answer was given.
 - Around the safe minimum or the daily maximum an answer can leave the target as it was, although the
   texts say that every answer raises it.
-- The question is asked on the web only; the phone shows the reason (backlog).
+- The phone's last step offers its own health app, with sleep and recovery as a choice of its own
+  (ADR-0026); accounts are connected on the web.
 
 ## Sources
 

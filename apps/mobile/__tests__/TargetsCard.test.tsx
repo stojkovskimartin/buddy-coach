@@ -51,9 +51,24 @@ describe("TargetsCard", () => {
   it("is hidden until there is a profile", async () => {
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
     await render(<App {...appProps(api, true)} />);
-    expect(await screen.findByText("Set up your profile")).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "About you" })).toBeTruthy();
     expect(screen.queryByText("Today's food targets")).toBeNull();
     expect(api.getTodayTargets).not.toHaveBeenCalled();
+  });
+
+  it("leads to daily movement until that is answered", async () => {
+    const reasons = (code: "movement_assumed" | "movement_mostly_sitting") => ({ ...TARGETS, reasons: [{ code }] });
+    const api = fakeApi({
+      getProfile: jest.fn().mockResolvedValue(profile()),
+      getTodayTargets: jest.fn().mockResolvedValue(reasons("movement_assumed")),
+    });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Say how much you move on an ordinary day" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^Mostly sitting/ }));
+    api.getTodayTargets.mockResolvedValue(reasons("movement_mostly_sitting"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/ordinary day outside training: mostly sitting\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /ordinary day/ })).toBeNull();
   });
 
   describe("after a change on the same screen", () => {
@@ -79,8 +94,7 @@ describe("TargetsCard", () => {
       const getProfile = jest
         .fn()
         .mockResolvedValueOnce(profile())
-        .mockResolvedValueOnce(profile({ weight_kg: 77.6 }))
-        .mockResolvedValue(profile({ weight_kg: 77.1 })); // the scale synced while the form was open
+        .mockResolvedValue(profile({ weight_kg: 77.6 }));
       const api = withProfile({ getProfile });
       await render(<App {...appProps(api, true)} />);
       await fireEvent.changeText(await screen.findByLabelText("Weight now (kg)"), "77,6");
@@ -90,9 +104,8 @@ describe("TargetsCard", () => {
       expect(screen.getByLabelText("Weight (kg)").props.value).toBe("77.6");
       await fireEvent.changeText(screen.getByLabelText("Height (cm)"), "183");
       await fireEvent.press(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() =>
-        expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ height_cm: 183, weight_kg: 77.1 })),
-      );
+      // Only the height: a scale may have synced a newer weight while the form was open.
+      await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ height_cm: 183 }));
     });
 
     it("keeps the new weight when the profile arrives while the form is open", async () => {
@@ -111,7 +124,9 @@ describe("TargetsCard", () => {
       expect(screen.getByLabelText("Weight (kg)").props.value).toBe("79.5"); // still the old one
       await act(async () => late(profile({ weight_kg: 77.6 })));
       await fireEvent.press(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ weight_kg: 77.6 })));
+      expect(await screen.findByRole("button", { name: "Edit profile" })).toBeTruthy();
+      expect(api.updateProfile).not.toHaveBeenCalled(); // nothing was touched
+      expect(api.saveProfile).not.toHaveBeenCalled();
     });
 
     it("saves the weight typed in the profile form as it is", async () => {
@@ -120,7 +135,7 @@ describe("TargetsCard", () => {
       await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
       await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "76");
       await fireEvent.press(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ weight_kg: 76 })));
+      await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ weight_kg: 76 }));
     });
 
     it("stays when the weight was refused", async () => {

@@ -1,7 +1,14 @@
-import type { Profile, ProfileIn } from "@buddy/api-client";
-import { DAILY_MOVEMENTS, PROFILE_LIMITS as L, editableNumber, maxBirthYear, parseOptionalNumber } from "@buddy/shared";
+import type { ProfileIn } from "@buddy/api-client";
+import {
+  DAILY_MOVEMENTS,
+  PROFILE_LIMITS as L,
+  editableNumber,
+  maxBirthYear,
+  parseOptionalNumber,
+  touchedFields,
+} from "@buddy/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
 import type { Messages } from "../i18n/messages";
@@ -58,22 +65,14 @@ function readNumbers(form: FormState): Record<NumberField, number> | TextPick {
   return numbers;
 }
 
-/** A new profile takes the language the app is shown in (the coach answers in it); an existing
- * one keeps its own, which the language switcher changes. */
-function toProfile(
-  form: FormState,
-  numbers: Record<NumberField, number>,
-  previous: ProfileIn | null | undefined,
-  locale: string,
-): ProfileIn {
+/** The profile's fields as the form has them. */
+function toFields(form: FormState, numbers: Record<NumberField, number>): Omit<ProfileIn, "timezone" | "locale"> {
   return {
     ...numbers,
     sex: form.sex as ProfileIn["sex"],
+    daily_movement: form.daily_movement || null,
     experience: form.experience,
     coach_style: form.coach_style,
-    timezone:
-      previous?.timezone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Zurich"),
-    locale: previous?.locale ?? locale,
   };
 }
 
@@ -81,6 +80,7 @@ function toProfile(
 export function OnboardingPage({ initial, children }: { initial: ProfileIn; children?: ReactNode }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const { state } = useLocation(); // from the link under the targets: straight to its question
   return (
     <main className="stack">
       <header className="page-header">
@@ -90,7 +90,11 @@ export function OnboardingPage({ initial, children }: { initial: ProfileIn; chil
         </div>
       </header>
       <section className="card">
-        <ProfileForm initial={initial} onSaved={() => navigate("/")} />
+        <ProfileForm
+          initial={initial}
+          atMovement={(state as { movement?: boolean } | null)?.movement === true}
+          onSaved={() => navigate("/")}
+        />
       </section>
       {children}
     </main>
@@ -102,15 +106,20 @@ export function OnboardingPage({ initial, children }: { initial: ProfileIn; chil
 export function ProfileForm({
   initial,
   guided,
+  atMovement = false,
   onSaved,
 }: {
   initial: ProfileIn | null;
   guided?: boolean;
-  onSaved: (profile: Profile) => void;
+  /** Opens at the question about daily movement. */
+  atMovement?: boolean;
+  onSaved: () => void;
 }) {
   const { t, s, locale } = useI18n();
   const { api } = useSession();
   const [form, setForm] = useState<FormState>(() => toForm(initial, locale));
+  /** What the form showed at first or saved last: the rest was touched. */
+  const [shown, setShown] = useState(form);
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
 
@@ -125,13 +134,18 @@ export function ProfileForm({
     setError(null);
     setBusy(true);
     try {
-      // As it is stored now: the language may have been switched since the form was filled in, and
-      // another tab may have finished the start, which must not open again.
-      const stored = await api.getProfile();
-      const profile = toProfile(form, numbers, stored, locale);
-      if (!guided) profile.daily_movement = form.daily_movement || null;
-      else if (!stored) profile.setup_open = true;
-      onSaved(await api.saveProfile(profile));
+      const fields = toFields(form, numbers);
+      const touched = touchedFields(fields, shown, form);
+      // Without a profile there is nothing to change yet (null): it is created, and opens the start.
+      if (Object.keys(touched).length > 0 && !(await api.updateProfile(touched)))
+        await api.saveProfile({
+          ...fields,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Zurich",
+          locale, // the coach answers in it
+          setup_open: guided === true,
+        });
+      setShown(form);
+      onSaved();
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -190,13 +204,14 @@ export function ProfileForm({
         {!guided && (
           <div className="span">
             <label>
-              {t.profile.dailyMovement}
+              {s.start.dailyMovement}
               <select
                 aria-describedby="movement-example movement-hint"
+                autoFocus={atMovement}
                 value={form.daily_movement}
                 onChange={(e) => set("daily_movement", e.target.value as FormState["daily_movement"])}
               >
-                <option value="">{t.profile.notAnswered}</option>
+                <option value="">{s.start.notAnswered}</option>
                 {DAILY_MOVEMENTS.map((choice) => (
                   <option key={choice} value={choice}>
                     {s.dailyMovement[choice].label}
@@ -208,7 +223,7 @@ export function ProfileForm({
               {form.daily_movement && s.dailyMovement[form.daily_movement].example}
             </p>
             <p id="movement-hint" className="muted small">
-              {t.start.movementText}
+              {s.start.movementText}
             </p>
           </div>
         )}

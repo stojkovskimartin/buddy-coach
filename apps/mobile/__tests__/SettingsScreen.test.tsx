@@ -108,7 +108,7 @@ describe("Settings: language", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "Македонски" }));
     expect(await screen.findByRole("header", { name: "Поставки" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Избриши ја сметката" })).toBeTruthy();
-    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "mk" })));
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ locale: "mk" }));
     expect(await AsyncStorage.getItem("buddy-locale")).toBe("mk");
   });
 

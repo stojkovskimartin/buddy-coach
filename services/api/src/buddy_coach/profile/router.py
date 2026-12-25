@@ -9,7 +9,14 @@ from fastapi import APIRouter, status
 from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.profile.deps import ProfileServiceDep
 from buddy_coach.profile.domain import GoalStatus
-from buddy_coach.profile.schemas import GoalIn, GoalOut, GoalUpdate, ProfileIn, ProfileOut
+from buddy_coach.profile.schemas import (
+    GoalIn,
+    GoalOut,
+    GoalUpdate,
+    ProfileIn,
+    ProfileOut,
+    ProfileUpdate,
+)
 
 router = APIRouter(tags=["profile"])
 
@@ -26,6 +33,18 @@ async def put_profile(
 ) -> ProfileOut:
     """Create or replace the caller's profile."""
     return ProfileOut.model_validate(await service.upsert_profile(current.id, body))
+
+
+@router.patch(
+    "/profile",
+    response_model=ProfileOut,
+    responses={status.HTTP_404_NOT_FOUND: {"description": "No profile yet"}},
+)
+async def patch_profile(
+    body: ProfileUpdate, current: CurrentUserDep, service: ProfileServiceDep
+) -> ProfileOut:
+    """Change only the fields sent; everything else stays as it is stored."""
+    return ProfileOut.model_validate(await service.update_profile(current.id, body))
 
 
 @router.get("/goals", response_model=list[GoalOut], tags=["goals"])

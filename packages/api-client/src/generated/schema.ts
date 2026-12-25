@@ -1195,7 +1195,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Patch Profile
+         * @description Change only the fields sent; everything else stays as it is stored.
+         */
+        patch: operations["patch_profile_api_v1_profile_patch"];
         trace?: never;
     };
     "/api/v1/recovery/import": {
@@ -2999,6 +3003,33 @@ export interface components {
             user_id: string;
             /** Weight Kg */
             weight_kg: number;
+        };
+        /**
+         * ProfileUpdate
+         * @description Change fields of the profile; only the fields sent are changed. Null clears
+         *     ``daily_movement`` (not answered) and is refused for every other field.
+         */
+        ProfileUpdate: {
+            /** Available Days Per Week */
+            available_days_per_week?: number | null;
+            /** Birth Year */
+            birth_year?: number | null;
+            coach_style?: components["schemas"]["CoachStyle"] | null;
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
+            experience?: components["schemas"]["ExperienceLevel"] | null;
+            /** Height Cm */
+            height_cm?: number | null;
+            /** Locale */
+            locale?: string | null;
+            /** Minutes Per Session */
+            minutes_per_session?: number | null;
+            /** Setup Open */
+            setup_open?: boolean | null;
+            sex?: components["schemas"]["Sex"] | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Weight Kg */
+            weight_kg?: number | null;
         };
         /**
          * Provider
@@ -6546,6 +6577,53 @@ export interface operations {
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_profile_api_v1_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No profile yet */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

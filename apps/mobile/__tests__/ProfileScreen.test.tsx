@@ -1,10 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { Linking, Share } from "react-native";
+import { Linking, ScrollView, Share } from "react-native";
 import { getLocales } from "expo-localization";
 
 import App from "../App";
-import { RECOVERY_CODES, TOTP_URI, appProps, fakeApi, profile } from "../test/fakeApi";
+import { RECOVERY_CODES, TOTP_URI, appProps, fakeApi, profile, rememberingApi } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
 
@@ -15,11 +15,10 @@ afterEach(async () => {
 
 describe("Profile on the phone", () => {
   it("sets up a new profile: explains what is wrong, then saves it", async () => {
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValueOnce(null).mockResolvedValue(profile()) });
+    const api = rememberingApi(null);
     await render(<App {...appProps(api, true)} />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
-    expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "About you" })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Birth year"), "2015");
     await fireEvent.changeText(screen.getByLabelText("Height (cm)"), "182");
     await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "79,5");
@@ -46,16 +45,16 @@ describe("Profile on the phone", () => {
       minutes_per_session: 45,
       timezone: "Europe/Zurich",
       locale: "en",
+      setup_open: true,
+      daily_movement: null,
     });
-    // Back on Today, with the new profile.
-    expect(await screen.findByRole("button", { name: "Edit profile" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Your ordinary day" })).toBeTruthy();
   });
 
   it("refuses values outside the limits of the web form", async () => {
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
     await render(<App {...appProps(api, true)} />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
+    await screen.findByRole("header", { name: "About you" });
 
     await fireEvent.changeText(screen.getByLabelText("Birth year"), "1990");
     await fireEvent.press(screen.getByRole("radio", { name: "Female" }));
@@ -86,17 +85,18 @@ describe("Profile on the phone", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "Strict" }));
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
 
-    const { user_id: _u, updated_at: _t, ...unchanged } = stored;
-    expect(api.saveProfile).toHaveBeenCalledWith({ ...unchanged, weight_kg: 78, coach_style: "strict" });
+    expect(api.updateProfile).toHaveBeenCalledWith({ weight_kg: 78, coach_style: "strict" });
+    expect(api.saveProfile).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Edit profile" })).toBeTruthy();
   });
 
   it("shows a failed save and stays on the form; cancel goes back", async () => {
-    const api = fakeApi({ saveProfile: jest.fn().mockRejectedValue(new Error("Server unavailable")) });
+    const api = fakeApi({ updateProfile: jest.fn().mockRejectedValue(new Error("Server unavailable")) });
     api.getProfile.mockResolvedValue(profile());
     await render(<App {...appProps(api, true)} />);
 
     await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Strict" }));
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
 
@@ -122,18 +122,18 @@ describe("Profile on the phone", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Зачувај" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Висина (см): внеси од 100 до 250.");
 
-    await fireEvent.changeText(screen.getByLabelText("Висина (см)"), "182");
+    await fireEvent.changeText(screen.getByLabelText("Висина (см)"), "181,5");
     await fireEvent.press(screen.getByRole("button", { name: "Зачувај" }));
     // The saved language stays; only the language switch changes it.
-    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ locale: "en", weight_kg: 79.5 }));
+    expect(api.updateProfile).toHaveBeenCalledWith({ height_cm: 181.5 });
   });
 
   it("gives a new profile the app's language", async () => {
     deviceLocales.mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
+    const api = rememberingApi(null);
     await render(<App {...appProps(api, true)} />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Пополни го профилот" }));
+    await screen.findByRole("header", { name: "За тебе" });
     await fireEvent.changeText(screen.getByLabelText("Година на раѓање"), "2015");
     await fireEvent.press(screen.getByRole("button", { name: "Зачувај и продолжи" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/Buddy Coach е само за полнолетни лица \(18\+\)/);
@@ -147,41 +147,106 @@ describe("Profile on the phone", () => {
   });
 });
 
-describe("Language switch and the profile", () => {
-  it("saves the chosen language in the profile, and a later edit keeps it", async () => {
-    const stored = profile({ locale: "en" });
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(stored) });
+describe("Daily movement in the profile", () => {
+  const openForm = async (api: ReturnType<typeof fakeApi>) => {
     await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+  };
 
-    await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
-    const { user_id: _u, updated_at: _t, ...fields } = stored;
-    await waitFor(() => expect(api.saveProfile).toHaveBeenCalledWith({ ...fields, locale: "mk" }));
-
-    await fireEvent.press(screen.getByRole("button", { name: "Уреди го профилот" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Зачувај" }));
-    expect(api.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ locale: "mk" }));
+  it("asks with the web's example and hint, and saves the answer", async () => {
+    const api = rememberingApi({});
+    await openForm(api);
+    expect(screen.getByLabelText("An ordinary day outside training")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Not answered yet", checked: true })).toBeTruthy();
+    expect(screen.getByText(/unless you log it as training/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Mostly sitting\. For example at a desk/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(api.updateProfile).toHaveBeenCalledWith({ daily_movement: "mostly_sitting" });
   });
 
-  it("does not save without a profile, or when it already has the language", async () => {
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
+  it("takes an answer back", async () => {
+    const api = rememberingApi({ daily_movement: "physical_work" });
+    await openForm(api);
+    expect(screen.getByRole("radio", { name: /^Physical work/, checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Not answered yet" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(api.updateProfile).toHaveBeenCalledWith({ daily_movement: null });
+  });
+
+  it("leaves what was saved elsewhere since the form was opened: language, weight and answer", async () => {
+    const api = rememberingApi({ locale: "en", weight_kg: 79.5 });
+    await openForm(api);
+    await api.updateProfile({ locale: "mk", weight_kg: 78.4, daily_movement: "mostly_on_feet" });
+    await fireEvent.press(screen.getByRole("radio", { name: "Strict" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ coach_style: "strict" });
+    expect(await api.getProfile()).toMatchObject({ locale: "mk", weight_kg: 78.4, coach_style: "strict" });
+  });
+});
+
+describe("The link under the targets", () => {
+  it("opens the profile form at the question; \"Edit profile\" opens it at the top", async () => {
+    // The scroll view of the tests shares one scrollTo.
+    const { scrollTo } = new (ScrollView as unknown as new (props: object) => { scrollTo: jest.Mock })({});
+    const at = (y: number) => ({ nativeEvent: { layout: { x: 0, y, width: 320, height: 10 } } });
+    const layOut = async () => {
+      await fireEvent(screen.getByLabelText("An ordinary day outside training"), "layout", at(400));
+      await fireEvent(screen.getByText("Body"), "layout", at(100));
+    };
+    const api = rememberingApi({});
+    api.getTodayTargets.mockResolvedValue({ goal: "maintain", kcal: 2552, reasons: [{ code: "movement_assumed" }] });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+    scrollTo.mockClear();
+    await layOut();
+    expect(scrollTo).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Say how much you move on an ordinary day" }));
+    scrollTo.mockClear();
+    await layOut();
+    await layOut(); // a later change of the layout leaves the page alone
+    expect(scrollTo.mock.calls).toEqual([[{ y: 500, animated: false }]]);
+  });
+});
+
+describe("Language switch and the profile", () => {
+  it("saves the chosen language in the profile, and a later edit keeps it", async () => {
+    const api = rememberingApi({ locale: "en" });
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ locale: "mk" }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Уреди го профилот" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Строг" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Зачувај" }));
+    await screen.findByRole("button", { name: "Уреди го профилот" });
+    expect(await api.getProfile()).toMatchObject({ locale: "mk", coach_style: "strict" });
+  });
+
+  it("creates no profile, and sends nothing for the language already chosen", async () => {
+    const api = rememberingApi(null);
     await render(<App {...appProps(api, true)} />);
     await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
-    await waitFor(() => expect(api.getProfile).toHaveBeenCalledTimes(2));
-    api.getProfile.mockResolvedValue(profile({ locale: "en" }));
-    await fireEvent.press(screen.getByRole("radio", { name: "English" }));
-    await waitFor(() => expect(api.getProfile).toHaveBeenCalledTimes(3));
+    await fireEvent.press(screen.getByRole("radio", { name: "Македонски" }));
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledTimes(1));
+    expect(await api.getProfile()).toBeNull();
     expect(api.saveProfile).not.toHaveBeenCalled();
   });
 
   it("keeps the new language on the phone when saving it fails", async () => {
     const api = fakeApi({
       getProfile: jest.fn().mockResolvedValue(profile({ locale: "en" })),
-      saveProfile: jest.fn().mockRejectedValue(new Error("offline")),
+      updateProfile: jest.fn().mockRejectedValue(new Error("offline")),
     });
     await render(<App {...appProps(api, true)} />);
 
     await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
-    await waitFor(() => expect(api.saveProfile).toHaveBeenCalled());
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalled());
     expect(screen.getByRole("radio", { name: "Македонски", checked: true })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Денес" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -192,7 +257,7 @@ describe("Language switch and the profile", () => {
     await render(<App {...appProps(api, false)} />);
     await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
     expect(api.getProfile).not.toHaveBeenCalled();
-    expect(api.saveProfile).not.toHaveBeenCalled();
+    expect(api.updateProfile).not.toHaveBeenCalled();
   });
 
   describe("security", () => {
@@ -316,13 +381,11 @@ describe("Language switch and the profile", () => {
       expect(screen.queryByText("Request to remove two-step login")).toBeNull();
     });
 
-    it("is not offered while setting up the first profile", async () => {
+    it("is not part of the first setup's form", async () => {
       const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
       await render(<App {...appProps(api, true)} />);
-      await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
-      expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
+      expect(await screen.findByRole("header", { name: "About you" })).toBeTruthy();
       expect(screen.queryByRole("header", { name: "Security" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Settings" })).toBeNull(); // not from the first setup's form
       expect(api.mfaStatus).not.toHaveBeenCalled();
     });
   });

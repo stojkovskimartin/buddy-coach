@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.core.db import get_session
@@ -15,6 +16,7 @@ from buddy_coach.core.deps import get_event_bus
 from buddy_coach.core.events import EventBus
 from buddy_coach.profile.deps import get_profile_service
 from buddy_coach.profile.events import GoalChanged, ProfileUpdated
+from buddy_coach.profile.repository import ProfileRepository
 from buddy_coach.profile.service import ProfileService
 from tests.support import VALID_PROFILE, RecordingEventBus, register_and_login
 
@@ -97,6 +99,174 @@ async def test_an_unknown_daily_movement_or_setup_is_refused(
     headers = await register_and_login(client)
     assert (await _put_profile(client, headers, **fields)).status_code == 422
     assert (await client.get("/api/v1/profile", headers=headers)).status_code == 404
+
+
+PROFILE = "/api/v1/profile"
+
+
+async def _patch(
+    client: httpx.AsyncClient, headers: dict[str, str], **fields: Any
+) -> httpx.Response:
+    return await client.patch(PROFILE, json=fields, headers=headers)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"locale": "mk"},
+        {"daily_movement": "physical_work"},
+        {"daily_movement": None},
+        {"setup_open": False},
+        {"weight_kg": 77.5, "height_cm": 183},
+    ],
+)
+async def test_patch_changes_only_the_fields_sent(
+    client: httpx.AsyncClient, event_bus: RecordingEventBus, fields: dict[str, Any]
+) -> None:
+    headers = await register_and_login(client)
+    stored = (
+        await _put_profile(client, headers, daily_movement="partly_on_feet", setup_open=True)
+    ).json()
+    event_bus.published.clear()
+
+    changed = await _patch(client, headers, **fields)
+
+    assert changed.status_code == 200, changed.text
+    expected = {**stored, **fields, "updated_at": changed.json()["updated_at"]}
+    assert changed.json() == expected
+    assert (await client.get(PROFILE, headers=headers)).json() == expected
+    assert [type(e) for e in event_bus.published] == [ProfileUpdated]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"unknown": 1},
+        {"birth_year": date.today().year - 15},
+        {"birth_year": 1900},
+        {"height_cm": 99},
+        {"weight_kg": 301},
+        {"available_days_per_week": 8},
+        {"minutes_per_session": 9},
+        {"timezone": "Mars/Olympus"},
+        {"locale": "english"},
+        {"daily_movement": "lazy"},
+        {"setup_open": None},
+        {"weight_kg": None},
+        {"locale": "mk", "sex": None},
+    ],
+)
+async def test_patch_follows_the_rules_of_a_new_profile(
+    client: httpx.AsyncClient, event_bus: RecordingEventBus, fields: dict[str, Any]
+) -> None:
+    headers = await _with_profile(client)
+    stored = (await client.get(PROFILE, headers=headers)).json()
+    event_bus.published.clear()
+    assert (await _patch(client, headers, **fields)).status_code == 422
+    assert (await client.get(PROFILE, headers=headers)).json() == stored
+    assert event_bus.published == []
+
+
+async def test_patch_needs_a_login_and_a_profile_and_touches_no_one_elses(
+    client: httpx.AsyncClient,
+) -> None:
+    owner = await _with_profile(client)
+    other = await register_and_login(client, "other@example.com")
+    assert (await _patch(client, {}, locale="mk")).status_code == 401
+    assert (await _patch(client, other, locale="mk")).status_code == 404
+    assert (await client.get(PROFILE, headers=other)).status_code == 404  # none was created
+    assert (await client.get(PROFILE, headers=owner)).json()["locale"] == "en"
+
+
+async def test_patches_of_different_fields_at_once_all_survive(client: httpx.AsyncClient) -> None:
+    headers = await _with_profile(client)
+    changes: dict[str, Any] = {
+        "locale": "mk",
+        "daily_movement": "mostly_sitting",
+        "setup_open": True,
+        "height_cm": 183,
+        "coach_style": "strict",
+    }
+    responses = await asyncio.gather(
+        *(_patch(client, headers, **{name: value}) for name, value in changes.items())
+    )
+    assert [r.status_code for r in responses] == [200] * len(changes)
+    stored = (await client.get(PROFILE, headers=headers)).json()
+    assert {name: stored[name] for name in changes} == changes
+
+
+async def _import_weight(
+    client: httpx.AsyncClient, headers: dict[str, str], kg: float
+) -> httpx.Response:
+    weight = {
+        "source": "health_connect",
+        "external_id": "w1",
+        "measured_at": (datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        "weight_kg": kg,
+    }
+    return await client.post(
+        "/api/v1/body/weights/import", json={"weights": [weight]}, headers=headers
+    )
+
+
+async def _weight_and_source(app: FastAPI) -> tuple[float, str | None]:
+    async with app.state.db.session_factory() as session:
+        rows = await session.execute(text("SELECT weight_kg, weight_source FROM profile_profiles"))
+        weight, source = rows.one()
+        return weight, source
+
+
+async def test_a_patched_weight_keeps_its_source_only_when_it_is_unchanged(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    headers = await _with_profile(client)
+    assert (await _import_weight(client, headers, 77.64)).status_code == 200
+    await _patch(client, headers, locale="mk")
+    assert await _weight_and_source(app) == (77.64, "health_connect")
+    await _patch(client, headers, weight_kg=77.6)  # as a form rounds it
+    assert await _weight_and_source(app) == (77.6, "health_connect")
+    await _patch(client, headers, weight_kg=80)
+    assert await _weight_and_source(app) == (80, None)
+
+
+async def test_a_patch_next_to_a_weight_import_keeps_both(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    headers = await _with_profile(client)
+    imported, patched = await asyncio.gather(
+        _import_weight(client, headers, 77.4), _patch(client, headers, locale="mk")
+    )
+    assert (imported.status_code, patched.status_code) == (200, 200)
+    assert (await client.get(PROFILE, headers=headers)).json()["locale"] == "mk"
+    assert await _weight_and_source(app) == (77.4, "health_connect")
+
+
+async def test_a_weight_import_waits_for_a_weight_being_changed(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    """Weight and source always belong together: the import must not go by the weight from before
+    the other change, or it would call the typed-in 80 kg a measured one."""
+    headers = await _with_profile(client)  # 79 kg, typed in
+    user_id = uuid.UUID((await client.get("/api/v1/users/me", headers=headers)).json()["id"])
+    async with app.state.db.session_factory() as session, app.state.db.session_factory() as watch:
+        profile = await ProfileRepository(session).lock_profile(user_id)
+        assert profile is not None
+        profile.weight_kg = 80
+        await session.flush()
+        importing = asyncio.create_task(_import_weight(client, headers, 79))
+        waiting = text(
+            "SELECT count(*) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        )
+        async with asyncio.timeout(20):
+            while not (await watch.execute(waiting)).scalar_one():
+                await watch.rollback()
+                await asyncio.sleep(0.01)
+        assert not importing.done()
+        await session.commit()
+        assert (await importing).status_code == 200
+    assert await _weight_and_source(app) == (79, "health_connect")
 
 
 async def test_minors_are_rejected(client: httpx.AsyncClient) -> None:

@@ -1,5 +1,13 @@
-import type { Goal, Profile, ProfileIn, ProviderStatus } from "@buddy/api-client";
-import { DAILY_MOVEMENTS, SOURCE_NAME, localToday, type DailyMovement } from "@buddy/shared";
+import type { Goal, Profile, ProfileUpdate, ProviderStatus } from "@buddy/api-client";
+import {
+  DAILY_MOVEMENTS,
+  SOURCE_NAME,
+  START_STEPS,
+  firstOpenStep,
+  localToday,
+  type DailyMovement,
+  type StartStep,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -9,9 +17,6 @@ import { useSession } from "../lib/session";
 import { PhoneApp, signIn } from "./ConnectionsPage";
 import { GoalForm } from "./DashboardPage";
 import { ProfileForm } from "./OnboardingPage";
-
-const STEPS = [1, 2, 3, 4] as const;
-type Step = (typeof STEPS)[number];
 
 /**
  * After sign-up: about you, the ordinary day, the main goal, a connection. Open (`setup_open` in
@@ -53,32 +58,27 @@ export function GuidedStart({ profile }: { profile: Profile | null }) {
   return <Steps profile={profile} goal={goal} />;
 }
 
-function firstOpen(profile: Profile | null, goal: Goal | null): Step {
-  if (!profile) return 1;
-  if (!profile.daily_movement) return 2;
-  return goal ? 4 : 3;
-}
-
 function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Goal | null }) {
   const { api } = useSession();
   const { t, s } = useI18n();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const [first] = useState(() => firstOpen(profile, savedGoal));
+  const [first] = useState(() => firstOpenStep(profile, savedGoal !== null));
   const [hasProfile, setHasProfile] = useState(profile !== null);
   const [goal, setGoal] = useState(savedGoal);
   const [movement, setMovement] = useState<DailyMovement | null>(profile?.daily_movement ?? null);
+  const [savedMovement, setSavedMovement] = useState(movement);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const heading = useRef<HTMLHeadingElement>(null);
 
   // The step lives in the browser's history, so its Back button goes one step back too.
   const entry = state as { step?: unknown; forward?: boolean } | null;
-  const asked = STEPS.find((n) => n === entry?.step);
+  const asked = START_STEPS.find((n) => n === entry?.step);
   const step = hasProfile ? (asked ?? first) : 1;
   const shown = useRef(step);
   /** The step on screen, null once the page is left: a late answer never moves anyone elsewhere. */
-  const here = useRef<Step | null>(null);
+  const here = useRef<StartStep | null>(null);
 
   useEffect(() => {
     here.current = step;
@@ -100,7 +100,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     heading.current?.focus({ preventScroll: true });
   }, [step, setError]);
 
-  function forward(from: Step) {
+  function forward(from: StartStep) {
     if (here.current === from) void navigate("/onboarding", { state: { step: from + 1, forward: true } });
   }
 
@@ -110,19 +110,13 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     else void navigate("/onboarding", { replace: true, state: { step: step - 1 } });
   }
 
-  /** Changes fields of the profile as it is stored now (the language may have been switched). */
-  async function change(changes: Partial<ProfileIn>): Promise<boolean> {
+  async function change(changes: ProfileUpdate): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      const current = await api.getProfile();
-      if (!current) {
-        setHasProfile(false);
-        return false;
-      }
-      const { user_id, updated_at, ...fields } = current;
-      await api.saveProfile({ ...fields, ...changes });
-      return true;
+      const saved = await api.updateProfile(changes);
+      if (!saved) setHasProfile(false);
+      return saved !== null;
     } catch (e) {
       setError(failure(e));
       return false;
@@ -133,7 +127,12 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 
   async function saveMovement(event: FormEvent) {
     event.preventDefault();
-    if (movement && (await change({ daily_movement: movement }))) forward(2);
+    if (!movement) return;
+    if (movement !== savedMovement) {
+      if (!(await change({ daily_movement: movement }))) return;
+      setSavedMovement(movement);
+    }
+    forward(2);
   }
 
   async function finish() {
@@ -143,19 +142,19 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 
   const title = {
     1: t.profile.about,
-    2: t.start.movementTitle,
-    3: t.start.goalTitle,
+    2: s.start.movementTitle,
+    3: s.start.goalTitle,
     4: t.start.connectTitle,
   }[step];
-  const text = { 1: t.profile.intro, 2: t.start.movementText, 3: t.start.goalText, 4: t.start.connectText }[step];
+  const text = { 1: t.profile.intro, 2: s.start.movementText, 3: s.start.goalText, 4: t.start.connectText }[step];
   const back = (
     <button type="button" className="ghost" disabled={busy} onClick={goBack}>
-      {t.start.back}
+      {s.start.back}
     </button>
   );
   const skip = (
     <button type="button" className="secondary" disabled={busy} onClick={() => forward(step)}>
-      {t.start.skip}
+      {s.start.skip}
     </button>
   );
 
@@ -163,10 +162,10 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     <main className="stack">
       <header>
         <p id="start-step" className="muted small start-step">
-          {t.start.step(step, STEPS.length)}
+          {s.start.step(step, START_STEPS.length)}
         </p>
         <div className="start-bar" aria-hidden="true">
-          {STEPS.map((n) => (
+          {START_STEPS.map((n) => (
             <span key={n} className={n <= step ? "done" : undefined} />
           ))}
         </div>
@@ -189,9 +188,9 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
       </section>
 
       <section className="card" hidden={step !== 2}>
-        <form onSubmit={(e) => void saveMovement(e)} aria-label={t.start.movementTitle}>
+        <form onSubmit={(e) => void saveMovement(e)} aria-label={s.start.movementTitle}>
           <fieldset className="day-choices">
-            <legend>{t.start.movementQuestion}</legend>
+            <legend>{s.start.movementQuestion}</legend>
             {DAILY_MOVEMENTS.map((choice) => (
               <label key={choice}>
                 <input
@@ -209,7 +208,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
               </label>
             ))}
           </fieldset>
-          <p className="muted small">{t.start.movementSkip}</p>
+          <p className="muted small">{s.start.movementSkip}</p>
           {error && (
             <p role="alert" className="error">
               {error}
@@ -231,7 +230,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
             <p>{t.start.goalSaved(goal.title)}</p>
             <div className="actions">
               <button type="button" onClick={() => forward(3)}>
-                {t.start.goOn}
+                {s.start.goOn}
               </button>
               {back}
             </div>

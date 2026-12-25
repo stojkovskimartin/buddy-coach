@@ -57,6 +57,7 @@ WORKOUT = {
 # Writes that would add health data.
 WRITES: list[tuple[str, str, dict[str, Any]]] = [
     ("PUT", "/profile", VALID_PROFILE),
+    ("PATCH", "/profile", {"weight_kg": 80}),
     ("POST", "/goals", {"goal_type": "maintain_weight", "title": "Steady"}),
     ("PUT", "/checkins/today", CHECKIN),
     ("POST", "/workouts", WORKOUT),

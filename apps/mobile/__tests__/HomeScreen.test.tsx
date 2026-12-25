@@ -40,12 +40,6 @@ describe("HomeScreen", () => {
     expect(screen.getByText(text, { exact: true })).toBeTruthy();
   });
 
-  it("asks to set up the profile when there is none", async () => {
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
-    await render(<App {...appProps(api, true)} />);
-    expect(await screen.findByText("Set up your profile")).toBeTruthy();
-  });
-
   it("shows an error when loading fails", async () => {
     const api = fakeApi({ listGoals: jest.fn().mockRejectedValue(new Error("Server unavailable")) });
     await render(<App {...appProps(api, true)} />);

@@ -172,8 +172,6 @@ const en = {
       strength: "Strength",
       general_fitness: "General fitness",
     } satisfies Record<Goal["goal_type"], string>,
-    setUp: "Set up your profile",
-    setUpText: "Your coach needs your body data and weekly time to calculate targets.",
     editProfile: "Edit profile",
     mainGoal: "Main goal",
     otherGoal: "Other goal",
@@ -211,6 +209,14 @@ const en = {
     range: (label: string, min: string, max: string) => `${label}: enter ${min} to ${max}.`,
     adultsOnly: (min: number, max: number) =>
       `Birth year: enter ${min} to ${max}. Buddy Coach is for people aged 18 and over.`,
+  },
+  start: {
+    chooseDay: "Choose what fits best, or skip this step.",
+    goalSaved: (title: string) => `Your main goal: ${title}. You can add others later on Today.`,
+    connectTitle: "Connect your health app",
+    connectText:
+      "Then you do not have to type in every workout and weight. You can also do this later on Today, or not at all.",
+    toToday: "Go to Today",
   },
   goals: {
     newGoal: "New goal",
@@ -918,9 +924,6 @@ const mk: Messages = {
       strength: "Сила",
       general_fitness: "Општа кондиција",
     },
-    setUp: "Пополни го профилот",
-    setUpText:
-      "На тренерот му требаат податоци за твоето тело и колку време имаш неделно за да ги пресмета целите.",
     editProfile: "Уреди го профилот",
     mainGoal: "Главна цел",
     otherGoal: "Друга цел",
@@ -963,6 +966,15 @@ const mk: Messages = {
     range: (label, min, max) => `${label}: внеси од ${min} до ${max}.`,
     adultsOnly: (min, max) =>
       `Година на раѓање: внеси од ${min} до ${max}. Buddy Coach е само за полнолетни лица (18+).`,
+  },
+  start: {
+    chooseDay: "Избери што најмногу одговара или прескокни го чекорот.",
+    goalSaved: (title) => `Твојата главна цел: ${title}. Други можеш да додадеш подоцна во „Денес“.`,
+    connectTitle: "Поврзи ја здравствената апликација",
+    connectText:
+      "Така не мора рачно да го внесуваш секој тренинг и секоја тежина. Ова можеш да го направиш и подоцна во " +
+      "„Денес“, или воопшто да не го направиш.",
+    toToday: "Оди на Денес",
   },
   goals: {
     newGoal: "Нова цел",
