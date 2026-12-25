@@ -1,6 +1,6 @@
 /**
  * Design tokens for the mobile app, in one place so every screen looks the same. The colours are
- * the web's (`apps/web/src/styles/tokens.css`); `__tests__/theme.test.ts` compares them and checks
+ * the web's (`apps/web/src/styles/tokens.css`); `__tests__/theme.test.tsx` compares them and checks
  * their contrast in both themes.
  *
  * Screens never hold a colour of their own: styles come from `themed`, single colours from

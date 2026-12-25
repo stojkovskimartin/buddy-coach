@@ -138,8 +138,8 @@ Light and dark, on an iPhone and an Android phone with an installed build (Setti
 
 - "System": switching the phone between light and dark changes the open app. "Dark" on a light phone
   and "Light" on a dark one apply at once; what was typed stays.
-- Close the app fully and open it with the theme the phone does not have: no flash of the other one
-  between the green start picture and the first screen, logged in and logged out.
+- Close the app fully and open it with the theme the phone does not have: the start picture
+  follows the phone, the first screen of the app is already in the chosen theme, logged in and out.
 - With each choice against the phone's: the signs of the status bar and (Android) of the navigation bar
   are readable, and the keyboard, "Delete?" questions and the text cursor follow the app.
 - In dark, in sunlight and at the lowest brightness: the numbers to call and an "Important" answer of the coach stand out at
