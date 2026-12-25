@@ -23,6 +23,9 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    Navigation (`lib/Navigation.tsx`): a sidebar on wide screens; up to 860 px a small header and a bar
    at the bottom with Overview, Food, Progress, Coach (the phone app's tabs) and More, which opens the
    other sections. A route change sets the title, scrolls to the top and focuses the content.
+   New athletes start in four steps on `/onboarding` (`pages/GuidedStart.tsx`, ADR-0027): the step is
+   derived from what is stored, `setup_open` in the profile says whether the start is finished, and the
+   browser stores nothing about it. Everyone else gets the profile form there.
    Languages: English and Macedonian. Shared wording lives in `@buddy/shared` (`SHARED_TEXT`), each app's
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
@@ -103,7 +106,8 @@ Food search and barcodes go from the apps straight to Open Food Facts, so its ra
 per user; the server only stores the diary entries (`meals`), never the food database.
 
 Sleep, HRV and resting heart rate (ADR-0026) go to `recovery`, from connected accounts through
-`integrations` or from the phone through `POST /recovery/import`. `recovery_days` holds one row per
+`integrations` or from the phone through `POST /recovery/import` (`apps/mobile/src/health/recovery.ts`
+puts the readings together into nights; the server decides the day). `recovery_days` holds one row per
 user, day of waking and source (minutes asleep, HRV with its method, resting heart rate) for 30 days.
 `checkin` reads a day through its `DeviceValues` protocol to offer values and to note where a saved
 value comes from; readiness is computed from saved check-ins only and compares a value only with the

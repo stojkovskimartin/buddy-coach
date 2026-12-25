@@ -4,6 +4,8 @@
  */
 import type { ImportedWeight, ImportedWorkout } from "@buddy/api-client";
 
+import type { RecoveryReadings } from "./recovery";
+
 export type HealthPlatform = "apple_health" | "health_connect";
 
 export type Availability = "available" | "update_required" | "unavailable";
@@ -39,4 +41,9 @@ export interface HealthSource {
   /** Weights changed since `cursor` (smart scales write them to the store); with no cursor, those
    * measured after `since`. Without weight access the result is empty. */
   readWeightsSince(cursor: string | null, since: Date): Promise<WeightReadResult>;
+  /** Asks for read access to sleep, HRV and resting heart rate, and nothing else. False when
+   * none of it was allowed (iPhones never tell). */
+  connectRecovery(): Promise<boolean>;
+  /** Everything of these since `since`; what may not be read is empty. */
+  readRecoverySince(since: Date): Promise<RecoveryReadings>;
 }

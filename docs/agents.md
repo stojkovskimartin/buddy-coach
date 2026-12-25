@@ -69,7 +69,7 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 | --- | --- | --- |
 | `get_profile_summary` | profile service | body data, experience, primary goal; no weight while it comes from a Withings weigh-in (ADR-0026) |
 | `list_goals` | profile service | active goals with days to target |
-| `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and the reasons as codes with numbers, the same as the app's |
+| `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and the reasons as codes with numbers, the same as the app's without the athlete's answer about daily movement (ADR-0027) |
 | `get_food_today` | meals service | today's calories and macros, per meal (no food names: they can be user-written text) |
 | `get_food_last_days` | meals service | calories and macros per day over the last 7 days |
 | `get_weight_trend` | body service | latest weight and the 7-day trend over 4 weeks; weigh-ins from a connected Withings account are left out, with a note that says so (ADR-0026) |

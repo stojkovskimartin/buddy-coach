@@ -47,10 +47,12 @@ import {
   type Activity,
 } from "./progress";
 import {
+  DAILY_MOVEMENT_TEXT,
   ENERGY_GOAL_TEXT,
   NO_TARGETS_TEXT,
   TARGET_REASON_TEXT,
   targetReasons,
+  type DailyMovement,
   type EnergyGoal,
   type TargetReason,
   type TargetReasonTexts,
@@ -118,6 +120,7 @@ export interface SharedText {
   brokenText: string;
   noTargets: string;
   targetReasons: (reasons: readonly TargetReason[]) => string[];
+  dailyMovement: typeof DAILY_MOVEMENT_TEXT;
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
     result: SyncCounts,
@@ -164,6 +167,7 @@ const en: SharedText = {
   brokenText: "Something went wrong here. What you have saved is not affected.",
   noTargets: NO_TARGETS_TEXT,
   targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
+  dailyMovement: DAILY_MOVEMENT_TEXT,
   importText,
   syncText,
   dataKindLabel: DATA_KIND_LABEL,
@@ -200,6 +204,22 @@ const MK_FACTORS: Record<string, string> = {
 const mkNumber = (value: number, digits?: number) => formatNumber(value, "mk", digits);
 const mkShortDate = (day: string) => formatDate(day, "mk", "short");
 
+const MK_DAILY_MOVEMENT: typeof DAILY_MOVEMENT_TEXT = {
+  mostly_sitting: { label: "Главно седење", example: "На пример канцеларија или возење" },
+  partly_on_feet: {
+    label: "Дел од денот на нозе",
+    example: "Седење со повремено одење и стоење, на пример како студент или во лабораторија",
+  },
+  mostly_on_feet: {
+    label: "Поголемиот дел од денот на нозе",
+    example: "На пример продавница, ресторан или работилница",
+  },
+  physical_work: { label: "Физичка работа", example: "На пример градилиште, земјоделство или шумарство" },
+};
+
+const mkMovementReason = (choice: DailyMovement) =>
+  `Го вклучува твојот обичен ден без тренинзите: ${MK_DAILY_MOVEMENT[choice].label.toLowerCase()}.`;
+
 const MK_TARGET_REASON: TargetReasonTexts = {
   training_planned: (kcal, minutes) =>
     `Денес сè уште нема внесен тренинг: целта вклучува околу ${kcal} ккал за тренинг, проценети според времето ` +
@@ -214,6 +234,13 @@ const MK_TARGET_REASON: TargetReasonTexts = {
     `Денес се внесени ${minutes} мин тренинг. Тоа е помалку енергија од планираната проценка, па целта ја ` +
     `задржува проценката од околу ${kcal} ккал за тренинг.`,
   walking_included: () => "Пешачењето е дел од секојдневното движење, кое целта веќе го вклучува.",
+  movement_assumed: () =>
+    "Сè уште нема одговор колку се движиш во обичен ден. Дотогаш твоите цели користат претпазлива, ниска " +
+    "вредност; секој одговор дава повисока цел.",
+  movement_mostly_sitting: () => mkMovementReason("mostly_sitting"),
+  movement_partly_on_feet: () => mkMovementReason("partly_on_feet"),
+  movement_mostly_on_feet: () => mkMovementReason("mostly_on_feet"),
+  movement_physical_work: () => mkMovementReason("physical_work"),
   same_workout: () => "Два записа изгледаат како ист тренинг, па тој се смета само еднаш.",
   workout_kcal_capped: () => "Калориите пријавени за еден тренинг се нереално високи, па затоа се ограничени.",
   maintenance_capped: () => "Потрошените калории за денес се ограничени на највисоката реална вредност за еден ден.",
@@ -254,6 +281,7 @@ const mk: SharedText = {
   brokenText: "Нешто тргна наопаку тука. Она што го имаш зачувано не е засегнато.",
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
   targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
+  dailyMovement: MK_DAILY_MOVEMENT,
   importText: (result) => {
     const added =
       mkPlural(result.created) === "one"

@@ -26,7 +26,7 @@ See [running.md](running.md#3-run-the-tests).
 
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
 health-data consent, the e-mailed code (a wrong one refused, a new one asked for, login before
-confirming) and onboarding (also in Macedonian, and refused under 18), login, the web session
+confirming) and onboarding (also in Macedonian, and refused under 18), the guided start (all steps with a connected account up to the check-in, left and continued at the first open step, skipped, never shown to athletes from before, at 320, 390 and 1280 px in Macedonian), login, the web session
 (a reload keeps you signed in, a loading state while the session is restored, logout and a reload
 sign you out, an ended session and a link opened while logged out lead back to the page after the login, the httpOnly cookie and no token
 visible to the page's scripts or in web storage), a forgotten
@@ -102,6 +102,25 @@ Tests do not draw anything. Check on a real iPhone and Android phone: the keyboa
 field being typed in (Food, Training, Coach), VoiceOver and TalkBack say what was saved and go on from
 there, "Load earlier messages" keeps the place, the numbers to call stay in view
 with the keyboard open, and the largest text size in Macedonian.
+
+Sleep and recovery need an installed build, a watch and a real night (Today, "Watch and scale"):
+
+- The first connection does not ask for sleep; switching on "Sleep and recovery" asks for sleep, heart
+  rate variability and resting heart rate and nothing else. On Android the "privacy policy" link in
+  that question opens the app.
+- After a night with the watch, opening the app fills in the check-in without another tap. Compare with
+  the Health app or the watch's own app: time asleep (not in bed), the day, resting heart rate; the
+  heart rate variability is the average of the night's readings, so it can differ from a single one.
+- "Sync now" twice: the second says nothing about sleep. A nap in the afternoon changes nothing.
+- Everything refused: iPhone, no values and no error; Android, the switch stays off with the reason.
+  Only some allowed on Android: those arrive. Access withdrawn later in the phone's settings: workouts
+  still sync.
+- Switched off: the check-in no longer offers this phone's values, a saved check-in keeps them. In
+  flight mode it stays on with an error.
+- Left open over midnight, the morning's form shows the new night; a check-in begun before midnight
+  keeps its own.
+- Log out and in again: the switch is off.
+- VoiceOver and TalkBack read the switch with what it does, and each value with its source.
 
 ## Continuous integration
 

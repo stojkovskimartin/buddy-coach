@@ -13,7 +13,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { failure, useI18n, useMessage } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { keepFocus } from "../lib/focus";
-import { useSession } from "../lib/session";
+import { useSession, type CoachApi } from "../lib/session";
 import { QrCode } from "./QrCode";
 
 /** The provider being connected, kept for the callback page (the provider does not send it). */
@@ -29,6 +29,26 @@ const accountId = (provider: IntegrationProvider) => `account-${provider}`;
 
 function when(iso: string, locale: Locale): string {
   return formatDateTime(new Date(iso), locale);
+}
+
+/** Leaves for the provider's sign-in; it sends the browser back to `/connections/callback`. */
+export async function signIn(api: CoachApi, provider: IntegrationProvider): Promise<void> {
+  sessionStorage.setItem(PENDING_PROVIDER, provider);
+  window.location.assign(await api.connectIntegration(provider));
+}
+
+/** The QR code and the link that open the phone app. */
+export function PhoneApp() {
+  const { t } = useI18n();
+  return (
+    <div className="phone-app">
+      <QrCode value={PHONE_APP_URL} label={t.connections.qrLabel} />
+      <div>
+        <p className="small">{t.connections.qrText}</p>
+        <a href={PHONE_APP_URL}>{t.connections.openApp}</a>
+      </div>
+    </div>
+  );
 }
 
 /** Where the data comes from: the phone's health app (watches and smart scales), watch files,
@@ -140,8 +160,7 @@ export function ConnectionsPage() {
     setMessage(null);
     try {
       if (action === "connect") {
-        sessionStorage.setItem(PENDING_PROVIDER, provider);
-        window.location.assign(await api.connectIntegration(provider));
+        await signIn(api, provider);
         return;
       }
       if (action === "sync") {
@@ -214,13 +233,7 @@ export function ConnectionsPage() {
       <section className="card" aria-labelledby="c-phone">
         <h2 id="c-phone">{t.connections.phoneTitle}</h2>
         <p>{t.connections.phoneText}</p>
-        <div className="phone-app">
-          <QrCode value={PHONE_APP_URL} label={t.connections.qrLabel} />
-          <div>
-            <p className="small">{t.connections.qrText}</p>
-            <a href={PHONE_APP_URL}>{t.connections.openApp}</a>
-          </div>
-        </div>
+        <PhoneApp />
         {workouts && <ul className="entries">{(["apple_health", "health_connect"] as const).map(phone)}</ul>}
       </section>
 

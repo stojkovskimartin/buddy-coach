@@ -1093,6 +1093,17 @@
         "title": "ConversationOut",
         "type": "object"
       },
+      "DailyMovement": {
+        "description": "An ordinary day outside training: job, commuting, errands and walks.",
+        "enum": [
+          "mostly_sitting",
+          "partly_on_feet",
+          "mostly_on_feet",
+          "physical_work"
+        ],
+        "title": "DailyMovement",
+        "type": "string"
+      },
       "DailyTotalsOut": {
         "description": "Totals of one day that has entries.",
         "properties": {
@@ -2577,6 +2588,18 @@
         "title": "MfaTokenIn",
         "type": "object"
       },
+      "MovementNote": {
+        "description": "The daily movement outside training in the targets: the athlete's choice, or assumed.",
+        "enum": [
+          "movement_assumed",
+          "movement_mostly_sitting",
+          "movement_partly_on_feet",
+          "movement_mostly_on_feet",
+          "movement_physical_work"
+        ],
+        "title": "MovementNote",
+        "type": "string"
+      },
       "NightIn": {
         "description": "A night read from the phone's health store, or a measurement without one (no\n``sleep_min``). Implausible values are left out by the server.",
         "properties": {
@@ -2842,7 +2865,7 @@
         "type": "object"
       },
       "ProfileIn": {
-        "description": "Create or replace the profile.",
+        "description": "Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored\nwhen they are left out, because installed phone apps do not know them.",
         "properties": {
           "available_days_per_week": {
             "maximum": 7.0,
@@ -2859,6 +2882,16 @@
           "coach_style": {
             "$ref": "#/components/schemas/CoachStyle",
             "default": "friendly"
+          },
+          "daily_movement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyMovement"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "experience": {
             "$ref": "#/components/schemas/ExperienceLevel"
@@ -2880,6 +2913,11 @@
             "minimum": 10.0,
             "title": "Minutes Per Session",
             "type": "integer"
+          },
+          "setup_open": {
+            "default": false,
+            "title": "Setup Open",
+            "type": "boolean"
           },
           "sex": {
             "$ref": "#/components/schemas/Sex"
@@ -2927,6 +2965,16 @@
             "$ref": "#/components/schemas/CoachStyle",
             "default": "friendly"
           },
+          "daily_movement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyMovement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "experience": {
             "$ref": "#/components/schemas/ExperienceLevel"
           },
@@ -2947,6 +2995,11 @@
             "minimum": 10.0,
             "title": "Minutes Per Session",
             "type": "integer"
+          },
+          "setup_open": {
+            "default": false,
+            "title": "Setup Open",
+            "type": "boolean"
           },
           "sex": {
             "$ref": "#/components/schemas/Sex"
@@ -3794,6 +3847,9 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TrainingNote"
+              },
+              {
+                "$ref": "#/components/schemas/MovementNote"
               },
               {
                 "$ref": "#/components/schemas/TargetNote"
@@ -8381,6 +8437,54 @@
           }
         ],
         "summary": "Import Nights",
+        "tags": [
+          "recovery"
+        ]
+      }
+    },
+    "/api/v1/recovery/{source}": {
+      "delete": {
+        "description": "Delete what one phone health store brought (\"Sleep and recovery\" switched off on the\nphone). Safe to repeat; saved check-ins stay. Connected accounts are switched off under\n``/integrations``.",
+        "operationId": "delete_nights_api_v1_recovery__source__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "enum": [
+                "apple_health",
+                "health_connect"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Nights",
         "tags": [
           "recovery"
         ]

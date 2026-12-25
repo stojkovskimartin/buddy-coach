@@ -34,6 +34,13 @@ test("signs up with the health-data consent, confirms the e-mail, sets up the pr
   await profile.getByLabel("Experience").selectOption("advanced");
   await profile.getByRole("button", { name: "Save and continue" }).click();
 
+  // The rest of the guided start (start.spec.ts) can be skipped.
+  await expect(page.getByRole("heading", { level: 1, name: "Your ordinary day" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip this step" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your main goal" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip this step" }).click();
+  await page.getByRole("button", { name: "Go to the overview" }).click();
+
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Today's food targets" })).toBeVisible();
@@ -83,8 +90,16 @@ test("signs up in Macedonian and the profile keeps the language", async ({ page 
   await profile.getByRole("button", { name: "Зачувај и продолжи" }).click();
   expect(((await (await saved).json()) as { locale: string }).locale).toBe("mk");
 
+  await expect(page.getByRole("heading", { level: 1, name: "Твојот обичен ден" })).toBeVisible();
+  await page.getByRole("radio", { name: /^Физичка работа/ }).check();
+  await page.getByRole("button", { name: "Зачувај и продолжи" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Твојата главна цел" })).toBeVisible();
+  await page.getByRole("button", { name: "Прескокни го чекорот" }).click();
+  await page.getByRole("button", { name: "Оди на прегледот" }).click();
+
   await expect(page.getByRole("heading", { level: 1, name: /^(Добро утро|Добар ден|Добра вечер)$/ })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "mk");
+  await expect(page.getByText("Го вклучува твојот обичен ден без тренинзите: физичка работа.")).toBeVisible();
 });
 
 test("onboarding refuses an athlete under 18", async ({ page }) => {

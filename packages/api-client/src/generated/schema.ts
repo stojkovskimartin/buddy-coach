@@ -1194,6 +1194,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recovery/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Nights
+         * @description Delete what one phone health store brought ("Sleep and recovery" switched off on the
+         *     phone). Safe to repeat; saved check-ins stay. Connected accounts are switched off under
+         *     ``/integrations``.
+         */
+        delete: operations["delete_nights_api_v1_recovery__source__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training/load": {
         parameters: {
             query?: never;
@@ -2098,6 +2120,12 @@ export interface components {
             turns: components["schemas"]["CoachTurnOut"][];
         };
         /**
+         * DailyMovement
+         * @description An ordinary day outside training: job, commuting, errands and walks.
+         * @enum {string}
+         */
+        DailyMovement: "mostly_sitting" | "partly_on_feet" | "mostly_on_feet" | "physical_work";
+        /**
          * DailyTotalsOut
          * @description Totals of one day that has entries.
          */
@@ -2694,6 +2722,12 @@ export interface components {
             mfa_token: string;
         };
         /**
+         * MovementNote
+         * @description The daily movement outside training in the targets: the athlete's choice, or assumed.
+         * @enum {string}
+         */
+        MovementNote: "movement_assumed" | "movement_mostly_sitting" | "movement_partly_on_feet" | "movement_mostly_on_feet" | "movement_physical_work";
+        /**
          * NightIn
          * @description A night read from the phone's health store, or a measurement without one (no
          *     ``sleep_min``). Implausible values are left out by the server.
@@ -2826,7 +2860,8 @@ export interface components {
         };
         /**
          * ProfileIn
-         * @description Create or replace the profile.
+         * @description Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored
+         *     when they are left out, because installed phone apps do not know them.
          */
         ProfileIn: {
             /** Available Days Per Week */
@@ -2835,6 +2870,7 @@ export interface components {
             birth_year: number;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
             experience: components["schemas"]["ExperienceLevel"];
             /** Height Cm */
             height_cm: number;
@@ -2845,6 +2881,11 @@ export interface components {
             locale?: string;
             /** Minutes Per Session */
             minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
             sex: components["schemas"]["Sex"];
             /**
              * Timezone
@@ -2865,6 +2906,7 @@ export interface components {
             birth_year: number;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
             experience: components["schemas"]["ExperienceLevel"];
             /** Height Cm */
             height_cm: number;
@@ -2875,6 +2917,11 @@ export interface components {
             locale?: string;
             /** Minutes Per Session */
             minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
             sex: components["schemas"]["Sex"];
             /**
              * Timezone
@@ -3292,7 +3339,7 @@ export interface components {
          */
         TargetReason: {
             /** Code */
-            code: components["schemas"]["TrainingNote"] | components["schemas"]["TargetNote"];
+            code: components["schemas"]["TrainingNote"] | components["schemas"]["MovementNote"] | components["schemas"]["TargetNote"];
             /** Kcal */
             kcal?: number | null;
             /** Minutes */
@@ -6394,6 +6441,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecoveryImportResult"];
                 };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_nights_api_v1_recovery__source__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: "apple_health" | "health_connect";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {

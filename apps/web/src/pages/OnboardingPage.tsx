@@ -1,5 +1,5 @@
-import type { ProfileIn } from "@buddy/api-client";
-import { PROFILE_LIMITS as L, editableNumber, maxBirthYear, parseOptionalNumber } from "@buddy/shared";
+import type { Profile, ProfileIn } from "@buddy/api-client";
+import { DAILY_MOVEMENTS, PROFILE_LIMITS as L, editableNumber, maxBirthYear, parseOptionalNumber } from "@buddy/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -13,6 +13,7 @@ interface FormState {
   sex: "" | ProfileIn["sex"];
   height_cm: string;
   weight_kg: string;
+  daily_movement: "" | NonNullable<ProfileIn["daily_movement"]>;
   experience: ProfileIn["experience"];
   coach_style: NonNullable<ProfileIn["coach_style"]>;
   available_days_per_week: string;
@@ -25,6 +26,7 @@ function toForm(profile: ProfileIn | null | undefined, locale: Locale): FormStat
     sex: profile?.sex ?? "",
     height_cm: profile ? editableNumber(profile.height_cm, locale) : "",
     weight_kg: profile ? editableNumber(profile.weight_kg, locale) : "",
+    daily_movement: profile?.daily_movement ?? "",
     experience: profile?.experience ?? "beginner",
     coach_style: profile?.coach_style ?? "friendly",
     available_days_per_week: profile ? String(profile.available_days_per_week) : "3",
@@ -75,11 +77,39 @@ function toProfile(
   };
 }
 
-/** Body data and availability: everything the engines need for the first targets. */
-export function OnboardingPage({ initial, children }: { initial?: ProfileIn | null; children?: ReactNode }) {
-  const { t, locale } = useI18n();
-  const { api } = useSession();
+/** The profile of an athlete who has one. */
+export function OnboardingPage({ initial, children }: { initial: ProfileIn; children?: ReactNode }) {
+  const { t } = useI18n();
   const navigate = useNavigate();
+  return (
+    <main className="stack">
+      <header className="page-header">
+        <div>
+          <h1>{t.profile.yours}</h1>
+          <p className="muted">{t.profile.intro}</p>
+        </div>
+      </header>
+      <section className="card">
+        <ProfileForm initial={initial} onSaved={() => navigate("/")} />
+      </section>
+      {children}
+    </main>
+  );
+}
+
+/** Body data and availability: everything the engines need for the first targets. In the guided
+ * start (`guided`) the first save opens the setup, and daily movement has a step of its own. */
+export function ProfileForm({
+  initial,
+  guided,
+  onSaved,
+}: {
+  initial: ProfileIn | null;
+  guided?: boolean;
+  onSaved: (profile: Profile) => void;
+}) {
+  const { t, s, locale } = useI18n();
+  const { api } = useSession();
   const [form, setForm] = useState<FormState>(() => toForm(initial, locale));
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
@@ -95,8 +125,13 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
     setError(null);
     setBusy(true);
     try {
-      await api.saveProfile(toProfile(form, numbers, initial, locale));
-      navigate("/");
+      // As it is stored now: the language may have been switched since the form was filled in, and
+      // another tab may have finished the start, which must not open again.
+      const stored = await api.getProfile();
+      const profile = toProfile(form, numbers, stored, locale);
+      if (!guided) profile.daily_movement = form.daily_movement || null;
+      else if (!stored) profile.setup_open = true;
+      onSaved(await api.saveProfile(profile));
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -105,119 +140,133 @@ export function OnboardingPage({ initial, children }: { initial?: ProfileIn | nu
   }
 
   return (
-    <main className="stack">
-      <header className="page-header">
-        <div>
-          <h1>{initial ? t.profile.yours : t.profile.about}</h1>
-          <p className="muted">{t.profile.intro}</p>
-        </div>
-      </header>
-      <section className="card">
-        <form onSubmit={submit} aria-label={t.profile.form} className="profile-form">
-          <fieldset className="grid">
-            <legend>{t.profile.body}</legend>
+    <form onSubmit={submit} aria-label={t.profile.form} className="profile-form">
+      <fieldset className="grid">
+        <legend>{t.profile.body}</legend>
+        <label>
+          {t.profile.birthYear}
+          <input
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={form.birth_year}
+            onChange={(e) => set("birth_year", e.target.value)}
+          />
+        </label>
+        <label>
+          {t.profile.sex}
+          <select
+            required
+            value={form.sex}
+            onChange={(e) => set("sex", e.target.value as FormState["sex"])}
+          >
+            <option value="" disabled>
+              {t.profile.choose}
+            </option>
+            <option value="male">{t.profile.male}</option>
+            <option value="female">{t.profile.female}</option>
+          </select>
+        </label>
+        <label>
+          {t.profile.height}
+          <input
+            inputMode="decimal"
+            maxLength={6}
+            required
+            value={form.height_cm}
+            onChange={(e) => set("height_cm", e.target.value)}
+          />
+        </label>
+        <label>
+          {t.profile.weight}
+          <input
+            inputMode="decimal"
+            maxLength={6}
+            required
+            value={form.weight_kg}
+            onChange={(e) => set("weight_kg", e.target.value)}
+          />
+        </label>
+        {!guided && (
+          <div className="span">
             <label>
-              {t.profile.birthYear}
-              <input
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={form.birth_year}
-                onChange={(e) => set("birth_year", e.target.value)}
-              />
-            </label>
-            <label>
-              {t.profile.sex}
+              {t.profile.dailyMovement}
               <select
-                required
-                value={form.sex}
-                onChange={(e) => set("sex", e.target.value as FormState["sex"])}
+                aria-describedby="movement-example movement-hint"
+                value={form.daily_movement}
+                onChange={(e) => set("daily_movement", e.target.value as FormState["daily_movement"])}
               >
-                <option value="" disabled>
-                  {t.profile.choose}
-                </option>
-                <option value="male">{t.profile.male}</option>
-                <option value="female">{t.profile.female}</option>
+                <option value="">{t.profile.notAnswered}</option>
+                {DAILY_MOVEMENTS.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {s.dailyMovement[choice].label}
+                  </option>
+                ))}
               </select>
             </label>
-            <label>
-              {t.profile.height}
-              <input
-                inputMode="decimal"
-                maxLength={6}
-                required
-                value={form.height_cm}
-                onChange={(e) => set("height_cm", e.target.value)}
-              />
-            </label>
-            <label>
-              {t.profile.weight}
-              <input
-                inputMode="decimal"
-                maxLength={6}
-                required
-                value={form.weight_kg}
-                onChange={(e) => set("weight_kg", e.target.value)}
-              />
-            </label>
-          </fieldset>
-          <fieldset className="grid">
-            <legend>{t.profile.training}</legend>
-            <label>
-              {t.profile.experience}
-              <select
-                value={form.experience}
-                onChange={(e) => set("experience", e.target.value as FormState["experience"])}
-              >
-                <option value="beginner">{t.profile.levels.beginner}</option>
-                <option value="intermediate">{t.profile.levels.intermediate}</option>
-                <option value="advanced">{t.profile.levels.advanced}</option>
-                <option value="elite">{t.profile.levels.elite}</option>
-              </select>
-            </label>
-            <label>
-              {t.profile.coachStyle}
-              <select
-                value={form.coach_style}
-                onChange={(e) => set("coach_style", e.target.value as FormState["coach_style"])}
-              >
-                <option value="friendly">{t.profile.styles.friendly}</option>
-                <option value="strict">{t.profile.styles.strict}</option>
-                <option value="data_driven">{t.profile.styles.data_driven}</option>
-              </select>
-            </label>
-            <label>
-              {t.profile.days}
-              <input
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={form.available_days_per_week}
-                onChange={(e) => set("available_days_per_week", e.target.value)}
-              />
-            </label>
-            <label>
-              {t.profile.minutes}
-              <input
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={form.minutes_per_session}
-                onChange={(e) => set("minutes_per_session", e.target.value)}
-              />
-            </label>
-          </fieldset>
-          {error && (
-            <p role="alert" className="error">
-              {error}
+            <p id="movement-example" className="muted small movement-help">
+              {form.daily_movement && s.dailyMovement[form.daily_movement].example}
             </p>
-          )}
-          <button type="submit" disabled={busy}>
-            {initial ? t.profile.save : t.profile.saveContinue}
-          </button>
-        </form>
-      </section>
-      {children}
-    </main>
+            <p id="movement-hint" className="muted small">
+              {t.start.movementText}
+            </p>
+          </div>
+        )}
+      </fieldset>
+      <fieldset className="grid">
+        <legend>{t.profile.training}</legend>
+        <label>
+          {t.profile.experience}
+          <select
+            value={form.experience}
+            onChange={(e) => set("experience", e.target.value as FormState["experience"])}
+          >
+            <option value="beginner">{t.profile.levels.beginner}</option>
+            <option value="intermediate">{t.profile.levels.intermediate}</option>
+            <option value="advanced">{t.profile.levels.advanced}</option>
+            <option value="elite">{t.profile.levels.elite}</option>
+          </select>
+        </label>
+        <label>
+          {t.profile.coachStyle}
+          <select
+            value={form.coach_style}
+            onChange={(e) => set("coach_style", e.target.value as FormState["coach_style"])}
+          >
+            <option value="friendly">{t.profile.styles.friendly}</option>
+            <option value="strict">{t.profile.styles.strict}</option>
+            <option value="data_driven">{t.profile.styles.data_driven}</option>
+          </select>
+        </label>
+        <label>
+          {t.profile.days}
+          <input
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={form.available_days_per_week}
+            onChange={(e) => set("available_days_per_week", e.target.value)}
+          />
+        </label>
+        <label>
+          {t.profile.minutes}
+          <input
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={form.minutes_per_session}
+            onChange={(e) => set("minutes_per_session", e.target.value)}
+          />
+        </label>
+      </fieldset>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <button type="submit" disabled={busy}>
+        {guided ? t.profile.saveContinue : t.profile.save}
+      </button>
+    </form>
   );
 }

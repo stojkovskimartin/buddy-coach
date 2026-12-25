@@ -338,6 +338,19 @@ describe("BuddyClient", () => {
       expect(await api.calls[0]?.json()).toEqual({ weights: [reading] });
     });
 
+    it("sends the phone's nights and deletes them again", async () => {
+      const { client, api } = authed({
+        "POST /api/v1/recovery/import": () => json(200, { created: 1, updated: 0, skipped: 0 }),
+        "DELETE /api/v1/recovery/apple_health": () => new Response(null, { status: 204 }),
+        "DELETE /api/v1/recovery/health_connect": () => json(500, { code: "internal", detail: "Down." }),
+      });
+      const night = { ended_at: "2026-11-19T06:00:00Z", sleep_min: 420 };
+      expect(await client.importNights("apple_health", [night])).toEqual({ created: 1, updated: 0, skipped: 0 });
+      expect(await api.calls[0]?.json()).toEqual({ source: "apple_health", nights: [night] });
+      await client.deleteNights("apple_health");
+      await expect(client.deleteNights("health_connect")).rejects.toThrow("Down.");
+    });
+
     it("deletes, and reports a missing weight", async () => {
       const { client } = authed({
         "DELETE /api/v1/body/weights/w1": () => new Response(null, { status: 204 }),
