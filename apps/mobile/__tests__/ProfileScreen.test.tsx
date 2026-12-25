@@ -4,7 +4,7 @@ import { Linking, Share } from "react-native";
 import { getLocales } from "expo-localization";
 
 import App from "../App";
-import { RECOVERY_CODES, TOTP_URI, appProps, fakeApi, profile } from "../test/fakeApi";
+import { RECOVERY_CODES, TOTP_URI, appProps, fakeApi, profile, rememberingApi } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
 
@@ -15,11 +15,10 @@ afterEach(async () => {
 
 describe("Profile on the phone", () => {
   it("sets up a new profile: explains what is wrong, then saves it", async () => {
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValueOnce(null).mockResolvedValue(profile()) });
+    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
     await render(<App {...appProps(api, true)} />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
-    expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "About you" })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Birth year"), "2015");
     await fireEvent.changeText(screen.getByLabelText("Height (cm)"), "182");
     await fireEvent.changeText(screen.getByLabelText("Weight (kg)"), "79,5");
@@ -46,16 +45,15 @@ describe("Profile on the phone", () => {
       minutes_per_session: 45,
       timezone: "Europe/Zurich",
       locale: "en",
+      setup_open: true,
     });
-    // Back on Today, with the new profile.
-    expect(await screen.findByRole("button", { name: "Edit profile" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New goal" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Your ordinary day" })).toBeTruthy();
   });
 
   it("refuses values outside the limits of the web form", async () => {
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
     await render(<App {...appProps(api, true)} />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
+    await screen.findByRole("header", { name: "About you" });
 
     await fireEvent.changeText(screen.getByLabelText("Birth year"), "1990");
     await fireEvent.press(screen.getByRole("radio", { name: "Female" }));
@@ -133,7 +131,7 @@ describe("Profile on the phone", () => {
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
     await render(<App {...appProps(api, true)} />);
 
-    await fireEvent.press(await screen.findByRole("button", { name: "Пополни го профилот" }));
+    await screen.findByRole("header", { name: "За тебе" });
     await fireEvent.changeText(screen.getByLabelText("Година на раѓање"), "2015");
     await fireEvent.press(screen.getByRole("button", { name: "Зачувај и продолжи" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/Buddy Coach е само за полнолетни лица \(18\+\)/);
@@ -147,10 +145,51 @@ describe("Profile on the phone", () => {
   });
 });
 
+describe("Daily movement in the profile", () => {
+  const openForm = async (api: ReturnType<typeof fakeApi>) => {
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+  };
+
+  it("asks with the web's example and hint, and saves the answer", async () => {
+    const api = rememberingApi({});
+    await openForm(api);
+    expect(screen.getByLabelText("An ordinary day outside training")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Not answered yet", checked: true })).toBeTruthy();
+    expect(screen.getByText(/unless you log it as training/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Mostly sitting\. For example at a desk/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ daily_movement: "mostly_sitting" }));
+  });
+
+  it("takes an answer back", async () => {
+    const api = rememberingApi({ daily_movement: "physical_work" });
+    await openForm(api);
+    expect(screen.getByRole("radio", { name: /^Physical work/, checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Not answered yet" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit profile" });
+    expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ daily_movement: null }));
+  });
+
+  it("leaves what was saved elsewhere since the form was opened: language, weight and answer", async () => {
+    const api = rememberingApi({ locale: "en", weight_kg: 79.5 });
+    await openForm(api);
+    await api.saveProfile(profile({ locale: "mk", weight_kg: 78.4, daily_movement: "mostly_on_feet" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Strict" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit profile" });
+    const sent = api.saveProfile.mock.calls.at(-1)![0];
+    expect(sent).toMatchObject({ locale: "mk", weight_kg: 78.4, coach_style: "strict" });
+    expect(sent).not.toHaveProperty("daily_movement"); // the server keeps its own
+  });
+});
+
 describe("Language switch and the profile", () => {
   it("saves the chosen language in the profile, and a later edit keeps it", async () => {
     const stored = profile({ locale: "en" });
-    const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(stored) });
+    const api = rememberingApi({ locale: "en" });
     await render(<App {...appProps(api, true)} />);
 
     await fireEvent.press(await screen.findByRole("radio", { name: "Македонски" }));
@@ -316,13 +355,11 @@ describe("Language switch and the profile", () => {
       expect(screen.queryByText("Request to remove two-step login")).toBeNull();
     });
 
-    it("is not offered while setting up the first profile", async () => {
+    it("is not part of the first setup's form", async () => {
       const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
       await render(<App {...appProps(api, true)} />);
-      await fireEvent.press(await screen.findByRole("button", { name: "Set up your profile" }));
-      expect(screen.getByRole("header", { name: "About you" })).toBeTruthy();
+      expect(await screen.findByRole("header", { name: "About you" })).toBeTruthy();
       expect(screen.queryByRole("header", { name: "Security" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Settings" })).toBeNull(); // not from the first setup's form
       expect(api.mfaStatus).not.toHaveBeenCalled();
     });
   });

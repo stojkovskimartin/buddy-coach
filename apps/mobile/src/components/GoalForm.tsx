@@ -1,6 +1,6 @@
-import type { GoalIn } from "@buddy/api-client";
+import type { Goal, GoalIn } from "@buddy/api-client";
 import { GOAL_LIMITS, editableNumber, goalDateBounds, isoDate, parseAmount } from "@buddy/shared";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
@@ -31,16 +31,19 @@ function isDay(text: string): boolean {
   return isoDate(new Date(y!, m! - 1, d!)) === text;
 }
 
-/** New goal, like the web's "New goal" panel: the fields follow the goal type. */
+/** New goal, like the web's "New goal" panel: the fields follow the goal type. In the guided start
+ * (`guided`: what stands under its button) it is the main goal, and the title may stay empty. */
 export function GoalForm({
   hasPrimary,
   currentWeightKg,
+  guided,
   onCreated,
 }: {
   hasPrimary: boolean;
   /** From the profile: a weight-loss target must be below it, a gain target above it. */
-  currentWeightKg?: number;
-  onCreated: () => void;
+  currentWeightKg?: number | undefined;
+  guided?: ReactNode;
+  onCreated: (goal: Goal) => void;
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -74,7 +77,7 @@ export function GoalForm({
       t.profile.range(label, editableNumber(limits.min, locale), editableNumber(limits.max, locale)); // "10,000" would be read as 10
     const goal: GoalIn = {
       goal_type: goalType,
-      title: title.trim(),
+      title: title.trim() || (guided ? t.home.goalTypes[goalType] : ""),
       priority: main ? "primary" : "secondary",
     };
     if (!goal.title) problems.push(f.nameMissing);
@@ -115,8 +118,7 @@ export function GoalForm({
     setError(null);
     setBusy(true);
     try {
-      await api.createGoal(goal);
-      onCreated();
+      onCreated(await api.createGoal(goal));
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -127,16 +129,23 @@ export function GoalForm({
 
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.heading}>
-        {f.title}
-      </Text>
+      {!guided && (
+        <Text accessibilityRole="header" style={styles.heading}>
+          {f.title}
+        </Text>
+      )}
       <Choices
         label={f.type}
         options={GOAL_TYPES.map((value) => ({ value, label: t.home.goalTypes[value] }))}
         value={goalType}
         onChange={chooseType}
       />
-      <Field label={f.name} maxLength={GOAL_LIMITS.titleMax} value={title} onChangeText={setTitle} />
+      <Field
+        label={f.name + (guided ? f.optional : "")}
+        maxLength={GOAL_LIMITS.titleMax}
+        value={title}
+        onChangeText={setTitle}
+      />
       {needsSport && (
         <Choices
           label={f.sport}
@@ -170,26 +179,29 @@ export function GoalForm({
         onChangeText={setTargetDate}
       />
       {/* The whole row is one switch: tapping the text toggles it, and it is read once. */}
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityLabel={f.makeMain}
-        accessibilityHint={hasPrimary && main ? f.mainReplaced : undefined}
-        accessibilityState={{ checked: main }}
-        onPress={() => setMakeMain(!main)}
-        style={styles.row}
-      >
-        <Text style={styles.rowLabel}>{f.makeMain}</Text>
-        <Switch
-          accessible={false}
-          importantForAccessibility="no"
-          value={main}
-          onValueChange={setMakeMain}
-          trackColor={{ true: colors.primary, false: colors.border }}
-        />
-      </Pressable>
+      {!guided && (
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel={f.makeMain}
+          accessibilityHint={hasPrimary && main ? f.mainReplaced : undefined}
+          accessibilityState={{ checked: main }}
+          onPress={() => setMakeMain(!main)}
+          style={styles.row}
+        >
+          <Text style={styles.rowLabel}>{f.makeMain}</Text>
+          <Switch
+            accessible={false}
+            importantForAccessibility="no"
+            value={main}
+            onValueChange={setMakeMain}
+            trackColor={{ true: colors.primary, false: colors.border }}
+          />
+        </Pressable>
+      )}
       {hasPrimary && main && <Text style={styles.muted}>{f.mainReplaced}</Text>}
       <ErrorBanner message={error} />
-      <Button label={f.add} busy={busy} onPress={() => void submit()} />
+      <Button label={guided ? t.profile.saveContinue : f.add} busy={busy} onPress={() => void submit()} />
+      {guided}
     </Card>
   );
 }

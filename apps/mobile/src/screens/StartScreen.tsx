@@ -1,0 +1,226 @@
+import type { Goal, Profile, ProfileIn } from "@buddy/api-client";
+import { START_STEPS, changeProfile, firstOpenStep, type DailyMovement, type StartStep } from "@buddy/shared";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
+import { Keyboard, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
+
+import { GoalForm } from "../components/GoalForm";
+import { HealthSyncCard } from "../components/HealthSyncCard";
+import { MovementChoices } from "../components/MovementChoices";
+import { Button, Card, ErrorBanner } from "../components/ui";
+import { useI18n } from "../i18n";
+import { moveFocus } from "../lib/a11y";
+import { useBackButton } from "../lib/phone";
+import { errorMessage, useSession } from "../lib/session";
+import { colors, font, space } from "../theme";
+import { ProfileForm } from "./ProfileScreen";
+
+/**
+ * The guided start of a new athlete, the same steps and rules as on the web (ADR-0027): about you,
+ * the ordinary day, the main goal, the phone's health app. Shown in place of Today while the
+ * profile is missing or its `setup_open` is true; it begins at the first step whose answer is not
+ * stored. `profile` and `goal` are what the server has; the callbacks report what was saved here.
+ */
+export function StartScreen({
+  profile,
+  goal,
+  active,
+  hidden,
+  headingRef: heading,
+  onProfile,
+  onGoal,
+  onSynced,
+  onFinished,
+  children,
+}: {
+  profile: Profile | null;
+  /** The main goal, when there is one. */
+  goal: Goal | null;
+  /** On screen: only then Android's back button is the start's. */
+  active: boolean;
+  /** Settings are open on top; what was typed stays. */
+  hidden: boolean;
+  headingRef: RefObject<ComponentRef<typeof Text> | null>;
+  onProfile: (profile: Profile | null) => void;
+  onGoal: (goal: Goal) => void;
+  /** The health app brought something, maybe a new weight. */
+  onSynced: () => void;
+  onFinished: (profile: Profile) => void;
+  /** Under every step: language, settings, log out. */
+  children: ReactNode;
+}) {
+  const { api } = useSession();
+  const { t, s } = useI18n();
+  const [asked, setAsked] = useState<StartStep>(() => firstOpenStep(profile, goal !== null));
+  const step = profile ? asked : 1;
+  /** Null until chosen here; the stored answer shows until then. */
+  const [chosen, setChosen] = useState<DailyMovement | null>(null);
+  const movement = chosen ?? profile?.daily_movement ?? null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const shown = useRef(step);
+  const here = useRef<StartStep | null>(step); // null once the start is left
+
+  useEffect(() => {
+    here.current = step;
+    return () => {
+      here.current = null;
+    };
+  }, [step]);
+
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    setError(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    if (!active || hidden) return; // a late answer leaves another tab alone
+    Keyboard.dismiss(); // the field typed in is hidden now
+    moveFocus(heading.current);
+  }, [step, active, hidden, heading]);
+
+  /** To the next step, unless the athlete went elsewhere while something was being saved. */
+  function forward(from: StartStep) {
+    if (here.current === from) setAsked((from + 1) as StartStep);
+  }
+
+  function goBack() {
+    setAsked((step - 1) as StartStep);
+  }
+  useBackButton(active && !hidden && step > 1, goBack);
+
+  async function change(changes: Partial<ProfileIn>): Promise<Profile | null> {
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await changeProfile(api, changes);
+      if (!saved) onProfile(null);
+      return saved;
+    } catch (e) {
+      setError(errorMessage(e));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveMovement() {
+    if (!movement) return setError(t.start.chooseDay);
+    const saved = await change({ daily_movement: movement });
+    if (!saved) return;
+    onProfile(saved);
+    forward(2);
+  }
+
+  async function finish() {
+    const saved = await change({ setup_open: false });
+    if (saved && here.current === 4) onFinished(saved);
+  }
+
+  const title = {
+    1: t.profile.about,
+    2: s.start.movementTitle,
+    3: s.start.goalTitle,
+    4: t.start.connectTitle,
+  }[step];
+  const text = { 1: t.profile.intro, 2: s.start.movementText, 3: s.start.goalText, 4: t.start.connectText }[step];
+  const progress = s.start.step(step, START_STEPS.length);
+  const back = <Button variant="secondary" label={s.start.back} disabled={busy} onPress={goBack} />;
+  const skip = (
+    <Button variant="secondary" label={s.start.skip} disabled={busy} onPress={() => forward(step)} />
+  );
+  /** The forms stay while another step shows, so going back loses nothing typed. */
+  const only = (n: StartStep) => (step === n ? styles.step : styles.hidden);
+
+  return (
+    <ScrollView
+      ref={scroll}
+      style={hidden && styles.hidden}
+      contentContainerStyle={styles.screen}
+      automaticallyAdjustKeyboardInsets // iPhones; on Android the view around it makes room
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.header}>
+        <Text style={styles.muted}>{progress}</Text>
+        <View style={styles.bar} accessible={false} importantForAccessibility="no-hide-descendants">
+          {START_STEPS.map((n) => (
+            <View key={n} style={[styles.part, n <= step && styles.done]} />
+          ))}
+        </View>
+        <Text ref={heading} accessibilityRole="header" accessibilityHint={progress} style={styles.title}>
+          {title}
+        </Text>
+        <Text style={styles.body}>{text}</Text>
+      </View>
+
+      <View style={only(1)}>
+        <ProfileForm
+          guided
+          initial={profile}
+          onSaved={(saved) => {
+            onProfile(saved);
+            forward(1);
+          }}
+        />
+      </View>
+
+      <View style={only(2)}>
+        <Card>
+          <MovementChoices label={s.start.movementQuestion} value={movement} onChange={setChosen} />
+          <Text style={styles.muted}>{s.start.movementSkip}</Text>
+          {step === 2 && <ErrorBanner message={error} />}
+          <Button label={t.profile.saveContinue} busy={busy} onPress={() => void saveMovement()} />
+          {skip}
+          {back}
+        </Card>
+      </View>
+
+      <View style={only(3)}>
+        {goal ? (
+          <Card>
+            <Text style={styles.body}>{t.start.goalSaved(goal.title)}</Text>
+            <Button label={s.start.goOn} onPress={() => forward(3)} />
+            {back}
+          </Card>
+        ) : (
+          <GoalForm
+            hasPrimary={false}
+            currentWeightKg={profile?.weight_kg}
+            guided={
+              <>
+                {skip}
+                {back}
+              </>
+            }
+            onCreated={(created) => {
+              onGoal(created);
+              forward(3);
+            }}
+          />
+        )}
+      </View>
+
+      {step === 4 && (
+        <>
+          <HealthSyncCard onSynced={onSynced} />
+          <ErrorBanner message={error} />
+          <Button label={t.start.toToday} busy={busy} onPress={() => void finish()} />
+          {back}
+        </>
+      )}
+      {children}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  hidden: { display: "none" },
+  screen: { padding: space.lg, gap: space.lg, backgroundColor: colors.background },
+  step: { gap: space.lg },
+  header: { gap: space.sm },
+  bar: { flexDirection: "row", gap: space.xs },
+  part: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  done: { backgroundColor: colors.primary },
+  title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
+  body: { fontSize: font.body, color: colors.text },
+  muted: { fontSize: font.small, color: colors.muted },
+});

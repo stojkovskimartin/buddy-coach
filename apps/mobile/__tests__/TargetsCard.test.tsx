@@ -51,9 +51,24 @@ describe("TargetsCard", () => {
   it("is hidden until there is a profile", async () => {
     const api = fakeApi({ getProfile: jest.fn().mockResolvedValue(null) });
     await render(<App {...appProps(api, true)} />);
-    expect(await screen.findByText("Set up your profile")).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "About you" })).toBeTruthy();
     expect(screen.queryByText("Today's food targets")).toBeNull();
     expect(api.getTodayTargets).not.toHaveBeenCalled();
+  });
+
+  it("leads to daily movement until that is answered", async () => {
+    const reasons = (code: "movement_assumed" | "movement_mostly_sitting") => ({ ...TARGETS, reasons: [{ code }] });
+    const api = fakeApi({
+      getProfile: jest.fn().mockResolvedValue(profile()),
+      getTodayTargets: jest.fn().mockResolvedValue(reasons("movement_assumed")),
+    });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Say how much you move on an ordinary day" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^Mostly sitting/ }));
+    api.getTodayTargets.mockResolvedValue(reasons("movement_mostly_sitting"));
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/ordinary day outside training: mostly sitting\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /ordinary day/ })).toBeNull();
   });
 
   describe("after a change on the same screen", () => {

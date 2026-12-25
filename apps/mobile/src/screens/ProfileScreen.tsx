@@ -1,18 +1,19 @@
 import type { Profile, ProfileIn } from "@buddy/api-client";
-import { PROFILE_LIMITS as L, maxBirthYear, parseAmount } from "@buddy/shared";
+import { PROFILE_LIMITS as L, maxBirthYear, parseAmount, type DailyMovement } from "@buddy/shared";
 import { getCalendars } from "expo-localization";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MovementChoices } from "../components/MovementChoices";
 import { Button, Card, Choices, ErrorBanner, Field } from "../components/ui";
-import { useI18n, type Locale } from "../i18n";
+import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { errorMessage, useSession } from "../lib/session";
 import { colors, font, space } from "../theme";
 
 /** Form state keeps text, so body data starts empty instead of with made-up numbers. */
-export interface ProfileForm {
+export interface FormState {
   birth_year: string;
   sex: ProfileIn["sex"] | null;
   height_cm: string;
@@ -23,7 +24,7 @@ export interface ProfileForm {
   minutes_per_session: string;
 }
 
-function toForm(profile: Profile | null, num: (value: number) => string): ProfileForm {
+function toForm(profile: Profile | null, num: (value: number) => string): FormState {
   return {
     birth_year: profile ? String(profile.birth_year) : "",
     sex: profile?.sex ?? null,
@@ -41,15 +42,14 @@ const within = (value: number | null, { min, max }: { min: number; max: number }
   value !== null && value >= min && value <= max ? value : null;
 
 /**
- * The profile to save, or the problems to fix: the same limits as the web form and the API.
- * Time zone and language are passed in (`zone`).
+ * The body data and availability to save, or the problems to fix: the same limits as the web form
+ * and the API.
  */
 export function checkProfile(
-  form: ProfileForm,
+  form: FormState,
   t: Messages,
-  zone: { timezone: string; locale: string },
   today: Date = new Date(),
-): { profile: ProfileIn } | { problems: string[] } {
+): { profile: Omit<ProfileIn, "timezone" | "locale"> } | { problems: string[] } {
   const p = t.profile;
   const problems: string[] = [];
   const range = (label: string, limits: { min: number; max: number }) =>
@@ -88,8 +88,6 @@ export function checkProfile(
       coach_style: form.coach_style,
       available_days_per_week: days,
       minutes_per_session: minutes,
-      timezone: zone.timezone,
-      locale: zone.locale,
     },
   };
 }
@@ -103,42 +101,74 @@ function phoneTimeZone(): string {
   }
 }
 
-/** Body data and availability, the same as the web's profile page: first setup or editing; when
- * editing, a way to Settings (consents, security, data download, account deletion). */
+/** The profile of an athlete who has one, with a way to Settings (consents, security, data
+ * download, account deletion). */
 export function ProfileScreen({
   initial,
   onSaved,
   onCancel,
   onOpenSettings,
 }: {
-  initial: Profile | null;
+  initial: Profile;
   onSaved: (profile: Profile) => void;
   onCancel: () => void;
   /** Leaves the form (unsaved changes are dropped) and opens Settings. */
-  onOpenSettings?: () => void;
+  onOpenSettings: () => void;
+}) {
+  const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        <Text accessibilityRole="header" style={styles.title}>
+          {t.profile.yours}
+        </Text>
+        <Text style={styles.body}>{t.profile.intro}</Text>
+        <ProfileForm initial={initial} onSaved={onSaved}>
+          {(busy) => (
+            <>
+              <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />
+              <Button variant="secondary" label={t.settings.open} disabled={busy} onPress={onOpenSettings} />
+            </>
+          )}
+        </ProfileForm>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** Body data and availability, with the web's fields and limits. In the guided start (`guided`)
+ * the first save opens the setup, and daily movement has a step of its own. */
+export function ProfileForm({
+  initial,
+  guided,
+  onSaved,
+  children,
+}: {
+  initial: Profile | null;
+  guided?: boolean;
+  onSaved: (profile: Profile) => void;
+  /** Further buttons under "Save". */
+  children?: (busy: boolean) => ReactNode;
 }) {
   const { api } = useSession();
-  const { t, locale, num } = useI18n();
-  const insets = useSafeAreaInsets();
-  const [form, setForm] = useState<ProfileForm>(() => toForm(initial, num));
-  /** The weight the form was opened with; `initial` can change while it is open. */
-  const [openedWith] = useState(form.weight_kg);
+  const { t, s, locale, num } = useI18n();
+  const [form, setForm] = useState<FormState>(() => toForm(initial, num));
+  /** The stored weight as the form showed it last; null while there is none. */
+  const [storedWeight, setStoredWeight] = useState(initial && form.weight_kg);
+  /** Undefined until chosen here: the stored answer shows then, and is left as it is. */
+  const [movement, setMovement] = useState<DailyMovement | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const p = t.profile;
 
-  function set<K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) {
+  function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
   async function submit() {
     if (busy) return;
-    // An existing profile keeps its time zone and language (the language switch changes that);
-    // a new one takes them from the phone and the app.
-    const checked = checkProfile(form, t, {
-      timezone: initial?.timezone ?? phoneTimeZone(),
-      locale: (initial?.locale as Locale | undefined) ?? locale,
-    });
+    const checked = checkProfile(form, t);
     if ("problems" in checked) {
       setError(checked.problems.join("\n"));
       return;
@@ -146,102 +176,116 @@ export function ProfileScreen({
     setError(null);
     setBusy(true);
     try {
-      // A weight not touched here may have been measured since the form was opened: keep the newest.
-      const untouched = initial !== null && form.weight_kg === openedWith;
-      const now = untouched ? await api.getProfile() : null;
-      onSaved(await api.saveProfile(now ? { ...checked.profile, weight_kg: now.weight_kg } : checked.profile));
+      // As it is stored now: the language, a weight or the ordinary day may have been saved
+      // elsewhere since the form was opened, and a start finished elsewhere must not open again.
+      const stored = await api.getProfile();
+      const profile: ProfileIn = {
+        ...checked.profile,
+        timezone: stored?.timezone ?? phoneTimeZone(),
+        locale: stored?.locale ?? locale,
+      };
+      if (stored && form.weight_kg === storedWeight) profile.weight_kg = stored.weight_kg;
+      if (movement !== undefined) profile.daily_movement = movement; // left out, the server keeps its own
+      if (guided && !stored) profile.setup_open = true;
+      const saved = await api.saveProfile(profile);
+      const weight = num(saved.weight_kg);
+      setForm((now) => (now.weight_kg === form.weight_kg ? { ...now, weight_kg: weight } : now));
+      setStoredWeight(weight);
+      onSaved(saved);
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top} style={styles.fill}>
-      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={styles.title}>
-          {initial ? p.yours : p.about}
+    <>
+      <Card>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {p.body}
         </Text>
-        <Text style={styles.body}>{p.intro}</Text>
-        <Card>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {p.body}
-          </Text>
-          <Field
-            label={p.birthYear}
-            keyboardType="number-pad"
-            maxLength={4}
-            value={form.birth_year}
-            onChangeText={(v) => set("birth_year", v)}
-          />
-          <Choices
-            label={p.sex}
-            options={[
-              { value: "male", label: p.male },
-              { value: "female", label: p.female },
-            ]}
-            value={form.sex}
-            onChange={(v) => set("sex", v)}
-          />
-          <Field
-            label={p.height}
-            keyboardType="decimal-pad"
-            value={form.height_cm}
-            onChangeText={(v) => set("height_cm", v)}
-          />
-          <Field
-            label={p.weight}
-            keyboardType="decimal-pad"
-            value={form.weight_kg}
-            onChangeText={(v) => set("weight_kg", v)}
-          />
-        </Card>
-        <Card>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {p.training}
-          </Text>
-          <Choices
-            label={p.experience}
-            options={(["beginner", "intermediate", "advanced", "elite"] as const).map((value) => ({
-              value,
-              label: p.levels[value],
-            }))}
-            value={form.experience}
-            onChange={(v) => set("experience", v)}
-          />
-          <Choices
-            label={p.coachStyle}
-            options={(["friendly", "strict", "data_driven"] as const).map((value) => ({
-              value,
-              label: p.styles[value],
-            }))}
-            value={form.coach_style}
-            onChange={(v) => set("coach_style", v)}
-          />
-          <Field
-            label={p.days}
-            keyboardType="number-pad"
-            maxLength={1}
-            value={form.available_days_per_week}
-            onChangeText={(v) => set("available_days_per_week", v)}
-          />
-          <Field
-            label={p.minutes}
-            keyboardType="number-pad"
-            maxLength={3}
-            value={form.minutes_per_session}
-            onChangeText={(v) => set("minutes_per_session", v)}
-          />
-        </Card>
-        <ErrorBanner message={error} />
-        <Button label={initial ? p.save : p.saveContinue} busy={busy} onPress={() => void submit()} />
-        <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />
-        {/* Consents and security live in Settings, once the profile exists (not during the first setup). */}
-        {initial && onOpenSettings && (
-          <Button variant="secondary" label={t.settings.open} disabled={busy} onPress={onOpenSettings} />
+        <Field
+          label={p.birthYear}
+          keyboardType="number-pad"
+          maxLength={4}
+          value={form.birth_year}
+          onChangeText={(v) => set("birth_year", v)}
+        />
+        <Choices
+          label={p.sex}
+          options={[
+            { value: "male", label: p.male },
+            { value: "female", label: p.female },
+          ]}
+          value={form.sex}
+          onChange={(v) => set("sex", v)}
+        />
+        <Field
+          label={p.height}
+          keyboardType="decimal-pad"
+          value={form.height_cm}
+          onChangeText={(v) => set("height_cm", v)}
+        />
+        <Field
+          label={p.weight}
+          keyboardType="decimal-pad"
+          value={form.weight_kg}
+          onChangeText={(v) => set("weight_kg", v)}
+        />
+        {!guided && (
+          <>
+            <MovementChoices
+              withNone
+              label={s.start.dailyMovement}
+              value={movement === undefined ? (initial?.daily_movement ?? null) : movement}
+              onChange={setMovement}
+            />
+            <Text style={styles.muted}>{s.start.movementText}</Text>
+          </>
         )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </Card>
+      <Card>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {p.training}
+        </Text>
+        <Choices
+          label={p.experience}
+          options={(["beginner", "intermediate", "advanced", "elite"] as const).map((value) => ({
+            value,
+            label: p.levels[value],
+          }))}
+          value={form.experience}
+          onChange={(v) => set("experience", v)}
+        />
+        <Choices
+          label={p.coachStyle}
+          options={(["friendly", "strict", "data_driven"] as const).map((value) => ({
+            value,
+            label: p.styles[value],
+          }))}
+          value={form.coach_style}
+          onChange={(v) => set("coach_style", v)}
+        />
+        <Field
+          label={p.days}
+          keyboardType="number-pad"
+          maxLength={1}
+          value={form.available_days_per_week}
+          onChangeText={(v) => set("available_days_per_week", v)}
+        />
+        <Field
+          label={p.minutes}
+          keyboardType="number-pad"
+          maxLength={3}
+          value={form.minutes_per_session}
+          onChangeText={(v) => set("minutes_per_session", v)}
+        />
+      </Card>
+      <ErrorBanner message={error} />
+      <Button label={guided ? p.saveContinue : p.save} busy={busy} onPress={() => void submit()} />
+      {children?.(busy)}
+    </>
   );
 }
 
@@ -251,4 +295,5 @@ const styles = StyleSheet.create({
   title: { fontSize: font.heading, fontWeight: "700", color: colors.text },
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   body: { fontSize: font.body, color: colors.text },
+  muted: { fontSize: font.small, color: colors.muted },
 });

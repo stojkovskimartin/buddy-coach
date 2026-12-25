@@ -1,11 +1,11 @@
 import type { NutritionTargets } from "@buddy/api-client";
 import { MACROS, dayMark, formatNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
-import { colors, font, radius, space } from "../theme";
+import { TOUCH_TARGET, colors, font, radius, space } from "../theme";
 import { Button, Card, ErrorBanner } from "./ui";
 
 type Load =
@@ -13,8 +13,9 @@ type Load =
   | { state: "failed"; error: string }
   | { state: "ready"; targets: NutritionTargets | null };
 
-/** Today's calorie and macro targets, with the reasons behind them. A new `reloadKey` reloads it. */
-export function TargetsCard({ reloadKey = 0 }: { reloadKey?: number }) {
+/** Today's calorie and macro targets, with the reasons behind them. A new `reloadKey` reloads it.
+ * Until daily movement is answered, a quiet link leads to the question (`onSayMovement`). */
+export function TargetsCard({ reloadKey = 0, onSayMovement }: { reloadKey?: number; onSayMovement: () => void }) {
   const { api } = useSession();
   const { locale, t, s, num } = useI18n();
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -80,6 +81,11 @@ export function TargetsCard({ reloadKey = 0 }: { reloadKey?: number }) {
             {r}
           </Text>
         ))}
+        {targets.reasons.some((r) => r.code === "movement_assumed") && (
+          <Pressable accessibilityRole="button" onPress={onSayMovement} style={styles.link}>
+            <Text style={styles.linkText}>{s.start.sayMovement}</Text>
+          </Pressable>
+        )}
       </>
     );
   }
@@ -108,5 +114,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   macroValue: { fontSize: font.body, fontWeight: "600", color: colors.text },
+  link: { minHeight: TOUCH_TARGET, justifyContent: "center" },
+  linkText: { fontSize: font.small, color: colors.primary, textDecorationLine: "underline" },
   muted: { fontSize: font.small, color: colors.muted },
 });

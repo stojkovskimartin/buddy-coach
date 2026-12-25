@@ -329,6 +329,22 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
   return api satisfies Record<FakeKeys, jest.Mock>;
 }
 
+/** An API that remembers the profile (null: a new athlete) and the goals. Fields left out of a save
+ * stay, as on the server. */
+export function rememberingApi(stored: Partial<ProfileIn> | null, goals: Goal[] = []) {
+  let now: Profile | null = stored && profile(stored);
+  return fakeApi({
+    getProfile: jest.fn(async () => now),
+    saveProfile: jest.fn(async (p: ProfileIn) => (now = { ...profile(), ...now, ...p })),
+    listGoals: jest.fn(async () => [...goals]),
+    createGoal: jest.fn(async (g: GoalIn) => {
+      const created = goal({ target_date: null, event_distance_km: null, ...g } as Partial<Goal>);
+      goals.push(created);
+      return created;
+    }),
+  });
+}
+
 /** Renders the app with a fake API, already logged in or out (no secure storage involved). */
 export function appProps(api: ReturnType<typeof fakeApi>, loggedIn: boolean) {
   return {
