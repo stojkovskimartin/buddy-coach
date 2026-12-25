@@ -29,6 +29,10 @@ CLOSED_RECOVERY_RETENTION = timedelta(days=90)
 # revoked: until then a rotated token that comes back must be recognised as stolen (ADR-0024).
 # The day covers a server clock that was set back.
 EXPIRED_SESSION_RETENTION = timedelta(days=1)
+# How long after a rotation an unused successor may be replaced once if the refresh answer was
+# lost (e.g. phone killed before saving to Keychain, ADR-0031). Covers overnight plus a skipped day
+# while bounding resurrection of an old rotated token on an idle device.
+REFRESH_RECOVERY_WINDOW = timedelta(hours=48)
 
 
 class CodePurpose(StrEnum):

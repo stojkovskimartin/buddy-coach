@@ -57,9 +57,9 @@ their documentation and the packages' source (Expo SDK 58, `@kingstinct/react-na
 ## Consequences
 
 - No promise that the night is there in the morning. Opening the app brings it, as before.
-- If the system ends the app between the server's new tokens and their saving, the old refresh token is
-  used again later and the athlete has to log in on every device. This could happen before, too. The run asks
-  for the consent first, so the refresh comes at the start of its time.
+- If the system ends the app between the server's new tokens and their saving, the old refresh token
+  may be used once more within 48 hours while its unused successor was never used (ADR-0031). The
+  run asks for the consent first, so the refresh comes at the start of its time.
 - Nights deleted in the health app stay on the server (backlog): an empty answer may as well mean that
   reading was not allowed, which iPhones do not tell, and must not delete anything.
 - It needs a new native build, with HealthKit's background-delivery entitlement and the background

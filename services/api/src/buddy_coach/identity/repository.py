@@ -52,10 +52,19 @@ class IdentityRepository:
         return user
 
     async def add_refresh_token(
-        self, user_id: uuid.UUID, jti_hash: str, expires_at: datetime
+        self,
+        user_id: uuid.UUID,
+        jti_hash: str,
+        expires_at: datetime,
+        *,
+        parent_id: uuid.UUID | None = None,
     ) -> None:
         """Store a newly issued refresh token."""
-        self._session.add(RefreshToken(user_id=user_id, jti_hash=jti_hash, expires_at=expires_at))
+        self._session.add(
+            RefreshToken(
+                user_id=user_id, jti_hash=jti_hash, expires_at=expires_at, parent_id=parent_id
+            )
+        )
         await self._session.flush()
 
     async def get_refresh_token(self, jti_hash: str) -> RefreshToken | None:
@@ -64,6 +73,17 @@ class IdentityRepository:
             select(RefreshToken).where(RefreshToken.jti_hash == jti_hash).with_for_update()
         )
         return result.scalar_one_or_none()
+
+    async def get_refresh_token_children(self, parent_id: uuid.UUID) -> list[RefreshToken]:
+        """Return all refresh tokens issued from ``parent_id``, locked in id order."""
+        result = await self._session.execute(
+            select(RefreshToken)
+            .where(RefreshToken.parent_id == parent_id)
+            .order_by(RefreshToken.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(result.scalars().all())
 
     async def newest_session_expiry(self, user_id: uuid.UUID) -> datetime | None:
         """When the newest refresh token of an active account expires (revoked or not)."""
