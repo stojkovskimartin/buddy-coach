@@ -18,6 +18,8 @@ type View_ =
   | { kind: "disconnected" }
   | { kind: "connected"; lastSync: string | null };
 
+type Choice = "off" | "refused" | "on";
+
 function summary(outcome: SyncOutcome, t: Messages, s: SharedText): string {
   const parts = [s.importText({ created: outcome.created, updated: outcome.updated })];
   if (outcome.skipped) parts.push(t.health.skipped(outcome.skipped));
@@ -30,7 +32,7 @@ function summary(outcome: SyncOutcome, t: Messages, s: SharedText): string {
 
 /**
  * Connects the phone's health store and syncs workouts, smart-scale weights and, when switched on,
- * sleep and recovery in the foreground. `onSynced` lets the screen refresh when a sync changed any.
+ * sleep and recovery while the app is open; a switch lets it sync while it is closed too. `onSynced` lets the screen refresh when a sync changed any.
  * `source` and `state` are for tests; the app uses the store of this phone and AsyncStorage.
  */
 export function HealthSyncCard({
@@ -63,7 +65,8 @@ export function HealthSyncCard({
   const setError = onError ?? setOwnError;
   const [busy, setBusy] = useState(false);
   const [needsWeight, setNeedsWeight] = useState(false);
-  const [recovery, setRecovery] = useState<"off" | "refused" | "on">("off");
+  const [recovery, setRecovery] = useState<Choice>("off");
+  const [background, setBackground] = useState<Choice>("off");
 
   // In a ref: a new callback from the screen must not restart the sync effect below.
   const synced = useRef(onSynced);
@@ -98,6 +101,8 @@ export function HealthSyncCard({
       if (availability !== "available") return setView({ kind: availability });
       if (await sync.isConnected()) {
         if (await sync.recoveryChosen()) setRecovery("on");
+        // Android's permission may have been withdrawn since.
+        if (await sync.backgroundChosen()) setBackground((await sync.source.canReadInBackground()) ? "on" : "refused");
         setView({ kind: "connected", lastSync: await sync.lastSync() });
         void runSync();
         const missing = await sync.source.needsWeightAccess();
@@ -134,6 +139,23 @@ export function HealthSyncCard({
         await sync.endRecovery();
         setRecovery("off");
         synced.current?.(); // the check-in no longer offers them
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function switchBackground(on: boolean) {
+    if (!sync) return;
+    setError(null);
+    setBusy(true); // one permission request at a time
+    try {
+      if (on) setBackground((await sync.chooseBackground()) ? "on" : "refused");
+      else {
+        await sync.endBackground();
+        setBackground("off");
       }
     } catch (e) {
       setError(errorMessage(e));
@@ -233,6 +255,28 @@ export function HealthSyncCard({
               {recovery === "on" ? t.health.recoveryHint(store) : t.health.recoveryRefused(store)}
             </Text>
           )}
+          <View style={styles.row}>
+            <Text style={styles.rowLabel} accessible={false} importantForAccessibility="no">
+              {t.health.background}
+            </Text>
+            <Switch
+              accessibilityLabel={t.health.background}
+              accessibilityHint={t.health.backgroundText(store)}
+              value={background === "on"}
+              disabled={busy}
+              onValueChange={(on) => void switchBackground(on)}
+            />
+          </View>
+          <Text style={styles.small}>{t.health.backgroundText(store)}</Text>
+          {background !== "off" && (
+            <Text accessibilityLiveRegion="polite" style={styles.small}>
+              {background === "refused"
+                ? t.health.backgroundRefused(store)
+                : source?.platform === "apple_health"
+                  ? t.health.backgroundHintApple
+                  : t.health.backgroundHintAndroid}
+            </Text>
+          )}
           <Button label={t.health.syncNow} busy={busy} onPress={() => void runSync()} />
           <Button
             variant="secondary"
@@ -245,6 +289,7 @@ export function HealthSyncCard({
                   setOutcome(null);
                   if (recovery === "on") synced.current?.(); // its values are deleted
                   setRecovery("off");
+                  setBackground("off");
                   setView({ kind: "disconnected" });
                 })
                 .catch((e: unknown) => setError(errorMessage(e)));

@@ -1,9 +1,12 @@
-import { memoryTokenStore } from "@buddy/api-client";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ConsentRequiredError, memoryTokenStore } from "@buddy/api-client";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 
 import App from "../App";
 import { apiBaseUrl, createDefaultApi, webBaseUrl, type CreateApi } from "../src/lib/session";
 import { fakeApi } from "../test/fakeApi";
+import { watchForeground } from "../test/foreground";
 
 describe("session", () => {
   it("shows the login screen with a notice when the server ends the session", async () => {
@@ -48,6 +51,37 @@ describe("session", () => {
 
     expect(await screen.findByText("Your session expired. Please log in again.")).toBeTruthy();
     expect(screen.queryByText("Your account and all its data have been deleted.")).toBeNull();
+  });
+
+  it("started by the system for a sync, waits to look for the session until somebody opens the app", async () => {
+    const state = AppState.currentState;
+    AppState.currentState = "background"; // maybe locked: the tokens would look like a logout
+    const open = watchForeground();
+    const connected = "buddy-coach.health.apple_health.connected";
+    await AsyncStorage.setItem(connected, "true");
+    const restore = jest.fn(async () => true);
+    const api = fakeApi();
+    await render(<App createApi={() => api} tokens={memoryTokenStore()} restore={restore} />);
+    expect(restore).not.toHaveBeenCalled();
+    expect(api.getProfile).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
+    expect(await AsyncStorage.getItem(connected)).toBe("true");
+
+    await open();
+    expect(await screen.findByRole("header", { name: "Today" })).toBeTruthy();
+    expect(restore).toHaveBeenCalledTimes(1);
+    AppState.currentState = state;
+    await AsyncStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it("ends the background sync when the health-data consent turns out to be missing", async () => {
+    const background = "buddy-coach.health.apple_health.background";
+    await AsyncStorage.setItem(background, "true");
+    const refused = new ConsentRequiredError("Needs consent.", "health_data");
+    const api = fakeApi({ getProfile: jest.fn().mockRejectedValue(refused) });
+    await render(<App createApi={() => api} tokens={memoryTokenStore()} restore={async () => true} />);
+    await waitFor(async () => expect(await AsyncStorage.getItem(background)).toBeNull());
   });
 
   it("starts on the login screen when the startup check fails", async () => {

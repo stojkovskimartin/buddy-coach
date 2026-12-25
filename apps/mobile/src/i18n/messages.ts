@@ -310,6 +310,18 @@ const en = {
       `Nothing is read: access was not allowed. You can allow it for Buddy Coach in ${store}, then switch this on again.`,
     recoveryUpdated: "Sleep and recovery updated.",
     recoveryFailed: "Sleep and recovery could not be synced this time.",
+    background: "Sync while the app is closed",
+    backgroundText: (store: string) =>
+      `Buddy Coach then also reads new data from ${store} while it is closed, only what you chose here. The ` +
+      "phone decides when, so there is no fixed time and it may not happen before you open the app. " +
+      "Opening the app always syncs.",
+    backgroundHintApple:
+      "Your iPhone must be unlocked for it. If you swipe the app away, it stops until you open the app again.",
+    backgroundHintAndroid:
+      "Some phones stop it to save battery or when you swipe the app away, until you open the app again.",
+    backgroundRefused: (store: string) =>
+      `Nothing is read while the app is closed: ${store} did not allow it. Update ${store}, allow Buddy Coach to ` +
+      "read in the background there, then switch this on again.",
     syncNow: "Sync now",
     stop: (store: string) => `Stop syncing ${store}`,
   },
@@ -1079,6 +1091,20 @@ const mk: Messages = {
       `Ништо не се чита: пристапот не е дозволен. Можеш да му го дозволиш на Buddy Coach во ${store}, па повторно вклучи.`,
     recoveryUpdated: "Сонот и закрепнувањето се ажурирани.",
     recoveryFailed: "Сонот и закрепнувањето не можеа да се синхронизираат овојпат.",
+    background: "Синхронизирај и кога апликацијата е затворена",
+    backgroundText: (store) =>
+      `Buddy Coach тогаш чита нови податоци од ${store} и додека е затворен, само од видовите избрани тука. ` +
+      "Телефонот одлучува кога, па нема точно време и може да не се случи пред да ја отвориш апликацијата. " +
+      "Кога ќе ја отвориш, секогаш се синхронизира.",
+    backgroundHintApple:
+      "Твојот iPhone мора да биде отклучен за тоа. Ако ја тргнеш апликацијата со повлекување, запира додека " +
+      "повторно не ја отвориш.",
+    backgroundHintAndroid:
+      "Некои телефони ја запираат за да штедат батерија или кога ќе ја тргнеш апликацијата со повлекување, " +
+      "додека повторно не ја отвориш.",
+    backgroundRefused: (store) =>
+      `Ништо не се чита додека апликацијата е затворена: ${store} не го дозволи тоа. Ажурирај го ${store}, ` +
+      "дозволи му таму на Buddy Coach да чита во заднина, па повторно вклучи.",
     syncNow: "Синхронизирај сега",
     stop: (store) => `Прекини ја синхронизацијата со ${store}`,
   },

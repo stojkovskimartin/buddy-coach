@@ -29,6 +29,10 @@ function source(
     needsWeightAccess: jest.fn().mockResolvedValue(false),
     connectRecovery: jest.fn().mockResolvedValue(true),
     readRecoverySince: jest.fn().mockResolvedValue({ asleep: [], hrv: [], resting: [] }),
+    allowBackground: jest.fn(async () => true),
+    canReadInBackground: jest.fn(async () => true),
+    watch: jest.fn(async () => undefined),
+    unwatch: jest.fn(async () => undefined),
   };
 }
 

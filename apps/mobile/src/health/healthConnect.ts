@@ -39,6 +39,9 @@ const RECOVERY_PERMISSIONS = [
   { accessType: "read", recordType: "RestingHeartRate" },
 ] as const;
 
+/** Android's permission of its own for reading while the app is closed. */
+const BACKGROUND_PERMISSION = { accessType: "read", recordType: "BackgroundAccessPermission" } as const;
+
 const PAGE_SIZE = 200;
 
 interface WeightRecord {
@@ -290,6 +293,28 @@ export function healthConnectSource(hc: HealthConnect | null = load()): HealthSo
         hrv: hrv.map((r) => reading(r, r.heartRateVariabilityMillis)),
         resting: resting.map((r) => reading(r, r.beatsPerMinute)),
       };
+    },
+
+    async allowBackground(): Promise<boolean> {
+      const api = await ready();
+      if (!api) return false;
+      const granted = await api.requestPermission([BACKGROUND_PERMISSION]);
+      return granted.some((p) => p.recordType === BACKGROUND_PERMISSION.recordType);
+    },
+
+    async canReadInBackground(): Promise<boolean> {
+      const api = await ready();
+      if (!api) return false;
+      const granted = await api.getGrantedPermissions();
+      return granted.some((p) => p.recordType === BACKGROUND_PERMISSION.recordType);
+    },
+
+    async watch(): Promise<void> {
+      // Health Connect wakes no app.
+    },
+
+    async unwatch(): Promise<void> {
+      // Nothing to stop.
     },
   };
 }

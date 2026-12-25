@@ -36,6 +36,10 @@ function fakeSource(granted = true): HealthSource {
     needsWeightAccess: jest.fn().mockResolvedValue(false),
     connectRecovery: jest.fn().mockResolvedValue(true),
     readRecoverySince: jest.fn().mockResolvedValue({ asleep: [], hrv: [], resting: [] }),
+    allowBackground: jest.fn(async () => true),
+    canReadInBackground: jest.fn(async () => true),
+    watch: jest.fn(async () => undefined),
+    unwatch: jest.fn(async () => undefined),
   };
 }
 
@@ -265,11 +269,57 @@ describe("HealthSyncCard", () => {
     });
   });
 
-  it("forgets the connection and the choice of sleep at logout, so the next account starts without them", async () => {
-    const keys = ["connected", "recovery"].map((name) => `buddy-coach.health.apple_health.${name}`);
+  describe("while the app is closed", () => {
+    const CONNECTED = { "buddy-coach.health.apple_health.connected": "true" };
+    const CHOSEN = "buddy-coach.health.apple_health.background";
+    const toggle = () => screen.getByRole("switch", { name: "Sync while the app is closed" });
+    const change = (on: boolean) => fireEvent(toggle(), "valueChange", on);
+
+    it("is off until switched on, says what is not guaranteed, and can be switched off", async () => {
+      const source = fakeSource();
+      const state = memoryState(CONNECTED);
+      await renderCard(source, state);
+      await screen.findByText("0 new workouts.");
+      expect(toggle().props.value).toBe(false);
+      expect(toggle().props.accessibilityHint).toMatch(/no fixed time/);
+      expect(source.allowBackground).not.toHaveBeenCalled();
+
+      await change(true);
+      expect(await screen.findByText(/^Your iPhone must be unlocked/)).toBeTruthy();
+      expect(toggle().props.value).toBe(true);
+      expect(await state.get(CHOSEN)).toBe("true");
+
+      await change(false);
+      await waitFor(() => expect(toggle().props.value).toBe(false));
+      expect(await state.get(CHOSEN)).toBeNull();
+      expect(source.unwatch).toHaveBeenCalled();
+    });
+
+    it("stays off with the reason when the phone refuses", async () => {
+      const source = { ...fakeSource(), platform: "health_connect" as const };
+      (source.allowBackground as jest.Mock).mockResolvedValue(false);
+      await renderCard(source, memoryState({ "buddy-coach.health.health_connect.connected": "true" }));
+      await screen.findByText("0 new workouts.");
+      await change(true);
+      expect(await screen.findByText(/^Nothing is read while the app is closed: Health Connect/)).toBeTruthy();
+      expect(toggle().props.value).toBe(false);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("shows on opening whether the phone still allows it", async () => {
+      const source = fakeSource();
+      (source.canReadInBackground as jest.Mock).mockResolvedValueOnce(false);
+      await renderCard(source, memoryState({ ...CONNECTED, [CHOSEN]: "true" }));
+      expect(await screen.findByText(/^Nothing is read while the app is closed/)).toBeTruthy();
+      expect(toggle().props.value).toBe(false);
+    });
+  });
+
+  it("forgets the connection and the choices at logout, so the next account starts without them", async () => {
+    const keys = ["connected", "recovery", "background"].map((name) => `buddy-coach.health.apple_health.${name}`);
     for (const key of keys) await AsyncStorage.setItem(key, "true");
     await render(<App {...appProps(fakeApi(), true)} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Log out" }));
-    await waitFor(async () => expect(await Promise.all(keys.map((k) => AsyncStorage.getItem(k)))).toEqual([null, null]));
+    await waitFor(async () => expect(await Promise.all(keys.map((k) => AsyncStorage.getItem(k)))).toEqual([null, null, null]));
   });
 });

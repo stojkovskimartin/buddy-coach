@@ -34,6 +34,13 @@ const READ_RECOVERY = [
   "HKQuantityTypeIdentifierRestingHeartRate",
 ] as const;
 
+/** What wakes the closed app. Heart rate would wake it all day; HRV and resting heart rate are read
+ * with the night. */
+const WATCHED = ["HKWorkoutTypeIdentifier", "HKQuantityTypeIdentifierBodyMass"] as const;
+const WATCHED_RECOVERY = "HKCategoryTypeIdentifierSleepAnalysis";
+/** `UpdateFrequency.hourly`: at most one wake-up an hour per type. */
+const HOURLY = 2;
+
 /** `HKCategoryValueSleepAnalysis`: asleep without a stage, core, deep and REM; not 0 (in bed) and
  * not 2 (awake). */
 const ASLEEP: readonly number[] = [1, 3, 4, 5];
@@ -151,6 +158,27 @@ export function appleHealthSource(healthKit: HealthKit | null = load()): HealthS
         hrv: hrv.map(reading),
         resting: resting.map(reading),
       };
+    },
+
+    async allowBackground(): Promise<boolean> {
+      return healthKit !== null; // iPhones do not ask: what may be read may be read in the background
+    },
+
+    async canReadInBackground(): Promise<boolean> {
+      // A locked iPhone encrypts Apple Health and the login tokens.
+      return healthKit ? healthKit.isProtectedDataAvailableAsync() : false;
+    },
+
+    async watch(recovery: boolean, wake: () => void): Promise<void> {
+      if (!healthKit) return;
+      const types = recovery ? [...WATCHED, WATCHED_RECOVERY] as const : WATCHED;
+      await healthKit.configureBackgroundTypes([...types], HOURLY);
+      for (const type of types) healthKit.subscribeToChanges(type, wake);
+    },
+
+    async unwatch(): Promise<void> {
+      await healthKit?.clearBackgroundTypes();
+      await healthKit?.disableAllBackgroundDelivery();
     },
   };
 }

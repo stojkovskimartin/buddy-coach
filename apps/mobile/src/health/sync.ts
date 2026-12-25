@@ -1,10 +1,11 @@
 /**
  * Phone health store → POST /workouts/import, POST /body/weights/import (smart scales) and, when
- * chosen, POST /recovery/import (sleep, HRV, resting heart rate). Runs in the foreground (on
- * "Sync now" and when the app becomes active); one sync at a time; the store's cursor is saved only
- * after the server accepted every batch, so a failed sync is simply repeated. Nights have no
- * cursor: the last days are sent again each time. Nothing read is ever stored on the phone: only
- * the cursors, the connected flag, the choice of sleep and recovery, and the last sync time.
+ * chosen, POST /recovery/import (sleep, HRV, resting heart rate). Runs on "Sync now", when the app
+ * becomes active and, when chosen, while it is closed (background.ts); one sync at a time; the
+ * store's cursor is saved only after the server accepted every batch, so a failed sync is simply
+ * repeated. Nights have no cursor: the last days are sent again each time. Nothing read is ever
+ * stored on the phone: only the cursors, the connected flag, the choices (sleep and recovery,
+ * background sync), and the last sync time.
  */
 import type {
   ImportedWeight,
@@ -22,6 +23,7 @@ import { healthConnectSource } from "./healthConnect";
 import { chunk, prepareWorkout } from "./prepare";
 import { READ_DAYS, toNights } from "./recovery";
 import type { HealthPlatform, HealthSource } from "./types";
+import { startWaking, stopWaking } from "./waking";
 
 /** Health Connect cannot read further back than 30 days before access was granted. */
 export const FIRST_SYNC_DAYS = 30;
@@ -56,8 +58,9 @@ export interface SyncOutcome {
   syncedAt: string;
 }
 
-const key = (platform: HealthPlatform, name: "cursor" | "weight_cursor" | "connected" | "recovery" | "last_sync") =>
-  `buddy-coach.health.${platform}.${name}`;
+type Kept = "cursor" | "weight_cursor" | "connected" | "recovery" | "background" | "last_sync";
+
+const key = (platform: HealthPlatform, name: Kept) => `buddy-coach.health.${platform}.${name}`;
 
 export const asyncStorageState: SyncState = {
   get: (k) => AsyncStorage.getItem(k),
@@ -65,16 +68,39 @@ export const asyncStorageState: SyncState = {
   remove: (k) => AsyncStorage.removeItem(k),
 };
 
-/** The connection and the choice of sleep and recovery are one person's: they end with their
- * session, so the next account on this phone never gets their data. The cursors stay: without them
- * weights deleted in the app would come back when the same person connects again. */
-export async function forgetConnection(state: SyncState = asyncStorageState): Promise<void> {
+/** Ends the sync while the app is closed (switched off, the consent withdrawn). */
+export async function endBackground(
+  state: SyncState = asyncStorageState,
+  source: HealthSource | null = phoneHealthSource(),
+): Promise<void> {
+  if (!source || (await state.get(key(source.platform, "background"))) === null) return;
+  await state.remove(key(source.platform, "background")); // first: a wake-up left over then does nothing
+  await stopWaking(source);
+}
+
+/** Wakes the closed app for what is chosen now, if anything. Also needed on each start of the app. */
+export async function resumeBackground(
+  state: SyncState = asyncStorageState,
+  source: HealthSource | null = phoneHealthSource(),
+): Promise<void> {
+  if (!source || (await state.get(key(source.platform, "background"))) !== "true") return;
+  await startWaking(source, (await state.get(key(source.platform, "recovery"))) === "true");
+}
+
+/** The connection and the choices (sleep and recovery, background sync) are one person's: they end
+ * with their session, so the next account on this phone never gets their data. The cursors stay:
+ * without them weights deleted in the app would come back when the same person connects again. */
+export async function forgetConnection(
+  state: SyncState = asyncStorageState,
+  source: HealthSource | null = phoneHealthSource(),
+): Promise<void> {
   await Promise.all(
     (["apple_health", "health_connect"] as const).flatMap((platform) => [
       state.remove(key(platform, "connected")),
       state.remove(key(platform, "recovery")),
     ]),
   );
+  await endBackground(state, source);
 }
 
 /** The store of this phone, or null on other platforms. */
@@ -84,9 +110,25 @@ export function phoneHealthSource(os: string = Platform.OS): HealthSource | null
   return null;
 }
 
+/** What the screen's sync and the background's must know of each other. */
+interface Turn {
+  running: Promise<SyncOutcome> | null;
+  /** A run while the app is closed; never fails, null when it did not sync. */
+  quiet: Promise<SyncOutcome | null> | null;
+  endingRecovery: boolean;
+}
+
+/** One turn per phone (in tests: per state), however many `HealthSync` there are. */
+const turns = new WeakMap<SyncState, Turn>();
+
+function turnOf(state: SyncState): Turn {
+  const turn = turns.get(state) ?? { running: null, quiet: null, endingRecovery: false };
+  turns.set(state, turn);
+  return turn;
+}
+
 export class HealthSync {
-  private running: Promise<SyncOutcome> | null = null;
-  private endingRecovery = false;
+  private readonly turn: Turn;
   /** Days of sleep and recovery the newest sync changed, also when the rest of it failed. */
   nightsChanged = 0;
 
@@ -95,7 +137,9 @@ export class HealthSync {
     private readonly api: SyncApi,
     private readonly state: SyncState = asyncStorageState,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+  ) {
+    this.turn = turnOf(state);
+  }
 
   async isConnected(): Promise<boolean> {
     return (await this.state.get(key(this.source.platform, "connected"))) === "true";
@@ -125,27 +169,66 @@ export class HealthSync {
     if (chosen) await this.state.set(key(this.source.platform, "recovery"), "true");
     // Coming back from the system's question may have started a sync without it: let it end, so
     // the next one is new.
-    await this.running?.catch(() => undefined);
+    await this.settled();
+    if (chosen) await this.wakeForChoices();
     return chosen;
   }
 
   /** Stops reading sleep and recovery and deletes what was sent. When that fails it stays chosen,
    * so it can be switched off again. */
   async endRecovery(): Promise<void> {
-    this.endingRecovery = true; // nothing may arrive after the deletion
+    this.turn.endingRecovery = true; // nothing may arrive after the deletion
     try {
-      await this.running?.catch(() => undefined);
+      await this.settled();
       await this.api.deleteNights(this.source.platform);
       await this.state.remove(key(this.source.platform, "recovery"));
     } finally {
-      this.endingRecovery = false;
+      this.turn.endingRecovery = false;
+    }
+    await this.wakeForChoices();
+  }
+
+  /** The choice of sleep stands even if this fails: each run asks for it, and each start of the app
+   * tries again. */
+  private async wakeForChoices(): Promise<void> {
+    await resumeBackground(this.state, this.source).catch(() => undefined);
+  }
+
+  /** Whether the closed app syncs too; off until chosen. */
+  async backgroundChosen(): Promise<boolean> {
+    return (await this.state.get(key(this.source.platform, "background"))) === "true";
+  }
+
+  /** Asks for access where the phone wants to be asked; false (and still off) when refused. */
+  async chooseBackground(): Promise<boolean> {
+    // Not after a logout while the system was asking.
+    const chosen = (await this.source.allowBackground()) && (await this.isConnected());
+    if (!chosen) return false;
+    await this.state.set(key(this.source.platform, "background"), "true");
+    try {
+      await resumeBackground(this.state, this.source);
+    } catch (error) {
+      await this.endBackground().catch(() => undefined);
+      throw error;
+    }
+    return true;
+  }
+
+  async endBackground(): Promise<void> {
+    await endBackground(this.state, this.source);
+  }
+
+  private async settled(): Promise<void> {
+    while (this.turn.running || this.turn.quiet) {
+      await Promise.all([this.turn.running?.catch(() => undefined), this.turn.quiet]);
     }
   }
 
   /** Stops syncing here. Access itself is withdrawn in the phone's health settings. */
   async disconnect(): Promise<void> {
     if (await this.recoveryChosen()) await this.endRecovery();
-    await this.running?.catch(() => undefined); // a running sync must not write after this
+    await this.endBackground();
+    await this.settled(); // a running sync must not write after this
     const platform = this.source.platform;
     await Promise.all([
       this.state.remove(key(platform, "connected")),
@@ -155,12 +238,27 @@ export class HealthSync {
     ]);
   }
 
-  /** One sync at a time: a second call while one runs gets the same result. */
+  /** One sync at a time: a second call while one runs gets the same result. A background run that
+   * ended without one is followed by a sync of its own, so its failure is never shown. */
   sync(): Promise<SyncOutcome> {
-    this.running ??= this.run().finally(() => {
-      this.running = null;
+    const { turn } = this;
+    if (turn.quiet) return turn.quiet.then((outcome) => outcome ?? this.sync());
+    turn.running ??= this.run().finally(() => {
+      turn.running = null;
     });
-    return this.running;
+    return turn.running;
+  }
+
+  /** The sync while the app is closed, if `ready` says so and none is running. Never fails. */
+  async syncQuietly(ready: () => Promise<boolean>): Promise<void> {
+    const { turn } = this;
+    if (turn.running || turn.quiet) return;
+    turn.quiet = (async () => ((await ready()) ? this.run() : null))()
+      .catch(() => null)
+      .finally(() => {
+        turn.quiet = null;
+      });
+    await turn.quiet;
   }
 
   private async run(): Promise<SyncOutcome> {
@@ -208,7 +306,7 @@ export class HealthSync {
 
   /** Sends the last days' nights when chosen; returns how many days changed. */
   private async sendNights(now: Date): Promise<number> {
-    const wanted = async () => !this.endingRecovery && (await this.recoveryChosen());
+    const wanted = async () => !this.turn.endingRecovery && (await this.recoveryChosen());
     if (!(await wanted())) return 0;
     const { platform } = this.source;
     const since = new Date(now.getTime() - READ_DAYS * 86_400_000);

@@ -72,11 +72,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 
-import { forgetConnection } from "../health/sync";
+import { endBackground, forgetConnection } from "../health/sync";
 import { LocalizedError, currentLocale, type Locale } from "../i18n";
 import { MESSAGES, type Messages } from "../i18n/messages";
-import { restoreSession, secureTokenStore } from "./tokenStore";
+import { phoneTokenStore, restoreSession } from "./tokenStore";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
 export interface CoachApi {
@@ -253,7 +254,7 @@ export function SessionProvider({
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [expired, setExpired] = useState(false);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
-  const tokens = useMemo(() => tokenStore ?? secureTokenStore(), [tokenStore]);
+  const tokens = useMemo(() => tokenStore ?? phoneTokenStore(), [tokenStore]);
   const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
   const [consentEpoch, setConsentEpoch] = useState(0);
   const client = useMemo(
@@ -272,6 +273,9 @@ export function SessionProvider({
     if (status !== "loggedIn") setHealthConsent(null); // never carry a refusal to another account
     if (status === "loggedOut") void forgetConnection().catch(() => undefined);
   }, [status]);
+  useEffect(() => {
+    if (healthConsent === false) void endBackground().catch(() => undefined);
+  }, [healthConsent]);
   const healthConsentChanged = useCallback(
     (granted: boolean) => {
       if (granted && healthConsent === false) setConsentEpoch((epoch) => epoch + 1); // retry what was refused
@@ -282,11 +286,26 @@ export function SessionProvider({
 
   useEffect(() => {
     let active = true;
-    restore()
-      .then((stored) => active && setStatus(stored ? "loggedIn" : "loggedOut"))
-      .catch(() => active && setStatus("loggedOut"));
+    const check = () =>
+      restore()
+        .then((stored) => active && setStatus(stored ? "loggedIn" : "loggedOut"))
+        .catch(() => active && setStatus("loggedOut"));
+    if (AppState.currentState !== "background") {
+      void check();
+      return () => {
+        active = false;
+      };
+    }
+    // An iPhone started the closed app for a health sync (ADR-0030), maybe while locked: the tokens
+    // are unreadable then, which is no logout. The screens wait until somebody opens the app.
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next !== "active") return;
+      subscription.remove();
+      void check();
+    });
     return () => {
       active = false;
+      subscription.remove();
     };
   }, [restore]);
 

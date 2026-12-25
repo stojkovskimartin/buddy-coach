@@ -46,4 +46,12 @@ export interface HealthSource {
   connectRecovery(): Promise<boolean>;
   /** Everything of these since `since`; what may not be read is empty. */
   readRecoverySince(since: Date): Promise<RecoveryReadings>;
+  /** Asks for whatever reading while the app is closed needs; false when it was not allowed. */
+  allowBackground(): Promise<boolean>;
+  /** Whether the closed app may read right now (iPhone: unlocked; Android: still allowed). */
+  canReadInBackground(): Promise<boolean>;
+  /** Calls `wake` when the store has new workouts or weights (or nights, with `recovery`), where
+   * the store can wake the app itself. Replaces an earlier call. */
+  watch(recovery: boolean, wake: () => void): Promise<void>;
+  unwatch(): Promise<void>;
 }
