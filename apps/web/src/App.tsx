@@ -1,4 +1,5 @@
 import type { Profile } from "@buddy/api-client";
+import { setAthleteZone } from "@buddy/shared";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
@@ -45,6 +46,7 @@ function RequireProfile({ home, children }: { home?: boolean; children: ReactNod
       active = false;
     };
   }, [api, loggedIn]);
+  useEffect(() => setAthleteZone(profile?.timezone), [profile]);
 
   if (!loggedIn) return <ToLogin />;
   if (error)

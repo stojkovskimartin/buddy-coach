@@ -424,7 +424,7 @@ function WorkoutItem({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Back closes the open form first, then the screen.
-  useBackButton(active && mode !== "view", () => {
+  useBackButton(mode !== "view", active, () => {
     if (mode === "edit") focusLater(() => editButton.current);
     setMode("view");
   });

@@ -9,7 +9,7 @@
  *
  * Foods are as eaten (rice, pasta, meat and most vegetables cooked). The names are ours.
  */
-import type { Per100g } from "./foods";
+import { parseGrams, type Per100g } from "./foods";
 import type { Locale } from "./i18n";
 
 export interface TableFood {
@@ -289,30 +289,119 @@ export function matchFood(text: string): TableFood | null {
   return meat !== undefined && ROWS[meat]![10] === "dry" ? FOOD_TABLE[meat]! : null;
 }
 
+/** More names, for the search only: the row fits, and the user sees whose values they pick. The
+ * automatic match after a photo (`matchFood`) does not know them. */
+const SEARCH_NAMES: Readonly<Record<number, string>> = {
+  249: "canned sardines;tinned sardines;сардини од конзерва",
+  260: "canned tuna (in oil);tinned tuna (in oil)",
+  261: "tinned tuna;canned tuna (in water);tinned tuna (in water);туна од конзерва",
+  1103: "canned corn;tinned corn;canned sweetcorn;tinned sweetcorn;пченка од конзерва",
+  1151: "frozen peas;замрзнат грашок",
+};
+
+/** Whole words only: "ham" is not the hamburger, "water" not the watermelon. */
+const NOT_A_BEGINNING = new Set(["ham", "water"]);
+
+/** An amount in grams at the start or at the end. */
+const GRAMS =
+  /^\s*(\d+(?:[.,]\d+)?)\s*(?:grams?|грама?|gr?\.?|гр?\.?)(?:\s+(?:of\s+)?|$)|(?:^|\s)\(?(\d+(?:[.,]\d+)?)\s*(?:grams?|грама?|gr?\.?|гр?\.?)\)?\s*$/i;
+
+/** "100 g rice", "ориз 150 г": the food searched for and the grams typed with it (null without). */
+export function splitGrams(query: string): { text: string; grams: string | null } {
+  const found = GRAMS.exec(query);
+  const text = query.replace(GRAMS, "").trim();
+  const grams = found?.[1] ?? found?.[2];
+  return grams && text && parseGrams(grams) !== null ? { text, grams } : { text: query.trim(), grams: null };
+}
+
+const LATIN: Readonly<Record<string, string>> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "z", з: "z", ѕ: "dz", и: "i", ј: "j", к: "k", л: "l", љ: "lj",
+  м: "m", н: "n", њ: "nj", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "c", ч: "c", џ: "dz", ш: "s",
+};
+
+/** Macedonian words in plain Latin letters, the same however they were typed: "грашок", "grašok",
+ * "grashok" and "grasok". Ѓ and ќ lose their accent like the Latin letters (ǵ, ḱ). */
+function latin(text: string): string[] {
+  return (
+    text
+      .toLowerCase()
+      .replace(/['\u2018\u2019\u02bc`]/g, "")
+      .replace(/ć/g, "k")
+      .replace(/đ/g, "g")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[а-џ]/g, (letter) => LATIN[letter] ?? letter)
+      .replace(/([szc])h/g, "$1")
+      .replace(/([gk])j/g, "$1")
+      .match(/[a-z]+/g) ?? []
+  );
+}
+
 /** "1,5 %": what is sold as semi-skimmed milk; the table's row for it has 2 %. */
 const LOW_FAT = /(^|[^\d.,])[12]([.,]\d+)?\s*%/;
 const SEMI_SKIMMED_MILK = 119;
 
+interface SearchName {
+  words: readonly string[];
+  /** Without what is in brackets: "Tuna (in water)" is no answer to "water". */
+  main: readonly string[];
+}
+
+const searchNames = (split: (text: string) => string[], only: (name: string) => boolean = () => true) =>
+  ROWS.map(([id, , , , , , en, mk, moreEn = "", moreMk = ""]) =>
+    [en, mk, ...moreEn.split(";"), ...moreMk.split(";"), ...(SEARCH_NAMES[id] ?? "").split(";")]
+      .filter(only)
+      .map((name): SearchName => ({ words: split(name), main: split(name.replace(/\(.*\)/, "")) }))
+      .filter((name) => name.words.length > 0),
+  );
+const NAMES = searchNames(words);
+const MACEDONIAN_IN_LATIN = searchNames(latin, (name) => /[\u0400-\u04ff]/.test(name));
+
+/** Shorter words in Latin letters are only read as whole Macedonian ones: "sole" is no "солени". */
+const SHORT = 5;
+
 /** How well a name fits the words searched for, best first; null when it does not. The name shown
  * counts before the food's other names, which the user does not see. */
-function rank(name: readonly string[], wanted: readonly string[], isShown: boolean): number | null {
+function rank(
+  { words: name, main }: SearchName,
+  wanted: readonly string[],
+  isShown: boolean,
+  wholeOnly: ReadonlySet<string>,
+): number | null {
+  const begins = (word: string, w: string) => (wholeOnly.has(w) ? word === w : word.startsWith(w));
   if (name.join(" ") === wanted.join(" ")) return 0;
-  if (!wanted.every((w) => name.some((word) => word.startsWith(w)))) return null;
+  if (!wanted.every((w) => name.some((word) => begins(word, w)))) return null;
+  if (!wanted.some((w) => main.some((word) => begins(word, w)))) return null;
   const whole = wanted.every((w) => name.includes(w));
   return (isShown ? 1 : 3) + (whole ? 0 : 1);
 }
 
 /** Up to 5 foods with a name whose words start with the words searched for. First a food called
  * exactly that, then whole words in the name shown in `locale`, then beginnings of its words, then
- * the food's other names; the shortest name first among equals. */
+ * the food's other names; the shortest name first among equals. Grams typed with the food are left
+ * out. Latin letters that find nothing are read as Macedonian ("jajce", "grashok"). */
 export function searchFoodTable(query: string, locale: Locale): TableFood[] {
-  const wanted = words(query);
+  const { text } = splitGrams(query);
+  const found = search(text, NAMES, words, locale);
+  if (found.length > 0) return found;
+  const short = latin(text).filter((word) => word.length < SHORT);
+  return search(text, MACEDONIAN_IN_LATIN, latin, locale, new Set(short));
+}
+
+function search(
+  query: string,
+  names: readonly SearchName[][],
+  split: (text: string) => string[],
+  locale: Locale,
+  whole: ReadonlySet<string> = NOT_A_BEGINNING,
+): TableFood[] {
+  const wanted = split(query);
   if (wanted.length === 0) return [];
   return FOOD_TABLE.flatMap((food, index) => {
-    const shown = words(food.name[locale]).join(" ");
-    const hits = KEYS[index]!.flatMap((name) => {
-      const tier = rank(name, wanted, name.join(" ") === shown);
-      return tier === null ? [] : [{ tier, length: name.length }];
+    const shown = split(food.name[locale]).join(" ");
+    const hits = names[index]!.flatMap((name) => {
+      const tier = rank(name, wanted, name.words.join(" ") === shown, whole);
+      return tier === null ? [] : [{ tier, length: name.words.length }];
     }).sort((a, b) => a.tier - b.tier || a.length - b.length);
     if (!hits[0]) return [];
     const tier = food.id === SEMI_SKIMMED_MILK && LOW_FAT.test(query) ? -1 : hits[0].tier;

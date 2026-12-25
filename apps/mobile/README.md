@@ -55,13 +55,15 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   3 months or a year, as charts described in words for screen readers.
 - **Photos** – meal photos on Food, progress photos on Progress, the profile picture on Today:
   taken with the camera or picked from the phone's photos, shrunk to 1600 px JPEG without
-  metadata on the phone before upload.
+  metadata on the phone before upload. One that could not be uploaded stays in memory for "Try
+  again" until its day or the session ends.
 - **Connect** – where the data comes from, and sync or disconnect a Withings or WHOOP account
   (connecting one is done once in the web app).
 - **Coach** – chat with the coach network: one-tap suggestions, the stored conversation day by day
   with "Load earlier messages", "Try again" for a message without an answer (never a second copy),
   deleting it all after a question. Safety escalations and failed calls are alerts, read out by
-  screen readers. The numbers to call in an emergency are always at the top.
+  screen readers. The numbers to call in an emergency are always at the top, each a
+  button that starts the call.
 
 - **Workouts from your watch** (on Today) – reads workouts and heart rate from Apple Health
   (iPhone) or Health Connect (Android) and sends them to the server; syncs when the app opens,

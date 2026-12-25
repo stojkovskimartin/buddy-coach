@@ -1,4 +1,4 @@
-import type { NutritionTargets } from "@buddy/api-client";
+import type { CheckinIn, NutritionTargets } from "@buddy/api-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -6,7 +6,7 @@ import { getLocales } from "expo-localization";
 import { Alert } from "react-native";
 
 import App from "../App";
-import { appProps, fakeApi, goal, profile } from "../test/fakeApi";
+import { appProps, checkin, fakeApi, goal, profile, trainingLoad } from "../test/fakeApi";
 import { setPhoneDate, watchForeground } from "../test/foreground";
 
 const TARGETS: NutritionTargets = {
@@ -179,6 +179,36 @@ describe("TargetsCard", () => {
     getTodayTargets.mockResolvedValue({ ...TARGETS, kcal: 2900 });
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/2,900/)).toBeTruthy();
+  });
+
+  it.each([
+    ["Zurich", -60, "Pacific/Auckland", "2026-11-19T10:50:00Z", "2026-11-19T11:05:00Z"],
+    ["Auckland", -780, "Europe/Zurich", "2026-11-19T22:50:00Z", "2026-11-19T23:05:00Z"],
+  ])("are yesterday's from the profile's midnight on, on a phone in %s", async (_, offset, timezone, before, after) => {
+    jest.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(offset);
+    setPhoneDate(new Date(before));
+    const back = watchForeground();
+    const getTodayTargets = jest.fn().mockResolvedValueOnce(TARGETS).mockRejectedValue(new Error("offline"));
+    const saveCheckin = jest.fn(async (day: string, c: CheckinIn) => checkin(day, c));
+    const api = fakeApi({
+      getTodayTargets,
+      saveCheckin,
+      getProfile: jest.fn(async () => profile({ timezone })),
+      getTrainingLoad: jest.fn(async () => trainingLoad([{ day: "2026-11-19", load: 0, fitness: 0, fatigue: 0, form: 0 }])),
+    });
+    await render(<App {...appProps(api, true)} />);
+    expect(await screen.findByText(/3,120/)).toBeTruthy();
+    await screen.findByText("No training load this week yet."); // the server's day is known
+    const answers = screen.getAllByRole("radio", { name: / 4 of 5/ });
+    await fireEvent.press(answers[0]!);
+    jest.setSystemTime(new Date(after));
+    await back();
+    expect(screen.queryByText(/3,120/)).toBeNull();
+    // A check-in begun before it stays that day's.
+    for (const answer of answers.slice(1)) await fireEvent.press(answer);
+    expect(screen.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Save check-in" }));
+    expect(saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ mood: 4 }));
   });
 
   it("shows the error when loading fails, and can try again", async () => {

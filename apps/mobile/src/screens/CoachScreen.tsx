@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from "rea
 import {
   AccessibilityInfo,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,7 +26,7 @@ import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { useClearConversation } from "../lib/clearConversation";
-import { useForeground } from "../lib/phone";
+import { useForeground, useKeyboardOpen } from "../lib/phone";
 import { recipientLabel, useConsents } from "../lib/recognition";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, radius, space, themed, useColors } from "../theme";
@@ -161,6 +163,8 @@ export function CoachScreen() {
     try {
       const reply = await api.chat(trimmed, id);
       showFlag(reply.flag);
+      // A new emergency or crisis: what each number is for has to be read in full.
+      if (reply.flag && reply.flag.turn_id !== flag?.turn_id && flagNumbers(reply.flag)) Keyboard.dismiss();
       if (reply.degraded) {
         settle({ state: "unanswered" });
         announce(t.coach.unanswered);
@@ -203,8 +207,22 @@ export function CoachScreen() {
     follow.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR_END;
   };
 
+  /** On a small phone the keyboard leaves about 290 points: only what is needed to write stays. */
+  const typing = useKeyboardOpen();
   const bar = allowed && !busy ? flag : null;
   const urgent = bar !== null && flagNumbers(bar) !== null; // an emergency or a crisis
+  /** A red flag or the consent card is above the message box. */
+  const panel = bar !== null || !allowed;
+  /** What each number is for. On a small screen, with large text or the keyboard, it scrolls or moves
+   * into the panel; the buttons to call never do. */
+  const numbers = (
+    <Text
+      numberOfLines={typing && !panel ? 1 : undefined}
+      style={[styles.numbers, urgent && styles.urgent, typing && styles.numbersTyping]}
+    >
+      {s.allNumbers}
+    </Text>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -212,38 +230,47 @@ export function CoachScreen() {
       keyboardVerticalOffset={insets.top}
       style={styles.screen}
     >
+      {!typing && (
+        <View style={styles.head}>
+          <Text ref={title} accessibilityRole="header" style={styles.title}>
+            {t.tabs.coach}
+          </Text>
+          {turns.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy || clear.busy || loading !== null }}
+              disabled={busy || clear.busy || loading !== null}
+              onPress={clear.ask}
+              style={styles.clear}
+            >
+              <Text style={styles.clearText}>{t.coach.clear}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {/* Always in view, also with the keyboard open and the largest text: a message that never
           reaches the server gets no reply. */}
-      <View style={styles.head}>
-        <Text ref={title} accessibilityRole="header" style={styles.title}>
-          {t.tabs.coach}
-        </Text>
-        {turns.length > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy || clear.busy || loading !== null }}
-            disabled={busy || clear.busy || loading !== null}
-            onPress={clear.ask}
-            style={styles.clear}
-          >
-            <Text style={styles.clearText}>{t.coach.clear}</Text>
-          </Pressable>
-        )}
-      </View>
-      <Text style={[styles.numbers, urgent && styles.urgent]}>{s.allNumbers}</Text>
-      {clear.error && (
+      {!(typing && panel) && (
+        <ScrollView testID="numbers" style={styles.numbersBox} keyboardShouldPersistTaps="handled">
+          {numbers}
+        </ScrollView>
+      )}
+      <CallNumbers text={s.allNumbers} />
+      {clear.error && !typing && (
         <View style={styles.clearError}>
           <ErrorBanner message={clear.error} />
         </View>
       )}
       <FlatList
         ref={list}
+        testID="conversation"
         style={styles.list}
         data={turns}
         keyExtractor={(turn) => turn.id}
         initialNumToRender={PAGE}
         contentContainerStyle={styles.messages}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="handled" // a tap beside a button closes the keyboard
+        keyboardDismissMode="on-drag"
         // Earlier messages put above keep the place of the one being read.
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onContentSizeChange={() => toEnd(true)}
@@ -310,7 +337,12 @@ export function CoachScreen() {
         }
       />
       {bar && (
-        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          testID="pause"
+          style={styles.half}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           <RedFlagBar
             key={bar.turn_id + bar.safety_category}
             flag={bar}
@@ -323,11 +355,17 @@ export function CoachScreen() {
               showFlag(next);
             }}
           />
+          {typing && numbers}
         </ScrollView>
       )}
       {!allowed && (
         // Scrolls on small screens, and leaves room for the conversation, which stays readable.
-        <ScrollView style={styles.half} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          testID="pause"
+          style={styles.half}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           <ConsentCard
             style={styles.panel}
             title={t.coach.consentTitle}
@@ -338,6 +376,7 @@ export function CoachScreen() {
             error={allowError}
             onAllow={() => void allow()}
           />
+          {typing && numbers}
         </ScrollView>
       )}
       <View style={styles.composer}>
@@ -349,7 +388,7 @@ export function CoachScreen() {
           multiline
           value={message}
           onChangeText={setMessage}
-          style={styles.input}
+          style={[styles.input, typing && styles.inputTyping, panel && styles.inputLow]}
         />
         <Button
           label={t.coach.send}
@@ -357,8 +396,33 @@ export function CoachScreen() {
           disabled={busy || clear.busy || !allowed || !message.trim()}
         />
       </View>
-      <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>
+      {!typing && !panel && <Text style={styles.disclaimer}>{t.coach.disclaimer}</Text>}
     </KeyboardAvoidingView>
+  );
+}
+
+/** A button for each number in the text above it. The phone itself asks or shows its dialler before
+ * it calls. A device that cannot call does nothing, and neither does this: iPhones report a call
+ * cancelled in their question the same way, so the buttons stay. */
+function CallNumbers({ text }: { text: string }) {
+  const styles = useStyles();
+  const { t } = useI18n();
+  return (
+    <View style={styles.calls}>
+      {text.match(/\d+/g)?.map((number) => (
+        <Pressable
+          key={number}
+          accessibilityRole="button"
+          accessibilityLabel={`${t.coach.call} ${number}`}
+          onPress={() => void Linking.openURL(`tel:${number}`).catch(() => undefined)}
+          style={styles.callButton}
+        >
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.callText}>
+            {number}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -424,7 +488,7 @@ const useStyles = themed((colors) => StyleSheet.create({
   clear: { minHeight: TOUCH_TARGET, justifyContent: "center", flexShrink: 1 },
   clearText: { color: colors.primary, fontSize: font.small, fontWeight: "600", textAlign: "right" },
   clearError: { paddingHorizontal: space.lg, paddingBottom: space.sm },
-  list: { flex: 1 },
+  list: { flex: 1, minHeight: 56 }, // beside a red flag or the consent card, which scroll
   messages: { padding: space.lg, gap: space.sm, flexGrow: 1 },
   exchange: { gap: space.sm },
   day: { color: colors.muted, fontSize: font.small, fontWeight: "600", textAlign: "center" },
@@ -468,15 +532,40 @@ const useStyles = themed((colors) => StyleSheet.create({
     fontSize: font.body,
     color: colors.text,
   },
+  inputTyping: { maxHeight: 96 },
+  inputLow: { maxHeight: 60 }, // a long draft scrolls and leaves the panel its room
   muted: { color: colors.muted, fontSize: font.small },
-  half: { flexGrow: 0, flexShrink: 1, maxHeight: "50%" },
+  // These heights and those of the numbers, the list and the input fit together from 320 x 568 on, up
+  // to twice the text size, with and without the keyboard.
+  half: { flexGrow: 0, flexShrink: 1, minHeight: 88, maxHeight: "50%" },
   panel: {
     padding: space.md,
     borderTopWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  numbersBox: { flexGrow: 0, flexShrink: 1, minHeight: 36, maxHeight: "30%" },
   numbers: { color: colors.muted, fontSize: font.small, paddingHorizontal: space.lg, paddingBottom: space.sm },
+  calls: {
+    flexDirection: "row",
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  callButton: {
+    flex: 1, // one row: four fit on the smallest phone
+    minWidth: TOUCH_TARGET,
+    maxWidth: 120,
+    minHeight: TOUCH_TARGET,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  callText: { color: colors.primary, fontSize: font.body, fontWeight: "700" },
+  numbersTyping: { fontSize: font.small },
   urgent: { color: colors.text, fontSize: font.body, fontWeight: "700" },
   disclaimer: {
     color: colors.muted,

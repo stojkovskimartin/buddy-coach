@@ -1734,6 +1734,36 @@ describe("web app", () => {
         expect(screen.queryByRole("list", { name: "Workouts logged today" })).not.toBeInTheDocument();
       });
 
+      it.each([
+        ["Zurich", -60, "Pacific/Auckland", "2026-11-19T10:50:00Z", "2026-11-19T11:05:00Z"],
+        ["Auckland", -780, "Europe/Zurich", "2026-11-19T22:50:00Z", "2026-11-19T23:05:00Z"],
+      ])("goes by the profile's midnight on a device in %s", async (_, offset, timezone, before, after) => {
+        const zone = vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(offset);
+        try {
+          vi.setSystemTime(new Date(before));
+          const targets = { kcal: 2450, protein_g: 150, carbs_g: 300, fat_g: 80, goal: "maintain", reasons: [] } as never;
+          const api = fakeApi({
+            getProfile: vi.fn(async () => ({ ...PROFILE, timezone })),
+            getTodayTargets: vi.fn<CoachApi["getTodayTargets"]>().mockResolvedValueOnce(targets).mockRejectedValue(new Error("offline")),
+            saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
+          });
+          renderAt("/", api, true);
+          expect(await screen.findByText("0 of 2,450 kcal")).toBeInTheDocument();
+          const form = within(await screen.findByRole("form", { name: "Daily check-in" }));
+          const [first, ...others] = form.getAllByRole("radio", { name: /^4 of 5/ });
+          await userEvent.click(first!);
+          vi.setSystemTime(new Date(after));
+          await showTab();
+          await waitFor(() => expect(screen.queryByText("0 of 2,450 kcal")).not.toBeInTheDocument());
+          for (const radio of others) await userEvent.click(radio);
+          expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+          await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+          expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ mood: 4 }));
+        } finally {
+          zone.mockRestore();
+        }
+      });
+
       it("saves a check-in finished past midnight for the day it was begun", async () => {
         const api = fakeApi({ saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)) });
         renderAt("/", api, true);
@@ -3483,6 +3513,17 @@ describe("web app", () => {
         barcode: "7610000000017",
       });
       expect(screen.getByText(/Open Food Facts \(ODbL\)/)).toBeInTheDocument();
+    });
+
+    it("takes over the grams typed with the food", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ products: [] }) })));
+      const api = fakeApi();
+      renderAt("/food", api, true);
+      await userEvent.type(await screen.findByRole("textbox", { name: "Search food" }), "150 g rice");
+      await userEvent.click(screen.getByRole("button", { name: "Search" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Choose Rice" }));
+      await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
+      expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ name: "Rice", grams: 150, kcal: 195 }));
     });
 
     it("adds a common food while Open Food Facts is still searching, and drops its late answer", async () => {

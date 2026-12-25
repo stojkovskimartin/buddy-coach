@@ -416,6 +416,7 @@ const en = {
     cameraOff: "Camera access is off for Buddy Coach. Turn it on in the phone's settings.",
     libraryOff: "Photo access is off for Buddy Coach. Turn it on in the phone's settings.",
     none: "No photos from this day.",
+    ofAnotherDay: "The photo that was not uploaded is of another day, so it was dropped.",
   },
   food: {
     title: "Food",
@@ -642,6 +643,7 @@ const en = {
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
     released: "The coach continues.",
+    call: "Call",
     unreachable: "Could not reach your coach",
     notLoaded: "Your earlier conversation could not be loaded.",
     loadEarlier: "Load earlier messages",
@@ -1186,6 +1188,7 @@ const mk: Messages = {
     cameraOff: "Пристапот до камерата е исклучен за Buddy Coach. Вклучи го во поставките на телефонот.",
     libraryOff: "Пристапот до фотографиите е исклучен за Buddy Coach. Вклучи го во поставките на телефонот.",
     none: "Нема фотографии од овој ден.",
+    ofAnotherDay: "Фотографијата што не се прикачи е од друг ден, па е отстранета.",
   },
   food: {
     title: "Исхрана",
@@ -1416,6 +1419,7 @@ const mk: Messages = {
       "повикај помош.",
     releaseYes: "Да, ме прегледа лекар",
     released: "Тренерот продолжува.",
+    call: "Повикај",
     unreachable: "Тренерот не е достапен",
     notLoaded: "Претходниот разговор не може да се вчита.",
     loadEarlier: "Вчитај постари пораки",

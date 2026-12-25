@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { AccessibilityInfo, Alert, Platform } from "react-native";
+import { AccessibilityInfo, Alert, Keyboard, Linking, Platform, StyleSheet } from "react-native";
 
 import App from "../App";
 import { ApiError, NetworkError, type CoachTurn } from "@buddy/api-client";
@@ -239,9 +239,9 @@ describe("CoachScreen", () => {
         coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag: crisis }),
       }),
     );
-    // One line with every number, once: not again beside "not a doctor".
+    // One line with every number, once: not again beside "not a doctor". (Its buttons show digits only.)
     expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
-    expect(screen.getAllByText(/\b144\b/)).toHaveLength(1);
+    expect(screen.getAllByText(/\b144\b./)).toHaveLength(1);
     expect(screen.getByText(NUMBERS)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "I am safe now – continue" }));
     await fireEvent.press(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
@@ -573,6 +573,116 @@ describe("CoachScreen", () => {
           "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). За разговор во секое време: 143 (Швајцарија).",
         ),
       ).toBeTruthy();
+    });
+
+    it.each([
+      ["en", "Coach", "Call", ["144", "112", "143"]],
+      ["mk", "Тренер", "Повикај", ["112", "194", "144", "143"]],
+    ])("start a call when tapped, each on its own (%s)", async (locale, tab, call, numbers) => {
+      (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: locale, languageCode: locale }]);
+      // As on a tablet, and as an iPhone reports a cancelled call: the numbers stay.
+      const openURL = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("Unable to open URL"));
+      await render(<App {...appProps(fakeApi(), true)} />);
+      await fireEvent.press(await screen.findByRole("tab", { name: tab }));
+      for (const number of numbers) {
+        const button = screen.getByRole("button", { name: `${call} ${number}` });
+        const { minHeight, minWidth } = StyleSheet.flatten(button.props.style);
+        expect(Math.min(minHeight, minWidth)).toBeGreaterThanOrEqual(44);
+        await fireEvent.press(button);
+        expect(openURL).toHaveBeenLastCalledWith(`tel:${number}`);
+      }
+      expect(openURL).toHaveBeenCalledTimes(numbers.length);
+      expect(screen.getAllByRole("button", { name: new RegExp(`^${call} \\d`) })).toHaveLength(numbers.length);
+      openURL.mockRestore();
+    });
+
+    it.each([
+      ["a red flag", { coachConversation: jest.fn().mockResolvedValue({ ...page([stored(1)]), flag: { turn_id: "turn-1", safety_category: "emergency" } }) }, "A doctor has checked this – continue"],
+      ["the consent card", { getConsents: jest.fn().mockResolvedValue(consents(false)) }, "Allow"],
+    ])("leave %s its room, whatever the text size", async (_, overrides, button) => {
+      await openCoach(fakeApi(overrides));
+      const release = await screen.findByRole("button", { name: button });
+      /** The scroll view around something: what does not fit is reached by scrolling. */
+      const around = (inside: typeof release, id: string) => {
+        const view = screen.getByTestId(id);
+        for (let up = inside.parent; up; up = up.parent) if (up === view) return StyleSheet.flatten(view.props.style);
+        throw new Error(`not in ${id}`);
+      };
+      expect(around(release, "pause")).toMatchObject({ flexGrow: 0, flexShrink: 1, minHeight: 88 });
+      // The sentence gives way and scrolls; the buttons to call are outside it.
+      expect(around(screen.getByText(NUMBERS), "numbers")).toMatchObject({ flexGrow: 0, flexShrink: 1, maxHeight: "30%" });
+      expect(within(screen.getByTestId("numbers")).queryByRole("button")).toBeNull();
+      expect(screen.getByRole("button", { name: "Call 144" })).toBeTruthy();
+      expect(screen.queryByText("Buddy Coach is not a doctor. For medical questions, see a professional.")).toBeNull();
+    });
+
+    describe("with the keyboard open on a small phone", () => {
+      /** Call before rendering: the functions open and close the keyboard. */
+      function keyboard() {
+        const listeners: Record<string, Set<() => void>> = {};
+        jest.spyOn(Keyboard, "addListener").mockImplementation((event, listener) => {
+          (listeners[event] ??= new Set()).add(listener as () => void);
+          return { remove: () => listeners[event]!.delete(listener as () => void) } as never;
+        });
+        const emit = (event: string) => act(async () => listeners[event]?.forEach((listener) => listener()));
+        return { open: () => emit("keyboardDidShow"), close: () => emit("keyboardDidHide") };
+      }
+      const DISCLAIMER = "Buddy Coach is not a doctor. For medical questions, see a professional.";
+      const flag = { turn_id: "turn-1", safety_category: "mental_health", also: ["emergency"] };
+      afterEach(() => jest.restoreAllMocks());
+
+      it("leave room for the conversation and the pause, and come back in full", async () => {
+        const keys = keyboard();
+        await openCoach(fakeApi({ coachConversation: jest.fn().mockResolvedValue({ ...page([stored(1)]), flag }) }));
+        await screen.findByText("answer 1");
+        const box = () => StyleSheet.flatten(screen.getByLabelText("Your message").props.style).maxHeight;
+        expect(box()).toBe(60); // a long draft leaves the pause its room
+        await keys.open();
+        expect(screen.queryByText(DISCLAIMER)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Delete the conversation" })).toBeNull();
+        // What the numbers are for goes on in the pause, in full, and the buttons stay above.
+        const pause = within(screen.getByTestId("pause"));
+        expect(pause.getByText(NUMBERS).props.numberOfLines).toBeUndefined();
+        expect(pause.queryByRole("button", { name: "Call 143" })).toBeNull();
+        expect(screen.getAllByText(NUMBERS)).toHaveLength(1);
+        const row = screen.getByRole("button", { name: "Call 143" }).parent!;
+        expect(StyleSheet.flatten(row.props.style).flexWrap).toBeUndefined(); // one row
+        expect(screen.queryByText("Call")).toBeNull();
+        expect(screen.getByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+        expect(box()).toBe(60);
+        // The conversation keeps a height; a drag or a tap in it closes the keyboard.
+        const list = screen.getByTestId("conversation");
+        expect(StyleSheet.flatten(list.props.style).minHeight).toBe(56);
+        expect(list.props.keyboardDismissMode).toBe("on-drag");
+        expect(list.props.keyboardShouldPersistTaps).toBe("handled");
+
+        await keys.close();
+        expect(within(screen.getByTestId("numbers")).getByText(NUMBERS)).toBeTruthy();
+      });
+
+      it("take one line without a pause", async () => {
+        const keys = keyboard();
+        await openCoach(withTurns([stored(1)]));
+        await screen.findByText("answer 1");
+        expect(screen.getByText(DISCLAIMER)).toBeTruthy();
+        await keys.open();
+        expect(screen.queryByText(DISCLAIMER)).toBeNull();
+        expect(screen.getByText(NUMBERS).props.numberOfLines).toBe(1);
+        await keys.close();
+        expect(screen.getByText(DISCLAIMER)).toBeTruthy();
+        expect(screen.getByText(NUMBERS).props.numberOfLines).toBeUndefined();
+      });
+
+      it("are shown in full when a message raises an emergency, not again at each message after it", async () => {
+        const dismiss = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => undefined);
+        await openCoach(fakeApi({ chat: jest.fn().mockResolvedValue(reply({ flag: flag as never })) }));
+        await ask("first");
+        await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1));
+        await ask("second");
+        await waitFor(() => expect(messages()).toHaveLength(2));
+        expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+        expect(dismiss).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("stay beside a pause that shows no numbers or only those for an emergency", async () => {

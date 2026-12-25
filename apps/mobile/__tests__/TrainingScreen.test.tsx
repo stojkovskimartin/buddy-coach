@@ -410,6 +410,37 @@ describe("Training: correct a workout logged by hand", () => {
     expect(screen.getByRole("header", { name: "Training" })).toBeTruthy();
   });
 
+  it.each([
+    ["edit", /^Edit /, "Save changes"],
+    ["feedback", /^Feedback /, "Save feedback"],
+  ])("closes the %s form first, then Training, also after another tab was shown", async (_, open, save) => {
+    // As Android does it: the newest listener is asked first, until one handles it.
+    const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+    const add = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, listener) => {
+      listeners.push(listener);
+      return { remove: () => void listeners.splice(listeners.indexOf(listener), 1) } as never;
+    });
+    let handled = true;
+    const back = () => act(async () => void (handled = [...listeners].reverse().some((listener) => listener({} as never))));
+    try {
+      await openTraining(withTyped());
+      await fireEvent.press(await screen.findByRole("button", { name: open }));
+      await fireEvent.press(screen.getByRole("tab", { name: "Food" }));
+      await back();
+      expect(handled).toBe(false); // nothing of Food's is open: Android leaves the app
+      await fireEvent.press(screen.getByRole("tab", { name: "Today" }));
+      expect(screen.getByRole("button", { name: save })).toBeTruthy();
+      await back();
+      expect(handled).toBe(true);
+      expect(screen.queryByRole("button", { name: save })).toBeNull();
+      expect(screen.getByRole("header", { name: "Training" })).toBeTruthy();
+      await back();
+      expect(screen.queryByRole("header", { name: "Training" })).toBeNull();
+    } finally {
+      add.mockRestore();
+    }
+  });
+
   it("closes an unchanged edit without a request, back at its button", async () => {
     const api = withTyped();
     const form = await openEdit(api);

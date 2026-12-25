@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { average, dayMark, daysBefore, foodSummary, localToday, readinessSummary, todayIn, trainingSummary } from "./progress";
+import { athleteDay, average, dayMark, daysBefore, foodSummary, localToday, readinessSummary, setAthleteZone, todayIn, trainingSummary } from "./progress";
 
 describe("progress helpers", () => {
   it("gives today in the profile's time zone, or the device's day without one", () => {
@@ -62,4 +62,57 @@ it("tells whether what was loaded is of another day by now", () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe("the athlete's day", () => {
+  /** This device's zone: the offset is all `localToday` asks for. */
+  const device = (minutes: number) => vi.spyOn(Date.prototype, "getTimezoneOffset").mockReturnValue(minutes);
+  const ZURICH = -60;
+  const AUCKLAND = -780;
+  const midnightInAuckland = ["2026-11-19T10:50:00Z", "2026-11-19T11:05:00Z"] as const;
+  const midnightInZurich = ["2026-11-19T22:50:00Z", "2026-11-19T23:05:00Z"] as const;
+
+  afterEach(() => {
+    setAthleteZone(null);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["in Zurich, profile in Auckland", ZURICH, "Pacific/Auckland", midnightInAuckland, midnightInZurich],
+    ["in Auckland, profile in Zurich", AUCKLAND, "Europe/Zurich", midnightInZurich, midnightInAuckland],
+  ])("changes at the profile's midnight, not at the device's: device %s", (_, offset, zone, profiles, devices) => {
+    device(offset);
+    setAthleteZone(zone);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (const [[before, after], past] of [[profiles, true], [devices, false]] as const) {
+      vi.setSystemTime(new Date(before));
+      const loaded = dayMark();
+      loaded.set();
+      expect(loaded.past()).toBe(false);
+      vi.setSystemTime(new Date(after));
+      expect(loaded.past()).toBe(past);
+      expect(athleteDay()).toBe(todayIn(zone));
+    }
+  });
+
+  it("is an ISO day however the engine writes dates", () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype as unknown as { format: object }, "format", "get").mockReturnValue(() => "11/20/2026");
+    setAthleteZone("Pacific/Auckland");
+    expect(athleteDay(new Date("2026-11-19T12:00:00Z"))).toBe("2026-11-20");
+    vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockImplementation(() => {
+      throw new TypeError("not a function");
+    });
+    device(ZURICH);
+    expect(todayIn("Pacific/Auckland", new Date("2026-11-19T12:00:00Z"))).toBe("2026-11-19"); // the device's
+  });
+
+  it("counts right when the zone becomes known only after something was loaded", () => {
+    device(ZURICH);
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-19T12:00:00Z") }); // the 20th in Auckland
+    const loaded = dayMark();
+    loaded.set();
+    setAthleteZone("Pacific/Auckland");
+    expect(loaded.past()).toBe(false);
+  });
 });

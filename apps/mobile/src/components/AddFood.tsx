@@ -7,6 +7,7 @@ import {
   portion,
   portionEntry,
   searchFoods,
+  splitGrams,
   typedEntry,
   type FoodChoice,
   type TypedFood,
@@ -160,7 +161,9 @@ export function AddFood({
     if (!query.trim()) return;
     Keyboard.dismiss(); // it would cover the results
     if (query.trim() !== prefill?.query) waiting.current = null; // another food than the one handed over
-    void find(query);
+    const { text, grams: typed } = splitGrams(query); // "100 g rice"
+    if (typed) setGrams(typed);
+    void find(text);
   };
 
   // A recognised food: search for its name, or open the typed-in form with name and grams.

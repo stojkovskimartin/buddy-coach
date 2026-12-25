@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FOOD_TABLE, matchFood, searchFoodTable } from "./foodTable";
+import { FOOD_TABLE, matchFood, searchFoodTable, splitGrams } from "./foodTable";
 
 const name = (text: string) => matchFood(text)?.name.en ?? null;
 
@@ -84,9 +84,71 @@ describe("matchFood", () => {
       expect(name(text), text).toBeNull();
     }
   });
+
+  it("stays as strict after a photo as before: what only the search knows has no values of its own", () => {
+    for (const text of [
+      "water", "tap water", "ham", "ham and cheese", "tuna in", "sardines in tomato sauce", "canned peaches", "canned tomatoes",
+      "frozen yoghurt", "frozen pizza", "frozen peas", "canned corn", "canned sardines", "tinned tuna", "100 g rice", "milk 3.5%",
+      "jajce", "mleko", "leb", "grashok", "med", "riba", "tea", "чај", "риба", "вода",
+    ]) {
+      expect(name(text), text).toBeNull();
+    }
+  });
 });
 
 describe("searchFoodTable", () => {
+  const en = (query: string) => searchFoodTable(query, "en").map((f) => f.name.en);
+
+  it("does not take a word in brackets or a beginning for the food", () => {
+    expect(en("water")).toEqual([]);
+    expect(searchFoodTable("вода", "mk")).toEqual([]);
+    expect(en("ham")).toEqual([]);
+    expect(en("hamb")).toEqual(["Hamburger"]);
+    expect(en("watermelon")).toEqual(["Watermelon"]);
+    expect(en("tuna in water")).toEqual(["Tuna (in water)"]);
+    expect(en("tuna water")).toEqual(["Tuna (in water)"]);
+  });
+
+  it("reads Latin letters as Macedonian, however they are typed", () => {
+    for (const [typed, food] of [
+      ["jajce", "Boiled egg"], ["mleko", "Milk (whole)"], ["Leb", "White bread"], ["bel leb", "White bread"],
+      ["grašok", "Peas"], ["gras\u030cok", "Peas"], ["grashok", "Peas"], ["grasok", "Peas"],
+      ["leḱa", "Lentils"], ["leća", "Lentils"], ["lekja", "Lentils"], ["leka", "Lentils"],
+      ["džem", "Jam"], ["dzhem", "Jam"], ["dzem", "Jam"], ["čokolado", "Milk chocolate"], ["chokolado", "Milk chocolate"],
+      ["pileshki gradi", "Chicken breast"], ["f'staci", "Pistachios"],
+    ] as const) {
+      expect(en(typed)[0], typed).toBe(food);
+      expect(searchFoodTable(typed, "mk")[0]?.name.en, typed).toBe(food);
+    }
+    expect(en("pita")).toEqual(["Pita bread"]); // an English name comes before "пита" (pie)
+    // Short words only as whole ones: no pretzels for "sole", no mozzarella for "mocha".
+    for (const typed of ["sol", "sole", "mocha", "gra"]) expect(en(typed).filter((f) => /Pretz|Mozz|Peas/.test(f)), typed).toEqual([]);
+    for (const typed of ["riba", "chaj", "burek"]) expect(en(typed), typed).toEqual([]); // no such row
+  });
+
+  it("finds tinned and frozen foods only where the row is one", () => {
+    for (const [typed, food] of [
+      ["canned sardines", "Sardines"], ["tinned tuna", "Tuna (in water)"], ["frozen peas", "Peas"],
+      ["canned corn", "Sweetcorn"], ["100 g rice", "Rice"], ["пченка од конзерва", "Sweetcorn"],
+    ] as const) {
+      expect(en(typed)[0], typed).toBe(food);
+    }
+    for (const typed of ["fresh sardines", "canned peaches", "frozen yoghurt", "fried rice"]) expect(en(typed), typed).toEqual([]);
+  });
+
+  it("takes the grams out of a search", () => {
+    expect(splitGrams("100 g rice")).toEqual({ text: "rice", grams: "100" });
+    expect(splitGrams(" 62,5g of oats ")).toEqual({ text: "oats", grams: "62,5" });
+    expect(splitGrams("ориз 150 гр")).toEqual({ text: "ориз", grams: "150" });
+    for (const text of ["100 g. rice", "100 gr. rice", "rice (100 g)", "rice (100 gr.)", "rice 100g."]) {
+      expect(splitGrams(text), text).toEqual({ text: "rice", grams: "100" });
+      expect(en(text)[0], text).toBe("Rice");
+    }
+    for (const text of ["100 green beans", "100 g", "0 g rice", "milk 3.5%", "2 eggs", "200 ml milk"]) {
+      expect(splitGrams(text), text).toEqual({ text, grams: null });
+    }
+  });
+
   it("finds foods by the start of any word, in both languages, the closest names first", () => {
     expect(searchFoodTable("ябл", "en")).toEqual([]);
     expect(searchFoodTable("јабол", "en").map((f) => f.name.en)).toEqual(["Apple", "Apple pie", "Apple juice"]);

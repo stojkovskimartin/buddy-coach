@@ -1,10 +1,11 @@
-import { formatDate } from "@buddy/shared";
+import { dayMark, formatDate } from "@buddy/shared";
 import type { Photo, PhotoKind } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useI18n } from "../i18n";
+import { useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { dataUri, pickPhoto, type PhotoSource } from "../lib/photos";
 import { font, radius, space, themed } from "../theme";
@@ -40,7 +41,9 @@ function PhotoImage({ photo, size, label }: { photo: Photo; size: "full" | "thum
   );
 }
 
-/** "Take a photo" and "Choose from photos": uploads the photo and hands it over. */
+/** "Take a photo" and "Choose from photos": uploads the photo and hands it over. One whose upload
+ * failed stays in memory only, for "Try again", until it is uploaded, another one is picked, these
+ * buttons go (logout) or its day is over: the server files a photo under the day it arrives. */
 export function PhotoButtons({
   kind,
   purpose,
@@ -62,7 +65,9 @@ export function PhotoButtons({
   const styles = useStyles();
   const { api } = useSession();
   const { t } = useI18n();
-  const [busy, setBusy] = useState<PhotoSource | null>(null);
+  const [busy, setBusy] = useState<PhotoSource | "again" | null>(null);
+  const [failed, setFailed] = useState<{ image: Blob; ofAnotherDay: () => boolean } | null>(null);
+  const again = useRef(false); // a second tap before the busy state shows sends nothing twice
   const [error, setError] = useState<string | null>(null);
   const gone = useRef(false);
   useEffect(() => {
@@ -72,16 +77,39 @@ export function PhotoButtons({
     };
   }, []);
 
-  async function add(source: PhotoSource) {
-    setBusy(source);
-    setError(null);
+  /** Whether the failed photo's day is over; then it is dropped, and said why. */
+  function dropOld(): boolean {
+    if (!failed?.ofAnotherDay()) return false;
+    setFailed(null);
+    setError(t.photos.ofAnotherDay);
+    return true;
+  }
+  useForeground(() => void (busy === null && dropOld()));
+
+  async function add(from: PhotoSource | "again") {
+    if (from === "again") {
+      if (again.current || dropOld()) return;
+      again.current = true;
+    }
+    setBusy(from);
+    if (!failed) setError(null); // else it says why there is "Try again", also when no other is picked
     try {
-      const image = await pickPhoto(source);
-      if (image) await onUploaded(await api.uploadPhoto(kind, image));
+      const image = from === "again" ? failed?.image : await pickPhoto(from);
+      if (!image) return;
+      setError(null);
+      if (from !== "again") {
+        const picked = dayMark();
+        picked.set();
+        setFailed({ image, ofAnotherDay: kind === "avatar" ? () => false : picked.past });
+      }
+      const photo = await api.uploadPhoto(kind, image);
+      setFailed(null);
+      await onUploaded(photo);
     } catch (e) {
       if (gone.current) onUnseen?.(errorMessage(e));
       else setError(errorMessage(e));
     } finally {
+      if (from === "again") again.current = false;
       setBusy(null);
     }
   }
@@ -100,6 +128,15 @@ export function PhotoButtons({
   return (
     <View style={styles.actions}>
       <ErrorBanner message={error} />
+      {failed && (error || busy === "again") && (
+        <Button
+          label={t.tryAgain}
+          accessibilityLabel={spoken(t.tryAgain)}
+          busy={busy === "again"}
+          disabled={busy !== null}
+          onPress={() => void add("again")}
+        />
+      )}
       <Button
         variant="secondary"
         label={take}

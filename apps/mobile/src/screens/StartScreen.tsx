@@ -89,7 +89,7 @@ export function StartScreen({
   function goBack() {
     setAsked((step - 1) as StartStep);
   }
-  useBackButton(active && !hidden && step > 1, () => {
+  useBackButton(!hidden && step > 1, active, () => {
     if (!(busy && step === 4)) goBack(); // the last save ends the start: nothing to go back to
   });
 
