@@ -142,6 +142,9 @@ Light and dark, on an iPhone and an Android phone with an installed build (Setti
   follows the phone, the first screen of the app is already in the chosen theme, logged in and out.
 - With each choice against the phone's: the signs of the status bar and (Android) of the navigation bar
   are readable, and the keyboard, "Delete?" questions and the text cursor follow the app.
+- Coach with a red flag showing, on the smallest phone, in Macedonian with the largest text, keyboard open and closed:
+  the numbers to call stay visible, the pause scrolls to its release button (and shows that it scrolls), and dragging the
+  conversation closes the keyboard.
 - In dark, in sunlight and at the lowest brightness: the numbers to call and an "Important" answer of the coach stand out at
   once; readiness green, amber and red differ; both lines of the fitness chart can be told apart.
 - Switches on, off and disabled; the barcode camera and a photo opened large.
