@@ -23,6 +23,8 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Check-in card on the web: a night synced while the form is open shows only after a reload; a tab left visible overnight shows last night's values until the form is touched (they are never saved for the new day) | #92 review | With the automatic sync |
 | WHOOP: whether a missing scope answers 401 or 403 is not documented; check with a real account | #92 review | With the first real WHOOP account |
 | Sleep and recovery: ask for the permission in the first sign-in when the athlete chooses it before connecting (today: connect, choose, sign in again) | #92 | With the hub's next change |
+| Coach: an answer stored before #92 that names a Withings weight is still sent as context for up to 7 days | #92 review | Before the first real Withings account is connected on a server that ran an older version |
+| Profile: a weight taken from Withings counts as typed in if Withings was disconnected and its weigh-ins deleted before migration 0017 | #92 review | Same as above |
 | Connections hub: the phone opens via `buddycoach://` from the web's QR code only in an installed build (not Expo Go); a universal link / app store link once the app is published | #68 | Before store builds |
 | Oura: only through Oura's MCP server for AI use (API terms, 8 Jun 2026), and the API may become paid; revisit if the terms change | ADR-0015 | When Oura's terms change |
 | Direct accounts: webhooks, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
