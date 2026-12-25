@@ -338,8 +338,12 @@ class IntegrationsService:
             # Release the claim, so "Sync now" works again at once.
             await self._session.rollback()
             if connection := await self._claimed(user_id, provider, claimed):
-                connection.last_sync_at = previous
-                connection.recent_kinds = kinds_previous
+                if connection.last_sync_at == now:
+                    connection.last_sync_at = previous
+                    connection.recent_kinds = kinds_previous
+                else:  # another sync claimed other kinds meanwhile: its claim stays
+                    mine = {k.value for k in kinds}
+                    connection.recent_kinds = [k for k in connection.recent_kinds if k not in mine]
                 code = exc.code if isinstance(exc, DomainError) else "internal_error"
                 await self._run(connection, now, trigger, SyncOutcome.FAILED, error_code=code)
             await self._session.commit()

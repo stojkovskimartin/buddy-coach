@@ -387,7 +387,7 @@ const mk: SharedText = {
   autoSyncText: ({ every_hours: hours, active_days: days }) =>
     `Се синхронизира само, приближно ${hours === 1 ? "на секој час" : `на секои ${mkCount(hours, "час", "часа")}`}, ` +
     `ако си го користел(а) Buddy Coach во последните ${days} дена.`,
-  weightEmpty: 
+  weightEmpty:
     "Внеси ја тежината или поврзи паметна вага: преку Apple Health или Health Connect на телефонот, или преку " +
     "сметка во „Поврзувања“ на веб-страницата.",
   weightInputError: "Внеси тежина помеѓу 30 и 300 кг.",

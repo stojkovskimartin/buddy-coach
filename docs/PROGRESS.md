@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-25, 09:35
+Last update: 2026-12-25, 09:26
 
 ## How to run it
 
@@ -137,9 +137,9 @@ pull request numbers.
 | #95 | Connected accounts sync by themselves: an hourly job (`sync-accounts`, `buddy-sync.timer`) syncs each account about every 6 hours (`BUDDY_AUTO_SYNC_HOURS`; off until the owner turns it on with the timer, docs/hosting.md step 12; `BUDDY_AUTO_SYNC_PROVIDERS`: WHOOP and Polar, Withings only when named), only with the current health-data consent, a working connection and something chosen to import, and only for athletes seen in the last 14 days (Withings: 3). One run and one account at a time, longer waits after errors, a time limit; a crash or a failing account stops nothing. "Sync now" works as before. The hub (web and phone) says how often, the history names automatic runs, the privacy notice says it; English and Macedonian; no migration – ADR-0029 | +43, +3 frontend (shared 1, web 1, mobile 1), +1 e2e |
 | #98 | The guided start on the phone: a new athlete is led through the web's steps in place of Today (about you, the ordinary day, the main goal, Apple Health or Health Connect with sleep and recovery as a choice of its own, off until switched on), then Today opens with the check-in as the first thing to do. Same rules and the same flag as the web (`setup_open`), so a start begun on one goes on on the other, and existing athletes never see it; Android's back button goes one step back and nothing typed is lost. The profile form asks for daily movement with its examples and hint, a link under the targets leads there until it is answered, and the link opens the form at the question on web and phone. `PATCH /profile` changes only the fields sent; web and phone use it for the language, the start and the profile form (only what was touched), so nothing saved elsewhere meanwhile is overwritten. The steps and words live in `@buddy/shared` for both apps. English and Macedonian – ADR-0027 | +25, +45 frontend (shared 7, client 1, web 2, mobile 35) |
 | #99 | Light, dark and system theme on the phone: every screen, chart, status colour, switch and the start in both themes; the phone's setting by default, or a choice in Settings that applies at once, stays on the phone and is there from the first drawing on. The colours are the web's (green instead of teal; inputs and choices have a frame that can be seen); tests compare them with the web's tokens, compute the contrast of the colour pairs and of every text on the main screens in both themes, and refuse a fixed colour in a screen | +55 mobile |
-| #100 | Findings of the combined check, on web and phone where both had them. A night that a sync brings fills in an open check-in when the page or the app is shown again, never over what was typed. A kind of data just switched on is read at once with "Sync now", each kind at most once every 10 minutes (migration 0019). "Can I train today?" and "How ready am I today?" reach the training coach, in English, German and Macedonian in both alphabets, without changing what a red flag pauses. "Continue" after connecting an account in the guided start leads back to its last step. After a save whose answer was lost, the old value typed back is saved; a copied meal whose answer was lost is said to be added, with Undo; the last step of the start shows one error at a time. The note about another source names the heart value it is about; the export names the source of the profile's weight; the texts for download, deletion, the consent asked again and the empty weight card say what is true | backend, shared, web, mobile, +2 e2e |
+| #100 | Findings of the combined check, on web and phone where both had them. A night that a sync brings fills in an open check-in when the page or the app is shown again, never over what was typed. A kind of data just switched on is read at once with "Sync now", each kind at most once every 10 minutes (migration 0019). "Can I train today?" and "How ready am I today?" reach the training coach, in English, German and Macedonian in both alphabets, without changing what a red flag pauses. "Continue" after connecting an account in the guided start leads back to its last step. After a save whose answer was lost, the old value typed back is saved; a copied meal whose answer was lost is said to be added, with Undo; the last step of the start shows one error at a time. The note about another source names the heart value it is about; the export names the source of the profile's weight; the texts for download, deletion, the consent asked again and the empty weight card say what is true | +11, +19 frontend (shared 2, web 9, mobile 8), +2 e2e |
 
-Totals: backend 2272 tests, frontend 1276 tests (shared 164, client 88, web 465, mobile 559), e2e 75; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2283 tests, frontend 1295 tests (shared 166, client 88, web 474, mobile 567), e2e 77; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
@@ -149,7 +149,7 @@ Totals: backend 2272 tests, frontend 1276 tests (shared 164, client 88, web 465,
 
 One at a time, each challenged before coding and reviewed after (tracker 12.x):
 
-1. The findings of the combined website check (#100).
+1. Small open points of the phone app and a better food search.
 2. What waits for the owner: the decisions below and the rows marked "Product decision" in
    [backlog.md](backlog.md), e.g. the device list [12.9] and favourite meals.
 

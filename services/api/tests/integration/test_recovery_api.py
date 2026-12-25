@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -56,6 +56,8 @@ class Watch(FakeClient):
         self.asked: list[bool] = []
         self.recovery_pulls = 0
         self.cursors: list[int | None] = []
+        self.meanwhile: Callable[[], Awaitable[None]] | None = None
+        """Runs once while the workouts are being read, which then fail."""
 
     def authorize_url(self, state: str, *, recovery: bool = False) -> str:
         self.asked.append(recovery)
@@ -63,6 +65,10 @@ class Watch(FakeClient):
 
     async def pull(self, access_token: str, now: datetime, cursor: int | None) -> Any:
         self.cursors.append(cursor)
+        if self.meanwhile is not None:
+            meanwhile, self.meanwhile = self.meanwhile, None
+            await meanwhile()
+            raise ProviderError("The service is down.")
         return await super().pull(access_token, now, cursor)
 
     async def pull_recovery(self, access_token: str, now: datetime) -> PulledNights:
@@ -430,6 +436,28 @@ async def test_a_kind_just_chosen_is_read_at_once_but_only_once(
     assert (len(watch.cursors), watch.recovery_pulls) == (read[0], read[1] + 2)
     assert (await _sync(client, headers, clock))["synced"] is True
     assert (len(watch.cursors), watch.recovery_pulls) == (read[0] + 1, read[1] + 3)
+
+
+async def test_a_failed_sync_leaves_the_claim_of_another_one(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "workouts")
+    clock.now += timedelta(minutes=11)
+
+    async def sleep_is_chosen_and_read() -> None:
+        clock.now += timedelta(seconds=5)
+        await _choose(client, headers, "workouts", "recovery")
+        assert (await client.post(f"{URL}/whoop/sync", headers=headers)).json()["synced"] is True
+
+    watch.meanwhile = sleep_is_chosen_and_read
+    assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 502
+    pulls = watch.recovery_pulls
+
+    clock.now += timedelta(seconds=5)
+    again = await client.post(f"{URL}/whoop/sync", headers=headers)
+    assert again.json()["synced"] is True  # the failed workouts
+    assert watch.recovery_pulls == pulls  # not the sleep read ten seconds ago
 
 
 async def test_the_first_check_in_with_another_device_says_so_once(

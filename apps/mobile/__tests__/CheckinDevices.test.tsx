@@ -108,6 +108,25 @@ describe("The check-in with values from a device", () => {
     expect(api.saveTodayCheckin).toHaveBeenCalledWith({ ...mine, hrv_ms: 60, hrv_source: null });
   });
 
+  it("still names the device for a value taken over before the device's changed", async () => {
+    const comeBack = watchForeground();
+    const api = fakeApi({ deviceValues: jest.fn().mockResolvedValue(FROM_PHONE) });
+    await open(api);
+    await waitFor(() => expect(field(HRV).props.value).toBe("48"));
+    await answerAll();
+    await type(HRV, "60");
+    await fireEvent.press(screen.getByRole("button", { name: "Use 48 from Apple Health" }));
+
+    api.deviceValues.mockResolvedValue({ ...FROM_PHONE, hrv_ms: { value: 50, source: "apple_health" } });
+    await comeBack();
+    expect(await screen.findByRole("button", { name: "Use 50 from Apple Health" })).toBeTruthy();
+    await save();
+    expect(api.saveCheckin).toHaveBeenCalledWith(
+      DAY,
+      expect.objectContaining({ hrv_ms: 48, hrv_source: "apple_health" }), // never the athlete's own
+    );
+  });
+
   it("works as before when they cannot be loaded", async () => {
     const api = fakeApi({ deviceValues: jest.fn().mockRejectedValue(new Error("down")) });
     await open(api);

@@ -49,6 +49,8 @@ export function useDeviceFields(
   });
   const [device, setDevice] = useState<DeviceValues | null>(null);
   const touched = useRef(new Set<Field>());
+  /** Every reading this form was given ("hrv_ms 62"), with its source. */
+  const given = useRef(new Map<string, ValueSource>());
   const isNew = initial === null;
   const floating = isNew && day === undefined;
   const latest = useRef({ locale, lateDay });
@@ -60,6 +62,10 @@ export function useDeviceFields(
   const show = useCallback(
     (found: DeviceValues | null) => {
       setDevice(found);
+      for (const key of FIELDS) {
+        const reading = found?.[key];
+        if (reading) given.current.set(`${key} ${reading.value}`, reading.source);
+      }
       if (!isNew) return;
       const open = FIELDS.filter((key) => !touched.current.has(key));
       const filled = open.map((key) => {
@@ -125,7 +131,9 @@ export function useDeviceFields(
     const value = parsed(key);
     if (value === null || value === "invalid") return null;
     if (value === device?.[key]?.value) return device[key].source;
-    return value === initial?.[key] ? (initial?.[SOURCE[key]] ?? null) : null;
+    if (value === initial?.[key]) return initial?.[SOURCE[key]] ?? null;
+    // Taken over before the device's value changed or went: still not the athlete's own.
+    return given.current.get(`${key} ${value}`) ?? null;
   }
 
   const nameOf = (source: ValueSource) =>

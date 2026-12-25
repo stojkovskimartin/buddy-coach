@@ -278,7 +278,8 @@ _STRONG: dict[AgentName, re.Pattern[str]] = {
 # Read only when a message has no keyword from above, so they move no message away from another
 # specialist ("I slept badly, should I train?" stays with recovery).
 _TRAIN_OR_READY = (
-    r"re:(?<!by )(?<!the )(?<!a )\btrain(?:s|ed)?\b",
+    r"re:(?<!by )(?<!the )(?<!a )(?<!my )(?<!which )(?<!next )(?<!this )(?<!early )(?<!last )"
+    r"\btrain(?:s|ed)?\b",
     "exercise",
     r"re:\bwork(?:ing)? out\b",
     r"re:\bgo hard\b",
@@ -296,9 +297,13 @@ _CYRILLIC = re.compile("[\u0400-\u04ff]")
 
 def _latin(keywords: tuple[str, ...]) -> list[str]:
     """The Macedonian keywords, also as typed in Latin letters, but not where they would be an
-    English or German word (glad, mast, Spiel, Spiegel)."""
+    English or German word (glad, mast, my son, motive, Spiel, Spiegel)."""
     macedonian = [_pattern(k) for k in keywords if _CYRILLIC.search(k)]
-    return [rf"(?!glad\b|mast\b|spiel|spiegel)(?:{mk(*macedonian).pattern})"] if macedonian else []
+    son = "|".join(
+        rf"(?<=\b{word} )son\b" for word in ("my", "our", "your", "his", "her", "the", "a")
+    )
+    words = rf"glad\b|mast\b|jade\b|motive?\b|spie(?:l|gel|s|ß)|{son}"
+    return [rf"(?!{words})(?:{mk(*macedonian).pattern})"] if macedonian else []
 
 
 _FALLBACK_WORDS: dict[AgentName, list[str]] = {

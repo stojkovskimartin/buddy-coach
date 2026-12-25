@@ -2401,6 +2401,29 @@ describe("web app", () => {
       expect(within(form).getByLabelText(HRV)).toHaveValue("60");
     });
 
+    it("still names the device for a value taken over before the device's changed", async () => {
+      const api = fakeApi({ deviceValues: vi.fn(async () => FROM_WHOOP) });
+      renderAt("/", api, true);
+      const form = await answerAll("4");
+      const hrv = within(form).getByLabelText(HRV);
+      await waitFor(() => expect(hrv).toHaveValue("62"));
+      await userEvent.clear(hrv);
+      await userEvent.type(hrv, "60");
+      await userEvent.click(within(form).getByRole("button", { name: "Use 62 from WHOOP" }));
+
+      vi.mocked(api.deviceValues).mockResolvedValue({ ...FROM_WHOOP, hrv_ms: { value: 64, source: "whoop" } });
+      await showTab();
+      expect(await within(form).findByRole("button", { name: "Use 64 from WHOOP" })).toBeInTheDocument();
+      expect(hrv).toHaveValue("62");
+      await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+      await waitFor(() =>
+        expect(api.saveCheckin).toHaveBeenCalledWith(
+          "2026-11-19",
+          expect.objectContaining({ hrv_ms: 62, hrv_source: "whoop" }), // never the athlete's own
+        ),
+      );
+    });
+
     it("works as before when no device has anything or the values cannot be loaded", async () => {
       const api = fakeApi({ deviceValues: vi.fn(async () => Promise.reject(new Error("down"))) });
       renderAt("/", api, true);
