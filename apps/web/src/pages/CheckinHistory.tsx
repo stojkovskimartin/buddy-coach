@@ -1,4 +1,4 @@
-import type { Checkin, RecoverySource } from "@buddy/api-client";
+import type { Checkin, ValueSource } from "@buddy/api-client";
 import { CHECKIN_RANGE_DAYS, MAX_LATE_DAYS, RECOVERY_SOURCE_NAME, checkinEditable, daysBefore, formatDate, formatNumber, todayIn } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -92,7 +92,8 @@ export function CheckinHistory({ onSaved }: { onSaved?: () => void }) {
     value === null || value === undefined ? null : formatNumber(value, locale);
 
   /** " (WHOOP)" after a value taken from a device; nothing after the athlete's own. */
-  const device = (source: RecoverySource | null | undefined) => (source ? ` (${RECOVERY_SOURCE_NAME[source]})` : "");
+  const device = (source: ValueSource | null | undefined) =>
+    source ? ` (${source === "device" ? t.checkin.someDevice : RECOVERY_SOURCE_NAME[source]})` : "";
 
   // Days of the last 8 without a check-in can still be filled in.
   const rows: Row[] = [];

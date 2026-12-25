@@ -1781,6 +1781,7 @@ export interface components {
              * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
@@ -1797,8 +1798,11 @@ export interface components {
              * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -1829,12 +1833,17 @@ export interface components {
              * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
-            hrv_source?: components["schemas"]["RecoverySource"] | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
              */
             mood: number;
+            /**
+             * New Baseline
+             * @default false
+             */
+            new_baseline?: boolean;
             /**
              * Pain
              * @description Pain (not normal muscle soreness) today
@@ -1847,10 +1856,11 @@ export interface components {
              * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
-            resting_hr_source?: components["schemas"]["RecoverySource"] | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
-            sleep_hours_source?: components["schemas"]["RecoverySource"] | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -1878,7 +1888,7 @@ export interface components {
              * @description Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it
              */
             hrv_ms?: number | null;
-            hrv_source?: components["schemas"]["RecoverySource"] | null;
+            hrv_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Mood
              * @description 1 = very low, 5 = great
@@ -1895,10 +1905,11 @@ export interface components {
              * @description Beats per minute. Left out: the stored value stays; null clears it
              */
             resting_hr?: number | null;
-            resting_hr_source?: components["schemas"]["RecoverySource"] | null;
+            resting_hr_source?: components["schemas"]["ValueSource"] | null;
             /** Sleep Hours */
             sleep_hours?: number | null;
-            sleep_hours_source?: components["schemas"]["RecoverySource"] | null;
+            /** @description The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device */
+            sleep_hours_source?: components["schemas"]["ValueSource"] | null;
             /**
              * Sleep Quality
              * @description 1 = very poor, 5 = excellent
@@ -3211,6 +3222,8 @@ export interface components {
             created: number;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Missing */
+            missing?: components["schemas"]["DataKind"][];
             /** Skipped */
             skipped: number;
             /** Synced */
@@ -3407,6 +3420,13 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * ValueSource
+         * @description The device a check-in value was taken from: a ``RecoverySource``, or a device whose name
+         *     is not known (an older app did not say, or named one the athlete never had).
+         * @enum {string}
+         */
+        ValueSource: "whoop" | "polar" | "withings" | "apple_health" | "health_connect" | "device";
         /**
          * VerifyRequest
          * @description Confirm the e-mail address with the code sent to it and the password chosen at sign-up.

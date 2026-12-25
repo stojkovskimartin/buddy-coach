@@ -1,12 +1,13 @@
-import type { Checkin, CheckinIn, DeviceValues, RecoverySource } from "@buddy/api-client";
+import type { Checkin, CheckinIn, DeviceValues, ValueSource } from "@buddy/api-client";
 import {
   RECOVERY_SOURCE_NAME,
+  dayMark,
   editableNumber,
   parseHrv,
   parseRestingHr,
   parseSleepHours,
 } from "@buddy/shared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useI18n } from "../i18n";
 import { useSession } from "../lib/session";
@@ -14,14 +15,27 @@ import { useSession } from "../lib/session";
 type Field = "sleep_hours" | "hrv_ms" | "resting_hr";
 const PARSE = { sleep_hours: parseSleepHours, hrv_ms: parseHrv, resting_hr: parseRestingHr };
 const FIELDS = Object.keys(PARSE) as Field[];
+const SOURCE = {
+  sleep_hours: "sleep_hours_source",
+  hrv_ms: "hrv_source",
+  resting_hr: "resting_hr_source",
+} as const;
 
 /**
  * The check-in's measured values: sleep hours always, HRV and resting heart rate when a device or
  * the saved check-in has them. A new check-in is filled in with what the athlete's devices have for
  * the day, never over something already typed; an existing one shows what is saved and offers the
  * device's value next to it. Nothing here saves: the form does, when the athlete says so.
+ *
+ * Device values belong to one day, the server's (`day` in the answer). A form for today that is
+ * still open and unanswered on the next day gets that day's (`renew`); one begun the day before
+ * (`lateDay`) keeps its own.
  */
-export function useDeviceFields(initial: Checkin | null, day: string | undefined) {
+export function useDeviceFields(
+  initial: Checkin | null,
+  day: string | undefined,
+  lateDay: (() => string | undefined) | undefined,
+) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [texts, setTexts] = useState<Record<Field, string>>(() => {
@@ -35,26 +49,45 @@ export function useDeviceFields(initial: Checkin | null, day: string | undefined
   const [device, setDevice] = useState<DeviceValues | null>(null);
   const touched = useRef(new Set<Field>());
   const isNew = initial === null;
-  const language = useRef(locale);
-  language.current = locale;
+  const floating = isNew && day === undefined;
+  const latest = useRef({ locale, lateDay });
+  latest.current = { locale, lateDay };
+  const [loaded] = useState(dayMark);
+  const request = useRef(0);
 
-  useEffect(() => {
-    let current = true;
+  const load = useCallback(() => {
+    const id = ++request.current;
+    loaded.set();
     api.deviceValues(day).then(
       (found) => {
-        if (!current) return;
+        if (id !== request.current) return;
+        const late = latest.current.lateDay?.();
+        if (floating && late !== undefined && found.day !== late) return; // came after midnight
         setDevice(found);
         if (!isNew) return;
         const open = FIELDS.filter((key) => found[key] && !touched.current.has(key));
-        const filled = open.map((key) => [key, editableNumber(found[key]!.value, language.current)]);
+        const filled = open.map((key) => [key, editableNumber(found[key]!.value, latest.current.locale)]);
         setTexts((all) => ({ ...all, ...Object.fromEntries(filled) }));
       },
       () => undefined, // the check-in works without a device
     );
-    return () => {
-      current = false;
-    };
-  }, [api, day, isNew]);
+  }, [api, day, isNew, floating, loaded]);
+
+  useEffect(() => {
+    load();
+    return () => void request.current++;
+  }, [load]);
+
+  /** On another day than the values were loaded, before anything is answered: today's instead. */
+  function renew() {
+    if (!floating || !loaded.past() || lateDay?.() !== undefined) return;
+    setDevice(null);
+    setTexts((all) => {
+      const kept = FIELDS.map((key) => [key, touched.current.has(key) ? all[key] : ""]);
+      return Object.fromEntries(kept) as Record<Field, string>;
+    });
+    load();
+  }
 
   function change(key: Field, value: string) {
     touched.current.add(key);
@@ -68,26 +101,27 @@ export function useDeviceFields(initial: Checkin | null, day: string | undefined
   const valid = shown.every((key) => parsed(key) !== "invalid");
   const prefilled = isNew && shown.some((key) => device?.[key] != null && parsed(key) === device[key].value);
 
-  const saved: Record<Field, RecoverySource | null | undefined> = {
-    sleep_hours: initial?.sleep_hours_source,
-    hrv_ms: initial?.hrv_source,
-    resting_hr: initial?.resting_hr_source,
-  };
   /** Where the value in a field comes from; null: it is the athlete's own, or there is none. */
-  function sourceOf(key: Field): RecoverySource | null {
+  function sourceOf(key: Field): ValueSource | null {
     const value = parsed(key);
     if (value === null || value === "invalid") return null;
     if (value === device?.[key]?.value) return device[key].source;
-    return value === initial?.[key] ? (saved[key] ?? null) : null;
+    return value === initial?.[key] ? (initial?.[SOURCE[key]] ?? null) : null;
   }
 
-  /** What to save (only when `valid`). A heart value that is not shown is left out: the server
+  const nameOf = (source: ValueSource) =>
+    source === "device" ? t.checkin.someDevice : RECOVERY_SOURCE_NAME[source];
+
+  /** What to save (only when `valid`), with the source shown for each value (null: the athlete's
+   * own), so a value taken over is never taken for a typed one. A heart value that is not shown is left out: the server
    * keeps what is stored; an emptied one is cleared. */
-  function values(): Pick<CheckinIn, Field> {
-    const out: Pick<CheckinIn, Field> = {};
+  function values(): Pick<CheckinIn, Field | (typeof SOURCE)[Field]> {
+    const out: ReturnType<typeof values> = {};
     for (const key of shown) {
       const value = parsed(key);
-      if (value !== "invalid" && (value !== null || key !== "sleep_hours")) out[key] = value;
+      if (value === "invalid" || (value === null && key === "sleep_hours")) continue;
+      out[key] = value;
+      out[SOURCE[key]] = sourceOf(key);
     }
     return out;
   }
@@ -122,7 +156,7 @@ export function useDeviceFields(initial: Checkin | null, day: string | undefined
             )}
             {source && (
               <p id={hint} className="muted small">
-                {t.checkin.from(RECOVERY_SOURCE_NAME[source])}
+                {t.checkin.from(nameOf(source))}
               </p>
             )}
             {offered && parsed(key) !== offered.value && (
@@ -139,5 +173,9 @@ export function useDeviceFields(initial: Checkin | null, day: string | undefined
       })}
     </>
   );
-  return { inputs, typed, valid, values };
+  /** The server's day of the values on screen; undefined while there are none or they are old. */
+  const deviceDay = loaded.past() && lateDay?.() === undefined ? undefined : device?.day;
+  /** A new check-in with values from a device is for their day. */
+  const boundDay = floating && shown.some((key) => sourceOf(key) !== null) ? deviceDay : undefined;
+  return { inputs, typed, valid, values, renew, deviceDay, boundDay };
 }

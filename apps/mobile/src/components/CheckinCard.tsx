@@ -173,6 +173,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
         <Text style={{ color: tone.text }}>{s.readinessText[level]}</Text>
       </View>
       {limiting && <Text style={styles.muted}>{limiting}</Text>}
+      {checkin.new_baseline && <Text style={styles.small}>{s.newBaseline}</Text>}
       {checkin.pain && <Text style={styles.body}>{s.painNote}</Text>}
       <Text style={styles.small}>{s.readinessNote}</Text>
       <Button variant="secondary" label={t.checkin.change} onPress={onEdit} />
@@ -229,12 +230,14 @@ function CheckinForm({
 
   async function submit() {
     if (hours === "invalid" || !complete || busy) return;
+    // A value taken from a device on the web stays one while it is not changed here.
+    const source = hours === initial?.sleep_hours ? (initial?.sleep_hours_source ?? null) : null;
     const body: CheckinIn = {
       sleep_quality: answers.sleep_quality!,
       soreness: answers.soreness!,
       mood: answers.mood!,
       pain,
-      ...(hours !== null ? { sleep_hours: hours } : {}),
+      ...(hours !== null ? { sleep_hours: hours, sleep_hours_source: source } : {}),
     };
     onSaving();
     setBusy(true);

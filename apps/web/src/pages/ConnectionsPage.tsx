@@ -168,7 +168,14 @@ export function ConnectionsPage() {
     try {
       const updated = await api.setIntegrationImports(provider, kinds);
       setAccounts((all) => all.map((a) => (a.provider === provider ? updated : a)));
-      setMessage(({ t }) => (updated.imports.length ? t.connections.importsSaved : t.connections.paused));
+      const signIn = !!updated.needs_permission?.length && !accounts.find((a) => a.provider === provider)?.needs_permission?.length;
+      setMessage(({ t }) =>
+        signIn
+          ? t.connections.importsSavedSignIn(SOURCE_NAME[provider])
+          : updated.imports.length
+            ? t.connections.importsSaved
+            : t.connections.paused,
+      );
     } catch (e) {
       setError(failure(e));
     } finally {

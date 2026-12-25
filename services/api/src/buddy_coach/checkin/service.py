@@ -14,6 +14,7 @@ from buddy_coach.checkin.domain import (
     BASELINE_DAYS,
     CheckinValues,
     readiness_for,
+    starts_new_baseline,
     validate_day,
     validate_range,
     with_sources,
@@ -46,6 +47,8 @@ class DeviceValues(Protocol):
     """What the check-in module needs from the recovery module."""
 
     async def device_day(self, user_id: uuid.UUID, day: date) -> DeviceDay: ...
+
+    async def sources(self, user_id: uuid.UUID) -> set[str]: ...
 
 
 def _values(checkin: DailyCheckin) -> CheckinValues:
@@ -88,7 +91,7 @@ class CheckinService:
 
     async def save(self, user_id: uuid.UUID, day: date, data: CheckinIn) -> tuple[CheckinOut, bool]:
         """Create or replace the check-in of a day; True when it was created. What the athlete
-        sends is saved as it is; the devices' values only say where a value comes from."""
+        sends is saved as it is; the server only works out where a value comes from."""
         validate_day(day, await self.local_today(user_id))
         stored = await self._repo.get(user_id, day)
         values = with_sources(
@@ -96,6 +99,7 @@ class CheckinService:
             data.model_fields_set,
             _values(stored) if stored else None,
             await self._devices.device_day(user_id, day),
+            await self._devices.sources(user_id) | await self._repo.sources(user_id),
         )
         checkin, created = await self._repo.upsert(user_id, day, asdict(values))
         out = await self._with_readiness(user_id, checkin)
@@ -153,10 +157,12 @@ class CheckinService:
     def _out(checkin: DailyCheckin, others: Sequence[DailyCheckin]) -> CheckinOut:
         """``others`` may hold any days; the domain picks the baseline window."""
         values = _values(checkin)
-        result = readiness_for(checkin.day, values, [(o.day, _values(o)) for o in others])
+        previous = [(o.day, _values(o)) for o in others]
+        result = readiness_for(checkin.day, values, previous)
         return CheckinOut(
             day=checkin.day,
             **asdict(values),
+            new_baseline=starts_new_baseline(checkin.day, values, previous),
             readiness=ReadinessOut(
                 score=result.score,
                 level=result.level,

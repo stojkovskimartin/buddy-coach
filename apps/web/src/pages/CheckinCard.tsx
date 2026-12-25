@@ -49,9 +49,10 @@ export function CheckinCard({
   /** The day a new check-in is for: the one on which its first answer was given (`on`: that day on
    * this device). Null while nothing is answered. */
   const draft = useRef<{ on: string; day: string } | null>(null);
-  const begin = (answered: boolean) => {
-    // What the page knows of the server's day may be from the day before.
-    const day = loaded.past() ? null : serverDay;
+  const begin = (answered: boolean, deviceDay?: string) => {
+    // What the page knows of the server's day may be from the day before. The day of the devices'
+    // values on screen is the server's too.
+    const day = deviceDay ?? (loaded.past() ? null : serverDay);
     draft.current = answered ? { on: localToday(), day: day ?? localToday() } : null;
   };
   const [forms, setForms] = useState(0); // a new number is a new, empty form
@@ -237,6 +238,7 @@ function ReadinessView({ checkin, onEdit }: { checkin: Checkin; onEdit: () => vo
         <strong>{t.checkin.readiness(score)}</strong> – {s.readinessText[level]}
       </p>
       {limiting && <p className="muted">{limiting}</p>}
+      {checkin.new_baseline && <p className="muted small">{s.newBaseline}</p>}
       {checkin.pain && <p>{s.painNote}</p>}
       <p className="muted small">{s.readinessNote}</p>
       <button type="button" className="link" onClick={onEdit}>
@@ -264,7 +266,7 @@ export function CheckinForm({
   /** A missed day to fill in (ISO date); ignored when editing `initial`. */
   day?: string;
   /** A new check-in got its first answer, or has none any more. */
-  onBegin?: (answered: boolean) => void;
+  onBegin?: (answered: boolean, deviceDay?: string) => void;
   /** The day a new check-in was begun for, when that is over by now. */
   lateDay?: () => string | undefined;
   onSaving: () => void;
@@ -281,14 +283,18 @@ export function CheckinForm({
       ? { sleep_quality: initial.sleep_quality, soreness: initial.soreness, mood: initial.mood }
       : {},
   );
-  const measured = useDeviceFields(initial, initial?.day ?? day);
+  const measured = useDeviceFields(initial, initial?.day ?? day, day ? undefined : lateDay);
   const [pain, setPain] = useState(initial?.pain ?? false);
   const [busy, setBusy] = useState(false);
 
   const answered = !initial && (Object.keys(answers).length > 0 || measured.typed || pain);
-  const reportBegin = useRef(onBegin);
+  const reportBegin = useRef<(answered: boolean) => void>(undefined);
   useEffect(() => {
-    reportBegin.current = onBegin; // the server's day may arrive after the form
+    // Read anew after each render: the server's day may arrive after the form.
+    reportBegin.current = (answered) => {
+      onBegin?.(answered, measured.deviceDay);
+      if (answered) measured.renew();
+    };
   });
   useEffect(() => {
     // Only the first answer decides the day, not those given after midnight.
@@ -297,7 +303,8 @@ export function CheckinForm({
     report?.(true);
     return () => report?.(false);
   }, [answered]);
-  const late = lateDay?.();
+  const over = day ? undefined : lateDay?.();
+  const late = over && (measured.boundDay ?? over);
 
   const complete = s.checkinQuestions.every((q) => answers[q.key] !== undefined) && measured.valid;
 
@@ -316,7 +323,7 @@ export function CheckinForm({
     try {
       // Editing keeps the day that was loaded; a new check-in lets the server pick today.
       const over = day ? undefined : lateDay?.();
-      const target = initial?.day ?? day ?? over;
+      const target = initial?.day ?? day ?? measured.boundDay ?? over;
       const saved = target ? await api.saveCheckin(target, body) : await api.saveTodayCheckin(body);
       onSaved(saved, over !== undefined);
     } catch (e) {
@@ -327,7 +334,7 @@ export function CheckinForm({
   }
 
   return (
-    <form onSubmit={submit} aria-label={t.checkin.form}>
+    <form onSubmit={submit} onFocus={measured.renew} aria-label={t.checkin.form}>
       {late && <p>{t.checkin.forDay(formatDate(late, locale, "medium"))}</p>}
       {s.checkinQuestions.map((q) => (
         <fieldset key={q.key} className="scale">

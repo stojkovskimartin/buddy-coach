@@ -153,6 +153,7 @@ const en = {
     restingHr: "Resting heart rate (beats per minute)",
     prefilled: "Filled in from your devices. Check it and change what is wrong; nothing is saved until you do.",
     from: (device: string) => `From ${device}`,
+    someDevice: "a device",
     use: (value: string, device: string) => `Use ${value} from ${device}`,
     hrvError: "Enter 1 to 300 ms.",
     restingHrError: "Enter 25 to 150 beats per minute.",
@@ -443,6 +444,7 @@ const en = {
     imports: (name: string) => `What to import from ${name}`,
     paused: "Nothing chosen: syncing is paused.",
     importsSaved: "Saved. The next sync brings in what is chosen.",
+    importsSavedSignIn: (name: string) => `Saved. Sign in to ${name} once more, then sleep and recovery come in.`,
     history: "Sync history",
     noHistory: "No syncs yet.",
     unavailableTitle: "Not available",
@@ -797,7 +799,7 @@ const en = {
       `food totals, weight trend and health notes for supplement advice (e.g. pregnancy, medication), ` +
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
       `sent as written. Sleep and heart rate values taken from a device are not sent, only the ` +
-      `readiness calculated with them.`,
+      `readiness calculated with them. Weights from a connected Withings account are not sent either.`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
     photoRecipient: (recipient: string) =>
       `Food recognition: the meal photo you choose, made smaller and without location or camera data, goes ` +
@@ -1018,6 +1020,7 @@ const mk: Messages = {
     prefilled:
       "Пополнето од твоите уреди. Провери и промени што не е точно; ништо не се зачувува додека не зачуваш ти.",
     from: (device) => `Од ${device}`,
+    someDevice: "уред",
     use: (value, device) => `Користи ${value} од ${device}`,
     hrvError: "Внеси од 1 до 300 ms.",
     restingHrError: "Внеси од 25 до 150 отчукувања во минута.",
@@ -1316,6 +1319,7 @@ const mk: Messages = {
     imports: (name) => `Што да се внесува од ${name}`,
     paused: "Ништо не е избрано: синхронизацијата е паузирана.",
     importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",
+    importsSavedSignIn: (name) => `Зачувано. Најави се уште еднаш во ${name}, потоа ќе стигнат сонот и закрепнувањето.`,
     history: "Историја на синхронизации",
     noHistory: "Сè уште нема синхронизации.",
     unavailableTitle: "Не е достапно",
@@ -1693,7 +1697,7 @@ const mk: Messages = {
       `за совети за додатоци (на пр. бременост, лекови), одат до: ${recipient}. Апликацијата не додава ` +
       `име, е-пошта, идентификатори или имиња на храна; она што ќе го напишеш се испраќа онака како ` +
       `што е напишано. Вредностите за сонот и пулсот преземени од уред не се испраќаат, туку само ` +
-      `подготвеноста пресметана со нив.`,
+      `подготвеноста пресметана со нив. Ни мерењата на тежина од поврзана сметка Withings не се испраќаат.`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
     photoRecipient: (recipient) =>

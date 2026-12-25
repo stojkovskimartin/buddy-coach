@@ -374,6 +374,16 @@
             "description": "Overnight HRV: RMSSD, or as the device value it was taken from. Left out: the stored value stays; null clears it",
             "title": "Hrv Ms"
           },
+          "hrv_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mood": {
             "description": "1 = very low, 5 = great",
             "maximum": 5.0,
@@ -401,6 +411,16 @@
             "description": "Beats per minute. Left out: the stored value stays; null clears it",
             "title": "Resting Hr"
           },
+          "resting_hr_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sleep_hours": {
             "anyOf": [
               {
@@ -413,6 +433,17 @@
               }
             ],
             "title": "Sleep Hours"
+          },
+          "sleep_hours_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -472,7 +503,7 @@
           "hrv_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -485,6 +516,11 @@
             "minimum": 1.0,
             "title": "Mood",
             "type": "integer"
+          },
+          "new_baseline": {
+            "default": false,
+            "title": "New Baseline",
+            "type": "boolean"
           },
           "pain": {
             "default": false,
@@ -512,7 +548,7 @@
           "resting_hr_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -535,12 +571,13 @@
           "sleep_hours_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -602,7 +639,7 @@
           "hrv_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -639,7 +676,7 @@
           "resting_hr_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
@@ -662,12 +699,13 @@
           "sleep_hours_source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RecoverySource"
+                "$ref": "#/components/schemas/ValueSource"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The device this value was shown with, for each value taken over unchanged; null: typed in. Left out (older apps): in doubt it counts as from a device"
           },
           "sleep_quality": {
             "description": "1 = very poor, 5 = excellent",
@@ -3609,6 +3647,13 @@
             ],
             "title": "Last Sync At"
           },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "integer"
@@ -4006,6 +4051,19 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "ValueSource": {
+        "description": "The device a check-in value was taken from: a ``RecoverySource``, or a device whose name\nis not known (an older app did not say, or named one the athlete never had).",
+        "enum": [
+          "whoop",
+          "polar",
+          "withings",
+          "apple_health",
+          "health_connect",
+          "device"
+        ],
+        "title": "ValueSource",
+        "type": "string"
       },
       "VerifyRequest": {
         "description": "Confirm the e-mail address with the code sent to it and the password chosen at sign-up.",

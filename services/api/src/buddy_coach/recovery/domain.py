@@ -24,7 +24,8 @@ HRV_MS = (5.0, 300.0)
 RESTING_HR = (25.0, 120.0)
 """Plausible day values; the upper ends stay within what a check-in accepts."""
 SAME_NIGHT_GAP = timedelta(hours=2)
-"""Sleep going on within this gap is the same night (up in between); a later one is a nap."""
+"""Sleep going on within this gap is the same night (up in between, or dozed off before bed);
+with a longer gap it is a nap."""
 
 
 class RecoverySource(StrEnum):
@@ -155,7 +156,8 @@ def day_values(
 ) -> tuple[dict[date, DayValues], int]:
     """One set of values per day of waking, and how many records were unusable.
 
-    A day's night is its longest one, so a nap never counts. Its HRV and resting heart rate
+    A day's night is its longest one; a nap counts only when the night's sleep is within
+    ``SAME_NIGHT_GAP`` of it. Its HRV and resting heart rate
     come from the longest part that has them, else from measurements without a sleep that day.
     """
     usable = [n for night in nights if (n := _usable(night, now)) is not None]

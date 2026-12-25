@@ -29,7 +29,8 @@ export type CheckinIn = Schemas["CheckinIn"];
 export type Checkin = Schemas["CheckinOut"];
 /** What the athlete's devices say about a day, to prefill the check-in. */
 export type DeviceValues = Schemas["DeviceValuesOut"];
-export type RecoverySource = Schemas["RecoverySource"];
+/** The device a check-in value was taken from; "device": one whose name is not known. */
+export type ValueSource = Schemas["ValueSource"];
 export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
 export type ImportedWorkout = Schemas["ImportedWorkout"];

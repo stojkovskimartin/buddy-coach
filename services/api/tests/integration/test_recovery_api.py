@@ -199,7 +199,13 @@ async def test_nothing_is_submitted_and_the_athletes_value_wins(
 
     saved = await client.put(
         f"{API}/checkins/today",
-        json={**GOOD, "sleep_hours": 6.5, "hrv_ms": 62, "resting_hr": 48},
+        json={
+            **GOOD,
+            "sleep_hours": 6.5,
+            "sleep_hours_source": None,
+            "hrv_ms": 62,
+            "resting_hr": 48,
+        },
         headers=headers,
     )
     body = saved.json()
@@ -309,18 +315,110 @@ async def test_nights_read_while_the_athlete_switches_them_off_are_not_stored(
     assert (await _offered(client, headers))["sleep_hours"] is None
 
 
-async def test_a_failure_after_the_workouts_is_a_failed_run_and_the_next_one_repairs_it(
+@pytest.mark.parametrize("error", [ProviderError("down"), RecoveryNotAllowedError("no")])
+async def test_a_failed_sleep_keeps_what_the_others_brought_and_reads_it_only_once(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch, error: Exception
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    watch.fail = error
+
+    first = await _sync(client, headers, clock)
+    at = int(clock.now.timestamp())
+    await _sync(client, headers, clock)
+
+    assert first["synced"] is True
+    assert watch.cursors[-1] == at  # saved by the sync whose sleep failed
+
+
+async def test_a_failed_sleep_is_said_and_shown_in_the_history(
     client: httpx.AsyncClient, clock: Clock, watch: Watch
 ) -> None:
     headers = await _connected_with_recovery(client, clock)
-    before = watch.cursors[-1]
+    watch.fail = ProviderError("down")
+    synced = await _sync(client, headers, clock)
+    assert (synced["synced"], synced["missing"]) == (True, ["recovery"])
+    listed = await _whoop(client, headers)
+    assert (listed["status"], listed["last_error"]) == ("error", "recovery_failed")
+    run = (await client.get(f"{URL}/whoop/runs", headers=headers)).json()[0]
+    assert (run["outcome"], run["error_code"]) == ("failed", "recovery_failed")
+
+    watch.fail = None
+    again = await _sync(client, headers, clock)
+    assert again["missing"] == []
+    assert (await _whoop(client, headers))["status"] == "connected"
+
+
+async def test_a_failed_sleep_is_an_error_when_nothing_else_was_chosen(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _choose(client, headers, "recovery")
     watch.fail = ProviderError("down")
     clock.now += timedelta(minutes=11)
     assert (await client.post(f"{URL}/whoop/sync", headers=headers)).status_code == 502
-    assert (await _whoop(client, headers))["status"] == "error"
-    watch.fail = None
-    assert (await _sync(client, headers, clock))["synced"] is True
-    assert watch.cursors[-1] == watch.cursors[-2] != before
+
+
+async def _save(client: httpx.AsyncClient, headers: dict[str, str], **values: Any) -> Any:
+    response = await client.put(f"{API}/checkins/{TODAY}", json={**GOOD, **values}, headers=headers)
+    assert response.status_code in (200, 201), response.text
+    return response.json()
+
+
+@pytest.mark.parametrize("change", ["corrected", "gone", "switched off"])
+async def test_a_value_shown_from_a_device_stays_one_when_the_offer_has_changed(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch, change: str
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    await _save(client, headers, hrv_ms=62, hrv_source="whoop")  # so WHOOP is known for good
+    if change == "switched off":
+        await _choose(client, headers, "workouts")
+    else:
+        watch.nights = [_night(sleep=300, hrv=80, rhr=60)] if change == "corrected" else []
+        await _sync(client, headers, clock)
+
+    saved = await _save(client, headers, sleep_hours=7.3, sleep_hours_source="whoop")
+
+    assert (saved["sleep_hours"], saved["sleep_hours_source"]) == (7.3, "whoop")
+
+
+async def test_a_source_the_athlete_never_had_counts_as_some_device(
+    client: httpx.AsyncClient, clock: Clock
+) -> None:
+    headers = await _athlete(client)
+    saved = await _save(client, headers, resting_hr=50, resting_hr_source="polar")
+    assert saved["resting_hr_source"] == "device"
+
+
+async def test_an_older_app_that_names_no_source_is_not_believed_to_be_typed(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _athlete(client)
+    assert (await _save(client, headers, sleep_hours=8))["sleep_hours_source"] is None
+    await _connect(client, headers)
+    await _choose(client, headers, "recovery")
+    await _connect(client, headers)
+    assert (await _save(client, headers, sleep_hours=6))["sleep_hours_source"] == "device"
+    said = await _save(client, headers, sleep_hours=6.5, sleep_hours_source=None)
+    assert said["sleep_hours_source"] is None
+
+
+async def test_the_first_check_in_with_another_device_says_so_once(
+    client: httpx.AsyncClient, clock: Clock, watch: Watch
+) -> None:
+    headers = await _connected_with_recovery(client, clock)
+    watch.nights = [_night(n) for n in range(3)]
+    await _sync(client, headers, clock)
+
+    async def save(days_ago: int, **values: Any) -> bool:
+        day = TODAY - timedelta(days=days_ago)
+        body = {**GOOD, "resting_hr": 48, **values}
+        response = await client.put(f"{API}/checkins/{day}", json=body, headers=headers)
+        return bool(response.json()["new_baseline"])
+
+    assert await save(3, resting_hr_source=None) is False  # the first value ever
+    assert await save(2, resting_hr_source="whoop") is True
+    assert await save(1, resting_hr_source="whoop") is False
+    assert await save(0, resting_hr=51, resting_hr_source=None) is False  # typed in for once
 
 
 async def test_the_phone_sends_day_values_with_their_method(

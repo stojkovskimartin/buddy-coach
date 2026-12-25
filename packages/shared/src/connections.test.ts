@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { importText, runText, syncText, syncedData } from "./connections";
+import { SHARED_TEXT } from "./i18n";
 
 describe("importText", () => {
   it("counts new and updated workouts", () => {
@@ -22,6 +23,19 @@ describe("syncText", () => {
     expect(syncText({ synced: true, created: 3, updated: 2 }, "workout")).toBe("3 new workouts, 2 updated");
     expect(syncText({ synced: true, created: 0, updated: 0 }, "weight")).toBe("No new weights");
     expect(syncText({ synced: false, created: 0, updated: 0 }, "workout")).toMatch(/10 minutes/);
+  });
+});
+
+describe("a sync without the sleep", () => {
+  const partly = { synced: true, created: 3, updated: 0, missing: ["recovery"] } as const;
+
+  it("counts what came in and says what did not", () => {
+    expect(syncText(partly, "entry")).toBe("3 new entries. Sleep and recovery did not come in; try again later");
+    expect(syncText({ ...partly, created: 0 }, "entry")).toMatch(/^No new entries\. Sleep/);
+    expect(SHARED_TEXT.mk.syncText(partly, "entry")).toBe(
+      "3 нови записи. Сонот и закрепнувањето не стигнаа; обиди се подоцна",
+    );
+    expect(SHARED_TEXT.mk.syncText({ ...partly, created: 0 }, "entry")).toMatch(/^Нема нови записи\. Сонот/);
   });
 });
 

@@ -1430,6 +1430,86 @@ describe("web app", () => {
         await waitFor(() => expect(hours()).toHaveValue("")); // today's form
       });
 
+      const night = (day: string, hours: number): DeviceValues => ({
+        day, sleep_hours: { value: hours, source: "withings" }, hrv_ms: null, resting_hr: null,
+      });
+      const sleepField = (form: Awaited<ReturnType<typeof checkinForm>>) =>
+        form.getByLabelText("Hours of sleep (optional)");
+      const twoNights = () =>
+        fakeApi({
+          deviceValues: vi
+            .fn<CoachApi["deviceValues"]>()
+            .mockResolvedValueOnce(night("2026-11-19", 7.2))
+            .mockResolvedValue(night("2026-11-20", 6.4)),
+          saveCheckin: vi.fn(async (day: string, c: CheckinIn) => checkinFor(day, c)),
+        });
+
+      it.each(["visible", "hidden"])("replaces last night's untouched device values in a tab left %s", async (tab) => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        await waitFor(async () => expect(sleepField(await checkinForm())).toHaveValue("7.2"));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        if (tab === "hidden") await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        const form = await checkinForm();
+        await answerAll(form);
+        await waitFor(() => expect(sleepField(form)).toHaveValue("6.4"));
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledExactlyOnceWith(
+          "2026-11-20",
+          expect.objectContaining({ sleep_hours: 6.4, sleep_hours_source: "withings" }),
+        );
+        expect(api.saveTodayCheckin).not.toHaveBeenCalled();
+      });
+
+      it("saves nothing of last night when today's device values cannot be loaded", async () => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        await waitFor(() => expect(sleepField(form)).toHaveValue("7.2"));
+        vi.mocked(api.deviceValues).mockRejectedValue(new Error("down"));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveTodayCheckin).toHaveBeenCalledWith(expect.not.objectContaining({ sleep_hours: 7.2 }));
+      });
+
+      it("keeps the device values of a check-in begun before midnight, for its day", async () => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        await waitFor(() => expect(sleepField(form)).toHaveValue("7.2"));
+        await userEvent.click(form.getAllByRole("radio", { name: /^4 of 5/ })[0]!);
+        vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        await answerAll(form);
+        expect(form.getByText("These answers are for 19 Nov 2026, the day you began.")).toBeInTheDocument();
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.objectContaining({ sleep_hours: 7.2 }));
+      });
+
+      it("does not put a night that arrives after midnight into the check-in of the day before", async () => {
+        const api = twoNights();
+        let arrive: (values: DeviceValues) => void = () => undefined;
+        vi.mocked(api.deviceValues).mockReset().mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+        renderAt("/", api, true);
+        const form = await checkinForm();
+        await userEvent.click(form.getAllByRole("radio", { name: /^4 of 5/ })[0]!);
+        vi.setSystemTime(new Date(2026, 10, 20, 0, 5));
+        await act(async () => arrive(night("2026-11-20", 6.4)));
+        expect(sleepField(form)).toHaveValue("");
+        await answerAll(form);
+        await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+        expect(api.saveCheckin).toHaveBeenCalledWith("2026-11-19", expect.not.objectContaining({ sleep_hours: 6.4 }));
+      });
+
+      it("does not take the devices' values alone for an answer", async () => {
+        const api = twoNights();
+        renderAt("/", api, true);
+        await waitFor(async () => expect(sleepField(await checkinForm())).toHaveValue("7.2"));
+        vi.setSystemTime(new Date(2026, 10, 20, 7, 30));
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        expect(screen.queryByText(/^These answers are for/)).not.toBeInTheDocument();
+      });
+
       it("loads today's instead of changing yesterday's answers in a tab left visible overnight", async () => {
         const getTodayCheckin = vi.fn<CoachApi["getTodayCheckin"]>().mockResolvedValueOnce(checkinFor("2026-11-19", answers)).mockResolvedValue(null);
         const api = fakeApi({ getTodayCheckin });
@@ -1855,6 +1935,7 @@ describe("web app", () => {
         mood: 5,
         pain: false,
         sleep_hours: 7.5,
+        sleep_hours_source: null,
       });
       expect(api.saveCheckin).not.toHaveBeenCalled();
       expect(await screen.findByRole("status")).toHaveTextContent("Readiness 81/100");
@@ -1904,10 +1985,19 @@ describe("web app", () => {
       await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
 
       await waitFor(() =>
-        expect(api.saveTodayCheckin).toHaveBeenCalledWith(
-          expect.objectContaining({ sleep_hours: 6.5, hrv_ms: null, resting_hr: 48 }),
+        expect(api.saveCheckin).toHaveBeenCalledWith(
+          "2026-11-19", // the day the values belong to
+          expect.objectContaining({
+            sleep_hours: 6.5,
+            sleep_hours_source: null, // the athlete's own
+            hrv_ms: null,
+            hrv_source: null,
+            resting_hr: 48,
+            resting_hr_source: "polar",
+          }),
         ),
       );
+      expect(api.saveTodayCheckin).not.toHaveBeenCalled();
     });
 
     it("never overwrites what was typed before the devices' values arrived, and offers them", async () => {
@@ -1953,6 +2043,26 @@ describe("web app", () => {
       expect(within(form).getByLabelText(RESTING)).toHaveValue("51");
       expect(within(form).getByLabelText(RESTING)).toHaveAccessibleDescription("From WHOOP");
       expect(api.deviceValues).toHaveBeenCalledWith("2026-11-19");
+    });
+
+    it("says once that heart values from another device start a new comparison, and names no unknown device", async () => {
+      const today = {
+        ...checkinFor("2026-11-19", { sleep_quality: 4, soreness: 4, mood: 4, resting_hr: 51 }),
+        resting_hr_source: "device" as const,
+        new_baseline: true,
+      };
+      const api = fakeApi({ getTodayCheckin: vi.fn(async () => today) });
+      renderAt("/", api, true);
+      expect(await screen.findByText(/^Your heart values come from another device now\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Change today's answers" }));
+      expect(screen.getByLabelText(RESTING)).toHaveAccessibleDescription("From a device");
+      await userEvent.click(screen.getByRole("button", { name: "Save check-in" }));
+      await waitFor(() =>
+        expect(api.saveCheckin).toHaveBeenCalledWith(
+          "2026-11-19",
+          expect.objectContaining({ resting_hr: 51, resting_hr_source: "device" }),
+        ),
+      );
     });
 
     it.each([
@@ -4418,6 +4528,8 @@ describe("web app", () => {
 
       expect(api.setIntegrationImports).toHaveBeenCalledWith("whoop", kinds);
       expect(await screen.findByText(/WHOOP has to allow this too/)).toBeInTheDocument();
+      expect(screen.getByText("Saved. Sign in to WHOOP once more, then sleep and recovery come in.")).toBeInTheDocument();
+      expect(screen.queryByText(/The next sync brings in/)).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Sign in to WHOOP again" })).toBeEnabled();
       // Nights and workouts are counted together.
       await userEvent.click(screen.getByRole("button", { name: "Sync WHOOP now" }));

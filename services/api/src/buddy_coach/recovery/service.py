@@ -98,6 +98,10 @@ class RecoveryService:
         rows = await self._repo.on(user_id, day)
         return device_day({r.source: DayValues(r.sleep_min, r.hrv_ms, r.resting_hr) for r in rows})
 
+    async def sources(self, user_id: uuid.UUID) -> set[str]:
+        """The devices the user has values from."""
+        return await self._repo.sources(user_id)
+
     async def forget(self, user_id: uuid.UUID, source: RecoverySource) -> None:
         """Delete what a source brought (switched off or disconnected). Saved check-ins stay."""
         await self._repo.forget(user_id, source)
