@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SHARED_TEXT } from "./i18n";
-import { TARGET_REASON_TEXT, type TargetReason, type TargetReasonCode } from "./targets";
+import { DAILY_MOVEMENTS, TARGET_REASON_TEXT, type TargetReason, type TargetReasonCode } from "./targets";
 
 const CODES = Object.keys(TARGET_REASON_TEXT) as TargetReasonCode[];
 
@@ -27,6 +27,13 @@ describe("reasons of the targets", () => {
         "estimate of about 222 kcal for training.",
     );
     expect(SHARED_TEXT.mk.targetReasons([below])[0]).toContain("помалку енергија од планираната проценка");
+  });
+
+  it.each(DAILY_MOVEMENTS)("name the choice %s in the words of the profile", (choice) => {
+    for (const texts of [SHARED_TEXT.en, SHARED_TEXT.mk]) {
+      const [reason] = texts.targetReasons([{ code: `movement_${choice}` }]);
+      expect(reason).toContain(`: ${texts.dailyMovement[choice].label.toLowerCase()}.`);
+    }
   });
 
   it.each(CODES)("%s has its own text in both languages, Macedonian without English", (code) => {

@@ -6,10 +6,12 @@ import {
   editableNumber,
   formatDate,
   goalDateBounds,
+  localToday,
   parseOptionalNumber,
   weighedToday,
 } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 
 import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
 import type { Messages } from "../i18n/messages";
@@ -27,6 +29,7 @@ const HISTORY_DAYS = 7;
  * last days. */
 export function DashboardPage() {
   const { t, locale } = useI18n();
+  const { state } = useLocation();
   const [now, setNow] = useState(() => new Date());
   const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionVersion, setSessionVersion] = useState(0);
@@ -60,6 +63,15 @@ export function DashboardPage() {
           <p className="muted">{formatDate(now, locale, "long")}</p>
         </div>
       </header>
+      {(state as { started?: string } | null)?.started === localToday(now) && checkin === null && (
+        <section className="card" aria-labelledby="first-title">
+          <h2 id="first-title">{t.start.firstTitle}</h2>
+          <p>{t.start.firstText}</p>
+          <button type="button" onClick={() => setOpenCheckin((n) => n + 1)}>
+            {t.start.firstButton}
+          </button>
+        </section>
+      )}
       <QuickActions
         // Unknown (still loading, failed, or the server's day not known) counts as done: the
         // cards below are there anyway.
@@ -359,15 +371,18 @@ function HistoryCard({ version, today }: { version: number; today: string | null
 }
 
 /** A new goal, or corrections to an active one (`goal`): its type and priority stay, and only
- * the fields changed are sent. */
-function GoalForm({
+ * the fields changed are sent. In the guided start (`guided`: the buttons beside "Save and
+ * continue") the goal is the main one, its title may stay empty and the page keeps the focus. */
+export function GoalForm({
   goal,
+  guided,
   onSaved,
   onCancel,
   hasPrimary,
 }: {
   goal?: Goal;
-  onSaved: () => Promise<void>;
+  guided?: ReactNode;
+  onSaved: (created?: Goal) => Promise<void> | void;
   onCancel?: () => void;
   hasPrimary: boolean;
 }) {
@@ -386,7 +401,9 @@ function GoalForm({
   const [error, setError] = useMessage();
   const titleInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => titleInput.current?.focus(), []);
+  useEffect(() => {
+    if (!guided) titleInput.current?.focus();
+  }, []);
 
   const isEndurance = goalType === "endurance_event";
   const needsSport = isEndurance || goalType === "mountain_sport";
@@ -420,18 +437,22 @@ function GoalForm({
         await onSaved();
         return;
       }
-      const created: GoalIn = { goal_type: goalType, title, priority: main ? "primary" : "secondary" };
+      const created: GoalIn = {
+        goal_type: goalType,
+        title: title.trim() || t.goalTypes[goalType],
+        priority: main ? "primary" : "secondary",
+      };
       if (needsSport) created.sport = sport;
       if (targetDate) created.target_date = targetDate;
       if (kg !== undefined) created.target_weight_kg = kg;
       if (km !== undefined) created.event_distance_km = km;
-      await api.createGoal(created);
+      const saved = await api.createGoal(created);
       setTitle("");
       setTargetWeight("");
       setDistance("");
       setTargetDate("");
       setMakeMain(null);
-      await onSaved();
+      await onSaved(saved);
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -453,7 +474,7 @@ function GoalForm({
 
   return (
     <>
-      <h3>{heading}</h3>
+      {!guided && <h3>{heading}</h3>}
       <form onSubmit={submit} onChange={() => setError(null)} aria-label={heading} className="grid">
         <label>
           {t.goalForm.type}
@@ -471,9 +492,10 @@ function GoalForm({
         </label>
         <label>
           {t.goalForm.name}
+          {guided ? t.goalForm.optional : ""}
           <input
             ref={titleInput}
-            required
+            required={!guided}
             maxLength={GOAL_LIMITS.titleMax}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -540,7 +562,7 @@ function GoalForm({
             onChange={(e) => setTargetDate(e.target.value)}
           />
         </label>
-        {!goal && (
+        {!goal && !guided && (
           <label className="checkbox span">
             <input type="checkbox" checked={main} onChange={(e) => setMakeMain(e.target.checked)} />
             {t.goalForm.makeMain}
@@ -560,6 +582,13 @@ function GoalForm({
             <button type="button" className="ghost" onClick={onCancel}>
               {t.cancel}
             </button>
+          </div>
+        ) : guided ? (
+          <div className="actions span">
+            <button type="submit" disabled={busy}>
+              {t.profile.saveContinue}
+            </button>
+            {guided}
           </div>
         ) : (
           <button type="submit" className="span" disabled={busy}>

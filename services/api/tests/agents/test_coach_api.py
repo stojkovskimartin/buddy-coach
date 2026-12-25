@@ -16,6 +16,7 @@ from sqlalchemy import text
 
 from buddy_coach.coach.llm import LLMProvider, ScriptedLLMProvider
 from buddy_coach.core.deps import get_clock
+from buddy_coach.profile.domain import DailyMovement
 from tests.agents.fakes import answer, call
 from tests.support import VALID_PROFILE, allow_ai_coach, make_settings, register_and_login
 
@@ -102,6 +103,30 @@ async def test_coach_targets_follow_a_logged_workout_like_the_app(
     shown = (await client.get("/api/v1/nutrition/targets/today", headers=headers)).json()
     assert told == shown
     assert told["reasons"][0] == {"code": "training_logged", "kcal": 516, "minutes": 60}
+
+
+@pytest.mark.parametrize("choice", [None, *DailyMovement])
+async def test_the_answer_about_daily_movement_is_not_sent_to_the_model(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider, choice: DailyMovement | None
+) -> None:
+    headers = await _athlete(client)
+    saved = await client.put(
+        "/api/v1/profile", json={**VALID_PROFILE, "daily_movement": choice}, headers=headers
+    )
+    assert saved.status_code == 200
+    told = await _tool_result(
+        client, llm_provider, headers, "get_today_targets", "How many calories should I eat?"
+    )
+    shown = (await client.get("/api/v1/nutrition/targets/today", headers=headers)).json()
+    assert {**told, "reasons": None} == {**shown, "reasons": None}  # the same numbers
+    sent = "".join(m.content or "" for r in llm_provider.requests for m in r.messages)
+    if choice is None:
+        assert told["reasons"] == shown["reasons"]
+        assert "movement_assumed" in sent
+    else:
+        assert told["reasons"] == [r for r in shown["reasons"] if r["code"] != f"movement_{choice}"]
+        assert len(told["reasons"]) == len(shown["reasons"]) - 1
+        assert choice.value not in sent
 
 
 async def test_coach_reads_todays_checkin_on_the_athletes_day(

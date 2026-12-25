@@ -2109,6 +2109,12 @@ export interface components {
             turns: components["schemas"]["CoachTurnOut"][];
         };
         /**
+         * DailyMovement
+         * @description An ordinary day outside training: job, commuting, errands and walks.
+         * @enum {string}
+         */
+        DailyMovement: "mostly_sitting" | "partly_on_feet" | "mostly_on_feet" | "physical_work";
+        /**
          * DailyTotalsOut
          * @description Totals of one day that has entries.
          */
@@ -2705,6 +2711,12 @@ export interface components {
             mfa_token: string;
         };
         /**
+         * MovementNote
+         * @description The daily movement outside training in the targets: the athlete's choice, or assumed.
+         * @enum {string}
+         */
+        MovementNote: "movement_assumed" | "movement_mostly_sitting" | "movement_partly_on_feet" | "movement_mostly_on_feet" | "movement_physical_work";
+        /**
          * NightIn
          * @description A night read from the phone's health store, or a measurement without one (no
          *     ``sleep_min``). Implausible values are left out by the server.
@@ -2837,7 +2849,8 @@ export interface components {
         };
         /**
          * ProfileIn
-         * @description Create or replace the profile.
+         * @description Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored
+         *     when they are left out, because installed phone apps do not know them.
          */
         ProfileIn: {
             /** Available Days Per Week */
@@ -2846,6 +2859,7 @@ export interface components {
             birth_year: number;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
             experience: components["schemas"]["ExperienceLevel"];
             /** Height Cm */
             height_cm: number;
@@ -2856,6 +2870,11 @@ export interface components {
             locale?: string;
             /** Minutes Per Session */
             minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
             sex: components["schemas"]["Sex"];
             /**
              * Timezone
@@ -2876,6 +2895,7 @@ export interface components {
             birth_year: number;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
+            daily_movement?: components["schemas"]["DailyMovement"] | null;
             experience: components["schemas"]["ExperienceLevel"];
             /** Height Cm */
             height_cm: number;
@@ -2886,6 +2906,11 @@ export interface components {
             locale?: string;
             /** Minutes Per Session */
             minutes_per_session: number;
+            /**
+             * Setup Open
+             * @default false
+             */
+            setup_open?: boolean;
             sex: components["schemas"]["Sex"];
             /**
              * Timezone
@@ -3301,7 +3326,7 @@ export interface components {
          */
         TargetReason: {
             /** Code */
-            code: components["schemas"]["TrainingNote"] | components["schemas"]["TargetNote"];
+            code: components["schemas"]["TrainingNote"] | components["schemas"]["MovementNote"] | components["schemas"]["TargetNote"];
             /** Kcal */
             kcal?: number | null;
             /** Minutes */

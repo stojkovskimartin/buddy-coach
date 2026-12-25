@@ -1,6 +1,7 @@
 import type { MealDay, NutritionTargets } from "@buddy/api-client";
 import { dayMark } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { failure, useI18n, type TextPick } from "../i18n";
 import { useSession } from "../lib/session";
@@ -78,6 +79,11 @@ export function TargetsCard({ version }: { version: number }) {
               <li key={r}>{r}</li>
             ))}
           </ul>
+        )}
+        {targets.reasons.some((r) => r.code === "movement_assumed") && (
+          <p className="small">
+            <Link to="/onboarding">{t.targets.sayMovement}</Link>
+          </p>
         )}
       </>
     );

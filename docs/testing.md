@@ -26,7 +26,7 @@ See [running.md](running.md#3-run-the-tests).
 
 `pnpm e2e` at the repo root runs one spec per feature in `apps/web/e2e`: sign-up with the
 health-data consent, the e-mailed code (a wrong one refused, a new one asked for, login before
-confirming) and onboarding (also in Macedonian, and refused under 18), login, the web session
+confirming) and onboarding (also in Macedonian, and refused under 18), the guided start (all steps with a connected account up to the check-in, left and continued at the first open step, skipped, never shown to athletes from before, at 320, 390 and 1280 px in Macedonian), login, the web session
 (a reload keeps you signed in, a loading state while the session is restored, logout and a reload
 sign you out, an ended session and a link opened while logged out lead back to the page after the login, the httpOnly cookie and no token
 visible to the page's scripts or in web storage), a forgotten

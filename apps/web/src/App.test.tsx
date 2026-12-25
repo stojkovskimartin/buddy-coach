@@ -753,6 +753,258 @@ describe("web app", () => {
     });
   });
 
+  describe("the guided start", () => {
+    /** An API that remembers the profile and the goals, as a new athlete meets it. */
+    function newAthlete(stored: Partial<Profile> | null = null, goals: Goal[] = [], more: Partial<CoachApi> = {}) {
+      let profile: Profile | null = stored && { ...PROFILE, ...stored };
+      return fakeApi({
+        getProfile: vi.fn(async () => profile),
+        saveProfile: vi.fn(async (p: ProfileIn) => (profile = { ...PROFILE, ...profile, ...p })),
+        listGoals: vi.fn(async () => goals),
+        createGoal: vi.fn(async (g) => {
+          const goal = { ...GOAL, ...g } as Goal;
+          goals.push(goal);
+          return goal;
+        }),
+        ...more,
+      });
+    }
+    const title = (name: string) => screen.findByRole("heading", { level: 1, name });
+    const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+    async function fillProfile() {
+      await userEvent.type(await screen.findByLabelText("Birth year"), "1998");
+      await userEvent.selectOptions(screen.getByLabelText("Sex"), "male");
+      await userEvent.type(screen.getByLabelText("Height (cm)"), "182");
+      await userEvent.type(screen.getByLabelText("Weight (kg)"), "79");
+      await press("Save and continue");
+    }
+
+    it("leads a new athlete through all steps to the check-in", async () => {
+      const api = newAthlete();
+      renderAt("/", api, true);
+      expect(await title("About you")).toHaveAccessibleDescription("Step 1 of 4");
+      // Daily movement has a step of its own.
+      expect(screen.queryByLabelText("An ordinary day outside training")).not.toBeInTheDocument();
+      await fillProfile();
+
+      const day = await title("Your ordinary day");
+      expect(day).toHaveFocus();
+      expect(day).toHaveAccessibleDescription("Step 2 of 4");
+      expect(vi.mocked(api.saveProfile).mock.calls[0]?.[0]).toMatchObject({ setup_open: true });
+      expect(vi.mocked(api.saveProfile).mock.calls[0]?.[0]).not.toHaveProperty("daily_movement");
+      await userEvent.click(screen.getByRole("radio", { name: /^On your feet most of the day/ }));
+      await press("Save and continue");
+
+      expect(await title("Your main goal")).toHaveFocus();
+      expect(vi.mocked(api.saveProfile).mock.calls[1]?.[0]).toMatchObject({
+        daily_movement: "mostly_on_feet",
+        setup_open: true,
+        weight_kg: 79,
+      });
+      expect(screen.queryByRole("checkbox", { name: /main goal/ })).not.toBeInTheDocument();
+      await userEvent.selectOptions(screen.getByLabelText("Type"), "strength");
+      await press("Save and continue"); // the title may stay empty
+
+      expect(await title("Connect a watch or your phone")).toHaveFocus();
+      expect(api.createGoal).toHaveBeenCalledWith({ goal_type: "strength", title: "Strength", priority: "primary" });
+      expect(await screen.findByRole("button", { name: "Connect Withings" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /^QR code that opens/ })).toBeInTheDocument();
+      await press("Go to the overview");
+
+      expect(await screen.findByRole("heading", { name: "First: how are you today?" })).toBeInTheDocument();
+      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).toMatchObject({
+        setup_open: false,
+        daily_movement: "mostly_on_feet",
+      });
+      await press("Start the check-in");
+      await waitFor(() =>
+        expect(within(screen.getByRole("form", { name: "Daily check-in" })).getAllByRole("radio")[0]).toHaveFocus(),
+      );
+    });
+
+    it("skips every step the server does not need and saves nothing for them", async () => {
+      const api = newAthlete();
+      renderAt("/", api, true);
+      expect(await title("About you")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Skip this step" })).not.toBeInTheDocument();
+      await fillProfile();
+      await title("Your ordinary day");
+      await press("Skip this step");
+      await title("Your main goal");
+      await press("Skip this step");
+      await title("Connect a watch or your phone");
+      expect(api.saveProfile).toHaveBeenCalledTimes(1);
+      await press("Go to the overview");
+      await screen.findByRole("heading", { name: "First: how are you today?" });
+      expect(api.createGoal).not.toHaveBeenCalled();
+      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0].daily_movement).toBeUndefined();
+    });
+
+    it("goes back without losing what was typed or chosen", async () => {
+      renderAt("/", newAthlete(), true);
+      await fillProfile();
+      await title("Your ordinary day");
+      await userEvent.click(screen.getByRole("radio", { name: /^Physical work/ }));
+      await press("Skip this step");
+      await title("Your main goal");
+      await userEvent.type(screen.getByLabelText("Title – optional"), "Get stronger");
+      await press("Back");
+      expect(await title("Your ordinary day")).toHaveFocus();
+      expect(screen.getByRole("radio", { name: /^Physical work/ })).toBeChecked();
+      await press("Back");
+      await title("About you");
+      expect(screen.getByLabelText("Weight (kg)")).toHaveValue("79");
+      await press("Save and continue");
+      await title("Your ordinary day");
+      await press("Skip this step");
+      await title("Your main goal");
+      expect(screen.getByLabelText("Title – optional")).toHaveValue("Get stronger");
+    });
+
+    it("does not create a second goal after going back", async () => {
+      const api = newAthlete({ setup_open: true, daily_movement: "physical_work" });
+      renderAt("/", api, true);
+      await title("Your main goal");
+      await press("Save and continue");
+      await title("Connect a watch or your phone");
+      await press("Back");
+      await title("Your main goal");
+      expect(screen.getByText(/^Your main goal: General fitness\./)).toBeInTheDocument();
+      expect(screen.queryByLabelText("Type")).not.toBeInTheDocument();
+      await press("Continue");
+      await title("Connect a watch or your phone");
+      expect(api.createGoal).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["the ordinary day", {}, [], "Your ordinary day"],
+      ["the goal", { daily_movement: "mostly_sitting" as const }, [], "Your main goal"],
+      ["the connection", { daily_movement: "mostly_sitting" as const }, [GOAL], "Connect a watch or your phone"],
+    ])("comes back at %s when that is the first open step", async (_, saved, goals, name) => {
+      renderAt("/", newAthlete({ ...saved, setup_open: true }, goals), true);
+      expect(await title(name)).toBeInTheDocument();
+    });
+
+    it("needs a choice to save the ordinary day", async () => {
+      const api = newAthlete({ setup_open: true });
+      renderAt("/", api, true);
+      await title("Your ordinary day");
+      await press("Save and continue");
+      expect(api.saveProfile).not.toHaveBeenCalled();
+      expect(screen.getByRole("radio", { name: /^Mostly sitting/ })).toBeInvalid();
+    });
+
+    it("stays on the step and says so when saving fails", async () => {
+      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" }, [GOAL]);
+      renderAt("/", api, true);
+      await title("Connect a watch or your phone");
+      vi.mocked(api.saveProfile).mockRejectedValueOnce(new ApiError(500, "internal_error", "Something went wrong on our side."));
+      await press("Go to the overview");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+      await press("Go to the overview");
+      expect(await screen.findByRole("heading", { name: "First: how are you today?" })).toBeInTheDocument();
+    });
+
+    it("shows a link back on other pages while it is not finished", async () => {
+      renderAt("/training", newAthlete({ setup_open: true }), true);
+      expect(await screen.findByText(/Your setup is not finished yet\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("link", { name: "Continue" }));
+      expect(await title("Your ordinary day")).toBeInTheDocument();
+    });
+
+    it("keeps the language switched since the form was opened, in the start and in the profile", async () => {
+      for (const stored of [null, {}]) {
+        const api = newAthlete(stored);
+        const { unmount } = renderAt("/onboarding", api, true);
+        if (stored) await screen.findByRole("button", { name: "Save" });
+        else {
+          await fillProfile();
+          await title("Your ordinary day");
+          await press("Back");
+          await title("About you");
+        }
+        await api.saveProfile({ ...(await api.getProfile())!, locale: "mk" }); // as the switcher does
+        await press(stored ? "Save" : "Save and continue");
+        await waitFor(() => expect(api.saveProfile).toHaveBeenCalledTimes(stored ? 2 : 3));
+        expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).toMatchObject({ locale: "mk" });
+        unmount();
+      }
+    });
+
+    it("does not open again from a second tab once it is finished", async () => {
+      const api = newAthlete();
+      renderAt("/", api, true);
+      await screen.findByLabelText("Birth year");
+      await api.saveProfile({ ...PROFILE, setup_open: false }); // the other tab went to the end
+      await fillProfile();
+      await title("Your ordinary day");
+      expect(vi.mocked(api.saveProfile).mock.calls.at(-1)?.[0]).not.toHaveProperty("setup_open");
+      expect((await api.getProfile())?.setup_open).toBe(false);
+    });
+
+    it("stays where the athlete went when a slow save answers late", async () => {
+      const api = newAthlete();
+      renderAt("/", api, true);
+      await fillProfile();
+      await title("Your ordinary day");
+      let answer!: () => void;
+      vi.mocked(api.saveProfile).mockImplementationOnce(
+        (p) => new Promise((resolve) => (answer = () => resolve({ ...PROFILE, ...p }))),
+      );
+      await userEvent.click(screen.getByRole("radio", { name: /^Mostly sitting/ }));
+      await press("Save and continue");
+      await waitFor(() => expect(answer).toBeDefined());
+      act(() => window.history.back());
+      await title("About you");
+      await act(async () => answer());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled());
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("About you");
+    });
+
+    it("shows the first check-in only on the day the start was finished", async () => {
+      window.history.pushState({ usr: { started: "2026-01-01" }, key: "k", idx: 0 }, "", "/");
+      render(<App api={newAthlete({})} initiallyLoggedIn />);
+      expect(await screen.findByRole("form", { name: "Daily check-in" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "First: how are you today?" })).not.toBeInTheDocument();
+    });
+
+    it("never sends an existing athlete into it, whatever is missing", async () => {
+      renderAt("/", newAthlete({}), true); // no daily movement, no goal
+      expect(await screen.findByRole("heading", { name: "Your goals" })).toBeInTheDocument();
+      expect(screen.queryByText(/setup is not finished/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "First: how are you today?" })).not.toBeInTheDocument();
+    });
+
+    const TARGETS: NutritionTargets = {
+      day: "2026-11-19",
+      goal: "maintain",
+      kcal: 2552,
+      protein_g: 126,
+      carbs_g: 352,
+      fat_g: 71,
+      maintenance_kcal: 2552,
+      floor_applied: false,
+      training_kcal_estimated: true,
+      reasons: [{ code: "movement_assumed" }],
+    };
+
+    it("hints at daily movement under the targets until it is answered in the profile", async () => {
+      const api = newAthlete({}, [], { getTodayTargets: vi.fn(async () => TARGETS) });
+      renderAt("/", api, true);
+      await userEvent.click(await screen.findByRole("link", { name: "Say how much you move on an ordinary day" }));
+      const day = await screen.findByLabelText("An ordinary day outside training");
+      expect(day).toHaveDisplayValue("Not answered yet");
+      expect(day).toHaveAccessibleDescription(/unless you log it as training/);
+      await userEvent.selectOptions(day, "On your feet part of the day");
+      expect(day).toHaveAccessibleDescription(/^Sitting, with walking and standing in between.*unless you log it/);
+      vi.mocked(api.getTodayTargets).mockResolvedValue({ ...TARGETS, reasons: [{ code: "movement_partly_on_feet" }] });
+      await press("Save");
+      expect(await screen.findByText(/^Includes your ordinary day .*: on your feet part of the day\.$/)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /ordinary day/ })).not.toBeInTheDocument();
+      expect(api.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ daily_movement: "partly_on_feet" }));
+    });
+  });
+
   it("reads decimal commas in the profile and refuses numbers that are none or out of range", async () => {
     const api = fakeApi();
     renderAt("/onboarding", api, true);
