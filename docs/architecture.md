@@ -20,6 +20,9 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    The web app's look comes from plain CSS in `apps/web/src/styles/` (tokens, base, layout, components,
    pages): every colour is a `light-dark()` token pair, so one value serves both themes, and a test
    checks their contrast. No `style` attributes in the HTML, so the strict Content Security Policy holds.
+   The phone app has the same colours in `apps/mobile/src/theme.ts`: components take their styles from a
+   hook made with `themed` (single colours from `useColors`), so all follow the theme; its tests compare
+   the values with the web's and refuse a fixed colour elsewhere.
    Navigation (`lib/Navigation.tsx`): a sidebar on wide screens; up to 860 px a small header and a bar
    at the bottom with Overview, Food, Progress, Coach (the phone app's tabs) and More, which opens the
    other sections. A route change sets the title, scrolls to the top and focuses the content.

@@ -134,6 +134,18 @@ The guided start, with a new account on the phone (and once in Macedonian at 320
 - Close the app in the second step and open the website: it goes on there; the same the other way
   round. An account from before never sees the start.
 
+Light and dark, on an iPhone and an Android phone with an installed build (Settings, "Theme"):
+
+- "System": switching the phone between light and dark changes the open app. "Dark" on a light phone
+  and "Light" on a dark one apply at once; what was typed stays.
+- Close the app fully and open it with the theme the phone does not have: no flash of the other one
+  between the green start picture and the first screen, logged in and logged out.
+- With each choice against the phone's: the signs of the status bar and (Android) of the navigation bar
+  are readable, and the keyboard, "Delete?" questions and the text cursor follow the app.
+- In dark, in sunlight and at the lowest brightness: the numbers to call and an "Important" answer of the coach stand out at
+  once; readiness green, amber and red differ; both lines of the fitness chart can be told apart.
+- Switches on, off and disabled; the barcode camera and a photo opened large.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
