@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-26, 01:05
+Last update: 2026-12-26, 20:00
 
 ## How to run it
 
@@ -145,8 +145,9 @@ pull request numbers.
 | #105 | Single-use OAuth state on the server: pending nonce hashes live in `integrations_oauth_states` keyed by `(user_id, provider)` (migration 0021, no FK to identity, swept and erased with the account). A new `/connect` replaces any older state for the same pair; the callback requires a string `nonce` and atomically consumes it with `DELETE ... RETURNING` and commits before exchanging the code; `disconnect()` drops pending states; `purge-attempts` deletes expired rows nightly – ADR-0032 | +5 API |
 | #106 | Security headers on 500 responses, one-line cut-off export log, and ordered token revoke locks: `UnhandledErrorMiddleware` sits inside CORS and `RequestContextMiddleware` so unexpected 500s carry `no-store`, security, CORS and `X-Request-ID` headers without leaking internals; `ArchiveResponse` logs a timed-out export stream as one `export_stream_aborted` line (no traceback) and closes without `more_body=False`; `IdentityRepository.revoke_all_for_user` locks active rows in id order and `get_refresh_token` uses `populate_existing=True` | +1 API |
 | #107 | Calendar date picker in the phone food diary: tapping the date heading opens a full-screen Monday-first month calendar (`CalendarModal`) using only theme tokens and `@buddy/shared` calendar helpers (`weekdayHeaders`, `monthGrid`, `shiftMonth`), with no new native module. Days outside `[oldest, today]` are disabled; month arrows stop at the bounds; "Today" reloads today cleanly even past midnight; Android back closes the modal; English and Macedonian | +8 frontend (shared 3, mobile 5) |
+| #108 | Phone real-file ZIP data export: "Download my data" fetches `GET /privacy/export.zip` (`data.json` + all photos at full size, 3/hour limit), writes it to `Paths.cache` via `expo-file-system` and hands it to the OS share sheet via `expo-sharing` (`src/lib/exportFile.ts`, no config plugin or extra permissions). Leftover export ZIPs are swept before each export, on startup and on logout (kept after successful share handoff so Android apps reading the `content://` URI asynchronously succeed; deleted immediately on write/share failure). Guards double-tap and unmount before opening the share sheet, adds Macedonian translations for `export_running` / `export_unavailable`, and falls back to the web app's Settings when sharing is unavailable or fails locally. Needs a new native build | +7 frontend (mobile 7) |
 
-Totals: backend 2301 tests, frontend 1399 tests (shared 178, client 91, web 487, mobile 643), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2301 tests, frontend 1406 tests (shared 178, client 91, web 487, mobile 650), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

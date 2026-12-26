@@ -77,6 +77,7 @@ import { AppState } from "react-native";
 import { endBackground, forgetConnection } from "../health/sync";
 import { LocalizedError, currentLocale, type Locale } from "../i18n";
 import { MESSAGES, type Messages } from "../i18n/messages";
+import { cleanupStaleExports } from "./exportFile";
 import { phoneTokenStore, restoreSession } from "./tokenStore";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
@@ -153,7 +154,7 @@ export interface CoachApi {
   integrationRuns(provider: IntegrationProvider): Promise<SyncRun[]>;
   getConsents(): Promise<Consents>;
   setConsent(purpose: ConsentPurpose, granted: boolean): Promise<Consent>;
-  exportData(): Promise<Blob>;
+  exportArchive(): Promise<Blob>;
   deleteAccount(password: string): Promise<void>;
 }
 
@@ -274,8 +275,14 @@ export function SessionProvider({
     [createApi, tokens],
   );
   useEffect(() => {
+    void cleanupStaleExports().catch(() => undefined);
+  }, []);
+  useEffect(() => {
     if (status !== "loggedIn") setHealthConsent(null); // never carry a refusal to another account
-    if (status === "loggedOut") void forgetConnection().catch(() => undefined);
+    if (status === "loggedOut") {
+      void forgetConnection().catch(() => undefined);
+      void cleanupStaleExports().catch(() => undefined);
+    }
   }, [status]);
   useEffect(() => {
     if (healthConsent === false) void endBackground().catch(() => undefined);

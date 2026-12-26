@@ -569,14 +569,14 @@ const en = {
     linkFailed: (url: string) => `The browser could not be opened. The page is at ${url}`,
     exportTitle: "Download my data",
     exportText:
-      "Your account, profile, goals, check-ins, sleep and recovery values from your devices, workouts, weights, " +
-      "food diary, coach conversation, photo details, connected accounts and consents, shared as text. The photos themselves are not included. The app you choose in " +
-      "the share menu receives your health data: pick one you trust, such as Files or your mail, not the " +
-      "clipboard or a chat.",
+      "One ZIP file with your account, profile, goals, check-ins, sleep and recovery values from your devices, " +
+      "workouts, weights, food diary, coach conversation, connected accounts and consents (data.json) and all " +
+      "your photos at full size. You can download it 3 times an hour. The app you choose in the share menu " +
+      "receives your health data: pick one you trust, such as Files or your mail, not a chat.",
     exportButton: "Download my data",
     exporting: "Preparing…",
-    exportTooLarge:
-      "Your data is too large to share from the phone. Download it as a file in the web app's Settings.",
+    exportUnavailable:
+      "The file could not be shared from this phone. Download it in the web app's Settings.",
     openWebSettings: "Open Settings in the web app",
     deleteTitle: "Delete account",
     deleteText: "This deletes your account and everything stored with it, for good:",
@@ -763,6 +763,8 @@ const en = {
     recovery_needs_account_address: "",
     provider_error: "",
     reconnect_required: "",
+    export_running: "",
+    export_unavailable: "",
     recognition_busy: "",
     recognition_unavailable: "",
     photo_quota_exceeded: "",
@@ -1360,16 +1362,15 @@ const mk: Messages = {
     linkFailed: (url) => `Прелистувачот не можеше да се отвори. Страницата е на ${url}`,
     exportTitle: "Преземи ги моите податоци",
     exportText:
-      "Твојата сметка, профилот, целите, дневните проверки, вредностите за сон и закрепнување од твоите " +
-      "уреди, тренинзите, тежината, дневникот за исхрана, разговорот со тренерот, податоците за фотографиите, поврзаните сметки и согласностите, споделени како текст. Самите " +
-      "фотографии не се вклучени. Апликацијата што ќе ја избереш во менито за споделување ги добива твоите " +
-      "здравствени податоци: избери една на која ѝ веруваш, на пример Датотеки или е-пошта, а не клипбордот " +
-      "или некој разговор.",
+      "Една ZIP-датотека со твојата сметка, профилот, целите, дневните проверки, вредностите за сон и " +
+      "закрепнување од твоите уреди, тренинзите, тежината, дневникот за исхрана, разговорот со тренерот, " +
+      "поврзаните сметки и согласностите (data.json) и сите твои фотографии во полна големина. Може да ја " +
+      "преземеш 3 пати на час. Апликацијата што ќе ја избереш во менито за споделување ги добива твоите " +
+      "здравствени податоци: избери една на која ѝ веруваш, на пример Датотеки или е-пошта, а не некој разговор.",
     exportButton: "Преземи ги моите податоци",
     exporting: "Се подготвува…",
-    exportTooLarge:
-      "Твоите податоци се преголеми за споделување од телефонот. Преземи ги како датотека во Поставки на " +
-      "веб-апликацијата.",
+    exportUnavailable:
+      "Датотеката не можеше да се сподели од овој телефон. Преземи ја во Поставки на веб-апликацијата.",
     openWebSettings: "Отвори ги Поставките во веб-апликацијата",
     deleteTitle: "Избриши ја сметката",
     deleteText: "Ова трајно ја брише твојата сметка и сè што е зачувано со неа:",
@@ -1560,6 +1561,8 @@ const mk: Messages = {
     recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
     provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
     reconnect_required: "Поврзи ја сметката повторно.",
+    export_running: "Претходното преземање сè уште трае. Почекај да заврши.",
+    export_unavailable: "Во моментов има премногу преземања. Обиди се повторно за неколку минути.",
     recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
     recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
     photo_quota_exceeded:

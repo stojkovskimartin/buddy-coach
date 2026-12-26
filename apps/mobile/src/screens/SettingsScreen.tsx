@@ -7,7 +7,6 @@ import {
   Linking,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -19,14 +18,10 @@ import { Button, Card, Choices, ErrorBanner, Field, InfoBanner, Switch } from ".
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { useClearConversation } from "../lib/clearConversation";
+import { saveAndShareZip } from "../lib/exportFile";
 import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession, webBaseUrl } from "../lib/session";
 import { THEMES, TOUCH_TARGET, font, radius, space, setTheme, themed, useTheme } from "../theme";
-
-/** The largest export, in characters, handed to the share menu as text. Android refuses larger
- * payloads between apps (about 1 MB per transaction, for everything in it, and a character can
- * take several bytes), so a larger export is downloaded in the web app instead. */
-export const MAX_SHARED_EXPORT_CHARS = 150_000;
 
 /**
  * The phone's Settings, like the web's: language, theme, the health-data, AI coach and food-photo
@@ -259,22 +254,8 @@ function PrivacyCard({ onConversationCleared }: { onConversationCleared: (() => 
   );
 }
 
-/** Reads a downloaded file as text (React Native's Blob has no `text()` on every version). */
-function blobText(blob: Blob): Promise<string> {
-  const withText = blob as Blob & { text?: () => Promise<string> };
-  if (typeof withText.text === "function") return withText.text();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-    reader.readAsText(blob);
-  });
-}
-
-/** All data as JSON text, handed to the phone's share menu (the app the user picks receives it).
- * The app has no file-system or sharing module, and adding native modules needs a new build, so
- * the JSON goes as text; an export too large for that, or one the share menu refuses, is
- * downloaded in the web app's Settings. */
+/** All data and full-size photos as one ZIP file, saved to cache and handed to the phone's share
+ * menu. When sharing is unavailable or fails locally, offers the web app's Settings instead. */
 function ExportCard() {
   const styles = useStyles();
   const { api } = useSession();
@@ -282,28 +263,42 @@ function ExportCard() {
   const v = t.settings;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tooLarge, setTooLarge] = useState(false);
+  const [shareUnavailable, setShareUnavailable] = useState(false);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
   const link = useWebLink();
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   async function download() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
-    setTooLarge(false);
+    setShareUnavailable(false);
     try {
-      const json = await blobText(await api.exportData());
-      if (json.length > MAX_SHARED_EXPORT_CHARS) {
-        setTooLarge(true);
+      let zip: Blob;
+      try {
+        zip = await api.exportArchive();
+      } catch (e) {
+        if (mountedRef.current) setError(errorMessage(e));
         return;
       }
+      if (!mountedRef.current) return;
       try {
-        await Share.share({ title: `buddy-coach-export-${localToday()}.json`, message: json });
+        const shared = await saveAndShareZip(zip, `buddy-coach-export-${localToday()}.zip`);
+        if (!shared && mountedRef.current) setShareUnavailable(true);
       } catch {
-        setTooLarge(true); // refused, mostly because the payload was too large for the system
+        if (mountedRef.current) setShareUnavailable(true);
       }
-    } catch (e) {
-      setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
     }
   }
 
@@ -320,9 +315,9 @@ function ExportCard() {
         busy={busy}
         onPress={() => void download()}
       />
-      {tooLarge && (
+      {shareUnavailable && (
         <>
-          <InfoBanner message={v.exportTooLarge} />
+          <InfoBanner message={v.exportUnavailable} />
           <Button variant="secondary" label={v.openWebSettings} onPress={() => void link.open("/settings")} />
           <InfoBanner message={link.failed} />
         </>

@@ -45,6 +45,12 @@ jest.mock("../src/lib/photos", () => ({
   dataUri: jest.fn(async () => "data:image/jpeg;base64,AAAA"),
 }));
 
+// Saving and sharing export ZIPs needs the phone; tests replace the whole adapter.
+jest.mock("../src/lib/exportFile", () => ({
+  saveAndShareZip: jest.fn(async () => true),
+  cleanupStaleExports: jest.fn(async () => undefined),
+}));
+
 // Tests run in English unless a test picks another device language.
 jest.mock("expo-localization", () => ({
   getLocales: jest.fn(() => [{ languageTag: "en-US", languageCode: "en" }]),
