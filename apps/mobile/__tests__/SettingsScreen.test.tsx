@@ -3,16 +3,18 @@ import { ApiError, ConsentRequiredError, memoryTokenStore, type Consents } from 
 import { localToday } from "@buddy/shared";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
-import { AccessibilityInfo, BackHandler, Linking, Share } from "react-native";
+import { AccessibilityInfo, BackHandler, Linking } from "react-native";
 
 import App from "../App";
-import { MAX_SHARED_EXPORT_CHARS } from "../src/screens/SettingsScreen";
+import { saveAndShareZip } from "../src/lib/exportFile";
 import { RECOVERY_CODES, appProps, consents, fakeApi, goal, profile } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
+const mockSaveAndShareZip = saveAndShareZip as jest.MockedFunction<typeof saveAndShareZip>;
 
 afterEach(async () => {
   jest.restoreAllMocks();
+  mockSaveAndShareZip.mockReset().mockResolvedValue(true);
   deviceLocales.mockImplementation(() => [{ languageTag: "en-US", languageCode: "en" }]);
   await AsyncStorage.clear();
 });
@@ -66,7 +68,9 @@ describe("Settings: open and close", () => {
     const api = fakeApi();
     expect(await openSettings(api)).toBeTruthy();
     expect(screen.queryByLabelText("Quick actions")).toBeNull();
-    expect(screen.getByText(/^Your account, .*, sleep and recovery values from your devices, .* coach conversation,/)).toBeTruthy();
+    expect(
+      screen.getByText(/^One ZIP file with your account, .*, sleep and recovery values from your devices, .* coach conversation,/),
+    ).toBeTruthy();
     expect(screen.getByText(/^(?:• |– )?sleep and recovery values from your devices$/)).toBeTruthy();
     for (const name of ["Language", "Privacy", "Security", "Download my data", "Delete account"]) {
       expect(screen.getByRole("header", { name })).toBeTruthy();
@@ -295,64 +299,95 @@ describe("Settings from the consent screen", () => {
   });
 
   it("downloads the data without the health-data consent", async () => {
-    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
     const api = refusedUntilGiven();
     await render(<App {...appProps(api, true)} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Open Settings" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Download my data" }));
-    await waitFor(() => expect(share).toHaveBeenCalled());
-    expect(api.exportData).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockSaveAndShareZip).toHaveBeenCalledTimes(1));
+    expect(api.exportArchive).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("Settings: download my data", () => {
-  it("hands the JSON export to the share menu with a dated file name", async () => {
-    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
-    const api = fakeApi();
+  it("downloads the ZIP export and hands it to the share helper with a dated file name", async () => {
+    const zip = new Blob(["PK"], { type: "application/zip" });
+    const api = fakeApi({ exportArchive: jest.fn().mockResolvedValue(zip) });
     await openSettings(api);
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
 
-    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect(api.exportData).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockSaveAndShareZip).toHaveBeenCalledTimes(1));
+    expect(api.exportArchive).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/all your photos at full size/)).toBeTruthy();
     expect(screen.getByText(/receives your health data: pick one you trust/)).toBeTruthy();
-    const content = share.mock.calls[0]![0] as { title?: string; message?: string };
-    expect(content.title).toBe(`buddy-coach-export-${localToday()}.json`);
-    expect(JSON.parse(content.message!)).toEqual({ account: { email: "ana@example.com" } });
+    expect(mockSaveAndShareZip).toHaveBeenCalledWith(zip, `buddy-coach-export-${localToday()}.zip`);
     expect(await screen.findByRole("button", { name: "Download my data" })).toBeEnabled();
   });
 
-  it("sends a file too large for the share menu to the web app's Settings", async () => {
-    const share = jest.spyOn(Share, "share");
+  it("points to the web app's Settings when sharing is unavailable", async () => {
+    mockSaveAndShareZip.mockResolvedValue(false);
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const big = `{"notes":"${"x".repeat(MAX_SHARED_EXPORT_CHARS)}"}`;
-    const api = fakeApi({ exportData: jest.fn().mockResolvedValue(new Blob([big])) });
-    await openSettings(api);
+    await openSettings(fakeApi());
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
 
-    expect(await screen.findByText(/too large to share from the phone/)).toBeTruthy();
-    expect(share).not.toHaveBeenCalled();
+    expect(await screen.findByText(/could not be shared from this phone/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Open Settings in the web app" }));
     expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https?:\/\/[^/]+\/settings$/));
   });
 
-  it("sends an export the share menu refuses to the web app's Settings", async () => {
-    const share = jest.spyOn(Share, "share").mockRejectedValue(new Error("TransactionTooLargeException"));
+  it("points to the web app's Settings without exposing raw errors when saving or sharing fails", async () => {
+    mockSaveAndShareZip.mockRejectedValue(new Error("ENOSPC: disk full"));
     await openSettings(fakeApi());
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
 
-    expect(await screen.findByText(/too large to share from the phone/)).toBeTruthy();
-    expect(share).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText("TransactionTooLargeException")).toBeNull();
+    expect(await screen.findByText(/could not be shared from this phone/)).toBeTruthy();
+    expect(screen.queryByText("ENOSPC: disk full")).toBeNull();
     expect(screen.getByRole("button", { name: "Open Settings in the web app" })).toBeTruthy();
   });
 
-  it("shows a failed download", async () => {
-    const share = jest.spyOn(Share, "share");
-    const api = fakeApi({ exportData: jest.fn().mockRejectedValue(new Error("The export failed.")) });
+  it("shows an API error and does not try to share a file", async () => {
+    const api = fakeApi({
+      exportArchive: jest.fn().mockRejectedValue(new ApiError(429, "export_running", "Already running.")),
+    });
     await openSettings(api);
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
-    expect(await screen.findByText("The export failed.")).toBeTruthy();
-    expect(share).not.toHaveBeenCalled();
+    expect(await screen.findByText("Already running.")).toBeTruthy();
+    expect(mockSaveAndShareZip).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second tap while the export is already downloading", async () => {
+    let resolveExport!: (blob: Blob) => void;
+    const pending = new Promise<Blob>((resolve) => {
+      resolveExport = resolve;
+    });
+    const api = fakeApi({ exportArchive: jest.fn().mockReturnValue(pending) });
+    await openSettings(api);
+
+    const button = screen.getByRole("button", { name: "Download my data" });
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(api.exportArchive).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveExport(new Blob(["PK"], { type: "application/zip" }));
+    });
+    await waitFor(() => expect(mockSaveAndShareZip).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not open the share sheet if Settings closes before the download finishes", async () => {
+    let resolveExport!: (blob: Blob) => void;
+    const pending = new Promise<Blob>((resolve) => {
+      resolveExport = resolve;
+    });
+    const api = fakeApi({ exportArchive: jest.fn().mockReturnValue(pending) });
+    await openSettings(api);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+
+    await act(async () => {
+      resolveExport(new Blob(["PK"], { type: "application/zip" }));
+    });
+    expect(mockSaveAndShareZip).not.toHaveBeenCalled();
   });
 });
 

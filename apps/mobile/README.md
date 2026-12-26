@@ -33,10 +33,11 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   takes over, and giving it again there loads the tabs again; the food-photo switch shows where
   the server recognises food or while it is on); deleting the conversation with the coach; Security (two-step login, backup e-mail,
   recovery; Android's back button is ignored while new recovery codes are shown); "Download my
-  data", which hands the JSON export to the phone's share menu as text (the app chosen there
-  receives the health data, so the screen says to pick a trusted one; the app has no file-system
-  or sharing module yet, and an export over 150,000 characters, or one the share menu refuses,
-  points to the web app's Settings); "Delete account" with its own password field and a
+  data", which saves the ZIP export (`data.json` and all photos at full size) to the cache folder
+  and hands it to the phone's share menu (the app chosen there receives the health data, so the
+  screen says to pick a trusted one; if sharing is unavailable or fails, it points to the web
+  app's Settings; leftover export files are swept before the next export, on startup and on
+  logout); "Delete account" with its own password field and a
   confirmation tick, which removes the stored tokens and returns to the login screen (a server
   error logs out and says to log in to check); the privacy notice in the browser. Everything in
   English and Macedonian.
