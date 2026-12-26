@@ -15,7 +15,17 @@ logger = logging.getLogger(__name__)
 LIMIT_FALLBACK = (
     "I could not finish thinking this through. Could you ask again a bit more specifically?"
 )
+_LIMIT_FALLBACKS: dict[str, str] = {
+    "en": LIMIT_FALLBACK,
+    "de": "Ich konnte das nicht zu Ende denken. Kannst du noch einmal etwas genauer fragen?",
+    "mk": "Не успеав да го доискажам одговорот. Можеш ли да прашаш повторно малку поконкретно?",
+}
 TOOL_LIMIT_NOTE = '{"error": "Tool call limit reached. Answer with what you have."}'
+
+
+def limit_fallback(language: str = "en") -> str:
+    """Fallback reply when an agent hits a limit or returns empty text, in the user's language."""
+    return _LIMIT_FALLBACKS.get(language, LIMIT_FALLBACK)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +53,7 @@ class Agent:
         ctx: ToolContext,
         system: str,
         history: Sequence[Message] = (),
+        language: str = "en",
     ) -> AgentResult:
         """Loop: model → tools → model, until it answers or a limit stops it."""
         contract = self._contract
@@ -72,7 +83,9 @@ class Agent:
             if response.truncated:
                 limits.append("max_output_tokens")
             if not response.tool_calls:
-                return self._result(response.text or LIMIT_FALLBACK, tools_used, limits, tokens)
+                return self._result(
+                    response.text or limit_fallback(language), tools_used, limits, tokens
+                )
             if tokens > contract.token_budget:
                 limits.append("token_budget")
                 break
@@ -94,7 +107,7 @@ class Agent:
             limits.append("max_steps")
 
         logger.warning("agent_limit_reached", extra={"agent": contract.name, "limits": limits})
-        return self._result(LIMIT_FALLBACK, tools_used, limits, tokens)
+        return self._result(limit_fallback(language), tools_used, limits, tokens)
 
     def _result(
         self, text: str, tools_used: list[str], limits: list[str], tokens: int

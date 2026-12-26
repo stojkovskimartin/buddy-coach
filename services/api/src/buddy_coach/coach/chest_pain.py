@@ -19,6 +19,8 @@ _OTHER_MEANINGS = rx(
     r"\bchest[- ](?:days?|press(?:es)?|exercises?|workouts?|training|sessions?|fly|flys|flies|dips"
     r"|muscles?|sets?|strap|straps|belt|band|monitor|sensor|size|measurements?|circumference)\b",
     r"\b(?:chicken|turkey|duck)[- ](?:chest|breast)\b",
+    r"\b(?:how much|(?:add|lift|load)(?:ing)?|increas(?:e|ing))(?:\s+(?:more|less))?"
+    r"\s+weight\s+on\s+(?:my\s+)?chest\b",
     r"\bbrust[- ](?:tag|training|trainieren|übung\w*|gurt|drücken|umfang)\b",
     r"\b(?:hähnchen|hühnchen|poulet|puten|truthahn)[- ]brust\b",
 )
@@ -60,8 +62,8 @@ _CHEST_PAIN = rx(
     # "an elephant on my chest"
     r"\b(?:something|somebody|someone|elephant|weight|brick|stone|rock|car)\s+(?:\w+\s+){0,2}"
     r"on\s+(?:my\s+)?chest\b",
-    # "my chest feels ... and my left arm is numb"
-    r"\bchest\b[^!?\n]{0,60}\b(?:arm|jaw|hand)s?\b[^!?\n]{0,20}\b(?:numb|tingl\w+|pains?|hurts?)\b",
+    # "my chest feels ... and my left arm is numb" (never across sentence ends)
+    r"\bchest\b[^.!?;\n]{0,60}\b(?:arm|jaw|hand)s?\b[^.!?;\n]{0,20}\b(?:numb|tingl\w+|pains?|hurts?)\b",
     # "My chest. It hurts when I run"
     rf"\bchest[\s,.:\u2026-]+(?:and\s+)?(?:it|this|that)\s+(?:\w+\s+){{0,2}}{_SYMPTOM}\b",
     # German

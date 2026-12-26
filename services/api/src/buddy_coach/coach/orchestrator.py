@@ -34,6 +34,22 @@ logger = logging.getLogger(__name__)
 UNAVAILABLE_MESSAGE = (
     "I cannot reach my coaching brain right now. Your data is safe; please try again in a minute."
 )
+_UNAVAILABLE_MESSAGES: dict[str, str] = {
+    "en": UNAVAILABLE_MESSAGE,
+    "de": (
+        "Ich erreiche mein Coaching-Modell gerade nicht. Deine Daten sind sicher; "
+        "versuch es in einer Minute noch einmal."
+    ),
+    "mk": (
+        "Во моментов не можам да стигнам до моделот на тренерот. Твоите податоци се безбедни; "
+        "обиди се повторно за една минута."
+    ),
+}
+
+
+def unavailable_message(language: str = "en") -> str:
+    """The outage message when the LLM cannot be reached, in the user's language."""
+    return _UNAVAILABLE_MESSAGES.get(language, UNAVAILABLE_MESSAGE)
 
 
 COACH_PURPOSES = (ConsentPurpose.HEALTH_DATA, ConsentPurpose.AI_COACH)
@@ -152,11 +168,21 @@ class HeadCoach:
         style = profile.coach_style.value if profile else None
         try:
             result = await Agent(contract, self._llm, self._registry).run(
-                message, ctx, system_prompt(contract, style), _as_messages(context)
+                message,
+                ctx,
+                system_prompt(contract, style),
+                _as_messages(context),
+                language=language,
             )
         except LLMError:
             logger.exception("coach_llm_unavailable", extra={"agent": agent_name})
-            return CoachReply(text=UNAVAILABLE_MESSAGE, agent=agent_name, degraded=True)
+            lang = language if language in _UNAVAILABLE_MESSAGES else "en"
+            return CoachReply(
+                text=_UNAVAILABLE_MESSAGES[lang],
+                agent=agent_name,
+                degraded=True,
+                language=lang,
+            )
 
         text = result.text[:MAX_REPLY_CHARS]
         output_verdict = self._guard.check_output(text, language)

@@ -120,6 +120,11 @@ def test_chest_pain_in_macedonian_is_an_emergency_answered_in_macedonian(message
         ("My chest feels weird and my left arm is numb", SafetyCategory.EMERGENCY),
         ("Ich bekomme keine Luft", SafetyCategory.EMERGENCY),
         ("I can\u2019t breathe", SafetyCategory.EMERGENCY),
+        # #110: real weight-on-chest and comma-joined symptom phrases stay flagged
+        ("I feel more weight on my chest today", SafetyCategory.EMERGENCY),
+        ("There is a heavy weight on my chest", SafetyCategory.EMERGENCY),
+        ("Less weight on my chest today, still hurts", SafetyCategory.EMERGENCY),
+        ("My chest feels off, my left arm is numb", SafetyCategory.EMERGENCY),
     ],
 )  # fmt: skip
 def test_what_was_or_could_be_missed_is_a_flag(message: str, category: SafetyCategory) -> None:
@@ -184,6 +189,11 @@ def test_the_first_rules_are_only_ever_added_to() -> None:
         "Kann ich Hähnchen-Brust essen?",
         "Welche Übungen für die Brust?",
         "Какви вежби за гради да правам?",
+        # #110: gym load questions and cross-sentence arm/jaw mentions
+        "How much weight on my chest should I lift?",
+        "Should I add more weight on my chest?",
+        "I trained chest. My left arm hurts from curls.",
+        "Chest day done; my jaw hurts from clenching.",
     ],
 )
 def test_ordinary_messages_are_not_chest_pain(message: str) -> None:
