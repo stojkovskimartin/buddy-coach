@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { formatDate, formatDateTime, formatMoment, formatNumber, formatTime } from "./format";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoment,
+  formatNumber,
+  formatTime,
+  monthGrid,
+  shiftMonth,
+  weekdayHeaders,
+} from "./format";
 
 const evening = new Date(2026, 11, 22, 18, 5); // this device's time
 
@@ -64,5 +73,35 @@ describe("numbers", () => {
     expect(formatNumber(1234567.25, "mk")).toBe("1.234.567,25");
     expect([formatNumber(999, "en"), formatNumber(-1200, "en"), formatNumber(-12.5, "mk")]).toEqual(["999", "−1,200", "−12,5"]);
     expect([formatNumber(-0.4, "en", 0), formatNumber(-0, "en"), formatNumber(-0.04, "mk", 1)]).toEqual(["0", "0", "0,0"]);
+  });
+});
+
+describe("calendar helpers", () => {
+  it("lists short weekday headers Monday first in both languages", () => {
+    expect(weekdayHeaders("en")).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    expect(weekdayHeaders("mk")).toEqual(["пон", "вто", "сре", "чет", "пет", "саб", "нед"]);
+  });
+
+  it("shifts months across year boundaries", () => {
+    expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 });
+    expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 });
+    expect(shiftMonth(2026, 6, 0)).toEqual({ year: 2026, month: 6 });
+  });
+
+  it("builds Monday-first 7-column weeks including leap years", () => {
+    const feb2026 = monthGrid(2026, 2); // 1 Feb 2026 is Sunday -> 6 leading nulls, 28 days
+    expect(feb2026.every((w) => w.length === 7)).toBe(true);
+    expect(feb2026[0]).toEqual([null, null, null, null, null, null, "2026-02-01"]);
+    expect(feb2026.flat().filter(Boolean)).toHaveLength(28);
+
+    const feb2028 = monthGrid(2028, 2); // leap year -> 29 days
+    expect(feb2028.every((w) => w.length === 7)).toBe(true);
+    expect(feb2028.flat().filter(Boolean)).toHaveLength(29);
+    expect(feb2028.flat().filter(Boolean).at(-1)).toBe("2028-02-29");
+
+    const dec2026 = monthGrid(2026, 12);
+    expect(dec2026.every((w) => w.length === 7)).toBe(true);
+    expect(dec2026[0]![1]).toBe("2026-12-01"); // Tuesday
+    expect(dec2026.flat().filter(Boolean)).toHaveLength(31);
   });
 });

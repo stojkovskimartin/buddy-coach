@@ -89,3 +89,29 @@ export function formatNumber(value: number, locale: Locale, digits?: number): st
   const sign = value < 0 && Number(text) !== 0 ? "−" : "";
   return `${sign}${grouped}${decimals ? `${point}${decimals}` : ""}`;
 }
+
+const iso = (year: number, month: number, day: number) =>
+  `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+/** Short weekday names, Monday first, matching the calendar grid. */
+export function weekdayHeaders(locale: Locale): readonly string[] {
+  return [...WEEKDAYS_SHORT[locale].slice(1), WEEKDAYS_SHORT[locale][0]!];
+}
+
+/** Shifts a 1-indexed calendar month (`month` 1–12) by `delta` months. */
+export function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const shifted = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1 };
+}
+
+/** Monday-first week rows of `"YYYY-MM-DD"` strings (or `null` padding) for `month` (1–12). */
+export function monthGrid(year: number, month: number): readonly (readonly (string | null)[])[] {
+  const leading = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const cells: (string | null)[] = Array.from({ length: leading }, () => null);
+  for (let day = 1; day <= days; day += 1) cells.push(iso(year, month, day));
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
