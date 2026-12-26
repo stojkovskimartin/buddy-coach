@@ -29,6 +29,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AddFood, type NewEntry, type Prefill } from "../components/AddFood";
+import { CalendarModal } from "../components/CalendarModal";
 import { DayTotals } from "../components/DayTotals";
 import { EditEntry } from "../components/EditEntry";
 import { MEALS, type Meal } from "../components/MealChoice";
@@ -118,9 +119,11 @@ export function FoodScreen({
   const formOpen = useRef<string | null>(null); // `editing` for a save that ends later
   const [pending, setPending] = useState<MealAction | null>(null);
   const started = useCallback(() => setPending(null), []);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const title = useRef<ComponentRef<typeof Text>>(null);
+  const dateButton = useRef<ComponentRef<typeof Pressable>>(null);
   const editButtons = useRef(new Map<string, ComponentRef<typeof Pressable>>());
   const focusLater = useMoveFocus();
   /** Where "Add food" is, and whether it stays in view when the diary above it grows by the food. */
@@ -191,6 +194,15 @@ export function FoodScreen({
   });
 
   const { current, oldest, isToday, canAdd } = diaryDay(picked, today);
+  const canPickDay = current !== "" && today !== null && !outdated;
+  const showCalendar = calendarOpen && active && canPickDay;
+  useEffect(() => {
+    if (!active || !canPickDay) setCalendarOpen(false);
+  }, [active, canPickDay]);
+  const closeCalendar = () => {
+    setCalendarOpen(false);
+    focusLater(() => dateButton.current);
+  };
   /** The day asked for once it is loaded, never another day's food under its date. */
   const shown = day !== null && day.day === current && (picked || !outdated) ? day : null;
   const canRecognise = canAdd && status?.enabled === true;
@@ -444,12 +456,26 @@ export function FoodScreen({
             onPress={() => show(daysBefore(!picked && loaded.past() ? athleteDay() : current, 1))}
           />
           <View style={styles.day}>
-            {current !== "" && (
-              <Text accessibilityLiveRegion="polite" style={styles.dayText}>
-                {isToday ? (outdated ? t.food.today : `${t.food.today} · `) : ""}
-                {isToday && outdated ? "" : formatDate(current, locale, "medium")}
-              </Text>
-            )}
+            {current !== "" &&
+              (canPickDay ? (
+                <Pressable
+                  ref={dateButton}
+                  accessibilityRole="button"
+                  accessibilityHint={t.food.pickDayHint}
+                  onPress={() => setCalendarOpen(true)}
+                  style={styles.dayButton}
+                >
+                  <Text accessibilityLiveRegion="polite" style={styles.dayText}>
+                    {isToday ? `${t.food.today} · ` : ""}
+                    {formatDate(current, locale, "medium")}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text accessibilityLiveRegion="polite" style={styles.dayText}>
+                  {isToday ? (outdated ? t.food.today : `${t.food.today} · `) : ""}
+                  {isToday && outdated ? "" : formatDate(current, locale, "medium")}
+                </Text>
+              ))}
             {!isToday && (
               <Pressable accessibilityRole="button" onPress={() => show("")} style={styles.linkButton}>
                 <Text style={styles.link}>{t.food.today}</Text>
@@ -715,6 +741,22 @@ export function FoodScreen({
           </View>
         )}
       </ScrollView>
+      {showCalendar && today !== null && oldest !== null && (
+        <CalendarModal
+          value={current}
+          min={oldest}
+          max={today}
+          onPick={(day) => {
+            setCalendarOpen(false);
+            show(day);
+          }}
+          onToday={() => {
+            setCalendarOpen(false);
+            show("");
+          }}
+          onClose={closeCalendar}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -736,6 +778,13 @@ const useStyles = themed((colors) => StyleSheet.create({
     columnGap: space.md,
   },
   dayText: { fontSize: font.body, fontWeight: "600", color: colors.text },
+  dayButton: {
+    minHeight: TOUCH_TARGET,
+    paddingHorizontal: space.xs,
+    justifyContent: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: colors.primary,
+  },
   photoStart: { gap: space.sm },
   done: { gap: space.sm },
   meal: { gap: space.xs },
