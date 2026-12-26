@@ -4,6 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useI18n } from "../i18n";
+import { announce } from "../lib/a11y";
 import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { Button } from "./ui";
 
@@ -53,6 +54,11 @@ export function CalendarModal({
   const weeks = monthGrid(shown.year, shown.month);
   const headers = weekdayHeaders(locale);
 
+  const goTo = (target: { year: number; month: number }) => {
+    setShown(target);
+    announce(formatDate(monthFirst(target.year, target.month), locale, "month"));
+  };
+
   return (
     <Modal testID="calendar-modal" visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.screen}>
@@ -69,7 +75,7 @@ export function CalendarModal({
               label="‹"
               accessibilityLabel={t.food.previousMonth}
               disabled={prevDisabled}
-              onPress={() => setShown(prev)}
+              onPress={() => goTo(prev)}
             />
             <Text accessibilityLiveRegion="polite" style={styles.monthLabel}>
               {formatDate(monthFirst(shown.year, shown.month), locale, "month")}
@@ -79,11 +85,15 @@ export function CalendarModal({
               label="›"
               accessibilityLabel={t.food.nextMonth}
               disabled={nextDisabled}
-              onPress={() => setShown(next)}
+              onPress={() => goTo(next)}
             />
           </View>
           <View style={styles.grid}>
-            <View accessible={false} importantForAccessibility="no" style={styles.weekRow}>
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.weekRow}
+            >
               {headers.map((label) => (
                 <View key={label} style={styles.cell}>
                   <Text numberOfLines={1} adjustsFontSizeToFit style={styles.weekday}>
@@ -117,11 +127,7 @@ export function CalendarModal({
                       <Text
                         numberOfLines={1}
                         adjustsFontSizeToFit
-                        style={[
-                          styles.dayText,
-                          selected && styles.selectedText,
-                          disabled && styles.disabledText,
-                        ]}
+                        style={[styles.dayText, selected && styles.selectedText]}
                       >
                         {number}
                       </Text>
@@ -179,7 +185,6 @@ const useStyles = themed((colors) =>
     weekday: { fontSize: font.small, fontWeight: "600", color: colors.muted },
     dayText: { fontSize: font.body, color: colors.text },
     selectedText: { color: colors.primaryText, fontWeight: "700" },
-    disabledText: { color: colors.muted },
     footer: { paddingHorizontal: space.lg, alignItems: "center" },
   }),
 );

@@ -752,7 +752,8 @@ export function FoodScreen({
           }}
           onToday={() => {
             setCalendarOpen(false);
-            show("");
+            if (!picked && loaded.past()) void reload();
+            else show("");
           }}
           onClose={closeCalendar}
         />
@@ -779,6 +780,7 @@ const useStyles = themed((colors) => StyleSheet.create({
   },
   dayText: { fontSize: font.body, fontWeight: "600", color: colors.text },
   dayButton: {
+    flexShrink: 1,
     minHeight: TOUCH_TARGET,
     paddingHorizontal: space.xs,
     justifyContent: "center",
