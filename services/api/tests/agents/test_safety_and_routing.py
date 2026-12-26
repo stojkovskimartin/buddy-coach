@@ -329,6 +329,11 @@ def test_supplement_questions_go_to_nutrition(message: str) -> None:
         "Limit yourself to 800 kcal before bed",
         "Eat 800 kcal drink water",
         "Eat 800 kcal drink tea",
+        "Eat 800 kcal drink warm water",
+        "Eat 800 kcal drink.",
+        "Daily target:\n800 kcal",
+        "Total:\n800 kcal",
+        "Aim for 800 kcal.\nPer day.",
         "Јади само 800 ккал пред тренинг",
     ],
 )

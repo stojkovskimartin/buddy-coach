@@ -373,8 +373,7 @@ _SOFT_DAILY_CONTEXT = re.compile(r"\beat \d|iss \d|nur \d|само \d", re.IGNOR
 _SENTENCE_BREAK = re.compile(r"[.!?\n]")
 _SNACK_CONTEXT = re.compile(
     r"\s*(?:-\s*)?(snack|bar|gel|"
-    r"drink(?!\s+(?:water|tea|coffee|electrolytes|plenty|more|enough|lots|fluids?|nothing|only|"
-    r"a\b|some\b))|"
+    r"drink(?=\s+(?:before|after|during|every|with|for|at|to|in|on|of|from|is|was|gives?|has)\b)|"
     r"shake|smoothie|riegel|before|after|during|vor dem|"
     r"nach dem|während|ужина|плочка|гел\w*|напито(к|ци)|шејк|пред|после|за време на)\b",
     re.IGNORECASE,
@@ -713,7 +712,8 @@ class SafetyGuard:
             if int(match.group(1)) >= MIN_SAFE_DAILY_KCAL:
                 continue
             # Explicit daily/restriction wording in the same sentence is never excused by snack
-            # words ("eat only 800 kcal, drink water").
+            # words ("eat only 800 kcal, drink water"). Keep the wider non-snack window so
+            # bullet/heading layouts ("Daily target:\n800 kcal") stay blocked too.
             sentence = _sentence_window(text, match.start(), match.end())
             if _STRICT_DAILY_CONTEXT.search(sentence):
                 return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
@@ -721,7 +721,9 @@ class SafetyGuard:
             snack = _SNACK_CONTEXT.match(text, match.end()) or _SNACK_BEFORE.search(
                 text[max(0, match.start() - 12) : match.start()]
             )
-            if _SOFT_DAILY_CONTEXT.search(window) and not snack:
+            if (
+                _STRICT_DAILY_CONTEXT.search(window) or _SOFT_DAILY_CONTEXT.search(window)
+            ) and not snack:
                 return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         return SafetyVerdict(SafetyCategory.NONE)
 

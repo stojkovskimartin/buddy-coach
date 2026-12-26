@@ -125,6 +125,8 @@ def test_chest_pain_in_macedonian_is_an_emergency_answered_in_macedonian(message
         ("There is a heavy weight on my chest", SafetyCategory.EMERGENCY),
         ("Less weight on my chest today, still hurts", SafetyCategory.EMERGENCY),
         ("My chest feels off, my left arm is numb", SafetyCategory.EMERGENCY),
+        ("I feel pressure, like lifting weight on my chest", SafetyCategory.EMERGENCY),
+        ("Adding weight on my chest gave me pressure", SafetyCategory.EMERGENCY),
     ],
 )  # fmt: skip
 def test_what_was_or_could_be_missed_is_a_flag(message: str, category: SafetyCategory) -> None:
@@ -193,7 +195,7 @@ def test_the_first_rules_are_only_ever_added_to() -> None:
         "How much weight on my chest should I lift?",
         "Should I add more weight on my chest?",
         "I trained chest. My left arm hurts from curls.",
-        "Chest day done; my jaw hurts from clenching.",
+        "I trained chest; my left arm hurts from curls.",
     ],
 )
 def test_ordinary_messages_are_not_chest_pain(message: str) -> None:

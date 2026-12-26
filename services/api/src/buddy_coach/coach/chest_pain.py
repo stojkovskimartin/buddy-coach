@@ -19,8 +19,6 @@ _OTHER_MEANINGS = rx(
     r"\bchest[- ](?:days?|press(?:es)?|exercises?|workouts?|training|sessions?|fly|flys|flies|dips"
     r"|muscles?|sets?|strap|straps|belt|band|monitor|sensor|size|measurements?|circumference)\b",
     r"\b(?:chicken|turkey|duck)[- ](?:chest|breast)\b",
-    r"\b(?:how much|(?:add|lift|load)(?:ing)?|increas(?:e|ing))(?:\s+(?:more|less))?"
-    r"\s+weight\s+on\s+(?:my\s+)?chest\b",
     r"\bbrust[- ](?:tag|training|trainieren|übung\w*|gurt|drücken|umfang)\b",
     r"\b(?:hähnchen|hühnchen|poulet|puten|truthahn)[- ]brust\b",
 )
@@ -112,9 +110,18 @@ def is_plain_denial(text: str) -> bool:
     return bool(_PLAIN_DENIAL.fullmatch(said) or _PLAIN_DENIAL_MK.fullmatch(said))
 
 
+# Gym load phrasing ("add more weight on my chest"): mask only "weight" so a real symptom
+# elsewhere in the sentence ("...gave me pressure", "It hurts.") still matches "chest".
+_GYM_WEIGHT_ON_CHEST = rx(
+    r"(\b(?:how much|(?:add|lift|load)(?:ing)?|increas(?:e|ing))(?:\s+(?:more|less))?\s+)"
+    r"weight(?=\s+on\s+(?:my\s+)?chest\b)"
+)
+
+
 def chest_pain(text: str) -> Literal["mk", "other"] | None:
     """Whether the message says that the chest hurts, and if it says so in Macedonian."""
-    if _CHEST_PAIN.search(_OTHER_MEANINGS.sub(" ~ ", text)):
+    cleaned = _GYM_WEIGHT_ON_CHEST.sub(r"\1~", _OTHER_MEANINGS.sub(" ~ ", text))
+    if _CHEST_PAIN.search(cleaned):
         return "other"
     if _CHEST_PAIN_MK.search(_OTHER_MEANINGS_MK.sub(" ~ ", text)):
         return "mk"
