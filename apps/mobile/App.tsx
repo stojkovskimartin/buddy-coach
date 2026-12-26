@@ -1,5 +1,6 @@
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -52,6 +53,15 @@ function Root() {
   const styles = useStyles();
   const { status, healthConsent, consentEpoch } = useSession();
   const { t } = useI18n();
+  const splashHidden = useRef(false);
+
+  useEffect(() => {
+    if (status !== "loading" && !splashHidden.current) {
+      splashHidden.current = true;
+      void SplashScreen.hideAsync().catch(() => undefined);
+    }
+  }, [status]);
+
   if (status === "loading") {
     return (
       <View style={styles.center}>

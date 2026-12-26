@@ -1,3 +1,4 @@
+import * as SplashScreen from "expo-splash-screen";
 import { Component, useEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 
@@ -12,6 +13,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  override componentDidCatch() {
+    // Ensure a crash during startup never traps the user behind the native splash screen.
+    void SplashScreen.hideAsync().catch(() => undefined);
   }
 
   override render() {

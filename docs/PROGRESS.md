@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-26, 20:00
+Last update: 2026-12-26, 20:20
 
 ## How to run it
 
@@ -146,8 +146,9 @@ pull request numbers.
 | #106 | Security headers on 500 responses, one-line cut-off export log, and ordered token revoke locks: `UnhandledErrorMiddleware` sits inside CORS and `RequestContextMiddleware` so unexpected 500s carry `no-store`, security, CORS and `X-Request-ID` headers without leaking internals; `ArchiveResponse` logs a timed-out export stream as one `export_stream_aborted` line (no traceback) and closes without `more_body=False`; `IdentityRepository.revoke_all_for_user` locks active rows in id order and `get_refresh_token` uses `populate_existing=True` | +1 API |
 | #107 | Calendar date picker in the phone food diary: tapping the date heading opens a full-screen Monday-first month calendar (`CalendarModal`) using only theme tokens and `@buddy/shared` calendar helpers (`weekdayHeaders`, `monthGrid`, `shiftMonth`), with no new native module. Days outside `[oldest, today]` are disabled; month arrows stop at the bounds; "Today" reloads today cleanly even past midnight; Android back closes the modal; English and Macedonian | +8 frontend (shared 3, mobile 5) |
 | #108 | Phone real-file ZIP data export: "Download my data" fetches `GET /privacy/export.zip` (`data.json` + all photos at full size, 3/hour limit), writes it to `Paths.cache` via `expo-file-system` and hands it to the OS share sheet via `expo-sharing` (`src/lib/exportFile.ts`, no config plugin or extra permissions). Leftover export ZIPs are swept before each export, on startup and on logout (kept after successful share handoff so Android apps reading the `content://` URI asynchronously succeed; deleted immediately on write/share failure). Guards double-tap and unmount before opening the share sheet, adds Macedonian translations for `export_running` / `export_unavailable`, and falls back to the web app's Settings when sharing is unavailable or fails locally. Needs a new native build | +7 frontend (mobile 7) |
+| #109 | Phone native splash screen and build-time HTTPS check: replaces the dead top-level `splash` key in `app.json` with the `expo-splash-screen` plugin matching the light/dark theme backgrounds (`#f4f6f5` / `#0c1311`, `imageWidth: 200`); `index.ts` prevents auto-hide outside headless background wakes (#102), `Root` hides it once after session restore, and `ErrorBoundary.componentDidCatch` hides it on startup crashes. Adds `app.config.ts` and pure `src/lib/releaseConfig.ts` to fail release builds (excluding EAS `development` profiles) when `EXPO_PUBLIC_API_BASE_URL` or a set `EXPO_PUBLIC_WEB_URL` is not a valid `https://` URL with a hostname. Needs a new native build | +9 frontend (mobile 9) |
 
-Totals: backend 2301 tests, frontend 1406 tests (shared 178, client 91, web 487, mobile 650), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2301 tests, frontend 1415 tests (shared 178, client 91, web 487, mobile 659), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
