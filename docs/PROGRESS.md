@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-26, 00:35
+Last update: 2026-12-26, 01:05
 
 ## How to run it
 
@@ -144,8 +144,9 @@ pull request numbers.
 | #104 | Recover once from a lost token-refresh answer: rotated refresh tokens link to their parent (`parent_id`, migration 0020, indexed, `ON DELETE SET NULL`). A rotated token retried within 48 hours while every successor is still unused supersedes them and issues a new token once; parallel tab retries within 10 seconds of the recovery stay safe. Using a superseded token, retrying past 48 hours or a second time, or retrying after any successor was used or revoked (including inside the 10-second grace) rolls back row locks before revoking every session of the account and answers 401. Logging out with a rotated token revokes its unused successors too – ADR-0031 | +6 API |
 | #105 | Single-use OAuth state on the server: pending nonce hashes live in `integrations_oauth_states` keyed by `(user_id, provider)` (migration 0021, no FK to identity, swept and erased with the account). A new `/connect` replaces any older state for the same pair; the callback requires a string `nonce` and atomically consumes it with `DELETE ... RETURNING` and commits before exchanging the code; `disconnect()` drops pending states; `purge-attempts` deletes expired rows nightly – ADR-0032 | +5 API |
 | #106 | Security headers on 500 responses, one-line cut-off export log, and ordered token revoke locks: `UnhandledErrorMiddleware` sits inside CORS and `RequestContextMiddleware` so unexpected 500s carry `no-store`, security, CORS and `X-Request-ID` headers without leaking internals; `ArchiveResponse` logs a timed-out export stream as one `export_stream_aborted` line (no traceback) and closes without `more_body=False`; `IdentityRepository.revoke_all_for_user` locks active rows in id order and `get_refresh_token` uses `populate_existing=True` | +1 API |
+| #107 | Calendar date picker in the phone food diary: tapping the date heading opens a full-screen Monday-first month calendar (`CalendarModal`) using only theme tokens and `@buddy/shared` calendar helpers (`weekdayHeaders`, `monthGrid`, `shiftMonth`), with no new native module. Days outside `[oldest, today]` are disabled; month arrows stop at the bounds; "Today" reloads today cleanly even past midnight; Android back closes the modal; English and Macedonian | +8 frontend (shared 3, mobile 5) |
 
-Totals: backend 2301 tests, frontend 1391 tests (shared 175, client 91, web 487, mobile 638), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2301 tests, frontend 1399 tests (shared 178, client 91, web 487, mobile 643), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
