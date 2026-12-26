@@ -14,6 +14,7 @@ from buddy_coach.checkin.domain import (
     ValueSource,
     new_baselines,
     readiness_for,
+    resting_hr_baseline_on,
     validate_day,
     validate_range,
     with_sources,
@@ -288,3 +289,23 @@ def test_only_the_heart_values_with_another_source_are_named() -> None:
     assert new_baselines(TODAY, no_resting, before) == [HeartValue.HRV]
     assert new_baselines(TODAY, other_resting, before) == [HeartValue.RESTING_HR]
     assert new_baselines(TODAY, both, before) == [HeartValue.HRV, HeartValue.RESTING_HR]
+
+
+def test_resting_hr_baseline_on_uses_recent_window_and_minimum() -> None:
+    assert resting_hr_baseline_on(TODAY, [(TODAY, 48.0), (TODAY - timedelta(days=1), 50.0)]) is None
+    # Too old values (> BASELINE_DAYS) are ignored.
+    old = [(TODAY - timedelta(days=BASELINE_DAYS + 1), 40.0)] * 5
+    assert resting_hr_baseline_on(TODAY, old) is None
+    # Includes ``on`` day, averages up to 7 newest non-null readings.
+    entries: list[tuple[date, float | None]] = [
+        (TODAY, 46.0),
+        (TODAY - timedelta(days=1), None),
+        (TODAY - timedelta(days=2), 48.0),
+        (TODAY - timedelta(days=3), 50.0),
+        (TODAY - timedelta(days=4), 52.0),
+        (TODAY - timedelta(days=5), 54.0),
+        (TODAY - timedelta(days=6), 56.0),
+        (TODAY - timedelta(days=7), 58.0),
+        (TODAY - timedelta(days=8), 80.0),  # 8th non-null value: excluded
+    ]
+    assert resting_hr_baseline_on(TODAY, entries) == pytest.approx(52.0)

@@ -50,6 +50,18 @@ class Workout(TimestampMixin, Base):
         UniqueConstraint("user_id", "source", "external_id", name="uq_workouts_sessions_source_id"),
         Index("ix_workouts_sessions_user_day", "user_id", "day"),
         CheckConstraint("duration_min > 0 AND duration_min <= 1440", name="duration"),
+        CheckConstraint(
+            "distance_km IS NULL OR (distance_km >= 0 AND distance_km <= 1000)",
+            name="distance_km",
+        ),
+        CheckConstraint(
+            "elevation_gain_m IS NULL OR (elevation_gain_m >= 0 AND elevation_gain_m <= 10000)",
+            name="elevation_gain_m",
+        ),
+        CheckConstraint("avg_hr IS NULL OR (avg_hr >= 30 AND avg_hr <= 230)", name="avg_hr"),
+        CheckConstraint("max_hr IS NULL OR (max_hr >= 30 AND max_hr <= 240)", name="max_hr"),
+        CheckConstraint("avg_hr IS NULL OR max_hr IS NULL OR max_hr >= avg_hr", name="hr_order"),
+        CheckConstraint("kcal IS NULL OR (kcal >= 0 AND kcal <= 20000)", name="kcal"),
         CheckConstraint("rpe IS NULL OR rpe BETWEEN 1 AND 10", name="rpe"),
         CheckConstraint("feeling IS NULL OR feeling BETWEEN 1 AND 5", name="feeling"),
         CheckConstraint("load >= 0", name="load"),

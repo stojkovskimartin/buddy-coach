@@ -11,7 +11,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Branch protection on `main` requiring the CI checks (needs repository admin settings) | docs review | Before beta |
 | Nutrition targets: adaptive maintenance (the engine has it, the targets do not use it yet) | #20 review | With the target engine's next change |
 | Workout import: skip invalid workouts and return `rejected` instead of failing the whole batch; store `rpe_source` (athlete or device) | #21 review | With phone sync |
-| Workouts: resting HR from the check-in baseline; database checks for HR, distance, kcal | #21 review | Next workouts PR |
 | Walking, alpine skiing and yoga are left out of the training-load summary – product owner to confirm | #21 review | Product decision |
 | Store review for health data: App Store privacy policy and health-data consent (guidelines 5.1.2(i), 5.1.3); Google Play Health Connect data declaration and rationale screen | ADR-0007 | Before store builds |
 | Transactional outbox and a background worker for domain events; events are published after commit and nothing subscribes yet | expert review | With the first event subscriber |
@@ -72,7 +71,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Numbers typed with one separator and three digits ("1,250" km) are read as a decimal (1.25), because 42,195 km is a real distance; ask back when such a value is unusual for the field | #89 | When it bites |
 | Coach: "I can't catch my breath after sprints" counts as a red flag; whether breathlessness right after hard effort should is the owner's decision | #85 review | Product decision |
 | Food diary and progress: earlier days are compared with today's targets (said on the page), which depend on today's training; store each day's targets to compare with its own | #86, #87 | With the target engine's next change |
-| Training load: a workout recorded by two sources counts twice, while the targets count it once (`same_workout` in `nutrition/domain.py`); use one rule for both | #87 (ADR-0023) | Next workouts PR |
 | Targets: walks, alpine skiing at 3 MET, rest days without training energy and device calories below a quarter of our estimate as unusable – product owner and nutritionist to confirm | #87 (ADR-0023) | Product decision |
 | Targets: a recording left running overnight swallows a matching workout typed in today (the card says that nothing is logged and that two entries look the same) | #87 review | When it bites |
 | Targets: a session with less energy than the plan counts as the plan (a 5 × 60 min strength week: about 1,110 kcal in the targets, 778 trained) – product owner and nutritionist to confirm | #87 review | Product decision |

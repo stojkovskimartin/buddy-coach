@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from dataclasses import asdict
 from datetime import date, timedelta
 from typing import Protocol
@@ -15,6 +15,7 @@ from buddy_coach.checkin.domain import (
     CheckinValues,
     new_baselines,
     readiness_for,
+    resting_hr_baseline_on,
     validate_day,
     validate_range,
     with_sources,
@@ -137,6 +138,23 @@ class CheckinService:
         validate_range(start, end)
         rows = await self._repo.between(user_id, start - timedelta(days=BASELINE_DAYS), end)
         return [self._out(row, rows) for row in rows if row.day >= start]
+
+    async def resting_hr_baselines(
+        self, user_id: uuid.UUID, days: Collection[date]
+    ) -> dict[date, float]:
+        """Resting HR baselines for the requested days, fetched in a single range query."""
+        if not days:
+            return {}
+        rows = await self._repo.between(
+            user_id, min(days) - timedelta(days=BASELINE_DAYS), max(days)
+        )
+        pairs = [(row.day, row.resting_hr) for row in rows]
+        result: dict[date, float] = {}
+        for day in set(days):
+            baseline = resting_hr_baseline_on(day, pairs)
+            if baseline is not None:
+                result[day] = baseline
+        return result
 
     async def export_stream(self, user_id: uuid.UUID) -> AsyncIterator[CheckinRecord]:
         """Every check-in of the user, for the data export."""

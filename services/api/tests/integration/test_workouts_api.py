@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from buddy_coach.core.deps import get_clock
+from buddy_coach.workouts.domain import ActivityType, LoadSource, WorkoutSource
 from buddy_coach.workouts.events import WorkoutsChanged
+from buddy_coach.workouts.models import Workout
 from tests.support import FIT_RUN as RUN_SESSION
 from tests.support import VALID_PROFILE, RecordingEventBus, fit_file, register_and_login
 
@@ -190,9 +195,12 @@ async def test_a_deleted_workout_stays_gone_after_a_resync(
     client: httpx.AsyncClient, event_bus: RecordingEventBus
 ) -> None:
     headers = await _athlete(client)
+    # Non-overlapping start times on the same local day (2026-11-19 in Zurich) so deduplication
+    # keeps both until one is deleted.
+    later = _garmin_run("garmin-2", started_at="2026-11-19T00:10:00+00:00", rpe=5)
     await client.post(
         "/api/v1/workouts/import",
-        json={"workouts": [_garmin_run(), _garmin_run("garmin-2", rpe=5)]},
+        json={"workouts": [_garmin_run(), later]},
         headers=headers,
     )
     runs = (await client.get("/api/v1/workouts", headers=headers)).json()
@@ -210,7 +218,7 @@ async def test_a_deleted_workout_stays_gone_after_a_resync(
 
     again = await client.post(
         "/api/v1/workouts/import",
-        json={"workouts": [_garmin_run(distance_km=11), _garmin_run("garmin-2", rpe=5)]},
+        json={"workouts": [_garmin_run(distance_km=11), later]},
         headers=headers,
     )
     assert again.json() == {"created": 0, "updated": 1, "skipped": 1}
@@ -622,3 +630,126 @@ async def test_an_edit_racing_a_deletion_never_brings_the_workout_back(
     assert edited.status_code in (200, 404)  # before the deletion, or not found after it
     assert (await client.get("/api/v1/workouts", headers=headers)).json() == []
     assert (await client.patch(path, json={"duration_min": 30}, headers=headers)).status_code == 404
+
+
+async def test_duplicate_device_recordings_count_once_in_training_load(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    first = _garmin_run(
+        source="apple_health", external_id="ah-1", duration_min=60, rpe=None, avg_hr=None
+    )
+    second = _garmin_run(source="whoop", external_id="wh-1", duration_min=60, rpe=None, avg_hr=None)
+    imported = await client.post(
+        "/api/v1/workouts/import", json={"workouts": [first, second]}, headers=headers
+    )
+    assert imported.json() == {"created": 2, "updated": 0, "skipped": 0}
+    load = (await client.get("/api/v1/training/load?days=7", headers=headers)).json()
+    # 60 min running at typical RPE 4 = 240, counted once (not 480).
+    assert load["today"]["load"] == 240
+
+
+async def test_manual_rpe_beats_unrated_device_recording_in_training_load(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    device = _garmin_run(
+        source="whoop",
+        external_id="wh-rpe",
+        started_at="2026-11-18T07:00:00+01:00",
+        duration_min=60,
+        rpe=None,
+        avg_hr=None,
+    )
+    await client.post("/api/v1/workouts/import", json={"workouts": [device]}, headers=headers)
+    manual = await client.post(
+        "/api/v1/workouts",
+        json={
+            "activity": "running",
+            "started_at": "2026-11-18T07:05:00+01:00",
+            "duration_min": 60,
+            "rpe": 8,
+        },
+        headers=headers,
+    )
+    assert manual.status_code == 201
+    load = (await client.get("/api/v1/training/load?days=7", headers=headers)).json()
+    today_load = next(d["load"] for d in load["days"] if d["day"] == "2026-11-18")
+    # 60 min x manual RPE 8 = 480, replacing the unrated typical device copy (240).
+    assert today_load == 480
+
+
+async def test_hr_workout_uses_checkin_resting_hr_baseline(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    # Without check-ins: default rest_hr (60 bpm).
+    baseline_resp = await client.post(
+        "/api/v1/workouts",
+        json={
+            "activity": "cycling",
+            "started_at": "2026-11-18T07:00:00+01:00",
+            "duration_min": 60,
+            "avg_hr": 150,
+        },
+        headers=headers,
+    )
+    assert baseline_resp.status_code == 201
+    default_load = baseline_resp.json()["load"]
+
+    # Record 3 check-ins with resting_hr=45 (lower resting HR -> lower HR reserve -> lower load).
+    for offset in (3, 2, 1):
+        day = (date(2026, 11, 18) - timedelta(days=offset)).isoformat()
+        saved = await client.put(
+            f"/api/v1/checkins/{day}",
+            json={"sleep_quality": 4, "soreness": 2, "mood": 4, "resting_hr": 45},
+            headers=headers,
+        )
+        assert saved.status_code in (200, 201), saved.text
+
+    with_rhr = await client.post(
+        "/api/v1/workouts",
+        json={
+            "activity": "cycling",
+            "started_at": "2026-11-18T09:00:00+01:00",
+            "duration_min": 60,
+            "avg_hr": 150,
+        },
+        headers=headers,
+    )
+    assert with_rhr.status_code == 201
+    assert with_rhr.json()["load_source"] == "heart_rate"
+    assert with_rhr.json()["load"] != default_load
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"avg_hr": 20},
+        {"avg_hr": 160, "max_hr": 140},
+        {"distance_km": -1},
+        {"kcal": 25000},
+    ],
+)
+async def test_workout_value_check_constraints_reject_invalid_rows(
+    database_url: str, overrides: dict[str, Any]
+) -> None:
+    engine = create_async_engine(database_url)
+    try:
+        async with AsyncSession(engine) as session:
+            workout = Workout(
+                user_id=uuid.uuid4(),
+                source=WorkoutSource.MANUAL,
+                external_id=str(uuid.uuid4()),
+                activity=ActivityType.RUNNING,
+                started_at=NOW,
+                day=NOW.date(),
+                duration_min=30,
+                load=120,
+                load_source=LoadSource.TYPICAL,
+                **overrides,
+            )
+            session.add(workout)
+            with pytest.raises(IntegrityError):
+                await session.flush()
+            await session.rollback()
+    finally:
+        await engine.dispose()
