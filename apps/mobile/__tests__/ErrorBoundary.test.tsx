@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as SplashScreen from "expo-splash-screen";
 
 import App from "../App";
 import type { NutritionTargets } from "@buddy/api-client";
@@ -55,4 +56,29 @@ it("shows the message in Macedonian at the root, where there are no tabs", async
   mockLoginFails = false;
   await fireEvent.press(screen.getByRole("button", { name: "Обиди се повторно" }));
   expect(await screen.findByLabelText("Е-пошта")).toBeTruthy();
+});
+
+it("hides the native splash screen once the session check finishes, not while loading", async () => {
+  const hideAsync = SplashScreen.hideAsync as jest.Mock;
+  hideAsync.mockClear();
+  let finishRestore!: (active: boolean) => void;
+  const restore = () => new Promise<boolean>((resolve) => (finishRestore = resolve));
+
+  await render(<App {...appProps(fakeApi(), false)} restore={restore} />);
+  expect(hideAsync).not.toHaveBeenCalled();
+
+  await act(async () => {
+    finishRestore(false);
+  });
+  await waitFor(() => expect(hideAsync).toHaveBeenCalledTimes(1));
+});
+
+it("hides the native splash screen when a startup render error is caught", async () => {
+  const hideAsync = SplashScreen.hideAsync as jest.Mock;
+  hideAsync.mockClear();
+  mockLoginFails = true;
+
+  await render(<App {...appProps(fakeApi(), false)} />);
+  expect(await screen.findByText("This page could not be shown")).toBeTruthy();
+  expect(hideAsync).toHaveBeenCalled();
 });

@@ -8,7 +8,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
 | Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
 | Safety Guard dose-pattern edge cases: dose after a semicolon ("Take vitamin D; 5000 IU daily"), alternatives ("5000 or 10000 IU"), space-grouped numbers read as one ("Session 3 200 mg" = 3200 mg, safe side). Replace with the AI safety classifier | #7 re-review round 4 | Milestone 3 |
-| Mobile: check `EXPO_PUBLIC_API_BASE_URL` is https at build time (app.config.ts or CI), so a wrong value never crashes a release app on launch | #13 re-review | Before app store builds |
 | Mobile: verify keyboard layout on a real Android device (edge-to-edge) | #13 re-review | Before beta |
 | Branch protection on `main` requiring the CI checks (needs repository admin settings) | docs review | Before beta |
 | Nutrition targets: adaptive maintenance (the engine has it, the targets do not use it yet) | #20 review | With the target engine's next change |
@@ -45,7 +44,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Device list (active sessions with "log out this device") – waits for an owner decision | #72 | Product decision |
 | Second factor: pending (unconfirmed) authenticator secrets stay until the next setup or account deletion; purge them nightly after a day | #72 | When it bites |
 | Phone, Android with the three-button navigation bar: its buttons take light or dark signs when the app starts, from the phone's setting, so after choosing the other theme in Settings only the system's own veil behind them keeps them readable; `expo-navigation-bar` (a new dependency) could set them | #99 | When it bites |
-| Phone: the native start picture follows the phone's setting, not the chosen theme, and the `splash` key in `app.json` has no effect in Expo 58; `expo-splash-screen` (a new dependency) sets it | #99 review | With the first store build |
 | Second factor: a refresh token revoked with reason `mfa_changed` (or `reset`) and used again is logged as `refresh_token_reuse`; log those reasons as a plain "session ended" instead | #72 review | When it bites |
 | Node.js 26 (Active LTS since 28 Oct 2026): Node 24 is used because Node 26 could not be run where #75 was tested, and Node 25+ no longer ships Corepack, which `infra/production/web.Dockerfile` uses (`corepack enable`), so the image needs another way to get pnpm; `@types/node` follows the Node version | #75 | Next stack update |
 | TypeScript 7 (native compiler): `openapi-typescript` 7.13 needs `typescript` ^5 (it uses the compiler's JavaScript API, which TypeScript 7 does not offer) and Expo SDK 58 expects TypeScript 6.0 in the mobile app; web and packages stay on 5.9 | #75 | When openapi-typescript supports TypeScript 7 |

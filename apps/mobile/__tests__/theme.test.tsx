@@ -314,4 +314,21 @@ describe("choice in Settings", () => {
     expect(screen.getByLabelText("Изглед")).toBeTruthy();
     for (const name of ["Светол", "Темен", "Според уредот"]) expect(option(name)).toBeTruthy();
   });
+
+  it("configures the expo-splash-screen plugin with the light and dark theme backgrounds", () => {
+    const raw = readFileSync(`${__dirname}/../app.json`, "utf8");
+    const appJson = JSON.parse(raw) as {
+      expo: {
+        splash?: unknown;
+        plugins?: Array<string | [string, { backgroundColor?: string; dark?: { backgroundColor?: string } }]>;
+      };
+    };
+    expect(appJson.expo.splash).toBeUndefined();
+    const splash = appJson.expo.plugins?.find(
+      (entry): entry is [string, { backgroundColor?: string; dark?: { backgroundColor?: string } }] =>
+        Array.isArray(entry) && entry[0] === "expo-splash-screen",
+    );
+    expect(splash?.[1].backgroundColor).toBe(palettes.light.background);
+    expect(splash?.[1].dark?.backgroundColor).toBe(palettes.dark.background);
+  });
 });

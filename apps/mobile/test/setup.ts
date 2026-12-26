@@ -56,3 +56,9 @@ jest.mock("expo-localization", () => ({
   getLocales: jest.fn(() => [{ languageTag: "en-US", languageCode: "en" }]),
   getCalendars: jest.fn(() => [{ timeZone: "Europe/Zurich" }]),
 }));
+
+// Native splash screen is a no-op in tests.
+jest.mock("expo-splash-screen", () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hideAsync: jest.fn(async () => undefined),
+}));
