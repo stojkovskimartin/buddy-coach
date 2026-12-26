@@ -10,6 +10,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.body.service import BodyService
+from buddy_coach.checkin.service import CheckinService
 from buddy_coach.consent.deps import ConsentServiceDep
 from buddy_coach.core.config import Settings
 from buddy_coach.core.db import get_session
@@ -94,8 +95,9 @@ def build_integrations_service(
     """Build the service; data goes through the owning modules' services."""
     profiles = ProfileService(session, events)
     body = BodyService(session, events, profiles, now=clock)
-    workouts = WorkoutService(session, events, profiles, now=clock)
     recovery = RecoveryService(session, profiles, now=clock)
+    checkins = CheckinService(session, events, profiles, recovery, now=clock)
+    workouts = WorkoutService(session, events, profiles, now=clock, resting_hr=checkins)
     return IntegrationsService(
         session, settings, clients, body, workouts, recovery, consents, now=clock
     )

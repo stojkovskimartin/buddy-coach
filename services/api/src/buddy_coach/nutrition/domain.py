@@ -24,10 +24,15 @@ from buddy_coach.science.nutrition import (
 )
 from buddy_coach.workouts.domain import (
     ACTIVE_KCAL_SOURCES,
+    NEARLY_AS_LONG,
+    SIMILAR_ACTIVITIES,
     ActivityType,
     TrainingSession,
-    WorkoutSource,
+    count_once,
+    same_workout,
 )
+
+__all__ = ["NEARLY_AS_LONG", "SIMILAR_ACTIVITIES", "count_once", "same_workout"]
 
 GOAL_TO_ENERGY: dict[GoalType | None, EnergyGoal] = {
     GoalType.LOSE_WEIGHT: EnergyGoal.LOSE,
@@ -72,21 +77,9 @@ DAILY_MOVEMENT = frozenset({ActivityType.WALKING})
 MAX_DEVICE_RATIO = 2.0
 """A source's calories count up to this many times our own estimate; more is implausible."""
 
-NEARLY_AS_LONG = 0.75
-"""Share of a length that still counts as all of it: 50 of 60 planned minutes are a session done,
-and a typed-in 45 min and a recorded 55 min can be the same run."""
-
 MIN_DEVICE_RATIO = 0.25
 """A source's calories below this share of our own estimate are unusable (a sensor that lost
 contact, a broken export). Our own assumption, not from a source."""
-
-SIMILAR_ACTIVITIES: tuple[frozenset[ActivityType], ...] = (
-    frozenset({ActivityType.RUNNING, ActivityType.TRAIL_RUNNING}),
-    frozenset({ActivityType.TRAIL_RUNNING, ActivityType.HIKING}),
-    frozenset({ActivityType.CYCLING, ActivityType.INDOOR_CYCLING}),
-    frozenset({ActivityType.STRENGTH, ActivityType.HIIT}),
-)
-"""Activities a device and an athlete may name differently for the same workout."""
 
 PLAN_WINDOW_DAYS = 7
 """The planned week: today and the six days before."""
@@ -187,73 +180,6 @@ def workout_kcal(session: TrainingSession, weight_kg: float) -> tuple[float, boo
         return own, False
     ceiling = own * MAX_DEVICE_RATIO
     return min(reported, ceiling), reported > ceiling
-
-
-def _typed_in(session: TrainingSession) -> bool:
-    return session.source is WorkoutSource.MANUAL
-
-
-def _clearly_longer(a: TrainingSession, b: TrainingSession) -> bool:
-    return b.duration_min < NEARLY_AS_LONG * a.duration_min
-
-
-def same_workout(a: TrainingSession, b: TrainingSession) -> bool:
-    """Whether two entries are one workout recorded twice.
-
-    Two typed-in entries never are: the form starts at "now", so workouts typed in one after the
-    other overlap. Two device entries are when they overlap for more than half of the shorter one.
-    A typed-in and a device entry need a matching activity too, and are also one workout without
-    an overlap (a typed-in time is often late) on the same day with nearly the same length."""
-    if _typed_in(a) and _typed_in(b):
-        return False
-    start = max(a.started_at, b.started_at)
-    end = min(
-        a.started_at + timedelta(minutes=a.duration_min),
-        b.started_at + timedelta(minutes=b.duration_min),
-    )
-    shorter = min(a.duration_min, b.duration_min)
-    overlap = (end - start).total_seconds() / 60 > shorter / 2
-    if not _typed_in(a) and not _typed_in(b):
-        return overlap
-    pair = {a.activity, b.activity}
-    similar = len(pair) == 1 or any(pair <= group for group in SIMILAR_ACTIVITIES)
-    if overlap:
-        return similar or ActivityType.OTHER in pair  # a device that did not know the activity
-    return similar and a.day == b.day and not _clearly_longer(a, b) and not _clearly_longer(b, a)
-
-
-def _recorded_once(devices: Sequence[TrainingSession]) -> list[TrainingSession]:
-    """Device entries without second recordings. One clearly longer than all its copies (its
-    fragments) is kept; else one with calories, then the longer one."""
-    left = sorted(devices, key=lambda s: (-s.duration_min, s.started_at, s.kcal or 0.0))
-    for session in tuple(left):
-        copies = [o for o in left if o is not session and same_workout(o, session)]
-        if session in left and all(_clearly_longer(session, o) for o in copies):
-            left = [o for o in left if o not in copies]
-    kept: list[TrainingSession] = []
-    for session in sorted(left, key=lambda s: not s.kcal):  # stable: the longer one first
-        if not any(same_workout(session, other) for other in kept):
-            kept.append(session)
-    return kept
-
-
-def count_once(sessions: Sequence[TrainingSession]) -> list[TrainingSession]:
-    """The workouts without second recordings. A device's entry stands for one typed-in entry of
-    the same workout; one clearly longer than the device's (a fragment) is kept instead."""
-    counted = _recorded_once([s for s in sessions if not _typed_in(s)])
-    unmatched = list(counted)
-    typed = [s for s in sessions if _typed_in(s)]
-    for session in sorted(typed, key=lambda s: (-s.duration_min, s.started_at)):
-        copies = [d for d in unmatched if same_workout(session, d)]
-        recordings = [d for d in copies if not _clearly_longer(session, d)]
-        if recordings:
-            unmatched.remove(min(recordings, key=lambda d: abs(d.started_at - session.started_at)))
-            continue
-        for fragment in copies:
-            unmatched.remove(fragment)
-            counted.remove(fragment)
-        counted.append(session)
-    return counted
 
 
 def _training(

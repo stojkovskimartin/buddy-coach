@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from datetime import date, datetime, timedelta
 from typing import Protocol
 
@@ -15,10 +15,13 @@ from buddy_coach.core.errors import ConflictError, NotFoundError, ValidationFail
 from buddy_coach.core.events import EventBus
 from buddy_coach.profile.domain import AthleteSnapshot, ExperienceLevel, age_on
 from buddy_coach.workouts.domain import (
+    HEART_RATE_ACTIVITIES,
     HISTORY_DAYS_FOR_FITNESS,
     LOW_INTENSITY_ACTIVITIES,
+    ActivityType,
     TrainingSession,
     WorkoutSource,
+    count_once,
     load_summary,
     session_load,
     validate_range,
@@ -68,17 +71,31 @@ class AthleteLookup(Protocol):
     async def athlete_snapshot(self, user_id: uuid.UUID) -> AthleteSnapshot | None: ...
 
 
+class RestingHrLookup(Protocol):
+    """What the workouts module needs from the check-in module for HR-based load."""
+
+    async def resting_hr_baselines(
+        self, user_id: uuid.UUID, days: Collection[date]
+    ) -> dict[date, float]: ...
+
+
 class WorkoutService:
     """Commits its own transactions; publishes WorkoutsChanged after each change."""
 
     def __init__(
-        self, session: AsyncSession, events: EventBus, athletes: AthleteLookup, now: Clock
+        self,
+        session: AsyncSession,
+        events: EventBus,
+        athletes: AthleteLookup,
+        now: Clock,
+        resting_hr: RestingHrLookup | None = None,
     ) -> None:
         self._session = session
         self._repo = WorkoutRepository(session)
         self._events = events
         self._athletes = athletes
         self._now = now
+        self._resting_hr = resting_hr
 
     async def import_workouts(
         self,
@@ -98,6 +115,18 @@ class WorkoutService:
             self._refuse_future(data)
         await self._repo.lock_user(user_id)
         existing = await self._repo.by_source_ids(user_id, list(latest))
+        hr_days = (
+            {
+                local_date(data.started_at, athlete.timezone)
+                for data in latest.values()
+                if self._needs_rest_hr(
+                    data.activity, rpe=data.rpe, avg_hr=data.avg_hr, athlete=athlete
+                )
+            }
+            if athlete is not None
+            else set()
+        )
+        rest_hrs = await self._rest_hrs_for(user_id, hr_days)
         created = 0
         skipped = 0
         first_day: date | None = None
@@ -109,17 +138,17 @@ class WorkoutService:
                     continue
                 workout.deleted_at = None
                 created += 1
-                self._apply(workout, data, athlete, keep_feedback=True)
+                self._apply(workout, data, athlete, keep_feedback=True, rest_hrs=rest_hrs)
             elif workout is None:
                 workout = Workout(
                     user_id=user_id, source=data.source, external_id=data.external_id, pain=False
                 )
                 self._repo.add(workout)
                 created += 1
-                self._apply(workout, data, athlete, keep_feedback=False)
+                self._apply(workout, data, athlete, keep_feedback=False, rest_hrs=rest_hrs)
             else:
                 first_day = min(first_day or workout.day, workout.day)
-                self._apply(workout, data, athlete, keep_feedback=True)
+                self._apply(workout, data, athlete, keep_feedback=True, rest_hrs=rest_hrs)
             first_day = min(first_day or workout.day, workout.day)
         await self._session.commit()
         if first_day is not None:
@@ -137,9 +166,15 @@ class WorkoutService:
             external_id=str(uuid.uuid4()),
             pain=False,
         )
-        self._apply(
-            workout, data, await self._athletes.athlete_snapshot(user_id), keep_feedback=False
+        athlete = await self._athletes.athlete_snapshot(user_id)
+        day = local_date(data.started_at, athlete.timezone if athlete else None)
+        rest_hrs = await self._rest_hrs_for(
+            user_id,
+            {day}
+            if self._needs_rest_hr(data.activity, rpe=data.rpe, avg_hr=data.avg_hr, athlete=athlete)
+            else set(),
         )
+        self._apply(workout, data, athlete, keep_feedback=False, rest_hrs=rest_hrs)
         self._repo.add(workout)
         await self._session.commit()
         await self._events.publish(WorkoutsChanged(user_id=user_id, first_day=workout.day))
@@ -165,7 +200,15 @@ class WorkoutService:
         athlete = await self._athletes.athlete_snapshot(user_id)
         if "started_at" in changes:  # otherwise the day it was stored on stays (see Workout)
             workout.day = local_date(workout.started_at, athlete.timezone if athlete else None)
-        self._compute_load(workout, athlete)
+        rest_hrs = await self._rest_hrs_for(
+            user_id,
+            {workout.day}
+            if self._needs_rest_hr(
+                workout.activity, rpe=workout.rpe, avg_hr=workout.avg_hr, athlete=athlete
+            )
+            else set(),
+        )
+        self._compute_load(workout, athlete, rest_hr=rest_hrs.get(workout.day))
         await self._session.commit()
         await self._events.publish(
             WorkoutsChanged(user_id=user_id, first_day=min(old_day, workout.day))
@@ -183,7 +226,16 @@ class WorkoutService:
                 workout.pain = bool(value)
             else:
                 setattr(workout, name, value)
-        self._compute_load(workout, await self._athletes.athlete_snapshot(user_id))
+        athlete = await self._athletes.athlete_snapshot(user_id)
+        rest_hrs = await self._rest_hrs_for(
+            user_id,
+            {workout.day}
+            if self._needs_rest_hr(
+                workout.activity, rpe=workout.rpe, avg_hr=workout.avg_hr, athlete=athlete
+            )
+            else set(),
+        )
+        self._compute_load(workout, athlete, rest_hr=rest_hrs.get(workout.day))
         await self._session.commit()
         await self._events.publish(WorkoutsChanged(user_id=user_id, first_day=workout.day))
         return workout
@@ -232,12 +284,15 @@ class WorkoutService:
         """Fitness, fatigue, form and the weekly ramp, computed from all stored workouts."""
         athlete = await self._athletes.athlete_snapshot(user_id)
         today = local_date(self._now(), athlete.timezone if athlete else None)
-        loads = await self._repo.daily_loads(
+        stored = await self._repo.between(
             user_id,
             today - timedelta(days=days + HISTORY_DAYS_FOR_FITNESS),
             today,
-            exclude=LOW_INTENSITY_ACTIVITIES,
         )
+        eligible = [w for w in stored if w.activity not in LOW_INTENSITY_ACTIVITIES]
+        loads: dict[date, float] = {}
+        for workout in count_once(eligible, prefer_load=True):
+            loads[workout.day] = loads.get(workout.day, 0.0) + workout.load
         experience = athlete.experience if athlete else ExperienceLevel.BEGINNER
         summary = load_summary(loads, today, days, experience.value)
         series = [
@@ -290,6 +345,26 @@ class WorkoutService:
                 "A workout cannot start in the future.", reason="workout_in_future"
             )
 
+    @staticmethod
+    def _needs_rest_hr(
+        activity: ActivityType,
+        *,
+        rpe: float | None,
+        avg_hr: float | None,
+        athlete: AthleteSnapshot | None,
+    ) -> bool:
+        return (
+            rpe is None
+            and avg_hr is not None
+            and athlete is not None
+            and activity in HEART_RATE_ACTIVITIES
+        )
+
+    async def _rest_hrs_for(self, user_id: uuid.UUID, days: set[date]) -> dict[date, float]:
+        if not days or self._resting_hr is None:
+            return {}
+        return await self._resting_hr.resting_hr_baselines(user_id, days)
+
     def _apply(
         self,
         workout: Workout,
@@ -297,6 +372,7 @@ class WorkoutService:
         athlete: AthleteSnapshot | None,
         *,
         keep_feedback: bool,
+        rest_hrs: dict[date, float] | None = None,
     ) -> None:
         """Device fields are replaced. On a re-sync the athlete's own rating stays: a device's RPE
         only fills an empty one, and reported pain is never cleared by a device."""
@@ -309,9 +385,17 @@ class WorkoutService:
         if data.pain is not None and not (keep_feedback and workout.pain):
             workout.pain = data.pain
         workout.day = local_date(data.started_at, athlete.timezone if athlete else None)
-        self._compute_load(workout, athlete)
+        self._compute_load(
+            workout, athlete, rest_hr=rest_hrs.get(workout.day) if rest_hrs else None
+        )
 
-    def _compute_load(self, workout: Workout, athlete: AthleteSnapshot | None) -> None:
+    def _compute_load(
+        self,
+        workout: Workout,
+        athlete: AthleteSnapshot | None,
+        *,
+        rest_hr: float | None = None,
+    ) -> None:
         age = age_on(athlete.birth_year, workout.day) if athlete else None
         result = session_load(
             workout.activity,
@@ -319,6 +403,7 @@ class WorkoutService:
             rpe=workout.rpe,
             avg_hr=workout.avg_hr,
             age_years=age,
+            rest_hr=rest_hr,
             max_hr=workout.max_hr,
         )
         workout.load = result.load

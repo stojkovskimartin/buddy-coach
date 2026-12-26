@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -10,6 +11,8 @@ from buddy_coach.workouts.domain import (
     MAX_RANGE_DAYS,
     ActivityType,
     LoadSource,
+    WorkoutSource,
+    count_once,
     load_summary,
     session_load,
     validate_range,
@@ -109,3 +112,66 @@ def test_load_summary_without_training() -> None:
     assert summary.acute_chronic_ratio is None
     assert summary.ramp.verdict is RampVerdict.OK
     assert all(d.load == 0 for d in summary.days)
+
+
+@dataclass(frozen=True)
+class _FakeSession:
+    source: WorkoutSource
+    activity: ActivityType
+    day: date
+    started_at: datetime
+    duration_min: float
+    kcal: float | None
+    load_source: LoadSource
+
+
+def test_count_once_prefer_load_keeps_higher_fidelity_and_handles_midnight() -> None:
+    start = datetime(2026, 11, 18, 23, 40, tzinfo=UTC)
+    device_typical = _FakeSession(
+        WorkoutSource.WHOOP,
+        ActivityType.STRENGTH,
+        date(2026, 11, 18),
+        start,
+        60,
+        400,
+        LoadSource.TYPICAL,
+    )
+    device_hr = _FakeSession(
+        WorkoutSource.APPLE_HEALTH,
+        ActivityType.STRENGTH,
+        date(2026, 11, 19),
+        start + timedelta(minutes=5),
+        58,
+        None,
+        LoadSource.HEART_RATE,
+    )
+    # Device overlap across midnight: prefer_load keeps HEART_RATE over kcal-bearing TYPICAL.
+    assert count_once([device_typical, device_hr], prefer_load=True) == [device_hr]
+    # Default nutrition mode still prefers the entry with kcal.
+    assert count_once([device_typical, device_hr]) == [device_typical]
+
+    manual_rpe = _FakeSession(
+        WorkoutSource.MANUAL,
+        ActivityType.STRENGTH,
+        date(2026, 11, 18),
+        start,
+        60,
+        None,
+        LoadSource.RPE,
+    )
+    # Manual entry with RPE beats matched device entry without RPE in training-load mode.
+    assert count_once([device_typical, manual_rpe], prefer_load=True) == [manual_rpe]
+    # Default nutrition mode keeps the device entry.
+    assert count_once([device_typical, manual_rpe]) == [device_typical]
+
+    # Two typed-in sessions never deduplicate against each other.
+    manual_two = _FakeSession(
+        WorkoutSource.MANUAL,
+        ActivityType.STRENGTH,
+        date(2026, 11, 18),
+        start,
+        45,
+        None,
+        LoadSource.RPE,
+    )
+    assert len(count_once([manual_rpe, manual_two], prefer_load=True)) == 2

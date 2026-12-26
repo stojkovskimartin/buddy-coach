@@ -180,6 +180,18 @@ def _baseline(values: Sequence[float | None], minimum: int) -> list[float]:
     return present if len(present) >= minimum else []
 
 
+def resting_hr_baseline_on(on: date, previous: Sequence[tuple[date, float | None]]) -> float | None:
+    """Mean resting HR from the most recent check-ins up to and including ``on`` within
+    ``BASELINE_DAYS`` (at most ``BASELINE_VALUES`` values, at least ``MIN_RESTING_HR_VALUES``)."""
+    window = sorted(
+        ((d, v) for d, v in previous if 0 <= (on - d).days <= BASELINE_DAYS),
+        key=lambda item: item[0],
+        reverse=True,
+    )
+    present = _baseline([v for _, v in window], MIN_RESTING_HR_VALUES)
+    return fmean(present) if present else None
+
+
 def readiness_for(
     day: date, values: CheckinValues, previous: Sequence[tuple[date, CheckinValues]]
 ) -> Readiness:

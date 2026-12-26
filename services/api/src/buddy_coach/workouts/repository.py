@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import date, datetime
 
 from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.core.db import stream_rows
-from buddy_coach.workouts.domain import ActivityType, WorkoutSource
+from buddy_coach.workouts.domain import WorkoutSource
 from buddy_coach.workouts.models import Workout
 
 
@@ -96,26 +96,6 @@ class WorkoutRepository:
             .order_by(func.max(Workout.started_at).desc())
         )
         return [(source, int(count), last) for source, count, last in result.all()]
-
-    async def daily_loads(
-        self,
-        user_id: uuid.UUID,
-        start: date,
-        end: date,
-        *,
-        exclude: Collection[ActivityType] = (),
-    ) -> dict[date, float]:
-        """Sum of loads per day, computed in the database, leaving out ``exclude``."""
-        query = select(Workout.day, func.sum(Workout.load)).where(
-            Workout.user_id == user_id,
-            Workout.day >= start,
-            Workout.day <= end,
-            Workout.deleted_at.is_(None),
-        )
-        if exclude:
-            query = query.where(Workout.activity.not_in(list(exclude)))
-        result = await self._session.execute(query.group_by(Workout.day))
-        return {day: float(total) for day, total in result.all()}
 
     def stream_of(self, user_id: uuid.UUID) -> AsyncIterator[Workout]:
         """Every workout of a user, deleted ones included, oldest first (for the data export)."""
