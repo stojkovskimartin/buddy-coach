@@ -4,7 +4,7 @@ import json
 
 from pydantic import BaseModel
 
-from buddy_coach.coach.agent import LIMIT_FALLBACK, Agent
+from buddy_coach.coach.agent import LIMIT_FALLBACK, Agent, limit_fallback
 from buddy_coach.coach.contracts import AgentContract, AgentName
 from buddy_coach.coach.llm import LLMResponse, ScriptedLLMProvider
 from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
@@ -130,3 +130,19 @@ async def test_empty_answer_falls_back() -> None:
     llm = ScriptedLLMProvider.of([answer("")])
     result = await Agent(_contract(), llm, _registry()).run("x", tool_context(), "sys")
     assert result.text == LIMIT_FALLBACK
+
+
+async def test_limit_fallback_uses_requested_language() -> None:
+    llm = ScriptedLLMProvider.of([answer("")])
+    result = await Agent(_contract(), llm, _registry()).run(
+        "x", tool_context(), "sys", language="mk"
+    )
+    assert result.text == limit_fallback("mk")
+    assert "Не успеав" in result.text
+
+    loop_llm = ScriptedLLMProvider.of([call("double", value=1)] * 5)
+    loop_result = await Agent(_contract(max_steps=2), loop_llm, _registry()).run(
+        "x", tool_context(), "sys", language="mk"
+    )
+    assert loop_result.text == limit_fallback("mk")
+    assert limit_fallback("fr") == LIMIT_FALLBACK

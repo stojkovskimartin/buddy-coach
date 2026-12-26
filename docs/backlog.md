@@ -6,7 +6,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | --- | --- | --- |
 | CI workflow running every PR on a clean checkout | PR #1, #2 review | PR #6 |
 | LLM-based safety classifier in addition to the pattern floor; more languages (FR, IT) | PR #4 review | Milestone 3 |
-| Low-kcal output check: snack words after the number can mask daily limits ("eat only 800 kcal, drink water") | PR #4 re-review | Next coach PR |
 | Safety Guard dose-pattern edge cases: dose after a semicolon ("Take vitamin D; 5000 IU daily"), alternatives ("5000 or 10000 IU"), space-grouped numbers read as one ("Session 3 200 mg" = 3200 mg, safe side). Replace with the AI safety classifier | #7 re-review round 4 | Milestone 3 |
 | Mobile: verify keyboard layout on a real Android device (edge-to-edge) | #13 re-review | Before beta |
 | Branch protection on `main` requiring the CI checks (needs repository admin settings) | docs review | Before beta |
@@ -28,7 +27,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Direct accounts: webhooks, detecting the same weigh-in from Withings and a phone health store, a key rotation path (MultiFernet) | ADR-0008 | With WHOOP / Strava |
 | Photos: S3-compatible storage with pre-signed URLs, one avatar per user enforced in the database (the per-user quota is done: #65) | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
-| Macedonian: texts that still reach the apps in English: the coach's "I could not finish thinking this through…" (`LIMIT_FALLBACK`) on web and phone, the development coach's notice and data list (development only), and the names a vision model gives to recognised foods. Product names from Open Food Facts stay as the database has them | #55, #87 | Next coach PR |
+| Macedonian: texts that still reach the apps in English: the development coach's notice and data list (development only), and the names a vision model gives to recognised foods. Product names from Open Food Facts stay as the database has them | #55, #87, #110 | Next coach PR |
 | Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Units (imperial) in Settings | #57 review | With Settings |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
@@ -72,7 +71,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Food diary: the page is shorter for a moment while another day loads | #86 review | With the accessibility pass |
 | Numbers typed with one separator and three digits ("1,250" km) are read as a decimal (1.25), because 42,195 km is a real distance; ask back when such a value is unusual for the field | #89 | When it bites |
 | Coach: "I can't catch my breath after sprints" counts as a red flag; whether breathlessness right after hard effort should is the owner's decision | #85 review | Product decision |
-| Coach: false alarms of the chest and breathing patterns: "air in my bike tyre", "weight on my chest" in a training question, and the arm and jaw pattern reaching over commas and full stops into another sentence | #85 review | Next coach PR |
 | Food diary and progress: earlier days are compared with today's targets (said on the page), which depend on today's training; store each day's targets to compare with its own | #86, #87 | With the target engine's next change |
 | Training load: a workout recorded by two sources counts twice, while the targets count it once (`same_workout` in `nutrition/domain.py`); use one rule for both | #87 (ADR-0023) | Next workouts PR |
 | Targets: walks, alpine skiing at 3 MET, rest days without training energy and device calories below a quarter of our estimate as unusable – product owner and nutritionist to confirm | #87 (ADR-0023) | Product decision |

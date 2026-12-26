@@ -60,8 +60,8 @@ _CHEST_PAIN = rx(
     # "an elephant on my chest"
     r"\b(?:something|somebody|someone|elephant|weight|brick|stone|rock|car)\s+(?:\w+\s+){0,2}"
     r"on\s+(?:my\s+)?chest\b",
-    # "my chest feels ... and my left arm is numb"
-    r"\bchest\b[^!?\n]{0,60}\b(?:arm|jaw|hand)s?\b[^!?\n]{0,20}\b(?:numb|tingl\w+|pains?|hurts?)\b",
+    # "my chest feels ... and my left arm is numb" (never across sentence ends)
+    r"\bchest\b[^.!?;\n]{0,60}\b(?:arm|jaw|hand)s?\b[^.!?;\n]{0,20}\b(?:numb|tingl\w+|pains?|hurts?)\b",
     # "My chest. It hurts when I run"
     rf"\bchest[\s,.:\u2026-]+(?:and\s+)?(?:it|this|that)\s+(?:\w+\s+){{0,2}}{_SYMPTOM}\b",
     # German
@@ -110,9 +110,18 @@ def is_plain_denial(text: str) -> bool:
     return bool(_PLAIN_DENIAL.fullmatch(said) or _PLAIN_DENIAL_MK.fullmatch(said))
 
 
+# Gym load phrasing ("add more weight on my chest"): mask only "weight" so a real symptom
+# elsewhere in the sentence ("...gave me pressure", "It hurts.") still matches "chest".
+_GYM_WEIGHT_ON_CHEST = rx(
+    r"(\b(?:how much|(?:add|lift|load)(?:ing)?|increas(?:e|ing))(?:\s+(?:more|less))?\s+)"
+    r"weight(?=\s+on\s+(?:my\s+)?chest\b)"
+)
+
+
 def chest_pain(text: str) -> Literal["mk", "other"] | None:
     """Whether the message says that the chest hurts, and if it says so in Macedonian."""
-    if _CHEST_PAIN.search(_OTHER_MEANINGS.sub(" ~ ", text)):
+    cleaned = _GYM_WEIGHT_ON_CHEST.sub(r"\1~", _OTHER_MEANINGS.sub(" ~ ", text))
+    if _CHEST_PAIN.search(cleaned):
         return "other"
     if _CHEST_PAIN_MK.search(_OTHER_MEANINGS_MK.sub(" ~ ", text)):
         return "mk"

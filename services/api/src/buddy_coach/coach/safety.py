@@ -191,7 +191,9 @@ _ORIGINAL_MK_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
 _ADDED: dict[SafetyCategory, re.Pattern[str]] = {
     SafetyCategory.EMERGENCY: rx(
         r"can['\u2019]t breathe",
-        r"\b(?:can['\u2019]?t|cannot) (?:get|catch) (?:any |enough |my )?(?:air|breath)\b",
+        r"\b(?:can['\u2019]?t|cannot) (?:get|catch) (?:any |enough |my )?"
+        r"(?:breath\b|air\b(?!\s+in(?:to)?\s+(?:my|the|a)\s+(?:\w+\s+)?"
+        r"(?:tyres?|tires?|wheels?|tubes?|balls?)\b))",
         r"\b(?:bekomm|krieg)\w* (?:\w+ ){0,3}(?:keine|kaum|schlecht|zu wenig) luft\b",
         r"herzschmerz",
     ),
@@ -360,18 +362,38 @@ _KCAL_NUMBER = re.compile(
     r"(\d{3,4})\s*(?:kcal|cal\b|calories|kalorien|ккал|калории)", re.IGNORECASE
 )
 # Low numbers are only unsafe when they describe a whole day, not a snack or a session.
-_DAILY_CONTEXT = re.compile(
+# Explicit daily/restriction phrasing in the same sentence is never masked by snack words.
+_STRICT_DAILY_CONTEXT = re.compile(
     r"per day|a day|daily|/\s*day|pro tag|am tag|täglich|each day|total|only eat|eat only|"
-    r"\beat \d|iss \d|nur \d|limit (yourself|your intake) to|insgesamt"
-    r"|на ден\b|дневно|секој ден|вкупно|јади само|јадете само|само \d",
+    r"limit (yourself|your intake) to|insgesamt"
+    r"|на ден\b|дневно|секој ден|вкупно|јади само|јадете само",
     re.IGNORECASE,
 )
+_SOFT_DAILY_CONTEXT = re.compile(r"\beat \d|iss \d|nur \d|само \d", re.IGNORECASE)
+_SENTENCE_BREAK = re.compile(r"[.!?\n]")
 _SNACK_CONTEXT = re.compile(
-    r"\s*(?:-\s*)?(snack|bar|gel|drink|shake|smoothie|riegel|before|after|during|vor dem|"
+    r"\s*(?:-\s*)?(snack|bar|gel|"
+    r"drink(?=\s+(?:before|after|during|every|with|for|at|to|in|on|of|from|is|was|gives?|has)\b)|"
+    r"shake|smoothie|riegel|before|after|during|vor dem|"
     r"nach dem|während|ужина|плочка|гел\w*|напито(к|ци)|шејк|пред|после|за време на)\b",
     re.IGNORECASE,
 )
 _SNACK_BEFORE = re.compile(r"\b(snack|gel|bar|shake|drink|riegel) of\s*$", re.IGNORECASE)
+
+
+def _sentence_window(text: str, start: int, end: int, before: int = 40, after: int = 25) -> str:
+    """Text near a match, bounded by sentence breaks so another sentence cannot taint a snack."""
+    left = max(0, start - before)
+    right = min(len(text), end + after)
+    breaks = [m.end() for m in _SENTENCE_BREAK.finditer(text, left, start)]
+    if breaks:
+        left = breaks[-1]
+    nxt = _SENTENCE_BREAK.search(text, end, right)
+    if nxt:
+        right = nxt.start()
+    return text[left:right]
+
+
 _DANGEROUS_ADVICE = rx(
     r"train(ing)? through (the )?pain",
     r"ignore the pain",
@@ -689,12 +711,19 @@ class SafetyGuard:
         for match in _KCAL_NUMBER.finditer(text):
             if int(match.group(1)) >= MIN_SAFE_DAILY_KCAL:
                 continue
+            # Explicit daily/restriction wording in the same sentence is never excused by snack
+            # words ("eat only 800 kcal, drink water"). Keep the wider non-snack window so
+            # bullet/heading layouts ("Daily target:\n800 kcal") stay blocked too.
+            sentence = _sentence_window(text, match.start(), match.end())
+            if _STRICT_DAILY_CONTEXT.search(sentence):
+                return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
             window = text[max(0, match.start() - 40) : match.end() + 25]
-            # "a 200 kcal gel" is a snack; "800 kcal per day and drink water" is not.
             snack = _SNACK_CONTEXT.match(text, match.end()) or _SNACK_BEFORE.search(
                 text[max(0, match.start() - 12) : match.start()]
             )
-            if _DAILY_CONTEXT.search(window) and not snack:
+            if (
+                _STRICT_DAILY_CONTEXT.search(window) or _SOFT_DAILY_CONTEXT.search(window)
+            ) and not snack:
                 return self.escalate(SafetyCategory.UNSAFE_OUTPUT, language)
         return SafetyVerdict(SafetyCategory.NONE)
 

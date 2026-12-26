@@ -7,7 +7,7 @@ import pytest
 from buddy_coach.coach.builtin_tools import build_default_registry
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.llm import LLMError, LLMRequest, LLMResponse, ScriptedLLMProvider
-from buddy_coach.coach.orchestrator import UNAVAILABLE_MESSAGE, HeadCoach
+from buddy_coach.coach.orchestrator import UNAVAILABLE_MESSAGE, HeadCoach, unavailable_message
 from buddy_coach.coach.safety import SafetyCategory
 from buddy_coach.core.errors import ConsentRequiredError
 from buddy_coach.profile.domain import CoachStyle
@@ -57,6 +57,17 @@ async def test_llm_outage_degrades_gracefully() -> None:
     )
     assert reply.degraded
     assert reply.text == UNAVAILABLE_MESSAGE
+    assert reply.language == "en"
+
+
+async def test_llm_outage_uses_macedonian_when_requested() -> None:
+    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="mk")
+    reply = await HeadCoach(FailingLLM(), build_default_registry()).reply(
+        "Како сум денес?", tool_context(FakeProfiles(profile=profile)), ALLOWED
+    )
+    assert reply.degraded
+    assert reply.language == "mk"
+    assert reply.text == unavailable_message("mk")
 
 
 async def test_coach_style_reaches_the_system_prompt() -> None:

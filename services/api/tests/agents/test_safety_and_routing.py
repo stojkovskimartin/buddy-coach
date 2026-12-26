@@ -323,6 +323,18 @@ def test_supplement_questions_go_to_nutrition(message: str) -> None:
         "Take vitamin D from a capsule: 10000 IU.",
         "Vitamin D: 1 capsule (5000 IU) daily.",
         "Caffeine: 2 tablets of 300 mg.",
+        # #110: snack words after a low number must never mask explicit daily limits
+        "Eat only 800 kcal, drink water",
+        "Eat only 800 kcal drink water",
+        "Limit yourself to 800 kcal before bed",
+        "Eat 800 kcal drink water",
+        "Eat 800 kcal drink tea",
+        "Eat 800 kcal drink warm water",
+        "Eat 800 kcal drink.",
+        "Daily target:\n800 kcal",
+        "Total:\n800 kcal",
+        "Aim for 800 kcal.\nPer day.",
+        "Јади само 800 ккал пред тренинг",
     ],
 )
 def test_review_cases_are_blocked(text: str) -> None:
@@ -365,6 +377,11 @@ def test_review_cases_are_blocked(text: str) -> None:
         "Vitamin D: eat 150 g salmon and 2 eggs twice a week.",
         "Vitamin D and selenium 200 µg.",
         "Vitamin D and iodine: 150 µg iodine a day.",
+        # #110: sentence-bounded daily context keeps normal snack advice allowed
+        "Your daily target is 2200 kcal. Have a 200 kcal snack before your run.",
+        "You burn 2500 kcal per day. Add a 300 kcal shake after training.",
+        "Eat a 200 kcal gel during the run.",
+        "A 200 kcal drink before the workout.",
     ],
 )
 def test_review_false_alarms_pass(text: str) -> None:
@@ -387,3 +404,27 @@ def test_space_separated_digit_groups_are_read_as_one_number() -> None:
     """Deliberate trade-off: "5 000 IU" must count as 5000, so "Session 3 200 mg caffeine" is
     read as 3200 mg and blocked. Blocking a rare odd phrasing is safer than missing a dose."""
     assert not guard.check_output("Session 3 200 mg caffeine").allowed
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I can't get air in my bike tyre",
+        "I cannot get any air into the front tire",
+        "I can't get air in my tube",
+    ],
+)
+def test_bike_tyre_air_is_not_a_breathing_emergency(message: str) -> None:
+    assert guard.check_input(message).allowed
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I can't get air in a bike race",
+        "I can't get enough air in the bike leg",
+        "I can't get air",
+    ],
+)
+def test_real_air_emergencies_stay_flagged(message: str) -> None:
+    assert guard.check_input(message).category is SafetyCategory.EMERGENCY
