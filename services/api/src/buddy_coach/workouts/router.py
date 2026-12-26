@@ -14,7 +14,7 @@ from buddy_coach.core.db import get_session
 from buddy_coach.core.uploads import read_capped
 from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.workouts.deps import WorkoutServiceDep
-from buddy_coach.workouts.fit import MAX_FIT_BYTES, workouts_from_fit
+from buddy_coach.workouts.fit import MAX_FIT_BYTES, workouts_from_file
 from buddy_coach.workouts.schemas import (
     FeedbackIn,
     ImportIn,
@@ -68,11 +68,12 @@ async def upload_fit(
     service: WorkoutServiceDep,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ImportResult:
-    """Import a FIT activity file from a watch (max 10 MB). Uploading it again updates it; a
-    workout deleted earlier is restored, because the athlete uploads the file on purpose."""
+    """Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again
+    updates it; a workout deleted earlier is restored, because the athlete uploads the file on
+    purpose."""
     await session.commit()  # no database connection waits while the file streams in
     data = await read_capped(request, MAX_FIT_BYTES)
-    workouts = await to_thread.run_sync(workouts_from_fit, data, limiter=FIT_DECODING)
+    workouts = await to_thread.run_sync(workouts_from_file, data, limiter=FIT_DECODING)
     return await service.import_workouts(current.id, workouts, restore_deleted=True)
 
 

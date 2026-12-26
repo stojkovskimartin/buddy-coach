@@ -51,7 +51,7 @@ def test_sports_map_with_sub_sports_first_and_other_as_fallback() -> None:
 
 
 def test_other_files_are_refused() -> None:
-    with pytest.raises(FitUnreadableError, match="not a FIT file"):
+    with pytest.raises(FitUnreadableError, match="not a FIT, GPX or TCX file"):
         workouts_from_fit(b"<gpx></gpx>")
     with pytest.raises(FitUnreadableError, match="damaged"):
         workouts_from_fit(fit_file(RUN)[:-8])

@@ -21,7 +21,7 @@ EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 UNREADABLE = (
-    "This file cannot be read: it is not a FIT file or it is damaged. "
+    "This file cannot be read: it is not a FIT, GPX or TCX file or it is damaged. "
     "Export it again from your watch or its app."
 )
 
@@ -133,3 +133,12 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
     if not workouts:
         raise FitNoActivityError("The FIT file holds no activity (only activity files are read).")
     return workouts
+
+
+def workouts_from_file(data: bytes) -> list[ImportedWorkout]:
+    """Parse workouts from a FIT, GPX or TCX activity file."""
+    if data.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        from buddy_coach.workouts.gpx_tcx import workouts_from_gpx_tcx
+
+        return workouts_from_gpx_tcx(data)
+    return workouts_from_fit(data)

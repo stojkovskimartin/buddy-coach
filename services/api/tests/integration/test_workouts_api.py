@@ -695,7 +695,7 @@ async def test_hr_workout_uses_checkin_resting_hr_baseline(client: httpx.AsyncCl
     assert baseline_resp.status_code == 201
     default_load = baseline_resp.json()["load"]
 
-    # Record 3 check-ins with resting_hr=45 (lower resting HR -> lower HR reserve -> lower load).
+    # Record 3 check-ins with resting_hr=45 (lower resting HR -> larger HR reserve -> higher load).
     for offset in (3, 2, 1):
         day = (date(2026, 11, 18) - timedelta(days=offset)).isoformat()
         saved = await client.put(
@@ -717,7 +717,7 @@ async def test_hr_workout_uses_checkin_resting_hr_baseline(client: httpx.AsyncCl
     )
     assert with_rhr.status_code == 201
     assert with_rhr.json()["load_source"] == "heart_rate"
-    assert with_rhr.json()["load"] != default_load
+    assert with_rhr.json()["load"] > default_load
 
 
 @pytest.mark.parametrize(
@@ -753,3 +753,38 @@ async def test_workout_value_check_constraints_reject_invalid_rows(
             await session.rollback()
     finally:
         await engine.dispose()
+
+
+async def test_gpx_and_tcx_files_upload_idempotently_and_restore_on_reupload(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    upload = {**headers, "Content-Type": "application/octet-stream"}
+    gpx = (
+        b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><type>running</type><trkseg>'
+        b'<trkpt lat="47.37" lon="8.54"><time>2026-11-18T07:00:00Z</time></trkpt>'
+        b'<trkpt lat="47.38" lon="8.54"><time>2026-11-18T07:30:00Z</time></trkpt>'
+        b"</trkseg></trk></gpx>"
+    )
+    tcx = (
+        b"<TrainingCenterDatabase><Activities><Activity Sport='Biking'>"
+        b"<Lap StartTime='2026-11-18T09:00:00Z'><TotalTimeSeconds>1800</TotalTimeSeconds>"
+        b"<DistanceMeters>12000</DistanceMeters><Calories>400</Calories></Lap>"
+        b"</Activity></Activities></TrainingCenterDatabase>"
+    )
+
+    first = await client.post("/api/v1/workouts/fit", content=gpx, headers=upload)
+    assert first.json() == {"created": 1, "updated": 0, "skipped": 0}
+    again = await client.post("/api/v1/workouts/fit", content=gpx, headers=upload)
+    assert again.json() == {"created": 0, "updated": 1, "skipped": 0}
+
+    [run] = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert (run["source"], run["activity"], run["duration_min"]) == ("fit_file", "running", 30.0)
+    await client.delete(f"/api/v1/workouts/{run['id']}", headers=headers)
+    restored = await client.post("/api/v1/workouts/fit", content=gpx, headers=upload)
+    assert restored.json() == {"created": 1, "updated": 0, "skipped": 0}
+
+    tcx_resp = await client.post("/api/v1/workouts/fit", content=tcx, headers=upload)
+    assert tcx_resp.json() == {"created": 1, "updated": 0, "skipped": 0}
+    workouts = (await client.get("/api/v1/workouts", headers=headers)).json()
+    assert any(w["activity"] == "cycling" and w["distance_km"] == 12.0 for w in workouts)

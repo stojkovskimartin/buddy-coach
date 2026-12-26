@@ -471,7 +471,9 @@ describe("error texts", () => {
     const target = new ApiError(422, "target_not_below_weight", "To lose weight, the target must be below…");
     expect(errorText(target, "mk")).toBe("За слабеење, целната тежина мора да е под сегашната.");
     expect(errorText(target, "en")).toBe("To lose weight, the target must be below…");
-    expect(errorText(new ApiError(422, "fit_unreadable", "This is not a FIT file."), "mk")).toMatch(/не е FIT датотека/);
+    expect(errorText(new ApiError(422, "fit_unreadable", "This is not a FIT file."), "mk")).toMatch(
+      /не е FIT, GPX или TCX датотека/,
+    );
     expect(errorText("odd", "mk")).toBe(MESSAGES.mk.errors.unknown);
   });
 
