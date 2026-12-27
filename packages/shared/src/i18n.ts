@@ -46,6 +46,7 @@ import {
   average,
   type Activity,
 } from "./progress";
+import { nextMilestone, reachedMilestones } from "./streaks";
 import { START_TEXT } from "./start";
 import {
   DAILY_MOVEMENT_TEXT,
@@ -151,7 +152,17 @@ export interface SharedText {
   activityLabel: Record<Activity, string>;
   rampText: typeof RAMP_TEXT;
   noLoad: string;
+  consistencyTitle: string;
+  streakCheckinsLabel: string;
+  streakFoodLabel: string;
+  streakTrainingLabel: string;
+  streakSummary: (current: number, best: number, windowDays: number, capped?: boolean) => string;
+  trainingDaysSummary: (activeDays: number, totalDays: number) => string;
+  trainingDaysNote: string;
 }
+
+const enDays = (count: number) => `${formatNumber(count, "en")} ${count === 1 ? "day" : "days"}`;
+const mkDays = (count: number) => mkCount(count, "ден", "дена");
 
 const en: SharedText = {
   checkinQuestions: CHECKIN_QUESTIONS,
@@ -192,6 +203,24 @@ const en: SharedText = {
   activityLabel: ACTIVITY_LABEL,
   rampText: RAMP_TEXT,
   noLoad: NO_LOAD_TEXT,
+  consistencyTitle: "Consistency & milestones",
+  streakCheckinsLabel: "Check-ins",
+  streakFoodLabel: "Food logging",
+  streakTrainingLabel: "Training load",
+  streakSummary: (current, best, windowDays, capped = false) => {
+    const scope = capped ? ` (last ${CHECKIN_RANGE_DAYS} days)` : "";
+    if (best === 0) return `No days logged in this period yet.${scope}`;
+    const reached = reachedMilestones(best);
+    const highest = reached[reached.length - 1];
+    const next = nextMilestone(best, windowDays);
+    const parts = [`${enDays(current)} in a row`, `best in this period: ${enDays(best)}`];
+    if (highest !== undefined) parts.push(`${enDays(highest)} reached`);
+    if (next !== null) parts.push(`next: ${enDays(next)}`);
+    return `${parts.join(" · ")}${scope}`;
+  },
+  trainingDaysSummary: (activeDays, totalDays) =>
+    `${formatNumber(activeDays, "en")} of ${enDays(totalDays)} with training load`,
+  trainingDaysNote: "Walking, alpine skiing and yoga carry no training load here; rest days are part of training.",
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -457,6 +486,24 @@ const mk: SharedText = {
       `Оптоварувањето оваа недела е ${mkNumber(load)}, многу по недела без тренинг (до ${mkNumber(max)}). Планирај полесен ден.`,
   },
   noLoad: "Оваа недела сè уште нема тренажно оптоварување.",
+  consistencyTitle: "Доследност и пресвртници",
+  streakCheckinsLabel: "Проверки",
+  streakFoodLabel: "Дневник на храна",
+  streakTrainingLabel: "Оптоварување од тренинг",
+  streakSummary: (current, best, windowDays, capped = false) => {
+    const scope = capped ? ` (последните ${CHECKIN_RANGE_DAYS} дена)` : "";
+    if (best === 0) return `Сè уште нема внесени денови во овој период.${scope}`;
+    const reached = reachedMilestones(best);
+    const highest = reached[reached.length - 1];
+    const next = nextMilestone(best, windowDays);
+    const parts = [`${mkDays(current)} по ред`, `најдобро во овој период: ${mkDays(best)}`];
+    if (highest !== undefined) parts.push(`достигнати ${mkDays(highest)}`);
+    if (next !== null) parts.push(`следно: ${mkDays(next)}`);
+    return `${parts.join(" · ")}${scope}`;
+  },
+  trainingDaysSummary: (activeDays, totalDays) =>
+    `${mkNumber(activeDays)} од ${mkDays(totalDays)} со оптоварување`,
+  trainingDaysNote: "Пешачењето, алпското скијање и јогата не носат оптоварување тука; деновите за одмор се дел од тренингот.",
 };
 
 /** The shared wording in one language. */

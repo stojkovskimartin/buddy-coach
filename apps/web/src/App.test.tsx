@@ -4217,6 +4217,9 @@ describe("web app", () => {
       await userEvent.click(screen.getByRole("button", { name: "1 year" }));
       await waitFor(() => expect(api.getTrainingLoad).toHaveBeenLastCalledWith(365));
       expect(await screen.findByRole("img", { name: /Weight over 365 days/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Consistency & milestones" })).toBeInTheDocument();
+      const consistency = screen.getByRole("region", { name: "Consistency & milestones" });
+      expect(within(consistency).getByText(/last 92 days/)).toBeInTheDocument();
       const checkinRange = vi.mocked(api.listCheckins).mock.lastCall?.[0];
       const weightRange = vi.mocked(api.listWeights).mock.lastCall?.[0];
       expect(checkinRange?.from && weightRange?.from && checkinRange.from > weightRange.from).toBe(true);

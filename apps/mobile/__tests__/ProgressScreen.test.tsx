@@ -110,4 +110,37 @@ describe("ProgressScreen", () => {
       jest.useRealTimers();
     }
   });
+
+  it("shows consistency runs, training load day count, and the 92-day check-in cap", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-19T12:00:00Z") });
+    try {
+      const api = fakeApi({
+        listCheckins: jest.fn().mockResolvedValue([
+          checkin("2026-11-19", { sleep_quality: 4, soreness: 3, mood: 4 }),
+          checkin("2026-11-18", { sleep_quality: 4, soreness: 3, mood: 4 }),
+          checkin("2026-11-17", { sleep_quality: 4, soreness: 3, mood: 4 }),
+        ]),
+        listDailyTotals: jest.fn().mockResolvedValue([
+          { day: "2026-11-18", kcal: 2300, protein_g: 130, carbs_g: 260, fat_g: 65 },
+        ]),
+        getTrainingLoad: jest.fn().mockResolvedValue(
+          trainingLoad([
+            { day: "2026-11-18", load: 0, fitness: 40, fatigue: 35, form: 5 },
+            { day: "2026-11-19", load: 250, fitness: 42, fatigue: 50, form: -8 },
+          ]),
+        ),
+      });
+      await openProgress(api);
+
+      expect(await screen.findByText("Consistency & milestones")).toBeTruthy();
+      expect(screen.getByText(/3 days in a row · best in this period: 3 days · 3 days reached · next: 7 days/)).toBeTruthy();
+      expect(screen.getByText(/1 day in a row · best in this period: 1 day · next: 3 days/)).toBeTruthy();
+      expect(screen.getByText(/1 of 28 days with training load/)).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("radio", { name: "1 year" }));
+      expect(await screen.findByText(/^Check-ins:.*\(last 92 days\)/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

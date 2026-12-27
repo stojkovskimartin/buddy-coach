@@ -1,5 +1,13 @@
 import type { Checkin, DailyTotals, NutritionTargets, TrainingLoad, WeightHistory } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, athleteDay, daysBefore } from "@buddy/shared";
+import {
+  CHECKIN_RANGE_DAYS,
+  PROGRESS_RANGES,
+  athleteDay,
+  currentStreak,
+  daysBefore,
+  longestStreak,
+  trainingLoadDaysCount,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -104,9 +112,37 @@ function Sections({ data }: { data: Data }) {
   const trend = weights.trend.map((t) => ({ day: t.day, value: t.weight_kg }));
   const measured = weights.weights.map((w) => ({ day: w.day, value: w.weight_kg }));
   const readiness = checkins.map((c) => ({ day: c.day, value: c.readiness.score }));
+  const today = range[1];
+  const checkinDays = checkins.map((c) => c.day);
+  const foodDays = food.map((d) => d.day);
+  const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
+  const activeTrainingDays = trainingLoadDaysCount(load.days);
 
   return (
     <>
+      <Card>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {s.consistencyTitle}
+        </Text>
+        <Text style={styles.body}>
+          {s.streakCheckinsLabel}:{" "}
+          {s.streakSummary(
+            currentStreak(checkinDays, today),
+            longestStreak(checkinDays, today),
+            checkinWindow,
+            days > CHECKIN_RANGE_DAYS,
+          )}
+        </Text>
+        <Text style={styles.body}>
+          {s.streakFoodLabel}:{" "}
+          {s.streakSummary(currentStreak(foodDays, today), longestStreak(foodDays, today), days)}
+        </Text>
+        <Text style={styles.body}>
+          {s.streakTrainingLabel}: {s.trainingDaysSummary(activeTrainingDays, days)}
+        </Text>
+        <Text style={styles.muted}>{s.trainingDaysNote}</Text>
+      </Card>
+
       <Card>
         <Text accessibilityRole="header" style={styles.heading}>
           {t.progress.weight}
