@@ -144,8 +144,9 @@ MOVEMENT_ANSWERS = frozenset(MovementNote) - {MovementNote.ASSUMED}
 
 async def get_today_targets(ctx: ToolContext, _: NoArguments) -> TargetsOut:
     """Today's targets with the numbers the app shows (nutrition module), without the reason that
-    holds the athlete's daily movement."""
-    targets = await ctx.targets.targets_today(ctx.user_id)
+    holds the athlete's daily movement and without Withings weights. May use measured_maintenance
+    when enough completed days of meals and weights are logged."""
+    targets = await ctx.targets.targets_today(ctx.user_id, without=WITHHELD_WEIGHT_SOURCES)
     kept = [reason for reason in targets.reasons if reason.code not in MOVEMENT_ANSWERS]
     return targets.model_copy(update={"reasons": kept})
 
@@ -538,8 +539,10 @@ def build_default_registry() -> ToolRegistry:
     registry.register(
         Tool(
             "get_today_targets",
-            "Today's calorie and macro targets, the same numbers the app shows. `reasons` are "
-            "codes to put into words: training_planned (nothing logged today; kcal estimated from "
+            "Today's calorie and macro targets, the same numbers the app shows (except Withings "
+            "weights are excluded here). `reasons` are codes to put into words: "
+            "measured_maintenance (estimated from logged meals and weight trend when enough days "
+            "are logged), training_planned (nothing logged today; kcal estimated from "
             "the planned training time), training_plan_done (as many training days as planned for "
             "a week in the six days before today, so nothing is added until a workout is logged), "
             "training_logged (kcal included for the minutes logged today), training_below_plan "

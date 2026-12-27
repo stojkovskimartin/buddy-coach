@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import FastAPI
 
 from buddy_coach.core.deps import get_clock
-from tests.support import VALID_PROFILE, register_and_login
+from tests.support import VALID_PROFILE, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -243,3 +245,128 @@ async def test_daily_movement_from_the_profile_changes_the_target(
         "kcal": None,
         "minutes": None,
     }
+
+
+async def test_adaptive_maintenance_uses_completed_days_and_morning_weight(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    before = await _targets(client, headers)
+    # 15 completed days before 2026-11-19 (2026-11-04..2026-11-18).
+    for offset in range(1, 16):
+        day = date(2026, 11, 19) - timedelta(days=offset)
+        meal = await client.post(
+            "/api/v1/meals/entries",
+            json={
+                "day": day.isoformat(),
+                "meal": "lunch",
+                "name": "Pasta",
+                "grams": 700,
+                "kcal": 2950,
+                "protein_g": 120,
+                "carbs_g": 400,
+                "fat_g": 90,
+            },
+            headers=headers,
+        )
+        assert meal.status_code == 201, meal.text
+        morning = await client.post(
+            "/api/v1/body/weights",
+            json={"measured_at": f"{day.isoformat()}T07:00:00+01:00", "weight_kg": 79},
+            headers=headers,
+        )
+        assert morning.status_code == 201, morning.text
+        # Evening weigh-in with a drifting value must not double-weight or shift the morning slope.
+        evening = await client.post(
+            "/api/v1/body/weights",
+            json={
+                "measured_at": f"{day.isoformat()}T20:00:00+01:00",
+                "weight_kg": 80 + offset * 0.2,
+            },
+            headers=headers,
+        )
+        assert evening.status_code == 201, evening.text
+    # A 0-kcal entry inside the weight window (day 16 with a weigh-in) must be ignored.
+    water_day = date(2026, 11, 19) - timedelta(days=16)
+    water_weight = await client.post(
+        "/api/v1/body/weights",
+        json={"measured_at": f"{water_day.isoformat()}T07:00:00+01:00", "weight_kg": 79},
+        headers=headers,
+    )
+    assert water_weight.status_code == 201, water_weight.text
+    zero = await client.post(
+        "/api/v1/meals/entries",
+        json={
+            "day": water_day.isoformat(),
+            "meal": "snack",
+            "name": "Water",
+            "grams": 500,
+            "kcal": 0,
+            "protein_g": 0,
+            "carbs_g": 0,
+            "fat_g": 0,
+        },
+        headers=headers,
+    )
+    assert zero.status_code == 201, zero.text
+
+    after = await _targets(client, headers)
+    assert after["maintenance_kcal"] == 2950
+    assert after["maintenance_kcal"] != before["maintenance_kcal"]
+    assert not after["training_kcal_estimated"]
+    assert after["reasons"] == [{"code": "measured_maintenance", "kcal": None, "minutes": None}]
+
+
+async def test_coach_targets_tool_excludes_withings_weights_from_adaptive_maintenance(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client)
+    for offset in range(1, 29):
+        day = date(2026, 11, 19) - timedelta(days=offset)
+        meal = await client.post(
+            "/api/v1/meals/entries",
+            json={
+                "day": day.isoformat(),
+                "meal": "lunch",
+                "name": "Pasta",
+                "grams": 700,
+                "kcal": 2950,
+                "protein_g": 120,
+                "carbs_g": 400,
+                "fat_g": 90,
+            },
+            headers=headers,
+        )
+        assert meal.status_code == 201, meal.text
+    # Connect fake Withings: seeds >20 Withings weigh-ins through the real integration flow.
+    app.state.settings = make_settings(
+        database_url=app.state.settings.database_url,
+        integrations_key=Fernet.generate_key().decode(),
+        fake_providers=True,
+    )
+    started = await client.post("/api/v1/integrations/withings/connect", headers=headers)
+    query = {k: v[0] for k, v in parse_qs(urlsplit(started.json()["authorize_url"]).query).items()}
+    done = await client.post("/api/v1/integrations/withings/callback", json=query, headers=headers)
+    assert done.status_code == 200, done.text
+    assert done.json()["created"] > 20
+
+    app_targets = await _targets(client, headers)
+    assert app_targets["reasons"] == [
+        {"code": "measured_maintenance", "kcal": None, "minutes": None}
+    ]
+
+    consent = await client.put(
+        "/api/v1/privacy/consents/ai_coach", json={"granted": True, "version": 2}, headers=headers
+    )
+    assert consent.status_code == 200
+    reply = await client.post(
+        "/api/v1/coach/chat",
+        json={"message": "How many calories should I eat today?"},
+        headers=headers,
+    )
+    assert reply.status_code == 200, reply.text
+    body = reply.json()
+    # Verify get_today_targets actually ran and fell back to formula instead of Withings adaptive.
+    assert "get_today_targets" in body["tools_used"]
+    assert "training_planned" in body["reply"]
+    assert "measured_maintenance" not in body["reply"]

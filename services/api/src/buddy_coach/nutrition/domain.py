@@ -14,11 +14,14 @@ from buddy_coach.science.nutrition import (
     PLAUSIBLE_TDEE_RANGE,
     WATCH_ENERGY_DISCOUNT,
     BodyData,
+    DailyIntake,
     EnergyGoal,
     Lifestyle,
     NutritionTargets,
     Sex,
     TargetNote,
+    WeightEntry,
+    adaptive_maintenance_kcal,
     daily_targets,
     maintenance_kcal,
 )
@@ -83,6 +86,9 @@ contact, a broken export). Our own assumption, not from a source."""
 
 PLAN_WINDOW_DAYS = 7
 """The planned week: today and the six days before."""
+
+ADAPTIVE_WINDOW_DAYS = 28
+"""Completed days before today considered for adaptive maintenance (needs >=14 logged days)."""
 
 
 class TrainingNote(StrEnum):
@@ -231,12 +237,19 @@ def _training(
 
 
 def targets_for(
-    athlete: AthleteSnapshot, today: date, sessions: Sequence[TrainingSession] = ()
+    athlete: AthleteSnapshot,
+    today: date,
+    sessions: Sequence[TrainingSession] = (),
+    intakes: Sequence[DailyIntake] = (),
+    weights: Sequence[WeightEntry] = (),
 ) -> TodayTargets:
     """Today's targets. ``sessions`` are the workouts of today and the six days before.
 
-    Training energy is the larger of the workouts logged today and the planned estimate, which is
-    nothing when the planned number of training days is already done (ADR-0023)."""
+    When enough completed days of ``intakes`` and ``weights`` exist, measured (adaptive)
+    maintenance replaces the formula estimate (clamped against the average planned maintenance,
+    never today's single workout). Otherwise training energy is the larger of the workouts logged
+    today and the planned estimate, which is nothing when the planned number of training days is
+    already done (ADR-0023)."""
     goal = energy_goal(athlete.primary_goal)
     body = BodyData(
         weight_kg=athlete.weight_kg,
@@ -244,8 +257,23 @@ def targets_for(
         age_years=age_on(athlete.birth_year, today),
         sex=Sex(athlete.sex.value),
     )
-    training_kcal, estimated, (energy, *notes) = _training(athlete, today, sessions)
     lifestyle, movement = daily_movement(athlete.daily_movement)
+    avg_training = estimated_training_kcal(
+        athlete.weight_kg, athlete.available_days_per_week, athlete.minutes_per_session
+    )
+    formula_avg = maintenance_kcal(body, lifestyle, avg_training)
+    adaptive = adaptive_maintenance_kcal(intakes, weights, formula_estimate_kcal=formula_avg)
+    if adaptive is not None:
+        targets = daily_targets(
+            body, lifestyle, goal, training_kcal=0.0, maintenance_override_kcal=adaptive
+        )
+        return TodayTargets(
+            goal=goal,
+            targets=targets,
+            training_estimated=False,
+            reasons=tuple(TargetReason(note) for note in targets.reasons),
+        )
+    training_kcal, estimated, (energy, *notes) = _training(athlete, today, sessions)
     # A very heavy athlete with physical work can reach the maximum without training.
     room = max(PLAUSIBLE_TDEE_RANGE[1] - maintenance_kcal(body, lifestyle, 0.0), 0.0)
     if energy.code is not TrainingNote.PLAN_DONE:

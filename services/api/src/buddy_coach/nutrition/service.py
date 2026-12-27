@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, timedelta
 from typing import Protocol
 
+from buddy_coach.body.domain import WeightSource
+from buddy_coach.body.schemas import WeightHistoryOut
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
-from buddy_coach.nutrition.domain import PLAN_WINDOW_DAYS, targets_for
+from buddy_coach.meals.schemas import DailyTotalsOut
+from buddy_coach.nutrition.domain import ADAPTIVE_WINDOW_DAYS, PLAN_WINDOW_DAYS, targets_for
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.profile.domain import AthleteSnapshot
+from buddy_coach.science.nutrition import DailyIntake, WeightEntry
 from buddy_coach.workouts.domain import TrainingSession
 
 ONBOARDING_NEEDED = "Complete your profile first, so the coach can calculate your targets."
@@ -32,17 +36,49 @@ class TrainingLog(Protocol):
     ) -> Sequence[TrainingSession]: ...
 
 
+class IntakeLog(Protocol):
+    """What the nutrition module needs from the meals module."""
+
+    async def daily_totals(
+        self, user_id: uuid.UUID, start: date, end: date
+    ) -> list[DailyTotalsOut]: ...
+
+
+class WeightLog(Protocol):
+    """What the nutrition module needs from the body module."""
+
+    async def history(
+        self,
+        user_id: uuid.UUID,
+        start: date,
+        end: date,
+        without: Collection[WeightSource] = (),
+    ) -> WeightHistoryOut: ...
+
+
 class NutritionService:
     """Read-only for now: no transactions. Targets are computed on every read, so an edited or
     deleted workout counts at once."""
 
-    def __init__(self, athletes: AthleteLookup, training: TrainingLog, now: Clock) -> None:
+    def __init__(
+        self,
+        athletes: AthleteLookup,
+        training: TrainingLog,
+        now: Clock,
+        intakes: IntakeLog | None = None,
+        weights: WeightLog | None = None,
+    ) -> None:
         self._athletes = athletes
         self._training = training
         self._now = now
+        self._intakes = intakes
+        self._weights = weights
 
-    async def targets_today(self, user_id: uuid.UUID) -> TargetsOut:
-        """Today's targets (the athlete's day); NotFoundError before onboarding."""
+    async def targets_today(
+        self, user_id: uuid.UUID, without: Collection[WeightSource] = ()
+    ) -> TargetsOut:
+        """Today's targets (the athlete's day); NotFoundError before onboarding. ``without``
+        excludes weight sources from adaptive maintenance (e.g. Withings for AI coach calls)."""
         athlete = await self._athletes.athlete_snapshot(user_id)
         if athlete is None:
             raise NotFoundError(ONBOARDING_NEEDED)
@@ -50,7 +86,20 @@ class NutritionService:
         sessions = await self._training.sessions(
             user_id, today - timedelta(days=PLAN_WINDOW_DAYS - 1), today
         )
-        result = targets_for(athlete, today, sessions)
+        intakes: list[DailyIntake] = []
+        weights: list[WeightEntry] = []
+        if self._intakes is not None and self._weights is not None:
+            # Exact same completed-day window for both, so incomplete today never lowers coverage.
+            start = today - timedelta(days=ADAPTIVE_WINDOW_DAYS)
+            end = today - timedelta(days=1)
+            totals = await self._intakes.daily_totals(user_id, start, end)
+            intakes = [DailyIntake(day=d.day, kcal=d.kcal) for d in totals if d.kcal > 0]
+            weight_hist = await self._weights.history(user_id, start, end, without=without)
+            morning: dict[date, float] = {}
+            for row in sorted(weight_hist.weights, key=lambda r: r.measured_at):
+                morning.setdefault(row.day, row.weight_kg)
+            weights = [WeightEntry(day=d, weight_kg=kg) for d, kg in morning.items()]
+        result = targets_for(athlete, today, sessions, intakes=intakes, weights=weights)
         targets = result.targets
         return TargetsOut(
             day=today,
