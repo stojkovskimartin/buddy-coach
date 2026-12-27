@@ -1841,7 +1841,7 @@
         "type": "string"
       },
       "ImportIn": {
-        "description": "A batch from one sync. Sending the same workouts again updates them, never duplicates.",
+        "description": "A batch from one sync. Sending the same workouts again updates them, never duplicates.\nInvalid individual items are collected in ``rejected`` instead of failing the whole batch.",
         "properties": {
           "workouts": {
             "items": {
@@ -1860,11 +1860,18 @@
         "type": "object"
       },
       "ImportResult": {
-        "description": "How many workouts were new, updated, and skipped because the athlete deleted them.",
+        "description": "How many workouts were new, updated, skipped (deleted earlier), and rejected (invalid).",
         "properties": {
           "created": {
             "title": "Created",
             "type": "integer"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedWorkout"
+            },
+            "title": "Rejected",
+            "type": "array"
           },
           "skipped": {
             "title": "Skipped",
@@ -3957,6 +3964,37 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "RejectedWorkout": {
+        "description": "One workout in an import batch that failed validation and was skipped.",
+        "properties": {
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
+        ],
+        "title": "RejectedWorkout",
+        "type": "object"
+      },
       "ReleaseRequest": {
         "description": "Which red flag the user was shown when they released it.",
         "properties": {
@@ -3998,6 +4036,15 @@
         ],
         "title": "ResetPasswordRequest",
         "type": "object"
+      },
+      "RpeSource": {
+        "description": "Who supplied a workout's RPE rating.",
+        "enum": [
+          "athlete",
+          "device"
+        ],
+        "title": "RpeSource",
+        "type": "string"
       },
       "SafetyCategory": {
         "description": "Why a message was escalated.",
@@ -5083,6 +5130,16 @@
             ],
             "title": "Rpe"
           },
+          "rpe_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpeSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source": {
             "$ref": "#/components/schemas/WorkoutSource"
           },
@@ -5232,6 +5289,16 @@
               }
             ],
             "title": "Rpe"
+          },
+          "rpe_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpeSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "$ref": "#/components/schemas/WorkoutSource"
@@ -9946,7 +10013,7 @@
     },
     "/api/v1/workouts/import": {
       "post": {
-        "description": "Sync workouts from a device or app. Safe to repeat: known workouts are updated.",
+        "description": "Sync workouts from a device or app. Safe to repeat: known workouts are updated. Invalid\nindividual workouts are skipped and listed in ``rejected``.",
         "operationId": "import_workouts_api_v1_workouts_import_post",
         "requestBody": {
           "content": {

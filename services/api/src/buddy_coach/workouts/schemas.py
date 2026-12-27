@@ -3,12 +3,53 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from datetime import date, datetime
+from typing import Any
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    model_validator,
+)
 
 from buddy_coach.science.training import RampVerdict
-from buddy_coach.workouts.domain import MAX_IMPORT_BATCH, ActivityType, LoadSource, WorkoutSource
+from buddy_coach.workouts.domain import (
+    MAX_IMPORT_BATCH,
+    ActivityType,
+    LoadSource,
+    RpeSource,
+    WorkoutSource,
+)
+
+
+def _safe_external_id(item: object) -> str | None:
+    """Return ``external_id`` only when it is a safe non-empty string without control chars."""
+    if not isinstance(item, Mapping):
+        return None
+    raw = item.get("external_id")
+    if not isinstance(raw, str) or not (1 <= len(raw) <= 128):
+        return None
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        return None
+    return raw
+
+
+def _safe_reason(exc: ValidationError) -> str:
+    """Build a short reason from error field names and types only (never values or messages)."""
+    errors = exc.errors(include_input=False)
+    if not errors:
+        return "invalid_workout"
+    first = errors[0]
+    err_type = str(first.get("type", "invalid"))
+    loc = tuple(str(part) for part in first.get("loc", ()))
+    if not loc:
+        return f"workout: {err_type}"
+    return f"{'.'.join(loc)}: {err_type}"
 
 
 class WorkoutData(BaseModel):
@@ -42,18 +83,67 @@ class ImportedWorkout(WorkoutData):
     external_id: str = Field(min_length=1, max_length=128)
 
 
-class ImportIn(BaseModel):
-    """A batch from one sync. Sending the same workouts again updates them, never duplicates."""
+class RejectedWorkout(BaseModel):
+    """One workout in an import batch that failed validation and was skipped."""
 
-    workouts: list[ImportedWorkout] = Field(min_length=1, max_length=MAX_IMPORT_BATCH)
+    index: int = Field(ge=0)
+    external_id: str | None = None
+    reason: str
+
+
+class ImportIn(BaseModel):
+    """A batch from one sync. Sending the same workouts again updates them, never duplicates.
+    Invalid individual items are collected in ``rejected`` instead of failing the whole batch."""
+
+    workouts: list[ImportedWorkout] = Field(
+        max_length=MAX_IMPORT_BATCH,
+        json_schema_extra={"minItems": 1},
+    )
+    _rejected: list[RejectedWorkout] = PrivateAttr(default_factory=list)
+
+    @property
+    def rejected(self) -> list[RejectedWorkout]:
+        """Items that failed validation in the incoming batch."""
+        return self._rejected
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _split_invalid(cls, data: Any, handler: Any) -> ImportIn:
+        if not isinstance(data, Mapping) or "workouts" not in data:
+            result: ImportIn = handler(data)
+            return result
+        raw_workouts = data["workouts"]
+        if not isinstance(raw_workouts, list) or len(raw_workouts) > MAX_IMPORT_BATCH:
+            failed: ImportIn = handler(data)
+            return failed
+        if not raw_workouts:
+            msg = "Send at least one workout."
+            raise ValueError(msg)
+        valid: list[ImportedWorkout] = []
+        rejected: list[RejectedWorkout] = []
+        for idx, item in enumerate(raw_workouts):
+            try:
+                valid.append(ImportedWorkout.model_validate(item))
+            except ValidationError as exc:
+                rejected.append(
+                    RejectedWorkout(
+                        index=idx,
+                        external_id=_safe_external_id(item),
+                        reason=_safe_reason(exc),
+                    )
+                )
+        parsed: ImportIn = handler({"workouts": valid})
+        parsed._rejected = rejected
+        return parsed
 
 
 class ImportResult(BaseModel):
-    """How many workouts were new, updated, and skipped because the athlete deleted them."""
+    """How many workouts were new, updated, skipped (deleted earlier), and rejected (invalid)."""
 
     created: int
     updated: int
     skipped: int
+    rejected: list[RejectedWorkout] = Field(default_factory=list)
 
 
 class WorkoutSourceOut(BaseModel):
@@ -109,6 +199,7 @@ class WorkoutOut(BaseModel):
     max_hr: float | None
     kcal: float | None
     rpe: float | None
+    rpe_source: RpeSource | None = None
     feeling: int | None
     pain: bool
     load: float

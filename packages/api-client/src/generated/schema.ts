@@ -1578,7 +1578,8 @@ export interface paths {
         put?: never;
         /**
          * Import Workouts
-         * @description Sync workouts from a device or app. Safe to repeat: known workouts are updated.
+         * @description Sync workouts from a device or app. Safe to repeat: known workouts are updated. Invalid
+         *     individual workouts are skipped and listed in ``rejected``.
          */
         post: operations["import_workouts_api_v1_workouts_import_post"];
         delete?: never;
@@ -2495,6 +2496,7 @@ export interface components {
         /**
          * ImportIn
          * @description A batch from one sync. Sending the same workouts again updates them, never duplicates.
+         *     Invalid individual items are collected in ``rejected`` instead of failing the whole batch.
          */
         ImportIn: {
             /** Workouts */
@@ -2502,11 +2504,13 @@ export interface components {
         };
         /**
          * ImportResult
-         * @description How many workouts were new, updated, and skipped because the athlete deleted them.
+         * @description How many workouts were new, updated, skipped (deleted earlier), and rejected (invalid).
          */
         ImportResult: {
             /** Created */
             created: number;
+            /** Rejected */
+            rejected?: components["schemas"]["RejectedWorkout"][];
             /** Skipped */
             skipped: number;
             /** Updated */
@@ -3425,6 +3429,18 @@ export interface components {
             password: string;
         };
         /**
+         * RejectedWorkout
+         * @description One workout in an import batch that failed validation and was skipped.
+         */
+        RejectedWorkout: {
+            /** External Id */
+            external_id?: string | null;
+            /** Index */
+            index: number;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * ReleaseRequest
          * @description Which red flag the user was shown when they released it.
          */
@@ -3449,6 +3465,12 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /**
+         * RpeSource
+         * @description Who supplied a workout's RPE rating.
+         * @enum {string}
+         */
+        RpeSource: "athlete" | "device";
         /**
          * SafetyCategory
          * @description Why a message was escalated.
@@ -3959,6 +3981,7 @@ export interface components {
             pain: boolean;
             /** Rpe */
             rpe: number | null;
+            rpe_source?: components["schemas"]["RpeSource"] | null;
             source: components["schemas"]["WorkoutSource"];
             /**
              * Started At
@@ -4006,6 +4029,7 @@ export interface components {
             pain: boolean;
             /** Rpe */
             rpe: number | null;
+            rpe_source?: components["schemas"]["RpeSource"] | null;
             source: components["schemas"]["WorkoutSource"];
             /**
              * Started At
