@@ -89,9 +89,10 @@ export async function foodByBarcode(barcode: string, fetchJson: Fetch): Promise<
   return body.status === 1 && body.product ? toFood({ ...body.product, code: barcode }) : null;
 }
 
-/** Nutrients of a portion, rounded to 0.1. */
+/** Nutrients of a portion, rounded to 4 decimals (matches backend `scale()`) so a tiny portion
+ * keeps non-zero macros when its grams are edited later. */
 export function portion(per100g: Per100g, grams: number): Per100g {
-  const of = (value: number) => Math.round(((value * grams) / 100) * 10) / 10;
+  const of = (value: number) => Math.round(((value * grams) / 100) * 10_000) / 10_000;
   return {
     kcal: of(per100g.kcal),
     protein_g: of(per100g.protein_g),

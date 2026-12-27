@@ -140,11 +140,12 @@ export function valuedFood(row: {
 export const NUTRIENTS = ["kcal", "protein_g", "carbs_g", "fat_g"] as const;
 export type Nutrient = (typeof NUTRIENTS)[number];
 
-const rounded = (value: number) => Math.round(value * 10) / 10;
+/** Round a nutrient value to 0.1 for display and totals (no trailing `.0`). */
+export const rounded = (value: number) => Math.round(value * 10) / 10;
 
-/** Several foods together, rounded to 0.1. */
+/** Several foods together, summed before rounding to 0.1. */
 export function sumValues(values: readonly Per100g[]): Per100g {
-  const sum = (key: Nutrient) => values.reduce((total, v) => rounded(total + v[key]), 0);
+  const sum = (key: Nutrient) => rounded(values.reduce((total, v) => total + v[key], 0));
   return { kcal: sum("kcal"), protein_g: sum("protein_g"), carbs_g: sum("carbs_g"), fat_g: sum("fat_g") };
 }
 

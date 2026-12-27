@@ -1,5 +1,5 @@
 import { ApiError, NetworkError, type Recognition } from "@buddy/api-client";
-import { matchFood, sumValues, valuedFood, type Per100g } from "@buddy/shared";
+import { matchFood, rounded, sumValues, valuedFood, type Per100g } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
@@ -208,7 +208,7 @@ export function PhotoRecognition({
   }
 
   const text = (v: Per100g) =>
-    t.food.preview(num(Math.round(v.kcal)), num(v.protein_g), num(v.carbs_g), num(v.fat_g));
+    t.food.preview(num(Math.round(v.kcal)), num(rounded(v.protein_g)), num(rounded(v.carbs_g)), num(rounded(v.fat_g)));
 
   function cancel() {
     closed.current = true;

@@ -6,6 +6,7 @@ import {
   parseGrams,
   portion,
   portionEntry,
+  rounded,
   searchFoods,
   splitGrams,
   typedEntry,
@@ -370,9 +371,9 @@ export function AddFood({
                 <Text style={styles.muted}>
                   {t.food.preview(
                     num(Math.round(preview.kcal)),
-                    num(preview.protein_g),
-                    num(preview.carbs_g),
-                    num(preview.fat_g),
+                    num(rounded(preview.protein_g)),
+                    num(rounded(preview.carbs_g)),
+                    num(rounded(preview.fat_g)),
                   )}
                 </Text>
               )}

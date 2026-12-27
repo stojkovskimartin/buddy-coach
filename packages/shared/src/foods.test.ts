@@ -71,6 +71,13 @@ describe("portions", () => {
     });
   });
 
+  it("keeps 4 decimals on tiny portions so scaling back preserves macros", () => {
+    const tiny = portion({ kcal: 40, protein_g: 0.14, carbs_g: 1.2, fat_g: 0.1 }, 1);
+    expect(tiny).toEqual({ kcal: 0.4, protein_g: 0.0014, carbs_g: 0.012, fat_g: 0.001 });
+    expect(Math.round(((tiny.protein_g * 100) / 1) * 10_000) / 10_000).toBe(0.14);
+    expect(Math.round(((tiny.fat_g * 5000) / 1) * 10_000) / 10_000).toBe(5);
+  });
+
   it("parses grams with comma or point within 1-5000 g", () => {
     expect(parseGrams("80,5")).toBe(80.5);
     for (const text of ["", "0", "5001", "1e2"]) expect(parseGrams(text)).toBeNull();
