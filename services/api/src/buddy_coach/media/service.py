@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
-from buddy_coach.core.errors import NotFoundError, PhotoUnreadableError
+from buddy_coach.core.errors import ConflictError, NotFoundError, PhotoUnreadableError
 from buddy_coach.media.domain import (
     PhotoKind,
     check_quota,
@@ -31,6 +31,11 @@ logger = logging.getLogger(__name__)
 
 PROCESSING = CapacityLimiter(2)
 """Decoding a large photo takes a few hundred MB for a moment; at most two at a time."""
+
+
+def _photo_id(user_id: uuid.UUID, client_id: uuid.UUID) -> uuid.UUID:
+    """Deterministic per-user photo id derived from the client's upload id (ADR-0028)."""
+    return uuid.uuid5(user_id, str(client_id))
 
 
 class TimezoneLookup(Protocol):
@@ -57,28 +62,48 @@ class PhotoService:
         self._now = now
         self._meal_retention = timedelta(days=meal_retention_days)
 
-    async def upload(self, user_id: uuid.UUID, kind: PhotoKind, data: bytes) -> Photo:
+    async def find(self, user_id: uuid.UUID, client_id: uuid.UUID, kind: PhotoKind) -> Photo | None:
+        """The photo stored earlier under this client id, if any; 409 if of another kind."""
+        stored = await self._repo.get(user_id, _photo_id(user_id, client_id))
+        if stored is not None and stored.kind is not kind:
+            raise ConflictError("This photo id was already used for another kind of photo.")
+        return stored
+
+    async def upload(
+        self,
+        user_id: uuid.UUID,
+        kind: PhotoKind,
+        data: bytes,
+        *,
+        client_id: uuid.UUID | None = None,
+    ) -> Photo:
         """Shrink and store a photo. A new avatar replaces the old one; meal photos older than
-        the retention period are removed on the way. The quota is checked again under a per-user
-        lock in the transaction that adds the photo, so uploads at the same moment cannot pass
-        it together (429 ``photo_quota_exceeded``; the stored files are removed again)."""
+        the retention period are removed on the way. When ``client_id`` is given, the photo's id
+        is derived from it and the user's id so a retried upload returns the existing photo
+        (ADR-0028). The lookup, quota check, file write and DB commit run under a per-user lock
+        so concurrent uploads cannot exceed the quota or clobber/delete a committed photo file."""
         processed = await to_thread.run_sync(process_photo, data, limiter=PROCESSING)
         today = await self.today(user_id)
+        photo_id = _photo_id(user_id, client_id) if client_id is not None else uuid.uuid4()
         photo = Photo(
-            id=uuid.uuid4(),
+            id=photo_id,
             user_id=user_id,
             kind=kind,
             day=today,
             width=processed.width,
             height=processed.height,
         )
-        await self._storage.put(user_id, photo.id, processed.full, processed.thumb)
+        await self._repo.lock_user(user_id)
+        if client_id is not None:
+            existing = await self.find(user_id, client_id, kind)
+            if existing is not None:
+                return existing
+        await self._check_quota(user_id, kind, today)
+        replaced = list(await self._repo.expired_meals(user_id, today - self._meal_retention))
+        if kind is PhotoKind.AVATAR:
+            replaced += await self._repo.of_kind(user_id, PhotoKind.AVATAR)
         try:
-            await self._repo.lock_user(user_id)
-            await self._check_quota(user_id, kind, today)
-            replaced = list(await self._repo.expired_meals(user_id, today - self._meal_retention))
-            if kind is PhotoKind.AVATAR:
-                replaced += await self._repo.of_kind(user_id, PhotoKind.AVATAR)
+            await self._storage.put(user_id, photo.id, processed.full, processed.thumb)
             await self._repo.remove(replaced)
             self._repo.add(photo)
             await self._session.commit()

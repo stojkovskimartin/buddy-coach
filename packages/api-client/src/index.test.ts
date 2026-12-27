@@ -510,6 +510,16 @@ describe("BuddyClient", () => {
     await expect(client.deletePhoto("p1")).resolves.toBeUndefined();
   });
 
+  it("sends the optional upload id query parameter on uploadPhoto", async () => {
+    const photo = { id: "p1", kind: "meal", day: "2026-11-19", width: 1280, height: 960, created_at: "x" };
+    const api = fakeApi({ "POST /api/v1/photos": () => json(201, photo) });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+    const uploadId = "11111111-1111-4111-8111-111111111111";
+
+    await client.uploadPhoto("meal", new Blob(["raw"], { type: "image/jpeg" }), uploadId);
+    expect(new URL(api.calls[0]!.url).searchParams.get("id")).toBe(uploadId);
+  });
+
   it("carries the purpose of a consent_required refusal", async () => {
     const api = fakeApi({
       "POST /api/v1/photos/p1/recognition": () =>

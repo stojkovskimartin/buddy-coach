@@ -250,6 +250,99 @@ async def test_uploads_at_the_same_moment_cannot_pass_the_limit_together(
     assert len(listed) == 20
 
 
+async def _upload_with_id(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    kind: str,
+    data: bytes,
+    client_id: uuid.UUID,
+) -> httpx.Response:
+    return await client.post(
+        URL,
+        params={"kind": kind, "id": str(client_id)},
+        content=data,
+        headers={**headers, "Content-Type": "image/jpeg"},
+    )
+
+
+async def test_retry_with_same_id_returns_existing_photo_even_at_quota(
+    client: httpx.AsyncClient, setup: Path
+) -> None:
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    for _ in range(19):
+        assert (await _upload(client, headers, "meal", small)).status_code == 201
+
+    client_id = uuid.uuid4()
+    first = await _upload_with_id(client, headers, "meal", small, client_id)
+    assert first.status_code == 201
+    photo = first.json()
+
+    # Retrying photo #20/20 returns the existing photo before quota or body checks.
+    replay = await _upload_with_id(client, headers, "meal", b"not even a photo", client_id)
+    assert replay.status_code == 201
+    assert replay.json() == photo
+    assert len(_files(setup)) == 2 * 20
+
+
+async def test_concurrent_uploads_with_same_id_store_once_without_deleting_files(
+    client: httpx.AsyncClient, setup: Path
+) -> None:
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    client_id = uuid.uuid4()
+
+    results = await asyncio.gather(
+        *(_upload_with_id(client, headers, "meal", small, client_id) for _ in range(4))
+    )
+
+    assert [r.status_code for r in results] == [201, 201, 201, 201]
+    ids = {r.json()["id"] for r in results}
+    assert len(ids) == 1
+    photo_id = next(iter(ids))
+    assert len(_files(setup)) == 2
+    img = await client.get(f"{URL}/{photo_id}/image", headers=headers)
+    assert img.status_code == 200
+    assert img.content.startswith(b"\xff\xd8\xff")
+
+
+async def test_same_upload_id_is_scoped_per_user(client: httpx.AsyncClient) -> None:
+    owner = await _athlete(client)
+    other = await _athlete(client, "other@example.com")
+    small = _jpeg((64, 64))
+    client_id = uuid.uuid4()
+
+    first = await _upload_with_id(client, owner, "meal", small, client_id)
+    second = await _upload_with_id(client, other, "meal", small, client_id)
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+
+
+async def test_reusing_upload_id_for_another_kind_returns_409(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    client_id = uuid.uuid4()
+
+    assert (await _upload_with_id(client, headers, "meal", small, client_id)).status_code == 201
+    conflict = await _upload_with_id(client, headers, "progress", small, client_id)
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "conflict"
+
+
+async def test_retrying_deleted_photo_id_recreates_it(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    small = _jpeg((64, 64))
+    client_id = uuid.uuid4()
+
+    first = (await _upload_with_id(client, headers, "meal", small, client_id)).json()
+    assert (await client.delete(f"{URL}/{first['id']}", headers=headers)).status_code == 204
+    second = await _upload_with_id(client, headers, "meal", small, client_id)
+    assert second.status_code == 201
+    assert second.json()["id"] == first["id"]
+
+
 async def test_meal_photos_past_retention_do_not_count_towards_the_total(
     app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

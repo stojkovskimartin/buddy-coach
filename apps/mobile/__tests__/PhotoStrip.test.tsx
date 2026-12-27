@@ -31,7 +31,7 @@ describe("PhotoStrip", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Take a photo" }));
 
     expect(pickPhoto).toHaveBeenCalledWith("camera");
-    expect(api.uploadPhoto).toHaveBeenCalledWith("meal", expect.any(Blob));
+    expect(api.uploadPhoto).toHaveBeenCalledWith("meal", expect.any(Blob), expect.any(String));
     expect(api.listPhotos).toHaveBeenCalledTimes(2);
   });
 
@@ -67,9 +67,12 @@ describe("PhotoStrip", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(pickPhoto).toHaveBeenCalledTimes(2);
     expect(api.uploadPhoto).toHaveBeenCalledTimes(3);
-    for (const [kind, sent] of api.uploadPhoto.mock.calls) {
+    const firstId = api.uploadPhoto.mock.calls[0]![2];
+    expect(typeof firstId).toBe("string");
+    for (const [kind, sent, id] of api.uploadPhoto.mock.calls) {
       expect(kind).toBe("progress");
       expect(sent).toBe(image);
+      expect(id).toBe(firstId);
     }
   });
 
@@ -205,5 +208,24 @@ describe("PhotoStrip", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
     expect(api.uploadPhoto).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses the same upload id on Try again and generates a new one for a newly picked photo", async () => {
+    const api = fakeApi({
+      uploadPhoto: jest.fn()
+        .mockRejectedValueOnce(new NetworkError(new TypeError("offline")))
+        .mockResolvedValueOnce(PHOTO)
+        .mockResolvedValueOnce(PHOTO),
+    });
+    await show(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Take a photo" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Choose from photos" }));
+    await waitFor(() => expect(api.uploadPhoto).toHaveBeenCalledTimes(3));
+    const [firstId, retryId, nextId] = api.uploadPhoto.mock.calls.map((c) => c[2]);
+    expect(retryId).toBe(firstId);
+    expect(nextId).not.toBe(firstId);
   });
 });

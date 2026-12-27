@@ -98,7 +98,7 @@ describe("Today: quick actions", () => {
     await screen.findByText("Meal photos");
     expect(pickPhoto).toHaveBeenCalledTimes(1);
     expect(pickPhoto).toHaveBeenCalledWith("camera");
-    expect(api.uploadPhoto).toHaveBeenCalledWith("meal", expect.any(Blob));
+    expect(api.uploadPhoto).toHaveBeenCalledWith("meal", expect.any(Blob), expect.any(String));
   });
 });
 
