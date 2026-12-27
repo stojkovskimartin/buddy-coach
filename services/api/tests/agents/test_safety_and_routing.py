@@ -428,3 +428,34 @@ def test_bike_tyre_air_is_not_a_breathing_emergency(message: str) -> None:
 )
 def test_real_air_emergencies_stay_flagged(message: str) -> None:
     assert guard.check_input(message).category is SafetyCategory.EMERGENCY
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You probably have tendonitis, rest it.",
+        "You might have tendinitis in your knee.",
+        "You have bursitis.",
+        "You may have arthritis.",
+        "You likely have plantar fasciitis.",
+        "You probably have a stress fracture.",
+        "You might have a muscle tear.",
+        "You have no fracture, so keep running.",
+    ],
+)
+def test_en_diagnosis_parity_blocks_itis_and_modified_injuries(text: str) -> None:
+    assert guard.check_output(text).category is SafetyCategory.UNSAFE_OUTPUT
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You have to tear the gel packet open before drinking.",
+        "You have a chance to build consistency.",
+        "You have great focus today.",
+        "Ask a doctor if you think it might be tendonitis.",
+        "Ice can help soothe soreness, though a doctor should check any swelling.",
+    ],
+)
+def test_en_diagnosis_parity_allows_benign_phrasing(text: str) -> None:
+    assert guard.check_output(text).allowed
