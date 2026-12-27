@@ -276,18 +276,28 @@ async def test_adaptive_maintenance_uses_completed_days_and_morning_weight(
             headers=headers,
         )
         assert morning.status_code == 201, morning.text
-        # Evening weigh-in on the same day must not double-weight or shift the slope.
+        # Evening weigh-in with a drifting value must not double-weight or shift the morning slope.
         evening = await client.post(
             "/api/v1/body/weights",
-            json={"measured_at": f"{day.isoformat()}T20:00:00+01:00", "weight_kg": 81},
+            json={
+                "measured_at": f"{day.isoformat()}T20:00:00+01:00",
+                "weight_kg": 80 + offset * 0.2,
+            },
             headers=headers,
         )
         assert evening.status_code == 201, evening.text
-    # A 0-kcal entry on an earlier day must be ignored.
+    # A 0-kcal entry inside the weight window (day 16 with a weigh-in) must be ignored.
+    water_day = date(2026, 11, 19) - timedelta(days=16)
+    water_weight = await client.post(
+        "/api/v1/body/weights",
+        json={"measured_at": f"{water_day.isoformat()}T07:00:00+01:00", "weight_kg": 79},
+        headers=headers,
+    )
+    assert water_weight.status_code == 201, water_weight.text
     zero = await client.post(
         "/api/v1/meals/entries",
         json={
-            "day": "2026-11-03",
+            "day": water_day.isoformat(),
             "meal": "snack",
             "name": "Water",
             "grams": 500,
@@ -355,5 +365,8 @@ async def test_coach_targets_tool_excludes_withings_weights_from_adaptive_mainte
         headers=headers,
     )
     assert reply.status_code == 200, reply.text
-    # Dev coach prints tool output directly: Withings weights must not yield measured_maintenance.
-    assert "measured_maintenance" not in reply.json()["reply"]
+    body = reply.json()
+    # Verify get_today_targets actually ran and fell back to formula instead of Withings adaptive.
+    assert "get_today_targets" in body["tools_used"]
+    assert "training_planned" in body["reply"]
+    assert "measured_maintenance" not in body["reply"]
