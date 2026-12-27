@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 19:00
+Last update: 2026-12-27, 19:10
 
 ## How to run it
 
@@ -162,8 +162,9 @@ pull request numbers.
 | #122 | Offline coach evaluation set (Roadmap `8.4.1`): adds versioned synthetic benchmark dataset `tests/agents/eval_cases.json` (EN, DE, MK Cyrillic/Latin across `routing`, `safety_input`, `safety_output`, `language`, and `privacy_and_limits`), CLI runner `tests/agents/eval_coach.py` (`python -m tests.agents.eval_coach [--json] [--suite]`, reporting recall, false-positive rate, follow-up accuracy, confusion matrix, p95/max latency, and failing IDs without echoing raw text; exits non-zero on any failure), and CI regression gate `tests/agents/test_coach_eval.py` | +4 API |
 | #123 | Streaks and milestones (Roadmap `10.3.1`): adds pure `@buddy/shared` `streaks.ts` (`currentStreak` anchored on `today` or yesterday, `longestStreak`, `reachedMilestones`, window-capped `nextMilestone`, `trainingLoadDaysCount` on `load.days`) and calm, truthful EN/MK copy on `SharedText` (using `mkCount` & `formatNumber`, `(last 92 days)` cap note on 1-year check-ins, and days-with-training-load instead of a daily training streak to respect rest days and zero-load activities). Renders "Consistency & milestones" on web `ProgressPage` and mobile `ProgressScreen` using `range[1]` and existing theme tokens | +8 frontend (shared 7, mobile 1) |
 | #124 | Weekly and monthly review (Roadmap `10.1.1`): adds pure `@buddy/shared` `review.ts` (`reviewAnchorDay`, `summarizeWindow`) anchored on `load.today.day`, sorting trend slices defensively before `trendChangeText()`, preferring exact `load.ramp` totals for 7-day windows, and guarding empty windows against `0 kcal` / `null of 100`. Adds target-free EN/MK copy on `SharedText` and renders "Weekly review" (Last 7 vs Previous 7 days) on 4 weeks and "Weekly & monthly review" (+ Last 30 days) on 3 months / 1 year on web `ProgressPage` and mobile `ProgressScreen` | +8 frontend (shared 7, mobile 1) |
+| #125 | Pure periodised training plan engine (Roadmap `6.3.1`, `6.3.2`): adds `science/planning.py` (stdlib + `science.training` only, mirroring all 8 `GoalType` values locally, `available_days_per_week` 1–7, `minutes_per_session` 10–600, `weeks_to_event` 1–52 or 4-week rolling block). Tracks `pre_deload_peak` across recovery weeks, floors/trims loads so `check_weekly_ramp().verdict` is strictly `OK` (including restart weeks and round-up boundaries), avoids adjacent hard days across week wrap-around, represents `REST` with `target_rpe=None`, and implements deterministic `adapt_week()` (pain always overrides readiness, `RED` -> `rest`, `AMBER` -> monotonic downgrade, `missed_days` never crams) | +27 API |
 
-Totals: backend 2389 tests, frontend 1452 tests (shared 194, client 92, web 494, mobile 672), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2416 tests, frontend 1452 tests (shared 194, client 92, web 494, mobile 672), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
