@@ -1,4 +1,4 @@
-import type { TrainingLoad, Workout } from "@buddy/api-client";
+import type { PlannedWeek, TrainingLoad, Workout } from "@buddy/api-client";
 import { dayMark } from "@buddy/shared";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -132,6 +132,56 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
               {t.today.training}
             </Link>
           </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Today's planned session from the periodised week, adapted to check-in readiness and pain. */
+export function PlannedSessionCard({ version }: { version: number }) {
+  const { api } = useSession();
+  const { s } = useI18n();
+  const [week, setWeek] = useState<PlannedWeek | null>(null);
+  const [loaded] = useState(dayMark);
+  const [error, setError] = useMessage();
+
+  useEffect(() => {
+    let active = true;
+    if (loaded.past()) setWeek(null);
+    api.getPlannedWeek().then(
+      (next) => {
+        if (!active) return;
+        loaded.set();
+        setWeek(next);
+        setError(null);
+      },
+      (e) => {
+        if (active) setError(failure(e));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, version, loaded, setError]);
+
+  if (!week && !error) return null;
+  return (
+    <section className="card" aria-labelledby="planned-session-title">
+      <h2 id="planned-session-title">{s.plannedTitle}</h2>
+      {error && !week && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {week && (
+        <>
+          <p>
+            <strong>{s.plannedSessionText(week.today_session)}</strong>
+          </p>
+          <p className="muted small">
+            {s.plannedWeekNote(week.phase, week.target_load, week.pain_reported, week.adapted_for_readiness)}
+          </p>
         </>
       )}
     </section>

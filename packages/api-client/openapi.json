@@ -2874,6 +2874,19 @@
         "title": "PasswordIn",
         "type": "object"
       },
+      "Phase": {
+        "description": "Training block phase for a week.",
+        "enum": [
+          "base",
+          "build",
+          "peak",
+          "taper",
+          "recovery",
+          "maintenance"
+        ],
+        "title": "Phase",
+        "type": "string"
+      },
       "PhotoKind": {
         "description": "What a photo shows. Meal photos expire; the others stay until deleted.",
         "enum": [
@@ -2958,6 +2971,133 @@
           "height"
         ],
         "title": "PhotoRecord",
+        "type": "object"
+      },
+      "PlanGoal": {
+        "description": "Mirrors ``profile.domain.GoalType`` without importing the profile module.",
+        "enum": [
+          "lose_weight",
+          "gain_weight",
+          "maintain_weight",
+          "recomposition",
+          "endurance_event",
+          "mountain_sport",
+          "strength",
+          "general_fitness"
+        ],
+        "title": "PlanGoal",
+        "type": "string"
+      },
+      "PlannedSessionOut": {
+        "description": "One planned day of the athlete's week (rest days carry ``duration_min=0`` and no RPE).",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "duration_min": {
+            "title": "Duration Min",
+            "type": "integer"
+          },
+          "estimated_load": {
+            "title": "Estimated Load",
+            "type": "number"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SessionKind"
+          },
+          "target_rpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Rpe"
+          }
+        },
+        "required": [
+          "day",
+          "kind",
+          "duration_min",
+          "target_rpe",
+          "estimated_load"
+        ],
+        "title": "PlannedSessionOut",
+        "type": "object"
+      },
+      "PlannedWeekOut": {
+        "description": "This week's periodised training plan adapted to check-in readiness, pain and missed days.\n\n``last_week_load`` comes from the rolling ``[today - 13, today - 7]`` window returned by\n``workouts.load(user_id, 7)``, so the baseline shifts smoothly day to day.",
+        "properties": {
+          "adapted_for_readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadinessLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal": {
+            "$ref": "#/components/schemas/PlanGoal"
+          },
+          "max_allowed_load": {
+            "title": "Max Allowed Load",
+            "type": "number"
+          },
+          "pain_reported": {
+            "title": "Pain Reported",
+            "type": "boolean"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "ramp_verdict": {
+            "$ref": "#/components/schemas/RampVerdict"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedSessionOut"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "target_load": {
+            "title": "Target Load",
+            "type": "number"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "today_session": {
+            "$ref": "#/components/schemas/PlannedSessionOut"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "today",
+          "goal",
+          "phase",
+          "target_load",
+          "max_allowed_load",
+          "ramp_verdict",
+          "adapted_for_readiness",
+          "pain_reported",
+          "today_session",
+          "sessions"
+        ],
+        "title": "PlannedWeekOut",
         "type": "object"
       },
       "ProfileIn": {
@@ -4057,6 +4197,20 @@
           "unsafe_output"
         ],
         "title": "SafetyCategory",
+        "type": "string"
+      },
+      "SessionKind": {
+        "description": "High-level type of one daily session.",
+        "enum": [
+          "easy",
+          "tempo",
+          "intervals",
+          "long",
+          "strength",
+          "recovery",
+          "rest"
+        ],
+        "title": "SessionKind",
         "type": "string"
       },
       "SessionOut": {
@@ -8693,6 +8847,39 @@
         "summary": "Recognise Photo",
         "tags": [
           "recognition"
+        ]
+      }
+    },
+    "/api/v1/planning/week": {
+      "get": {
+        "description": "This week's periodised training plan adapted to check-in readiness, pain and missed days.",
+        "operationId": "current_week_api_v1_planning_week_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedWeekOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "No profile yet (complete onboarding first)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Current Week",
+        "tags": [
+          "planning"
         ]
       }
     },

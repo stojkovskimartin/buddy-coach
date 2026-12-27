@@ -1047,6 +1047,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/planning/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current Week
+         * @description This week's periodised training plan adapted to check-in readiness, pain and missed days.
+         */
+        get: operations["current_week_api_v1_planning_week_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/privacy/consents": {
         parameters: {
             query?: never;
@@ -2942,6 +2962,12 @@ export interface components {
             password: string;
         };
         /**
+         * Phase
+         * @description Training block phase for a week.
+         * @enum {string}
+         */
+        Phase: "base" | "build" | "peak" | "taper" | "recovery" | "maintenance";
+        /**
          * PhotoKind
          * @description What a photo shows. Meal photos expire; the others stay until deleted.
          * @enum {string}
@@ -2993,6 +3019,62 @@ export interface components {
             kind: components["schemas"]["PhotoKind"];
             /** Width */
             width: number;
+        };
+        /**
+         * PlanGoal
+         * @description Mirrors ``profile.domain.GoalType`` without importing the profile module.
+         * @enum {string}
+         */
+        PlanGoal: "lose_weight" | "gain_weight" | "maintain_weight" | "recomposition" | "endurance_event" | "mountain_sport" | "strength" | "general_fitness";
+        /**
+         * PlannedSessionOut
+         * @description One planned day of the athlete's week (rest days carry ``duration_min=0`` and no RPE).
+         */
+        PlannedSessionOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Duration Min */
+            duration_min: number;
+            /** Estimated Load */
+            estimated_load: number;
+            kind: components["schemas"]["SessionKind"];
+            /** Target Rpe */
+            target_rpe: number | null;
+        };
+        /**
+         * PlannedWeekOut
+         * @description This week's periodised training plan adapted to check-in readiness, pain and missed days.
+         *
+         *     ``last_week_load`` comes from the rolling ``[today - 13, today - 7]`` window returned by
+         *     ``workouts.load(user_id, 7)``, so the baseline shifts smoothly day to day.
+         */
+        PlannedWeekOut: {
+            adapted_for_readiness: components["schemas"]["ReadinessLevel"] | null;
+            goal: components["schemas"]["PlanGoal"];
+            /** Max Allowed Load */
+            max_allowed_load: number;
+            /** Pain Reported */
+            pain_reported: boolean;
+            phase: components["schemas"]["Phase"];
+            ramp_verdict: components["schemas"]["RampVerdict"];
+            /** Sessions */
+            sessions: components["schemas"]["PlannedSessionOut"][];
+            /** Target Load */
+            target_load: number;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            today_session: components["schemas"]["PlannedSessionOut"];
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
         };
         /**
          * ProfileIn
@@ -3478,6 +3560,12 @@ export interface components {
          * @enum {string}
          */
         SafetyCategory: "none" | "emergency" | "mental_health" | "eating_disorder" | "injury" | "unsafe_output";
+        /**
+         * SessionKind
+         * @description High-level type of one daily session.
+         * @enum {string}
+         */
+        SessionKind: "easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest";
         /**
          * SessionOut
          * @description One active login session shown in the device list.
@@ -6516,6 +6604,40 @@ export interface operations {
             };
             /** @description Too many photos wait for the model (recognition_unavailable) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    current_week_api_v1_planning_week_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedWeekOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No profile yet (complete onboarding first) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

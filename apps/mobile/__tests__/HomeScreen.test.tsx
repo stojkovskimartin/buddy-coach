@@ -222,4 +222,31 @@ describe("Goals on the phone", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Додади цел" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Внеси наслов.");
   });
+
+  it("shows today's planned session card when available and hides it when null", async () => {
+    const api = fakeApi({
+      getPlannedWeek: jest.fn().mockResolvedValue({
+        week_start: "2026-11-16",
+        today: "2026-11-19",
+        goal: "endurance_event",
+        phase: "build",
+        target_load: 420,
+        max_allowed_load: 450,
+        ramp_verdict: "ok",
+        adapted_for_readiness: "amber",
+        pain_reported: false,
+        today_session: { day: "2026-11-19", kind: "easy", duration_min: 40, target_rpe: 4, estimated_load: 160 },
+        sessions: [],
+      }),
+    });
+    await render(<App {...appProps(api, true)} />);
+    expect(await screen.findByText("Today's planned session")).toBeTruthy();
+    expect(screen.getByText("Easy session · 40 min · effort 4/10")).toBeTruthy();
+    expect(screen.getByText("Build · week load 420 · eased due to amber readiness")).toBeTruthy();
+
+    await screen.unmount();
+    await render(<App {...appProps(fakeApi(), true)} />);
+    await screen.findByRole("header", { name: "Today" });
+    expect(screen.queryByText("Today's planned session")).toBeNull();
+  });
 });

@@ -1,4 +1,4 @@
-import type { TrainingLoad, Workout } from "@buddy/api-client";
+import type { PlannedWeek, TrainingLoad, Workout } from "@buddy/api-client";
 import { dayMark, rampKey } from "@buddy/shared";
 import { useEffect, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -143,6 +143,53 @@ export function SessionCard({
         </View>
       )}
       <Button variant="secondary" label={t.today.logWorkout} onPress={onLogWorkout} />
+    </Card>
+  );
+}
+
+/** Today's planned session from the periodised week, adapted to check-in readiness and pain. */
+export function PlannedSessionCard({ reloadKey = 0 }: { reloadKey?: string | number }) {
+  const styles = useStyles();
+  const { api } = useSession();
+  const { s } = useI18n();
+  const [week, setWeek] = useState<PlannedWeek | null>(null);
+  const [loaded] = useState(dayMark);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (loaded.past()) setWeek(null);
+    api.getPlannedWeek().then(
+      (next) => {
+        if (!active) return;
+        loaded.set();
+        setWeek(next);
+        setError(null);
+      },
+      (e) => {
+        if (active) setError(errorMessage(e));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, reloadKey, loaded]);
+
+  if (!week && !error) return null;
+  return (
+    <Card>
+      <Text accessibilityRole="header" style={styles.heading}>
+        {s.plannedTitle}
+      </Text>
+      {error && !week && <ErrorBanner message={error} />}
+      {week && (
+        <>
+          <Text style={styles.body}>{s.plannedSessionText(week.today_session)}</Text>
+          <Text style={styles.muted}>
+            {s.plannedWeekNote(week.phase, week.target_load, week.pain_reported, week.adapted_for_readiness)}
+          </Text>
+        </>
+      )}
     </Card>
   );
 }

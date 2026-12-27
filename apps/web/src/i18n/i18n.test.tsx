@@ -39,6 +39,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
     getTodayCheckin: vi.fn(async () => null),
     deviceValues: vi.fn(async () => ({ day: "2026-11-20", sleep_hours: null, hrv_ms: null, resting_hr: null })),
     getTodayTargets: vi.fn(async () => null),
+    getPlannedWeek: vi.fn(async () => null),
     listWeights: vi.fn(async () => ({ weights: [], trend: [] })),
     listCheckins: vi.fn(async () => []),
     listWorkouts: vi.fn(async () => []),
