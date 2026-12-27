@@ -148,7 +148,7 @@ export function SessionCard({
 }
 
 /** Today's planned session from the periodised week, adapted to check-in readiness and pain. */
-export function PlannedSessionCard({ reloadKey = 0 }: { reloadKey?: number }) {
+export function PlannedSessionCard({ reloadKey = 0 }: { reloadKey?: string | number }) {
   const styles = useStyles();
   const { api } = useSession();
   const { s } = useI18n();

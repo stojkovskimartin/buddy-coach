@@ -608,8 +608,8 @@ const mk: SharedText = {
     base: "Основа",
     build: "Изградба",
     peak: "Врв",
-    taper: "Опуштање пред настан",
-    recovery: "Недела за опоравување",
+    taper: "Намалување пред настан",
+    recovery: "Недела за закрепнување",
     maintenance: "Одржување",
   },
   sessionKindLabel: {
@@ -618,7 +618,7 @@ const mk: SharedText = {
     intervals: "Интервали",
     long: "Долг тренинг",
     strength: "Тренинг за сила",
-    recovery: "Лесно опоравување",
+    recovery: "Лесно закрепнување",
     rest: "Ден за одмор",
   },
   plannedSessionText: (session) => {

@@ -362,12 +362,7 @@ export function HomeScreen({
             <CheckinCard serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
           </View>
           <PlannedSessionCard
-            reloadKey={
-              reloads +
-              workoutChanges +
-              targetChanges +
-              (checkin ? (checkin.pain ? 10 : 1) + (checkin.readiness.level === "red" ? 20 : checkin.readiness.level === "amber" ? 30 : 0) : 0)
-            }
+            reloadKey={`${reloads}:${workoutChanges}:${targetChanges}:${checkin?.pain ?? ""}:${checkin?.readiness.level ?? ""}`}
           />
           <SessionCard
             // A saved, rated or deleted workout refreshes the card as well, and the targets below.
