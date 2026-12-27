@@ -1,5 +1,5 @@
 import type { Checkin, Goal, Profile } from "@buddy/api-client";
-import { daysUntil, localToday, setAthleteZone, weighedToday } from "@buddy/shared";
+import { athleteDay, daysUntil, setAthleteZone, weighedToday } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
@@ -99,6 +99,7 @@ export function HomeScreen({
     try {
       const [p, g] = await Promise.all([api.getProfile(), api.listGoals("active")]);
       if (id !== request.current) return;
+      setAthleteZone(p?.timezone);
       setProfile(p);
       setGoals(g);
     } catch (e) {
@@ -135,6 +136,14 @@ export function HomeScreen({
     else void load();
     shown.current = true;
   }, [active, load, reload]);
+
+  // Cancel any in-flight profile load on unmount (e.g. logout) so it never re-applies the old zone.
+  useEffect(
+    () => () => {
+      request.current++;
+    },
+    [],
+  );
 
   // Left open overnight, Today is another day by now.
   useForeground(() => {
@@ -292,13 +301,21 @@ export function HomeScreen({
           active={active}
           hidden={settings || training}
           headingRef={titleRef}
-          onProfile={(saved) => keep(() => setProfile(saved))}
+          onProfile={(saved) =>
+            keep(() => {
+              setAthleteZone(saved?.timezone);
+              setProfile(saved);
+            })
+          }
           onGoal={(created) => keep(() => setGoals((all) => [...all, created]))}
           onSynced={() => void load()}
           onFinished={(saved) => {
-            keep(() => setProfile(saved));
+            keep(() => {
+              setAthleteZone(saved.timezone);
+              setProfile(saved);
+            });
             setError(null); // of a load during the start
-            setStartedOn(localToday());
+            setStartedOn(athleteDay());
             if (active) focusLater(() => titleRef.current);
           }}
         >
@@ -318,7 +335,7 @@ export function HomeScreen({
             {t.home.title}
           </Text>
           <ErrorBanner message={error} />
-          {startedOn === localToday() && checkin === null && (
+          {startedOn === athleteDay() && checkin === null && (
             <Card>
               <Text accessibilityRole="header" style={styles.heading}>
                 {s.start.firstTitle}

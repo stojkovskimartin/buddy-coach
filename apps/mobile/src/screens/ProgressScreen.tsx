@@ -1,5 +1,5 @@
 import type { Checkin, DailyTotals, NutritionTargets, TrainingLoad, WeightHistory } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, daysBefore, localToday } from "@buddy/shared";
+import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, athleteDay, daysBefore } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -38,7 +38,7 @@ export function ProgressScreen({ active = true }: { active?: boolean }) {
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest period may update the screen
     setLoading(true);
-    const to = localToday();
+    const to = athleteDay();
     const from = daysBefore(to, days - 1);
     const checkinFrom = days > CHECKIN_RANGE_DAYS ? daysBefore(to, CHECKIN_RANGE_DAYS - 1) : from;
     try {

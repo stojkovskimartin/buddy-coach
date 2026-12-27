@@ -1,5 +1,5 @@
 import type { Checkin, DailyTotals, NutritionTargets, TrainingLoad, WeightHistory } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, daysBefore, formatNumber, localToday } from "@buddy/shared";
+import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, athleteDay, daysBefore, formatNumber } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -35,7 +35,7 @@ export function ProgressPage() {
   const load = useCallback(async () => {
     const id = ++request.current; // only the newest range may update the page
     setData(null);
-    const to = localToday();
+    const to = athleteDay();
     const from = daysBefore(to, days - 1);
     const checkinFrom = days > CHECKIN_RANGE_DAYS ? daysBefore(to, CHECKIN_RANGE_DAYS - 1) : from;
     try {

@@ -4,7 +4,8 @@ import {
   SOURCE_NAME,
   START_STEPS,
   firstOpenStep,
-  localToday,
+  athleteDay,
+  setAthleteZone,
   type DailyMovement,
   type StartStep,
 } from "@buddy/shared";
@@ -115,7 +116,8 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
     setError(null);
     try {
       const saved = await api.updateProfile(changes);
-      if (!saved) setHasProfile(false);
+      if (saved) setAthleteZone(saved.timezone);
+      else setHasProfile(false);
       return saved !== null;
     } catch (e) {
       setError(failure(e));
@@ -138,7 +140,7 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
 
   async function finish() {
     if ((await change({ setup_open: false })) && here.current === 4)
-      void navigate("/", { state: { started: localToday() } });
+      void navigate("/", { state: { started: athleteDay() } });
   }
 
   const title = {

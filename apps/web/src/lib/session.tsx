@@ -55,6 +55,7 @@ import {
   type WorkoutIn,
   watchHealthConsent,
 } from "@buddy/api-client";
+import { setAthleteZone } from "@buddy/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
@@ -284,7 +285,10 @@ export function SessionProvider({
     setLoggedIn(true);
   }, []);
   useEffect(() => {
-    if (!loggedIn) setHealthConsent(null); // never carry a decision to another account
+    if (!loggedIn) {
+      setHealthConsent(null); // never carry a decision to another account
+      setAthleteZone(null);
+    }
   }, [loggedIn]);
   const healthConsentChanged = useCallback(
     (granted: boolean) => {

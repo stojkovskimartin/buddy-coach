@@ -63,7 +63,7 @@ import {
   type WorkoutSourceSummary,
   watchHealthConsent,
 } from "@buddy/api-client";
-import { REFUSAL_MK } from "@buddy/shared";
+import { REFUSAL_MK, setAthleteZone } from "@buddy/shared";
 import {
   createContext,
   useCallback,
@@ -284,6 +284,7 @@ export function SessionProvider({
   useEffect(() => {
     if (status !== "loggedIn") setHealthConsent(null); // never carry a refusal to another account
     if (status === "loggedOut") {
+      setAthleteZone(null);
       void forgetConnection().catch(() => undefined);
       void cleanupStaleExports().catch(() => undefined);
     }
