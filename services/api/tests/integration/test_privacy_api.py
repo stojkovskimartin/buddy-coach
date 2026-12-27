@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
+import logging
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -16,6 +18,7 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from PIL import Image
 from sqlalchemy import func, select, text
+from starlette.types import Message
 
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
@@ -28,6 +31,7 @@ from buddy_coach.media.storage import LocalPhotoStorage
 from buddy_coach.models_registry import Base
 from tests.support import (
     VALID_PROFILE,
+    asgi_request,
     enable_totp,
     last_code,
     make_settings,
@@ -507,3 +511,56 @@ async def test_no_browser_or_proxy_keeps_a_copy_of_health_data(client: httpx.Asy
     refused = await client.get("/api/v1/profile")
     assert (refused.status_code, refused.headers["cache-control"]) == (401, "no-store")
     assert "cache-control" not in (await client.get("/health/live")).headers
+
+
+async def test_json_export_timeout_logs_export_stream_aborted_without_final_chunk(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    headers = await register_and_login(client)
+    sent: list[Message] = []
+
+    async def blocked(message: Message) -> None:
+        sent.append(message)
+        await asyncio.Event().wait()
+
+    async def _stays() -> Message:
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    caplog.set_level(logging.WARNING)
+    with monkeypatch.context() as patch:
+        patch.setattr("buddy_coach.privacy.router.SEND_TIMEOUT_S", 0)
+        await app(asgi_request("/api/v1/privacy/export", headers), _stays, blocked)
+
+    assert not any(m["type"] == "http.response.body" and not m.get("more_body", True) for m in sent)
+    aborted = [r for r in caplog.records if r.message == "export_stream_aborted"]
+    assert len(aborted) == 1
+    assert aborted[0].exc_info is None
+    assert not any(r.message == "unhandled_error" for r in caplog.records)
+
+
+async def test_json_export_mid_stream_failure_logs_export_json_failed(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    headers = await register_and_login(client)
+    user_id = (await client.get("/api/v1/users/me", headers=headers)).json()["id"]
+
+    async def broken(*_: object) -> Any:
+        yield '{"exported_at":'
+        raise RuntimeError("boom")
+
+    caplog.set_level(logging.WARNING, logger="buddy_coach.privacy.service")
+    with monkeypatch.context() as patch:
+        patch.setattr("buddy_coach.privacy.service.PrivacyService._document", broken)
+        with pytest.raises(RuntimeError, match="boom"):
+            await client.get("/api/v1/privacy/export", headers=headers)
+
+    failed = [r for r in caplog.records if r.message == "export_json_failed"]
+    assert len(failed) == 1
+    assert getattr(failed[0], "user_id", None) == user_id

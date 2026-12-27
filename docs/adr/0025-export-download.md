@@ -62,4 +62,5 @@ for up to an hour; the JSON export stays open meanwhile.
 - The page no longer learns whether the download finished; the browser shows it. Refusals (limit,
   a running export, busy) still come before it, on the page. The ticket holds the user's place.
 - Entries added while the photos are sent are in `data.json`; the photo list is from the start.
-- The JSON export (`/privacy/export`, the phone's) is still built in memory and has no limit.
+- The JSON export (`/privacy/export`) also streams in 64 KB chunks with the same send/total
+  timeouts (since #117) and still does not use the ZIP photo-decryption gate or 3/hr limit.
