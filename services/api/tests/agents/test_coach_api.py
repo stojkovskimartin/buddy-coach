@@ -420,3 +420,31 @@ async def test_the_profile_weight_stays_withheld_until_it_is_typed_in(
     assert await seen() is None  # saving the form does not make it typed in
     await client.put("/api/v1/profile", json={**same, "weight_kg": current + 2}, headers=headers)
     assert await seen() == current + 2
+
+
+async def test_get_planned_week_matches_http_endpoint(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    http_plan = (await client.get("/api/v1/planning/week", headers=headers)).json()
+    tool_plan = await _tool_result(
+        client, llm_provider, headers, "get_planned_week", "Plan my intervals today"
+    )
+    assert tool_plan == http_plan
+    assert tool_plan["adapted_for_readiness"] is None
+
+
+async def test_get_planned_week_fails_before_onboarding(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await register_and_login(client)
+    await allow_ai_coach(client, headers)
+    llm_provider.responses.clear()
+    llm_provider.responses.extend([call("get_planned_week"), answer("Complete onboarding first.")])
+    response = await client.post(
+        "/api/v1/coach/chat", json={"message": "Plan my intervals today"}, headers=headers
+    )
+    assert response.status_code == 200, response.text
+    payload = json.loads(llm_provider.requests[1].messages[-1].content)
+    assert "error" in payload
+    assert "onboarding" in payload["error"].lower()

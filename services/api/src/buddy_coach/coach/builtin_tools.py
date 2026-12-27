@@ -14,6 +14,7 @@ from buddy_coach.meals.domain import MealSlot
 from buddy_coach.meals.schemas import DailyTotalsOut, NutrientTotals
 from buddy_coach.nutrition.domain import MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
+from buddy_coach.planning.schemas import PlannedWeekOut
 from buddy_coach.profile.domain import GoalPriority, GoalStatus, age_on
 from buddy_coach.science.micronutrients import (
     FOOD_SOURCES,
@@ -260,6 +261,11 @@ async def get_training_load(ctx: ToolContext, _: NoArguments) -> TrainingLoadSum
     """Fitness, fatigue, form and this week's ramp from logged workouts (workouts module)."""
     load = await ctx.training.load(ctx.user_id, LOAD_DAYS)
     return TrainingLoadSummary.model_validate(load.model_dump(exclude={"days"}))
+
+
+async def get_planned_week(ctx: ToolContext, _: NoArguments) -> PlannedWeekOut:
+    """This week's adapted training plan and today's session (planning module)."""
+    return await ctx.planning.current_week(ctx.user_id)
 
 
 WEIGHT_DAYS = 28
@@ -620,6 +626,18 @@ def build_default_registry() -> ToolRegistry:
             "Fitness, fatigue, form and this week's load ramp from the user's logged workouts.",
             NoArguments,
             get_training_load,
+        )
+    )
+    registry.register(
+        Tool(
+            "get_planned_week",
+            "This Monday-based week's adapted training plan and today's session, the exact same "
+            "numbers the app shows on Overview/Today. `adapted_for_readiness: null` means there "
+            "is no check-in today (not a confirmed green readiness). `pain_reported: true` forces "
+            "today's session to `rest` regardless of readiness. `duration_min: 0` and "
+            "`target_rpe: null` mark a rest day. Loads are in sRPE units. Fails before onboarding.",
+            NoArguments,
+            get_planned_week,
         )
     )
     registry.register(

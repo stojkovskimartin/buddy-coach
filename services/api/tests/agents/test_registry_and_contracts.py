@@ -45,3 +45,18 @@ def test_system_prompt_includes_rules_and_style(style: str | None, expected: str
     assert "must come from a tool result" in prompt
     assert "not a doctor" in prompt
     assert expected in prompt
+
+
+def test_get_planned_week_permissions_and_limits() -> None:
+    allowed = {AgentName.TRAINING, AgentName.RECOVERY}
+    for name, contract in CONTRACTS.items():
+        if name in allowed:
+            assert "get_planned_week" in contract.allowed_tools
+        else:
+            assert "get_planned_week" not in contract.allowed_tools
+    registry = build_default_registry()
+    for name in allowed:
+        no_arg = [
+            s for s in registry.specs_for(CONTRACTS[name]) if not s.input_schema.get("properties")
+        ]
+        assert CONTRACTS[name].max_tool_calls >= len(no_arg)

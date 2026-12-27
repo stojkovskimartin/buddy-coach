@@ -40,8 +40,8 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
 | --- | --- | --- | --- |
 | Head Coach | General questions, motivation, next steps | profile, goals | 2 |
 | Nutrition | Calories, macros, meals, vitamins, recovery food, supplements, fuelling | profile, today's targets, food today, food last 7 days, weight trend, session fuelling, recovery nutrition, supplement guidance, micronutrient reference | 4 |
-| Training | Sessions, load, progression | profile, goals, training load, today's readiness, session load, weekly ramp | 4 |
-| Recovery | Readiness, rest days, refuelling | profile, today's readiness, training load, recovery nutrition | 3 |
+| Training | Sessions, load, progression | profile, goals, planned week, training load, today's readiness, session load, weekly ramp | 5 |
+| Recovery | Readiness, rest days, refuelling | profile, today's readiness, training load, planned week, recovery nutrition | 4 |
 | Progress | Progress towards goals, weight trend | profile, goals, training load, weight trend, food last 7 days | 3 |
 | Motivation | Encouragement | profile, goals | 2 |
 
@@ -81,6 +81,7 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 | `check_weekly_ramp` | `science/training.py` | safe or too steep, max allowed load |
 | `get_today_readiness` | check-in service | today's check-in and readiness (score 0–100, traffic light, limiting factors); sleep hours, HRV and resting heart rate taken from a device are left out (ADR-0026); an error when there is no check-in |
 | `get_training_load` | workouts service | fitness, fatigue, form, acute:chronic ratio and this week's ramp (no day-by-day history) |
+| `get_planned_week` | planning service | this Monday-based week's adapted training plan and today's session, matching `GET /api/v1/planning/week` (`adapted_for_readiness: null` means no check-in today, `pain_reported: true` forces `rest`) |
 
 ## LLM providers
 

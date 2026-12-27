@@ -20,6 +20,7 @@ from buddy_coach.coach.llm import ToolCall, ToolSpec
 from buddy_coach.core.errors import DomainError
 from buddy_coach.meals.schemas import DailyTotalsOut, MealDayOut
 from buddy_coach.nutrition.schemas import TargetsOut
+from buddy_coach.planning.schemas import PlannedWeekOut
 from buddy_coach.profile.service import ProfileService
 from buddy_coach.workouts.schemas import LoadOut
 
@@ -72,6 +73,12 @@ class MealReader(Protocol):
     ) -> list[DailyTotalsOut]: ...
 
 
+class PlannedWeekReader(Protocol):
+    """Reads this week's adapted training plan (implemented by the planning module)."""
+
+    async def current_week(self, user_id: uuid.UUID) -> PlannedWeekOut: ...
+
+
 async def _nothing() -> None:
     """There is no transaction to end."""
 
@@ -91,6 +98,7 @@ class ToolContext:
     training: LoadReader
     weights: WeightReader
     meals: MealReader
+    planning: PlannedWeekReader
     end_transaction: Callable[[], Awaitable[None]] = _nothing
     """Called before every model call, so no database transaction waits for the model."""
 
