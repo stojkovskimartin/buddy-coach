@@ -84,6 +84,46 @@ describe("a session the server ended", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/"));
   });
 
+  it("does not reopen the last page after logout, Back and a full reload", async () => {
+    const state = server();
+    window.history.pushState(null, "", "/settings");
+    const first = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await screen.findByLabelText("Email");
+    expect(window.sessionStorage.getItem("buddy-leaving")).toBe("1");
+    first.unmount();
+
+    // Back lands on /settings and a full reload creates a fresh app instance.
+    state.valid = false;
+    window.history.pushState(null, "", "/settings");
+    render(<App />);
+    await screen.findByLabelText("Email");
+    expect(window.location.pathname).toBe("/login");
+
+    await logIn();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(window.sessionStorage.getItem("buddy-leaving")).toBeNull();
+  });
+
+  it("clears a stale logout flag when the server ends the session", async () => {
+    server();
+    window.sessionStorage.setItem("buddy-leaving", "1");
+    window.history.pushState(null, "", "/settings");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+
+    await userEvent.click(await screen.findByRole("switch", { name: /health data/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw consent" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Your session has ended. Log in again");
+    expect(window.sessionStorage.getItem("buddy-leaving")).toBeNull();
+
+    await logIn();
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/settings");
+  });
+
   it("leads only to pages of this app", () => {
     expect(afterLogin({ from: "/food?day=2026-11-18" })).toBe("/food?day=2026-11-18");
     for (const from of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "food", "", "/login", 7]) {

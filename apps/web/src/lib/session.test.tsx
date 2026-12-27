@@ -141,4 +141,77 @@ describe("web session", () => {
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);
   });
+
+  it("persists the logout flag across reloads and clears it on login", async () => {
+    function LeavingStatus() {
+      const { leaving, loggedIn, logout, login } = useSession();
+      return (
+        <>
+          <p>{loggedIn ? "signed in" : "signed out"}</p>
+          <p>{leaving ? "leaving" : "staying"}</p>
+          <button type="button" onClick={() => void logout()}>
+            Log out
+          </button>
+          <button type="button" onClick={() => void login("a@b.c", "long-password-1")}>
+            Log in
+          </button>
+        </>
+      );
+    }
+    const api = {
+      ...fakeApi("none"),
+      login: vi.fn(async () => ({ status: "ok" as const })),
+    } as unknown as CoachApi;
+
+    const first = render(
+      <SessionProvider api={api} initiallyLoggedIn>
+        <LeavingStatus />
+      </SessionProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+    expect(await screen.findByText("leaving")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("buddy-leaving")).toBe("1");
+    first.unmount();
+
+    // Reloading the tab keeps `leaving === true`.
+    const second = render(
+      <SessionProvider api={api}>
+        <LeavingStatus />
+      </SessionProvider>,
+    );
+    expect(await screen.findByText("signed out")).toBeInTheDocument();
+    expect(screen.getByText("leaving")).toBeInTheDocument();
+
+    // Logging in clears it.
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByText("staying")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("buddy-leaving")).toBeNull();
+    second.unmount();
+  });
+
+  it("sets the logout flag when another tab logs out while this tab is restoring", async () => {
+    let answer: (value: SessionRestore) => void = () => undefined;
+    const api = fakeApi(new Promise<SessionRestore>((resolve) => (answer = resolve)));
+    function LeavingStatus() {
+      const { leaving, loggedIn } = useSession();
+      return (
+        <>
+          <p>{loggedIn ? "signed in" : "signed out"}</p>
+          <p>{leaving ? "leaving" : "staying"}</p>
+        </>
+      );
+    }
+    render(
+      <SessionProvider api={api}>
+        <LeavingStatus />
+      </SessionProvider>,
+    );
+    const otherTab = new BroadcastChannel("buddy-coach-session");
+    otherTab.postMessage("logout");
+    otherTab.close();
+    expect(await screen.findByText("leaving")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("buddy-leaving")).toBe("1");
+    await act(async () => answer("active"));
+    expect(screen.getByText("signed out")).toBeInTheDocument();
+  });
 });

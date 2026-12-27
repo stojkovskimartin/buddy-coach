@@ -1,5 +1,5 @@
 import { dayMark, formatDate } from "@buddy/shared";
-import type { Photo, PhotoKind } from "@buddy/api-client";
+import { ApiError, type Photo, type PhotoKind } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -39,6 +39,13 @@ function PhotoImage({ photo, size, label }: { photo: Photo; size: "full" | "thum
       {size === "full" && <Text style={styles.state}>{uri === "failed" ? t.photos.failed : t.loading}</Text>}
     </View>
   );
+}
+
+/** Errors from uploading a photo that sending the same bytes again cannot fix. */
+function isPermanentUploadError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.code === "photo_quota_exceeded") return true;
+  return error.status === 400 || error.status === 413 || error.status === 415 || error.status === 422;
 }
 
 /** "Take a photo" and "Choose from photos": uploads the photo and hands it over. One whose upload
@@ -107,7 +114,10 @@ export function PhotoButtons({
       await onUploaded(photo);
     } catch (e) {
       if (gone.current) onUnseen?.(errorMessage(e));
-      else setError(errorMessage(e));
+      else {
+        if (isPermanentUploadError(e)) setFailed(null);
+        setError(errorMessage(e));
+      }
     } finally {
       if (from === "again") again.current = false;
       setBusy(null);
