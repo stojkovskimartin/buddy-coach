@@ -5,16 +5,19 @@ import {
   athleteDay,
   currentStreak,
   daysBefore,
-  formatNumber,
+  displayWeight,
+  formatWeight,
   longestStreak,
   reviewAnchorDay,
   summarizeWindow,
   trainingLoadDaysCount,
+  weightUnitLabel,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { useSession } from "../lib/session";
+import { useUnits } from "../lib/units";
 import { BarChart, LineChart } from "./Charts";
 import { CheckinHistory } from "./CheckinHistory";
 import { PhotoStrip } from "./Photos";
@@ -118,10 +121,15 @@ export function ProgressPage() {
 
 function Sections({ data }: { data: Data }) {
   const { t, s, locale } = useI18n();
-  const kg = (value: number) => formatNumber(value, locale, 1);
+  const [units] = useUnits();
+  const unit = weightUnitLabel(units, locale);
+  const w = (value: number) => formatWeight(value, locale, units);
   const { weights, food, targets, load, checkins, days, range, checkinRange } = data;
-  const trend = weights.trend.map((t) => ({ day: t.day, value: t.weight_kg }));
-  const measured = weights.weights.map((w) => ({ day: w.day, value: w.weight_kg }));
+  const trend = weights.trend.map((p) => ({ day: p.day, value: displayWeight(p.weight_kg, units) }));
+  const measured = weights.weights.map((entry) => ({
+    day: entry.day,
+    value: displayWeight(entry.weight_kg, units),
+  }));
   const readiness = checkins.map((c) => ({ day: c.day, value: c.readiness.score }));
   const today = range[1];
   const checkinDays = checkins.map((c) => c.day);
@@ -143,14 +151,14 @@ function Sections({ data }: { data: Data }) {
       <section className="card" aria-labelledby="p-review">
         <h2 id="p-review">{s.reviewTitle(last30 !== null)}</h2>
         <p>
-          <strong>{s.reviewLast7Label}:</strong> {s.reviewSummary(last7, prev7.totalLoad)}
+          <strong>{s.reviewLast7Label}:</strong> {s.reviewSummary(last7, prev7.totalLoad, units)}
         </p>
         <p>
-          <strong>{s.reviewPrev7Label}:</strong> {s.reviewSummary(prev7)}
+          <strong>{s.reviewPrev7Label}:</strong> {s.reviewSummary(prev7, undefined, units)}
         </p>
         {last30 && (
           <p>
-            <strong>{s.reviewLast30Label}:</strong> {s.reviewSummary(last30)}
+            <strong>{s.reviewLast30Label}:</strong> {s.reviewSummary(last30, undefined, units)}
           </p>
         )}
       </section>
@@ -183,13 +191,13 @@ function Sections({ data }: { data: Data }) {
         ) : (
           <>
             <p>
-              {s.trendChangeText(weights.trend) ??
-                t.progress.latest(kg(weights.weights[0]?.weight_kg ?? 0))}
+              {s.trendChangeText(weights.trend, units) ??
+                t.progress.latest(w(weights.weights[0]?.weight_kg ?? 0), unit)}
             </p>
             <LineChart
               label={t.progress.weightChart(days)}
               days={range}
-              unit={t.units.kg}
+              unit={unit}
               series={[
                 { name: t.progress.measured, points: measured, tone: "muted" },
                 { name: t.progress.trend, points: trend, tone: "accent" },

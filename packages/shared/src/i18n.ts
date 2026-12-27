@@ -60,6 +60,7 @@ import {
   type TargetReason,
   type TargetReasonTexts,
 } from "./targets";
+import { displayWeight, weightUnitLabel, type UnitSystem } from "./units";
 import { WEIGHT_EMPTY_TEXT, WEIGHT_INPUT_ERROR, WEIGHT_SOURCE_LABEL, trendChangeText } from "./weight";
 
 export type Locale = "en" | "mk";
@@ -137,7 +138,10 @@ export interface SharedText {
   autoSyncText: (auto: AutoSync) => string;
   weightEmpty: string;
   weightInputError: string;
-  trendChangeText: (trend: readonly { day: string; weight_kg: number }[]) => string | null;
+  trendChangeText: (trend: readonly { day: string; weight_kg: number }[], units?: UnitSystem) => string | null;
+  unitsLabel: string;
+  unitSystemLabels: Record<UnitSystem, string>;
+  unitsNote: string;
   weightSourceLabel: Record<WeightSource, string>;
   offAttribution: string;
   /** The numbers to call, always on the coach's screen. */
@@ -164,7 +168,7 @@ export interface SharedText {
   reviewLast7Label: string;
   reviewPrev7Label: string;
   reviewLast30Label: string;
-  reviewSummary: (window: ReviewWindow, previousLoad?: number) => string;
+  reviewSummary: (window: ReviewWindow, previousLoad?: number, units?: UnitSystem) => string;
   plannedTitle: string;
   phaseLabel: Record<"base" | "build" | "peak" | "taper" | "recovery" | "maintenance", string>;
   sessionKindLabel: Record<"easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest", string>;
@@ -203,6 +207,9 @@ const en: SharedText = {
   weightEmpty: WEIGHT_EMPTY_TEXT,
   weightInputError: WEIGHT_INPUT_ERROR,
   trendChangeText,
+  unitsLabel: "Units",
+  unitSystemLabels: { metric: "Metric (kg, km)", imperial: "Imperial (lb, mi)" },
+  unitsNote: "Display units (entries stay metric).",
   weightSourceLabel: WEIGHT_SOURCE_LABEL,
   offAttribution: OFF_ATTRIBUTION,
   allNumbers: ALL_NUMBERS,
@@ -236,7 +243,7 @@ const en: SharedText = {
   reviewLast7Label: "Last 7 days",
   reviewPrev7Label: "Previous 7 days",
   reviewLast30Label: "Last 30 days",
-  reviewSummary: (window, previousLoad) => {
+  reviewSummary: (window, previousLoad, units = "metric") => {
     if (window.isEmpty) return "No entries in this window yet.";
     const parts: string[] = [];
     if (window.trainingLoadDays > 0 || window.totalLoad > 0) {
@@ -257,7 +264,7 @@ const en: SharedText = {
         `${enDays(window.foodDays)} logged (avg ${formatNumber(window.avgKcal, "en")} kcal, ${window.avgProteinG} g protein)`,
       );
     }
-    const weightChange = trendChangeText(window.trend);
+    const weightChange = trendChangeText(window.trend, units);
     if (weightChange !== null) parts.push(weightChange);
     return parts.join(" · ");
   },
@@ -491,14 +498,19 @@ const mk: SharedText = {
     "Внеси ја тежината или поврзи паметна вага: преку Apple Health или Health Connect на телефонот, или преку " +
     "сметка во „Поврзувања“ на веб-страницата.",
   weightInputError: "Внеси тежина помеѓу 30 и 300 кг.",
-  trendChangeText: (trend) => {
+  trendChangeText: (trend, units = "metric") => {
     if (trend.length < 2) return null;
     const first = trend[0]!;
-    const change = Math.round((trend[trend.length - 1]!.weight_kg - first.weight_kg) * 10) / 10;
+    const last = trend[trend.length - 1]!;
+    const change =
+      Math.round((displayWeight(last.weight_kg, units) - displayWeight(first.weight_kg, units)) * 10) / 10;
     if (change === 0) return `Стабилно од ${mkShortDate(first.day)}`;
     const sign = change > 0 ? "+" : "−";
-    return `${sign}${mkNumber(Math.abs(change), 1)} кг од ${mkShortDate(first.day)}`;
+    return `${sign}${mkNumber(Math.abs(change), 1)} ${weightUnitLabel(units, "mk")} од ${mkShortDate(first.day)}`;
   },
+  unitsLabel: "Единици",
+  unitSystemLabels: { metric: "Метрички (кг, км)", imperial: "Империјални (lb, mi)" },
+  unitsNote: "Единици за приказ (внесовите остануваат метрички).",
   weightSourceLabel: {
     manual: "Внесено",
     apple_health: "Apple Health",
@@ -579,7 +591,7 @@ const mk: SharedText = {
   reviewLast7Label: "Последните 7 дена",
   reviewPrev7Label: "Претходните 7 дена",
   reviewLast30Label: "Последните 30 дена",
-  reviewSummary: (window, previousLoad) => {
+  reviewSummary: (window, previousLoad, units = "metric") => {
     if (window.isEmpty) return "Сè уште нема записи во овој период.";
     const parts: string[] = [];
     if (window.trainingLoadDays > 0 || window.totalLoad > 0) {
@@ -599,7 +611,7 @@ const mk: SharedText = {
         `внесено ${mkDays(window.foodDays)} (просек ${mkNumber(window.avgKcal)} ккал, ${window.avgProteinG} г протеини)`,
       );
     }
-    const weightChange = mk.trendChangeText(window.trend);
+    const weightChange = mk.trendChangeText(window.trend, units);
     if (weightChange !== null) parts.push(weightChange);
     return parts.join(" · ");
   },

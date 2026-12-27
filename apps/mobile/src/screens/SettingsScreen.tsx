@@ -1,5 +1,5 @@
 import { ApiError, type Consent, type ConsentPurpose, type Profile } from "@buddy/api-client";
-import { formatDate, localToday } from "@buddy/shared";
+import { UNIT_SYSTEMS, formatDate, localToday } from "@buddy/shared";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
@@ -22,6 +22,7 @@ import { saveAndShareZip } from "../lib/exportFile";
 import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession, webBaseUrl } from "../lib/session";
 import { THEMES, TOUCH_TARGET, font, radius, space, setTheme, themed, useTheme } from "../theme";
+import { setUnits, useUnits } from "../units";
 
 /**
  * The phone's Settings, like the web's: language, theme, the health-data, AI coach and food-photo
@@ -41,9 +42,10 @@ export function SettingsScreen({
   onConversationCleared?: (() => void) | undefined;
 }) {
   const styles = useStyles();
-  const { t } = useI18n();
+  const { t, s } = useI18n();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const units = useUnits();
   const heading = useRef<ComponentRef<typeof Text>>(null);
 
   // The screen replaces the one it was opened from: the screen reader starts at its heading.
@@ -71,6 +73,15 @@ export function SettingsScreen({
             value={theme}
             onChange={setTheme}
           />
+        </Card>
+        <Card>
+          <Choices
+            label={s.unitsLabel}
+            options={UNIT_SYSTEMS.map((value) => ({ value, label: s.unitSystemLabels[value] }))}
+            value={units}
+            onChange={setUnits}
+          />
+          <Text style={styles.muted}>{s.unitsNote}</Text>
         </Card>
         <PrivacyCard onConversationCleared={onConversationCleared} />
         <SecurityCard />

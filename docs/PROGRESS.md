@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 19:38
+Last update: 2026-12-27, 19:45
 
 ## How to run it
 
@@ -166,8 +166,9 @@ pull request numbers.
 | #126 | Weekly planning API and Today's planned session card (Roadmap `4.2.4`, `6.3.1`, `6.3.2`): adds read-only `planning` domain module (`GET /api/v1/planning/week`, no tables/migrations, mounted with `HEALTH_DATA_CONSENT`) wrapping `science/planning.py`, defaulting missing check-ins (`NotFoundError`) safely, clamping `weeks_to_event`, OR-ing pain from today's check-in and workouts, and marking unlogged earlier days (via `workouts.history`, including low-intensity sports) as `rest`. Adds `getPlannedWeek()` (returns `null` on 404) to `@buddy/api-client`, EN/MK wording on `SharedText`, and compact `PlannedSessionCard` on web Overview and mobile Today | +8 API, +3 frontend (client 1, web 1, mobile 1) |
 | #127 | Coach English diagnosis output parity: extends `_DIAGNOSIS` in `coach/safety.py` to catch `-itis` conditions (including up to two modifiers such as `plantar fasciitis` and `achilles tendonitis`) and single-word modified `fracture`/`tear` (`stress fracture`, `muscle tear`), while skipping `to tear` so benign phrases like `"You have to tear the gel packet open"` stay allowed (and intentionally blocking `"You have no fracture"` on the safe side). Adds 13 unit tests and 3 `eval_cases.json` cases; keeps mobile render-error logging (`#90`) deferred in `docs/backlog.md` | +13 API |
 | #128 | Coach `get_planned_week` tool (Roadmap `8.2.4` parity): adds `PlannedWeekReader` protocol and `planning` dependency on `ToolContext` (`coach/tools.py`, `coach/deps.py`), registers `get_planned_week` calling `PlanningService.current_week()` (no Withings or free-text fields, exact parity with `GET /api/v1/planning/week`, explicit description for `adapted_for_readiness: null`, `pain_reported: true`, rest days and sRPE units), grants it to `TRAINING` (`max_tool_calls=5`) and `RECOVERY` (`max_tool_calls=4`) so `DevLLMProvider` never drops `list_goals` or `get_training_load`, updates `docs/agents.md`, and logs the `"plan this week"` routing tie in `docs/backlog.md` | +3 API |
+| #129 | Metric / imperial display units in Settings (`#57 review`, Roadmap `12.5`): adds pure `@buddy/shared` `units.ts` (`KG_PER_LB`, `KM_PER_MI`, locale-aware `formatWeight` / `formatDistance` with Latin `lb`/`mi` symbols in MK), threads optional trailing `units` into `trendChangeText` and `reviewSummary` (keeping existing 1-arg signatures and tests backward-compatible), persists per-device `buddy-units` (`localStorage` on web, `SecureStore` + `useSyncExternalStore` mirroring `theme.ts` on mobile), adds `UnitsSwitcher` / `Choices` in Settings with `"Display units (entries stay metric)."`, and switches all display surfaces together (`WeightCard`, `ProgressPage`/`ProgressScreen` including `reviewSummary`, `TrainingPage`/`TrainingScreen`, and web `TodayCards`). Input/edit forms stay metric to prevent rounding drift on unchanged edits; follow-up noted in `docs/backlog.md` | +8 frontend (shared 4, web 3, mobile 1) |
 
-Totals: backend 2440 tests, frontend 1455 tests (shared 194, client 93, web 495, mobile 673), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2440 tests, frontend 1463 tests (shared 198, client 93, web 498, mobile 674), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

@@ -9,6 +9,7 @@ import { startDownload } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { ThemeSwitcher } from "../lib/ThemeSwitcher";
 import { ToLogin } from "../lib/ToLogin";
+import { UnitsSwitcher } from "../lib/UnitsSwitcher";
 import { ClearConversation } from "./ClearConversation";
 import { findConsent, recipientLabel, useConsents } from "./Consent";
 import { useRecognitionStatus } from "./Recognition";
@@ -18,7 +19,7 @@ import { SecurityCard } from "./SecurityCard";
  * so an account without a profile can still be deleted. */
 export function SettingsPage() {
   const { loggedIn } = useSession();
-  const { t } = useI18n();
+  const { t, s } = useI18n();
 
   if (!loggedIn) return <ToLogin />;
 
@@ -38,6 +39,11 @@ export function SettingsPage() {
           <span>{t.shell.theme}</span>
           <ThemeSwitcher />
         </div>
+        <div className="setting">
+          <span>{s.unitsLabel}</span>
+          <UnitsSwitcher />
+        </div>
+        <p className="muted small">{s.unitsNote}</p>
       </section>
 
       <SecurityCard />

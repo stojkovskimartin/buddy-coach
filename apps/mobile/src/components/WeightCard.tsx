@@ -1,5 +1,12 @@
 import type { WeightHistory } from "@buddy/api-client";
-import { formatDate, parseWeightKg, scaleSeries } from "@buddy/shared";
+import {
+  displayWeight,
+  formatDate,
+  formatWeight,
+  parseWeightKg,
+  scaleSeries,
+  weightUnitLabel,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -7,6 +14,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, space, themed, useColors } from "../theme";
+import { useUnits } from "../units";
 import { Button, Card, ErrorBanner, Field } from "./ui";
 
 const CHART = { width: 320, height: 110 };
@@ -32,8 +40,10 @@ export function WeightCard({
   const colors = useColors();
   const styles = useStyles();
   const { api } = useSession();
-  const { t, s, num, locale } = useI18n();
-  const kg = (value: number) => num(value, 1);
+  const { t, s, locale } = useI18n();
+  const units = useUnits();
+  const unit = weightUnitLabel(units, locale);
+  const w = (value: number) => formatWeight(value, locale, units);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -96,23 +106,29 @@ export function WeightCard({
     const { weights, trend } = load.history;
     const latest = weights[0];
     const scaled = scaleSeries(
-      trend.map((t) => ({ day: t.day, value: t.weight_kg })),
+      trend.map((p) => ({ day: p.day, value: displayWeight(p.weight_kg, units) })),
       CHART.width,
       CHART.height,
     );
     body = latest ? (
       <>
         <Text style={styles.weight}>
-          {kg(latest.weight_kg)} <Text style={styles.unit}>{t.units.kg}</Text>
+          {w(latest.weight_kg)} <Text style={styles.unit}>{unit}</Text>
         </Text>
-        <Text style={styles.muted}>{s.trendChangeText(trend) ?? t.weight.measured(formatDate(latest.day, locale, "medium"))}</Text>
+        <Text style={styles.muted}>
+          {s.trendChangeText(trend, units) ?? t.weight.measured(formatDate(latest.day, locale, "medium"))}
+        </Text>
         {scaled.points.length > 1 && (
           <Svg
             width="100%"
             height={CHART.height}
             viewBox={`0 0 ${CHART.width} ${CHART.height}`}
             accessibilityRole="image"
-            accessibilityLabel={t.weight.trend(kg(scaled.points[0]!.value), kg(scaled.points[scaled.points.length - 1]!.value))}
+            accessibilityLabel={t.weight.trend(
+              w(trend[0]!.weight_kg),
+              w(trend[trend.length - 1]!.weight_kg),
+              unit,
+            )}
           >
             <Path d={scaled.path} stroke={colors.primary} strokeWidth={2.5} fill="none" />
             {scaled.points.map((p) => (
@@ -120,19 +136,23 @@ export function WeightCard({
             ))}
           </Svg>
         )}
-        {weights.slice(0, RECENT).map((w) => (
-          <View key={w.id} style={styles.entry}>
+        {weights.slice(0, RECENT).map((entry) => (
+          <View key={entry.id} style={styles.entry}>
             <Text style={styles.body}>
-              {kg(w.weight_kg)} {t.units.kg}{" "}
+              {w(entry.weight_kg)} {unit}{" "}
               <Text style={styles.muted}>
-                · {formatDate(w.day, locale, "medium")} · {s.weightSourceLabel[w.source]}
+                · {formatDate(entry.day, locale, "medium")} · {s.weightSourceLabel[entry.source]}
               </Text>
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t.weight.deleteEntry(kg(w.weight_kg), formatDate(w.day, locale, "medium"))}
+              accessibilityLabel={t.weight.deleteEntry(
+                w(entry.weight_kg),
+                formatDate(entry.day, locale, "medium"),
+                unit,
+              )}
               disabled={busy}
-              onPress={() => void change(() => api.deleteWeight(w.id))}
+              onPress={() => void change(() => api.deleteWeight(entry.id))}
               style={styles.delete}
             >
               <Text style={styles.link}>{t.delete}</Text>

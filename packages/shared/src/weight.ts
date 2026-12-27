@@ -1,5 +1,6 @@
 /** Wording for body weight. */
 import { formatDate, formatNumber } from "./format";
+import { displayWeight, weightUnitLabel, type UnitSystem } from "./units";
 
 export const WEIGHT_EMPTY_TEXT =
   "Log your weight, or connect a smart scale: through Apple Health or Health Connect on your phone, or " +
@@ -17,13 +18,18 @@ export function parseWeightKg(text: string): number | null {
 }
 
 /** How the trend moved over the period shown, e.g. "−1.2 kg since 21 Aug". */
-export function trendChangeText(trend: readonly { day: string; weight_kg: number }[]): string | null {
+export function trendChangeText(
+  trend: readonly { day: string; weight_kg: number }[],
+  units: UnitSystem = "metric",
+): string | null {
   if (trend.length < 2) return null;
   const first = trend[0]!;
-  const change = Math.round((trend[trend.length - 1]!.weight_kg - first.weight_kg) * 10) / 10;
+  const last = trend[trend.length - 1]!;
+  const change =
+    Math.round((displayWeight(last.weight_kg, units) - displayWeight(first.weight_kg, units)) * 10) / 10;
   if (change === 0) return `Steady since ${formatDate(first.day, "en", "short")}`;
   const sign = change > 0 ? "+" : "−";
-  return `${sign}${formatNumber(Math.abs(change), "en", 1)} kg since ${formatDate(first.day, "en", "short")}`;
+  return `${sign}${formatNumber(Math.abs(change), "en", 1)} ${weightUnitLabel(units, "en")} since ${formatDate(first.day, "en", "short")}`;
 }
 
 export const WEIGHT_SOURCE_LABEL: Record<"manual" | "apple_health" | "health_connect" | "withings", string> = {

@@ -4,6 +4,7 @@ import {
   SCALE_VALUES,
   feedbackChanges,
   formatDate,
+  formatDistance,
   formatTime,
   localTime,
   localToday,
@@ -28,6 +29,7 @@ import { Button, Card, Choices, ErrorBanner, Field, InfoBanner, Switch } from ".
 import { useI18n } from "../i18n";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
 import { useBackButton, useForeground } from "../lib/phone";
+import { useUnits } from "../units";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 
@@ -417,7 +419,8 @@ function WorkoutItem({
 }) {
   const styles = useStyles();
   const { api } = useSession();
-  const { t, s, locale, num } = useI18n();
+  const { t, s, locale } = useI18n();
+  const units = useUnits();
   const [mode, setMode] = useState<"view" | "edit" | "feedback">("view");
   const editButton = useRef<ComponentRef<typeof Pressable>>(null);
   const focusLater = useMoveFocus();
@@ -435,7 +438,7 @@ function WorkoutItem({
     t.training.sources[workout.source],
     t.training.duration(Math.round(workout.duration_min)),
     workout.distance_km !== null && workout.distance_km !== undefined
-      ? t.training.km(num(Math.round(workout.distance_km * 100) / 100))
+      ? formatDistance(workout.distance_km, locale, units)
       : null,
     workout.load > 0 ? t.training.load(Math.round(workout.load)) : null,
     workout.pain ? t.training.painNoted : null,
