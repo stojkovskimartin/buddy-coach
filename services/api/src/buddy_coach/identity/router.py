@@ -14,6 +14,7 @@ at sign-up in the same transaction, and identity stays unaware of the consent mo
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
@@ -56,6 +57,7 @@ from buddy_coach.identity.schemas import (
     RefreshRequest,
     ResetOut,
     ResetPasswordRequest,
+    SessionOut,
     StatusOut,
     TokenPair,
     TotpCodeIn,
@@ -137,7 +139,7 @@ async def login(
     """Log in with email and password: the tokens (``status: "ok"``), or ``mfa_required`` with
     an ``mfa_token`` for ``/auth/mfa`` when the account has two-step login."""
     await limiter.check(AttemptAction.LOGIN, ip, normalise_email(body.email))
-    result = await service.login(body.email, body.password)
+    result = await service.login(body.email, body.password, client_kind="mobile")
     if isinstance(result, MfaChallengeIssued):
         return _mfa_required(result)
     return LoginTokensOut(**result.model_dump())
@@ -155,7 +157,11 @@ async def login_mfa(
     account = await _check_mfa_limit(limiter, service, ip, body.mfa_token)
     async with _count_failure(limiter, account):
         return await service.complete_login(
-            body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+            body.mfa_token,
+            body.method,
+            body.code,
+            mail_locale(None, accept_language),
+            client_kind="mobile",
         )
 
 
@@ -200,7 +206,7 @@ async def verify(
     """Confirm the e-mail address with the 6-digit code sent to it and the password of the
     newest sign-up, and log in. Any mismatch is 400 ``invalid_code``."""
     await limiter.check(AttemptAction.VERIFY, ip, normalise_email(body.email))
-    return await service.verify_email(body.email, body.code, body.password)
+    return await service.verify_email(body.email, body.code, body.password, client_kind="mobile")
 
 
 @router.post(
@@ -335,7 +341,7 @@ async def web_login(
     browser's previous session (if any) is revoked. With two-step login: ``mfa_required``, no
     cookie, and the session starts at ``/auth/web/mfa``."""
     await limiter.check(AttemptAction.LOGIN, ip, normalise_email(body.email))
-    result = await service.login(body.email, body.password)
+    result = await service.login(body.email, body.password, client_kind="web")
     if isinstance(result, MfaChallengeIssued):
         return _mfa_required(result)
     session = await _new_web_session(service, result, previous, response, settings)
@@ -358,7 +364,11 @@ async def web_login_mfa(
     account = await _check_mfa_limit(limiter, service, ip, body.mfa_token)
     async with _count_failure(limiter, account):
         pair = await service.complete_login(
-            body.mfa_token, body.method, body.code, mail_locale(None, accept_language)
+            body.mfa_token,
+            body.method,
+            body.code,
+            mail_locale(None, accept_language),
+            client_kind="web",
         )
     return await _new_web_session(service, pair, previous, response, settings)
 
@@ -378,7 +388,7 @@ async def web_verify(
     """``/auth/verify`` for the web app: the refresh token goes into an httpOnly cookie, and the
     browser's previous session (if any) is revoked."""
     await limiter.check(AttemptAction.VERIFY, ip, normalise_email(body.email))
-    pair = await service.verify_email(body.email, body.code, body.password)
+    pair = await service.verify_email(body.email, body.code, body.password, client_kind="web")
     return await _new_web_session(service, pair, previous, response, settings)
 
 
@@ -420,6 +430,40 @@ router.include_router(web)
 async def me(current: CurrentUserDep, service: ServiceDep) -> UserOut:
     """Return the authenticated account."""
     return UserOut.model_validate(await service.get_user(current.id))
+
+
+@router.get("/users/me/sessions", response_model=list[SessionOut], tags=["users"])
+async def list_sessions(current: CurrentUserDep, service: ServiceDep) -> list[SessionOut]:
+    """List active, unexpired sessions for the authenticated account."""
+    return await service.list_sessions(current.id, current.session_id)
+
+
+@router.delete(
+    "/users/me/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={status.HTTP_404_NOT_FOUND: {"description": "Session not found"}},
+    tags=["users"],
+)
+async def revoke_session(
+    session_id: uuid.UUID, current: CurrentUserDep, service: ServiceDep
+) -> None:
+    """Log out one active session of the authenticated account."""
+    await service.revoke_session(current.id, session_id)
+
+
+@router.delete(
+    "/users/me/sessions",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "description": "Access token has no session id yet; refresh first"
+        }
+    },
+    tags=["users"],
+)
+async def revoke_other_sessions(current: CurrentUserDep, service: ServiceDep) -> None:
+    """Log out every other active session of the authenticated account."""
+    await service.revoke_other_sessions(current.id, current.session_id)
 
 
 @router.get("/users/me/mfa", response_model=MfaStatusOut, tags=["users"])

@@ -38,7 +38,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: remove the read fallback for plain JPEGs (`photo_plaintext_read`, `BUDDY_MEDIA_READ_PLAINTEXT`) once the server runs with it off | #65 | Next media change |
 | Photos: the daily limits count the photos kept for that day, so deleting one frees its place, and the avatar limit (10) never binds because a new avatar replaces the old one; count uploads (a small table per user and day) if this is abused | #65 | When it bites |
 | Passkeys (WebAuthn) as a second factor on the web; on the phone they need a paid Apple developer account | #72, ADR-0017 | Next 12.9 PR |
-| Device list (active sessions with "log out this device") – waits for an owner decision | #72 | Product decision |
 | Second factor: pending (unconfirmed) authenticator secrets stay until the next setup or account deletion; purge them nightly after a day | #72 | When it bites |
 | Phone, Android with the three-button navigation bar: its buttons take light or dark signs when the app starts, from the phone's setting, so after choosing the other theme in Settings only the system's own veil behind them keeps them readable; `expo-navigation-bar` (a new dependency) could set them | #99 | When it bites |
 | Second factor: a refresh token revoked with reason `mfa_changed` (or `reset`) and used again is logged as `refresh_token_reuse`; log those reasons as a plain "session ended" instead | #72 review | When it bites |

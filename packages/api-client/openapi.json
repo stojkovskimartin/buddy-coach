@@ -4012,6 +4012,48 @@
         "title": "SafetyCategory",
         "type": "string"
       },
+      "SessionOut": {
+        "description": "One active login session shown in the device list.",
+        "properties": {
+          "client_kind": {
+            "enum": [
+              "web",
+              "mobile",
+              "app"
+            ],
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "client_kind",
+          "created_at",
+          "expires_at",
+          "is_current"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
       "Sex": {
         "description": "Sex used for energy-expenditure equations.",
         "enum": [
@@ -9624,6 +9666,106 @@
           }
         ],
         "summary": "Disable Totp",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/sessions": {
+      "delete": {
+        "description": "Log out every other active session of the authenticated account.",
+        "operationId": "revoke_other_sessions_api_v1_users_me_sessions_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Access token has no session id yet; refresh first"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Other Sessions",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      },
+      "get": {
+        "description": "List active, unexpired sessions for the authenticated account.",
+        "operationId": "list_sessions_api_v1_users_me_sessions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SessionOut"
+                  },
+                  "title": "Response List Sessions Api V1 Users Me Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Sessions",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/sessions/{session_id}": {
+      "delete": {
+        "description": "Log out one active session of the authenticated account.",
+        "operationId": "revoke_session_api_v1_users_me_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Session not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Session",
         "tags": [
           "auth",
           "users"

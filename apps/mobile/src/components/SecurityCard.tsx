@@ -1,4 +1,4 @@
-import type { MfaStatus, TotpSetup } from "@buddy/api-client";
+import type { ClientKind, MfaStatus, Session, TotpSetup } from "@buddy/api-client";
 import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { BackHandler, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -171,6 +171,8 @@ export function SecurityCard() {
           {backup && <Button variant="secondary" label={s.backupRemove} onPress={() => go({ kind: "backupRemove" })} />}
         </View>
       )}
+
+      {step.kind === "idle" && <ActiveSessions />}
 
       {(step.kind === "backup" || step.kind === "backupRemove") && (
         <>
@@ -384,6 +386,115 @@ export function SecurityCard() {
   );
 }
 
+function sessionLabel(kind: ClientKind, s: ReturnType<typeof useI18n>["t"]["security"]): string {
+  if (kind === "web") return s.sessionWeb;
+  if (kind === "mobile") return s.sessionMobile;
+  return s.sessionApp;
+}
+
+/** Logged-in devices (active refresh tokens), with remote logout. */
+function ActiveSessions() {
+  const styles = useStyles();
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const s = t.security;
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const load = useCallback(async (): Promise<boolean> => {
+    try {
+      setSessions(await api.listSessions());
+      return true;
+    } catch (e) {
+      setError(errorMessage(e));
+      return false;
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(
+    key: string,
+    task: () => Promise<void>,
+    optimistic: (prev: Session[]) => Session[],
+    doneText: string,
+  ) {
+    setBusyKey(key);
+    setError(null);
+    setInfo(null);
+    try {
+      await task();
+      setSessions((prev) => (prev ? optimistic(prev) : prev));
+      if (await load()) setInfo(doneText);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  const busy = busyKey !== null;
+  const hasCurrent = sessions?.some((item) => item.is_current) ?? false;
+  const hasOthers = hasCurrent && (sessions?.some((item) => !item.is_current) ?? false);
+
+  return (
+    <View style={styles.section}>
+      <Text style={styles.subheading}>{s.sessionsTitle}</Text>
+      <Text style={styles.label}>{s.sessionsText}</Text>
+      <ErrorBanner message={error} />
+      <InfoBanner message={info} />
+      {sessions && sessions.length === 0 && <Text style={styles.label}>{s.sessionsNone}</Text>}
+      {sessions?.map((item) => (
+        <View key={item.id} style={styles.sessionRow}>
+          <Text style={styles.body}>
+            {sessionLabel(item.client_kind, s)}
+            {item.is_current ? ` · ${s.sessionCurrent}` : ""}
+          </Text>
+          <Text style={styles.label}>
+            {s.sessionSignedIn(formatMoment(new Date(item.created_at), locale))}
+          </Text>
+          {!item.is_current && (
+            <Button
+              variant="secondary"
+              label={s.sessionLogout}
+              busy={busyKey === item.id}
+              disabled={busy}
+              onPress={() =>
+                void run(
+                  item.id,
+                  () => api.revokeSession(item.id),
+                  (prev) => prev.filter((row) => row.id !== item.id),
+                  s.sessionRevoked,
+                )
+              }
+            />
+          )}
+        </View>
+      ))}
+      {hasOthers && (
+        <Button
+          variant="secondary"
+          label={s.sessionsLogoutOthers}
+          busy={busyKey === "others"}
+          disabled={busy}
+          onPress={() =>
+            void run(
+              "others",
+              () => api.revokeOtherSessions(),
+              (prev) => prev.filter((row) => row.is_current),
+              s.sessionsOthersRevoked,
+            )
+          }
+        />
+      )}
+    </View>
+  );
+}
+
 const useStyles = themed((colors) => StyleSheet.create({
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   subheading: { fontSize: font.body, fontWeight: "600", color: colors.text },
@@ -392,6 +503,7 @@ const useStyles = themed((colors) => StyleSheet.create({
   mono: { fontSize: font.body, fontFamily: "monospace", color: colors.text },
   codes: { gap: space.xs },
   section: { gap: space.sm },
+  sessionRow: { gap: space.xs },
   request: { gap: space.sm, borderLeftWidth: 4, borderLeftColor: colors.danger, paddingLeft: space.sm },
   check: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: TOUCH_TARGET },
   box: {

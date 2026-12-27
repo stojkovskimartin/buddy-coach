@@ -181,10 +181,16 @@ class TokenClaims:
     token_type: TokenType
     jti: str
     expires_at: datetime
+    session_id: uuid.UUID | None = None
 
 
 def create_token(
-    subject: uuid.UUID, token_type: TokenType, settings: Settings, *, now: datetime | None = None
+    subject: uuid.UUID,
+    token_type: TokenType,
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+    session_id: uuid.UUID | None = None,
 ) -> tuple[str, TokenClaims]:
     """Create a signed token and return it with its claims."""
     issued = now or datetime.now(UTC)
@@ -198,8 +204,9 @@ def create_token(
         token_type=token_type,
         jti=secrets.token_urlsafe(16),
         expires_at=issued + ttl,
+        session_id=session_id,
     )
-    payload = {
+    payload: dict[str, str | int] = {
         "sub": str(subject),
         "typ": token_type.value,
         "jti": claims.jti,
@@ -208,6 +215,8 @@ def create_token(
         "iat": int(issued.timestamp()),
         "exp": int(claims.expires_at.timestamp()),
     }
+    if session_id is not None:
+        payload["sid"] = str(session_id)
     token = jwt.encode(
         payload, settings.jwt_secret.get_secret_value(), algorithm=settings.jwt_algorithm
     )
@@ -234,6 +243,8 @@ def decode_token(token: str, expected_type: TokenType, settings: Settings) -> To
         raise AuthenticationError("Wrong token type.")
     try:
         subject = uuid.UUID(str(payload["sub"]))
+        raw_sid = payload.get("sid")
+        session_id = uuid.UUID(str(raw_sid)) if raw_sid is not None else None
     except ValueError as exc:
         raise AuthenticationError("Token is invalid.") from exc
     return TokenClaims(
@@ -241,4 +252,5 @@ def decode_token(token: str, expected_type: TokenType, settings: Settings) -> To
         token_type=expected_type,
         jti=str(payload["jti"]),
         expires_at=datetime.fromtimestamp(int(payload["exp"]), UTC),
+        session_id=session_id,
     )

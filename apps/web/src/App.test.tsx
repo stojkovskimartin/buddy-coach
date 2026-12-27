@@ -153,6 +153,9 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     setBackupEmail: vi.fn(async () => undefined),
     verifyBackupEmail: vi.fn(async () => undefined),
     removeBackupEmail: vi.fn(async () => undefined),
+    listSessions: vi.fn(async () => []),
+    revokeSession: vi.fn(async () => undefined),
+    revokeOtherSessions: vi.fn(async () => undefined),
     restoreSession: vi.fn(async () => "none" as const),
     forgetAccessToken: vi.fn(),
     logout: vi.fn(async () => undefined),
@@ -5584,6 +5587,69 @@ describe("web app", () => {
       expect(api.cancelMfaRecovery).toHaveBeenCalledTimes(1);
       expect(await card.findByRole("status")).toHaveTextContent("The request was cancelled.");
       expect(card.queryByRole("group", { name: "Request to remove two-step login" })).not.toBeInTheDocument();
+    });
+
+    it("lists active sessions and logs out one other device", async () => {
+      const current = {
+        id: "sess-1",
+        client_kind: "web" as const,
+        created_at: "2099-12-14T09:30:00Z",
+        expires_at: "2100-01-13T09:30:00Z",
+        is_current: true,
+      };
+      const phone = {
+        id: "sess-2",
+        client_kind: "mobile" as const,
+        created_at: "2099-12-15T10:00:00Z",
+        expires_at: "2100-01-14T10:00:00Z",
+        is_current: false,
+      };
+      const listSessions = vi
+        .fn()
+        .mockResolvedValueOnce([phone, current])
+        .mockResolvedValueOnce([current]);
+      const api = fakeApi({ listSessions });
+      await openSettings(api);
+      const group = within(await screen.findByRole("group", { name: "Logged-in devices" }));
+      expect(await group.findByText("Web browser")).toBeInTheDocument();
+      expect(group.getByText(/This device/)).toBeInTheDocument();
+      expect(group.getByText("Phone app")).toBeInTheDocument();
+
+      await userEvent.click(group.getByRole("button", { name: "Log out" }));
+      expect(api.revokeSession).toHaveBeenCalledWith("sess-2");
+      expect(await group.findByText("That device was logged out.")).toBeInTheDocument();
+      expect(group.queryByText("Phone app")).not.toBeInTheDocument();
+      expect(group.queryByRole("button", { name: "Log out other devices" })).not.toBeInTheDocument();
+    });
+
+    it("logs out all other devices and omits success notice if reloading fails", async () => {
+      const current = {
+        id: "sess-1",
+        client_kind: "web" as const,
+        created_at: "2099-12-14T09:30:00Z",
+        expires_at: "2100-01-13T09:30:00Z",
+        is_current: true,
+      };
+      const phone = {
+        id: "sess-2",
+        client_kind: "mobile" as const,
+        created_at: "2099-12-15T10:00:00Z",
+        expires_at: "2100-01-14T10:00:00Z",
+        is_current: false,
+      };
+      const listSessions = vi
+        .fn()
+        .mockResolvedValueOnce([phone, current])
+        .mockRejectedValueOnce(new ApiError(500, "internal_error", "Could not reload sessions."));
+      const api = fakeApi({ listSessions });
+      await openSettings(api);
+      const group = within(await screen.findByRole("group", { name: "Logged-in devices" }));
+      await userEvent.click(await group.findByRole("button", { name: "Log out other devices" }));
+
+      expect(api.revokeOtherSessions).toHaveBeenCalledTimes(1);
+      expect(await group.findByRole("alert")).toHaveTextContent("Could not reload sessions.");
+      expect(group.queryByText("All other devices were logged out.")).not.toBeInTheDocument();
+      expect(group.queryByText("Phone app")).not.toBeInTheDocument();
     });
 
     it("makes new recovery codes and shows a wrong password", async () => {

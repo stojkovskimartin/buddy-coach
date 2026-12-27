@@ -51,10 +51,14 @@ class RefreshToken(Base):
     )
     jti_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    client_kind: Mapped[str] = mapped_column(String(16), server_default="app", nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # "rotated" (replaced by a newer token), "superseded" (unused child replaced after a lost
-    # refresh answer, ADR-0031), "logout", "reuse" (family revoked after theft) or "deleted"
-    # (the account is being deleted).
+    # refresh answer, ADR-0031), "logout", "revoked" (logged out remotely from the device list),
+    # "reuse" (family revoked after theft) or "deleted" (the account is being deleted).
     revoked_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # The rotated token this token replaced; used to tell an unused successor from a used one.
     parent_id: Mapped[uuid.UUID | None] = mapped_column(

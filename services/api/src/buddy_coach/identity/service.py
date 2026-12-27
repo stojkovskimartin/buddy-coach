@@ -86,10 +86,12 @@ from buddy_coach.identity.schemas import (
     AccountRecord,
     BackupEmailRecord,
     BackupEmailStatus,
+    ClientKind,
     CurrentUser,
     MfaStatusOut,
     RecoveryRecord,
     RecoveryStatus,
+    SessionOut,
     TokenPair,
     TwoFactorRecord,
 )
@@ -217,6 +219,14 @@ def _recovery_hmac(key: bytes, user_id: uuid.UUID, normalised: str) -> str:
     return keyed_hash(key, f"{user_id}|{normalised}")
 
 
+def _client_kind(value: str) -> ClientKind:
+    if value == "web":
+        return "web"
+    if value == "mobile":
+        return "mobile"
+    return "app"
+
+
 class IdentityService:
     """Account and token use cases. Commits its own transactions. Mails go through ``outbox``,
     only after a commit."""
@@ -282,7 +292,9 @@ class IdentityService:
         await self._events.publish(UserRegistered(user_id=user.id))
         logger.info("user_registered", extra={"user_id": str(user.id)})
 
-    async def verify_email(self, email: str, code: str, password: str) -> TokenPair:
+    async def verify_email(
+        self, email: str, code: str, password: str, *, client_kind: ClientKind = "app"
+    ) -> TokenPair:
         """Confirm the address with its code and the account's password, and log in. Raises
         InvalidCodeError (also for a wrong password: one answer for every failure)."""
         user = await self._repo.get_user_by_email(normalise_email(email))
@@ -300,7 +312,7 @@ class IdentityService:
             await self._session.commit()  # the counted attempt
             raise InvalidCodeError(INVALID_CODE)
         user.email_verified_at = user.email_verified_at or clock.utcnow()
-        pair = await self._issue_pair(user.id)
+        pair = await self._issue_pair(user.id, client_kind=client_kind)
         await self._session.commit()
         logger.info("email_verified", extra={"user_id": str(user.id)})
         return pair
@@ -428,7 +440,13 @@ class IdentityService:
             return None
 
     async def complete_login(
-        self, mfa_token: str, method: MfaMethod, code: str, locale: MailLocale = "en"
+        self,
+        mfa_token: str,
+        method: MfaMethod,
+        code: str,
+        locale: MailLocale = "en",
+        *,
+        client_kind: ClientKind = "app",
     ) -> TokenPair:
         """Finish a login with the second factor and issue a token pair. A wrong code counts;
         the challenge is burned after 5. Raises MfaExpiredError or InvalidCodeError."""
@@ -436,7 +454,7 @@ class IdentityService:
         left = await self._prove_for_challenge(challenge, method, code)
         cancelled = await self._cancel_open_recovery(user.id)  # the owner still has the factor
         await self._repo.delete_challenges(user.id)  # other waiting steps are no longer needed
-        pair = await self._issue_pair(user.id)
+        pair = await self._issue_pair(user.id, client_kind=client_kind)
         await self._session.commit()
         await self._after_second_factor(user, left, cancelled, locale)
         return pair
@@ -657,7 +675,9 @@ class IdentityService:
         )
         return codes
 
-    async def login(self, email: str, password: str) -> LoginResult:
+    async def login(
+        self, email: str, password: str, *, client_kind: ClientKind = "app"
+    ) -> LoginResult:
         """Verify credentials and issue a token pair, or a challenge for the second factor when
         the account has two-step login. An unverified address fails with
         EmailNotVerifiedError, but only after a correct password."""
@@ -675,14 +695,15 @@ class IdentityService:
             challenge = await self._new_challenge(user.id, MfaPurpose.LOGIN)
             await self._session.commit()
             return challenge
-        pair = await self._issue_pair(user.id)
+        pair = await self._issue_pair(user.id, client_kind=client_kind)
         await self._session.commit()
         return pair
 
     async def refresh(self, refresh_token: str) -> TokenPair:
         """Rotate a refresh token. A rotated token whose answer was lost may be used once more
         within ``REFRESH_RECOVERY_WINDOW`` while all of its successors are still unused (ADR-0031).
-        Any other reuse revokes the whole family."""
+        A token revoked remotely from the device list fails without ending other sessions. Any
+        other reuse revokes the whole family."""
         claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
         now = clock.utcnow()
@@ -696,9 +717,13 @@ class IdentityService:
                 raise AuthenticationError("Account is not active.")
             stored.revoked_at = now
             stored.revoked_reason = "rotated"
-            pair = await self._issue_pair(user.id, parent_id=stored.id)
+            pair = await self._issue_pair(
+                user.id, parent_id=stored.id, client_kind=stored.client_kind
+            )
             await self._session.commit()
             return pair
+        if stored.revoked_reason == "revoked":
+            raise AuthenticationError("Refresh token has been revoked.")
         if stored.revoked_reason == "rotated":
             children = await self._repo.get_refresh_token_children(stored.id)
             all_active = bool(children) and all(c.revoked_at is None for c in children)
@@ -707,6 +732,15 @@ class IdentityService:
             can_recover = not in_grace and since_rotated <= REFRESH_RECOVERY_WINDOW and all_active
             superseded = [c for c in children if c.revoked_reason == "superseded"]
             active = [c for c in children if c.revoked_at is None]
+            if (
+                children
+                and any(c.revoked_reason == "revoked" for c in children)
+                and all(
+                    c.revoked_reason in ("revoked", "superseded", "logout") or c.revoked_at is None
+                    for c in children
+                )
+            ):
+                raise AuthenticationError("Refresh token has been revoked.")
             in_recovery_grace = (
                 not in_grace
                 and not can_recover
@@ -729,7 +763,9 @@ class IdentityService:
                         child.revoked_at = now
                         child.revoked_reason = "superseded"
                     logger.info("refresh_token_recovered", extra={"user_id": str(stored.user_id)})
-                pair = await self._issue_pair(user.id, parent_id=stored.id)
+                pair = await self._issue_pair(
+                    user.id, parent_id=stored.id, client_kind=stored.client_kind
+                )
                 await self._session.commit()
                 return pair
         # Release parent and child row locks before locking all active rows of the user, so this
@@ -773,7 +809,44 @@ class IdentityService:
         user = await self._repo.get_user(claims.subject)
         if user is None or not user.is_active:
             raise AuthenticationError("Account is not active.")
-        return CurrentUser(id=user.id, email=user.email)
+        return CurrentUser(id=user.id, email=user.email, session_id=claims.session_id)
+
+    async def list_sessions(
+        self, user_id: uuid.UUID, current_session_id: uuid.UUID | None
+    ) -> list[SessionOut]:
+        """List active, unexpired sessions for an account, newest first."""
+        rows = await self._repo.list_active_sessions(user_id, clock.utcnow())
+        return [
+            SessionOut(
+                id=row.id,
+                client_kind=_client_kind(row.client_kind),
+                created_at=row.created_at,
+                expires_at=row.expires_at,
+                is_current=current_session_id is not None and row.id == current_session_id,
+            )
+            for row in rows
+        ]
+
+    async def revoke_session(self, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
+        """Remotely log out one active session owned by ``user_id``. Raises NotFoundError when
+        missing, expired, already revoked or owned by another user."""
+        revoked = await self._repo.revoke_session(user_id, session_id, clock.utcnow())
+        if not revoked:
+            raise NotFoundError("Session not found.")
+        await self._session.commit()
+        logger.info("session_revoked", extra={"user_id": str(user_id)})
+
+    async def revoke_other_sessions(
+        self, user_id: uuid.UUID, keep_session_id: uuid.UUID | None
+    ) -> None:
+        """Remotely log out every other active session of ``user_id``. Raises ConflictError when
+        the current access token predates session IDs."""
+        if keep_session_id is None:
+            raise ConflictError("Refresh your session before logging out other devices.")
+        count = await self._repo.revoke_other_sessions(user_id, keep_session_id, clock.utcnow())
+        await self._session.commit()
+        if count:
+            logger.info("other_sessions_revoked", extra={"user_id": str(user_id)})
 
     async def get_user(self, user_id: uuid.UUID) -> User:
         """Return a user or raise NotFoundError."""
@@ -1212,12 +1285,23 @@ class IdentityService:
         self._outbox.send(message)
 
     async def _issue_pair(
-        self, user_id: uuid.UUID, *, parent_id: uuid.UUID | None = None
+        self,
+        user_id: uuid.UUID,
+        *,
+        parent_id: uuid.UUID | None = None,
+        client_kind: str = "app",
     ) -> TokenPair:
-        access, _ = create_token(user_id, TokenType.ACCESS, self._settings)
+        token_id = uuid.uuid4()
+        access, _ = create_token(user_id, TokenType.ACCESS, self._settings, session_id=token_id)
         refresh, refresh_claims = create_token(user_id, TokenType.REFRESH, self._settings)
         await self._repo.add_refresh_token(
-            user_id, sha256_hex(refresh_claims.jti), refresh_claims.expires_at, parent_id=parent_id
+            user_id,
+            sha256_hex(refresh_claims.jti),
+            refresh_claims.expires_at,
+            token_id=token_id,
+            parent_id=parent_id,
+            created_at=clock.utcnow(),
+            client_kind=client_kind,
         )
         return TokenPair(
             access_token=access,

@@ -1,4 +1,4 @@
-import { ApiError, type MfaStatus, type TotpSetup } from "@buddy/api-client";
+import { ApiError, type ClientKind, type MfaStatus, type Session, type TotpSetup } from "@buddy/api-client";
 import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -154,6 +154,7 @@ export function SecurityCard() {
           onRemove={() => go({ kind: "backupRemove" })}
         />
       )}
+      {step.kind === "idle" && <ActiveSessions />}
       {step.kind === "backup" && (
         <BackupStep
           needsCode={status?.totp === true}
@@ -566,6 +567,120 @@ function BackupCodeStep({ onCancel, onError, onDone }: StepProps<void>) {
         </button>
       </div>
     </form>
+  );
+}
+
+function sessionLabel(kind: ClientKind, t: ReturnType<typeof useI18n>["t"]): string {
+  if (kind === "web") return t.security.sessionWeb;
+  if (kind === "mobile") return t.security.sessionMobile;
+  return t.security.sessionApp;
+}
+
+/** Logged-in devices (active refresh tokens), with remote logout. */
+function ActiveSessions() {
+  const { api } = useSession();
+  const { t, locale } = useI18n();
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useMessage();
+  const [notice, setNotice] = useMessage();
+
+  const load = useCallback(async (): Promise<boolean> => {
+    try {
+      setSessions(await api.listSessions());
+      return true;
+    } catch (e) {
+      setError(failure(e));
+      return false;
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function revokeOne(id: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.revokeSession(id);
+      setSessions((prev) => (prev ? prev.filter((item) => item.id !== id) : prev));
+      if (await load()) setNotice(({ t: texts }) => texts.security.sessionRevoked);
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeOthers() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.revokeOtherSessions();
+      setSessions((prev) => (prev ? prev.filter((item) => item.is_current) : prev));
+      if (await load()) setNotice(({ t: texts }) => texts.security.sessionsOthersRevoked);
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const hasCurrent = sessions?.some((s) => s.is_current) ?? false;
+  const hasOthers = hasCurrent && (sessions?.some((s) => !s.is_current) ?? false);
+
+  return (
+    <div role="group" aria-labelledby="s-sessions">
+      <h3 id="s-sessions">{t.security.sessionsTitle}</h3>
+      <p className="muted">{t.security.sessionsText}</p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="notice">
+          {notice}
+        </p>
+      )}
+      {sessions && sessions.length === 0 && <p className="muted">{t.security.sessionsNone}</p>}
+      {sessions && sessions.length > 0 && (
+        <ul className="stack">
+          {sessions.map((item) => (
+            <li key={item.id} className="setting">
+              <span>
+                <strong>{sessionLabel(item.client_kind, t)}</strong>
+                {item.is_current ? ` · ${t.security.sessionCurrent}` : ""}
+                <br />
+                <span className="muted">
+                  {t.security.sessionSignedIn(formatMoment(new Date(item.created_at), locale))}
+                </span>
+              </span>
+              {!item.is_current && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void revokeOne(item.id)}
+                >
+                  {t.security.sessionLogout}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasOthers && (
+        <div className="actions">
+          <button type="button" className="secondary" disabled={busy} onClick={() => void revokeOthers()}>
+            {t.security.sessionsLogoutOthers}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

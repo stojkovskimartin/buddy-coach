@@ -74,7 +74,7 @@ test("leaving and coming back goes on at the first open step, and going back kee
   await page.goto("/food");
   await expect(page.getByText("Your setup is not finished yet.")).toBeVisible();
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Log out" }).click();
   await logIn(page, email);
   await expect(title(page, "Your ordinary day")).toBeVisible();
   await page.getByRole("radio", { name: /^Mostly sitting/ }).check();
