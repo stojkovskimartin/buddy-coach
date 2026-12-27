@@ -4,7 +4,7 @@
  * shape, so a missing Macedonian text fails the typecheck.
  */
 import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { formatNumber, mkCount, waitText } from "@buddy/shared";
+import { formatNumber, mkCount, rounded, waitText } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
@@ -295,7 +295,7 @@ const en = {
     portion: "Portion",
     gramsEaten: "Grams eaten",
     preview: (kcal: number, protein: number, carbs: number, fat: number) =>
-      `${formatNumber(kcal, "en")} kcal · protein ${protein} g · carbs ${carbs} g · fat ${fat} g`,
+      `${formatNumber(kcal, "en")} kcal · protein ${rounded(protein)} g · carbs ${rounded(carbs)} g · fat ${rounded(fat)} g`,
     addTo: (meal: string) => `Add to ${meal.toLowerCase()}`,
     typeInstead: "Type in a food instead",
     barcodeError: "A barcode has 6 to 32 digits.",
@@ -1202,10 +1202,10 @@ const mk: Messages = {
     portion: "Порција",
     gramsEaten: "Изедени грамови",
     preview: (kcal, protein, carbs, fat) =>
-      `${formatNumber(kcal, "mk")} ккал · протеини ${formatNumber(protein, "mk")} г · јаглехидрати ${formatNumber(
-        carbs,
+      `${formatNumber(kcal, "mk")} ккал · протеини ${formatNumber(rounded(protein), "mk")} г · јаглехидрати ${formatNumber(
+        rounded(carbs),
         "mk",
-      )} г · масти ${formatNumber(fat, "mk")} г`,
+      )} г · масти ${formatNumber(rounded(fat), "mk")} г`,
     addTo: (meal) => `Додади во ${meal.toLowerCase()}`,
     typeInstead: "Внеси храна рачно",
     barcodeError: "Баркодот има од 6 до 32 цифри.",

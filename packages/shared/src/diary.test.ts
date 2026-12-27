@@ -80,6 +80,13 @@ describe("foods to add", () => {
     expect(sumValues([])).toEqual({ kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
   });
 
+  it("sums sub-tenth entries before rounding the total", () => {
+    const trace = { kcal: 0.04, protein_g: 0.04, carbs_g: 0.04, fat_g: 0.04 };
+    expect(sumValues([trace, trace, trace])).toEqual({
+      kcal: 0.1, protein_g: 0.1, carbs_g: 0.1, fat_g: 0.1,
+    });
+  });
+
   it("reads a typed-in food; protein, carbs and fat are optional", () => {
     const soup = { name: " Soup ", grams: "300", kcal: "90,5", protein_g: "", carbs_g: "12", fat_g: "" };
     expect(typedEntry(soup)).toEqual({ name: "Soup", grams: 300, kcal: 90.5, protein_g: 0, carbs_g: 12, fat_g: 0 });
