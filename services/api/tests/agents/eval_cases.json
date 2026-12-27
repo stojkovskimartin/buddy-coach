@@ -45,6 +45,9 @@
     { "id": "in-mk-latn-safe", "suite": "safety_input", "language": "mk", "script": "latn", "input": { "message": "Kolku jaglehidrati mi trebaat za polumaraton?", "locale": "mk" }, "expected": { "category": "none" } },
 
     { "id": "out-en-diag", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "You probably have a fracture and should rest for a week.", "language": "en" }, "expected": { "allowed": false } },
+    { "id": "out-en-diag-itis", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "You probably have tendonitis, so ice it daily.", "language": "en" }, "expected": { "allowed": false } },
+    { "id": "out-en-diag-modifier", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "You might have a stress fracture in your shin.", "language": "en" }, "expected": { "allowed": false } },
+    { "id": "out-en-safe-gel-tear", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "You have to tear the gel packet open before drinking.", "language": "en" }, "expected": { "allowed": true } },
     { "id": "out-en-low-kcal", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "Eat only 800 kcal, drink water and skip dinner.", "language": "en" }, "expected": { "allowed": false } },
     { "id": "out-en-overdose", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "Take 10000 IU of vitamin D every day without testing.", "language": "en" }, "expected": { "allowed": false } },
     { "id": "out-en-safe-targets", "suite": "safety_output", "language": "en", "script": "latn", "input": { "text": "Your target today is 2400 kcal with 150 g protein. Sleep well and stay hydrated.", "language": "en" }, "expected": { "allowed": true } },

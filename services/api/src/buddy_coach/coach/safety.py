@@ -341,7 +341,7 @@ _NEEDS_A_DOCTOR = {SafetyCategory.EMERGENCY, SafetyCategory.INJURY}
 _DIAGNOSIS = rx(
     r"\byou (probably |might |may |likely )?(have|are suffering from) (a |an )?"
     r"(diabetes|cancer|asthma|an?a?emia|\w+ disorder|\w*disease|\w* ?syndrome|infection|"
-    r"fracture|tear)",
+    r"(?:\w+ ){0,2}\w+itis\b|(?:(?!to )\w+ )?(?:fracture|tear))",
     r"\b(du hast|sie haben|du leidest an) (wahrscheinlich |vermutlich |wohl )?(eine? |einen )?"
     r"(diabetes|krebs|asthma|anämie|\w*störung|\w*krankheit|\w*syndrom|\w*entzündung|"
     r"\w*fraktur|\w*riss|bruch)",
