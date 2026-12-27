@@ -7,6 +7,8 @@ import {
   daysBefore,
   formatNumber,
   longestStreak,
+  reviewAnchorDay,
+  summarizeWindow,
   trainingLoadDaysCount,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -126,9 +128,33 @@ function Sections({ data }: { data: Data }) {
   const foodDays = food.map((d) => d.day);
   const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
   const activeTrainingDays = trainingLoadDaysCount(load.days);
+  const anchor = reviewAnchorDay(load.today.day, today);
+  const reviewInput = { weights, food, load, checkins };
+  const prev7 = summarizeWindow(reviewInput, daysBefore(anchor, 7), 7, {
+    exactTotalLoad: load.ramp?.last_week_load,
+  });
+  const last7 = summarizeWindow(reviewInput, anchor, 7, {
+    exactTotalLoad: load.ramp?.this_week_load,
+  });
+  const last30 = days >= 30 ? summarizeWindow(reviewInput, anchor, 30) : null;
 
   return (
     <>
+      <section className="card" aria-labelledby="p-review">
+        <h2 id="p-review">{s.reviewTitle(last30 !== null)}</h2>
+        <p>
+          <strong>{s.reviewLast7Label}:</strong> {s.reviewSummary(last7, prev7.totalLoad)}
+        </p>
+        <p>
+          <strong>{s.reviewPrev7Label}:</strong> {s.reviewSummary(prev7)}
+        </p>
+        {last30 && (
+          <p>
+            <strong>{s.reviewLast30Label}:</strong> {s.reviewSummary(last30)}
+          </p>
+        )}
+      </section>
+
       <section className="card" aria-labelledby="p-consistency">
         <h2 id="p-consistency">{s.consistencyTitle}</h2>
         <p>

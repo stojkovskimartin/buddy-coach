@@ -4212,11 +4212,15 @@ describe("web app", () => {
       expect(screen.getByText("Target 2,500 kcal")).toBeInTheDocument();
       expect(screen.getByText(/Fitness 31.2 · fatigue 40.5 · form −9.3 · load ratio 1.3/)).toBeInTheDocument();
       expect(screen.getByText(/2 check-ins · on average 70 of 100/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Weekly review" })).toBeInTheDocument();
+      expect(screen.queryByText("Last 30 days")).not.toBeInTheDocument();
       expect(api.getTrainingLoad).toHaveBeenLastCalledWith(28);
 
       await userEvent.click(screen.getByRole("button", { name: "1 year" }));
       await waitFor(() => expect(api.getTrainingLoad).toHaveBeenLastCalledWith(365));
       expect(await screen.findByRole("img", { name: /Weight over 365 days/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Weekly & monthly review" })).toBeInTheDocument();
+      expect(screen.getByText(/Last 30 days/)).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Consistency & milestones" })).toBeInTheDocument();
       const consistency = screen.getByRole("region", { name: "Consistency & milestones" });
       expect(within(consistency).getByText(/last 92 days/)).toBeInTheDocument();
