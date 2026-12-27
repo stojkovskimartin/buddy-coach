@@ -75,6 +75,13 @@ class LoadSource(StrEnum):
     TYPICAL = "typical"
 
 
+class RpeSource(StrEnum):
+    """Who supplied a workout's RPE rating."""
+
+    ATHLETE = "athlete"
+    DEVICE = "device"
+
+
 ACTIVE_KCAL_SOURCES = frozenset({WorkoutSource.APPLE_HEALTH, WorkoutSource.HEALTH_CONNECT})
 """Sources whose calories are documented as active energy, without resting energy. Any other
 source is taken to include rest (ADR-0023)."""

@@ -19,6 +19,7 @@ from buddy_coach.workouts.domain import (
     HISTORY_DAYS_FOR_FITNESS,
     LOW_INTENSITY_ACTIVITIES,
     ActivityType,
+    RpeSource,
     TrainingSession,
     WorkoutSource,
     count_once,
@@ -138,17 +139,38 @@ class WorkoutService:
                     continue
                 workout.deleted_at = None
                 created += 1
-                self._apply(workout, data, athlete, keep_feedback=True, rest_hrs=rest_hrs)
+                self._apply(
+                    workout,
+                    data,
+                    athlete,
+                    rpe_source=RpeSource.DEVICE,
+                    keep_feedback=True,
+                    rest_hrs=rest_hrs,
+                )
             elif workout is None:
                 workout = Workout(
                     user_id=user_id, source=data.source, external_id=data.external_id, pain=False
                 )
                 self._repo.add(workout)
                 created += 1
-                self._apply(workout, data, athlete, keep_feedback=False, rest_hrs=rest_hrs)
+                self._apply(
+                    workout,
+                    data,
+                    athlete,
+                    rpe_source=RpeSource.DEVICE,
+                    keep_feedback=False,
+                    rest_hrs=rest_hrs,
+                )
             else:
                 first_day = min(first_day or workout.day, workout.day)
-                self._apply(workout, data, athlete, keep_feedback=True, rest_hrs=rest_hrs)
+                self._apply(
+                    workout,
+                    data,
+                    athlete,
+                    rpe_source=RpeSource.DEVICE,
+                    keep_feedback=True,
+                    rest_hrs=rest_hrs,
+                )
             first_day = min(first_day or workout.day, workout.day)
         await self._session.commit()
         if first_day is not None:
@@ -174,7 +196,14 @@ class WorkoutService:
             if self._needs_rest_hr(data.activity, rpe=data.rpe, avg_hr=data.avg_hr, athlete=athlete)
             else set(),
         )
-        self._apply(workout, data, athlete, keep_feedback=False, rest_hrs=rest_hrs)
+        self._apply(
+            workout,
+            data,
+            athlete,
+            rpe_source=RpeSource.ATHLETE,
+            keep_feedback=False,
+            rest_hrs=rest_hrs,
+        )
         self._repo.add(workout)
         await self._session.commit()
         await self._events.publish(WorkoutsChanged(user_id=user_id, first_day=workout.day))
@@ -224,6 +253,9 @@ class WorkoutService:
         for name, value in changes.items():
             if name == "pain":
                 workout.pain = bool(value)
+            elif name == "rpe":
+                workout.rpe = value
+                workout.rpe_source = RpeSource.ATHLETE if value is not None else None
             else:
                 setattr(workout, name, value)
         athlete = await self._athletes.athlete_snapshot(user_id)
@@ -371,15 +403,18 @@ class WorkoutService:
         data: WorkoutData,
         athlete: AthleteSnapshot | None,
         *,
+        rpe_source: RpeSource,
         keep_feedback: bool,
         rest_hrs: dict[date, float] | None = None,
     ) -> None:
         """Device fields are replaced. On a re-sync the athlete's own rating stays: a device's RPE
-        only fills an empty one, and reported pain is never cleared by a device."""
+        replaces an earlier device rating or fills an empty one (never wipes an existing rating when
+        omitted), and reported pain is never cleared by a device."""
         for name in _DEVICE_FIELDS:
             setattr(workout, name, getattr(data, name))
-        if data.rpe is not None and not (keep_feedback and workout.rpe is not None):
+        if data.rpe is not None and not (keep_feedback and workout.rpe_source is RpeSource.ATHLETE):
             workout.rpe = data.rpe
+            workout.rpe_source = rpe_source
         if data.feeling is not None and not (keep_feedback and workout.feeling is not None):
             workout.feeling = data.feeling
         if data.pain is not None and not (keep_feedback and workout.pain):

@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 11:32
+Last update: 2026-12-27, 17:50
 
 ## How to run it
 
@@ -153,8 +153,9 @@ pull request numbers.
 | #113 | Adaptive maintenance in nutrition targets (Roadmap 5.1.4): wires `adaptive_maintenance_kcal` into `nutrition/domain.py` and `nutrition/service.py` (using the same 28-completed-day window for meals with `kcal > 0` and deduplicated morning weights, clamped against the average planned formula maintenance instead of today's single workout). When active, sets `training_estimated=False` and emits `measured_maintenance` without contradictory `training_*` or `movement_*` reasons. Injects `MealServiceDep` and `BodyServiceDep` in `nutrition/deps.py` and passes `without=WITHHELD_WEIGHT_SOURCES` from the coach's `get_today_targets` tool so Withings weights never influence AI model inputs (ADR-0026) | +4 API |
 | #114 | Active sessions / device list (`GET/DELETE /api/v1/users/me/sessions`, migration `0023`): stores `created_at` and `client_kind` (`web`, `mobile`, `app`) on `identity_refresh_tokens` and includes optional `sid` claim in access tokens. Adds `GET /users/me/sessions` (marks `is_current` across token rotation), `DELETE /users/me/sessions/{id}` (remote logout with `revoked_reason="revoked"` that never triggers family theft revocation, including for ADR-0031 rotated parents with revoked/superseded/logout/active mixes), and `DELETE /users/me/sessions` (logs out all other active sessions, returning 409 for legacy tokens without `sid`). Adds "Logged-in devices" subsection inside Security on web and mobile (EN/MK) with optimistic updates (and per-button busy state on mobile) | +10 API, +4 frontend (web 2, mobile 2) |
 | #115 | Identity cleanup (unconfirmed TOTP purge and `session_ended` logging): adds `UNCONFIRMED_TOTP_TTL = 1 day` to purge abandoned unconfirmed `TotpFactor` rows first inside `IdentityRepository.purge_expired()` (matching the module lock order so it cannot deadlock with backup-email routes), and updates `IdentityRepository.put_totp()` to refresh `created_at` when enrolment restarts. Updates `IdentityService.refresh()` to log `session_ended` (info, deterministic reason) and return 401 without calling `revoke_all_for_user()` when replaying a token revoked by `revoked`, `mfa_changed`, or `reset` (or a rotated parent whose children are non-theft ended; active siblings are only allowed for single-device `revoked`, never account-wide `mfa_changed`/`reset`) | +6 API |
+| #116 | Workout import partial rejection and `rpe_source` (migration `0024`): adds `RpeSource` (`athlete`, `device`) and nullable `rpe_source` column with `ck_workouts_sessions_rpe_source_pair` check constraint and conservative ADR-0026 backfill (`manual` -> `athlete`, others -> `device`). Passes explicit `rpe_source` into `_apply()` so `source="manual"` on `/workouts/import` never counts as athlete-supplied; device re-syncs update earlier device RPEs (omitting `rpe` keeps it) and never overwrite athlete RPEs; clearing `rpe` in feedback clears `rpe_source`. Switches `ImportIn` to `PrivateAttr` + `@model_validator(mode="wrap")` (preserving typed OpenAPI schema and `minItems: 1`) so invalid items are returned in `ImportResult.rejected` with sanitised `external_id` (1..128 chars, no control chars) and field/type-only `reason` instead of failing the whole batch | +2 API |
 
-Totals: backend 2376 tests, frontend 1419 tests (shared 178, client 91, web 489, mobile 661), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2378 tests, frontend 1419 tests (shared 178, client 91, web 489, mobile 661), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

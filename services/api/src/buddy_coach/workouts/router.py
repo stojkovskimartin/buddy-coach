@@ -41,8 +41,14 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
 async def import_workouts(
     body: ImportIn, current: CurrentUserDep, service: WorkoutServiceDep
 ) -> ImportResult:
-    """Sync workouts from a device or app. Safe to repeat: known workouts are updated."""
-    return await service.import_workouts(current.id, body.workouts)
+    """Sync workouts from a device or app. Safe to repeat: known workouts are updated. Invalid
+    individual workouts are skipped and listed in ``rejected``."""
+    if not body.workouts:
+        return ImportResult(created=0, updated=0, skipped=0, rejected=body.rejected)
+    result = await service.import_workouts(current.id, body.workouts)
+    if not body.rejected:
+        return result
+    return result.model_copy(update={"rejected": body.rejected})
 
 
 @router.post(

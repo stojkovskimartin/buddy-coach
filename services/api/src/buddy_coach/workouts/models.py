@@ -21,7 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from buddy_coach.core.db import Base, TimestampMixin
-from buddy_coach.workouts.domain import ActivityType, LoadSource, WorkoutSource
+from buddy_coach.workouts.domain import ActivityType, LoadSource, RpeSource, WorkoutSource
 
 
 def _enum(enum_cls: type, name: str) -> Enum:
@@ -63,6 +63,12 @@ class Workout(TimestampMixin, Base):
         CheckConstraint("avg_hr IS NULL OR max_hr IS NULL OR max_hr >= avg_hr", name="hr_order"),
         CheckConstraint("kcal IS NULL OR (kcal >= 0 AND kcal <= 20000)", name="kcal"),
         CheckConstraint("rpe IS NULL OR rpe BETWEEN 1 AND 10", name="rpe"),
+        CheckConstraint(
+            "(rpe IS NULL AND rpe_source IS NULL) "
+            "OR (rpe IS NOT NULL AND rpe_source IS NOT NULL "
+            "AND rpe_source IN ('athlete', 'device'))",
+            name="rpe_source_pair",
+        ),
         CheckConstraint("feeling IS NULL OR feeling BETWEEN 1 AND 5", name="feeling"),
         CheckConstraint("load >= 0", name="load"),
     )
@@ -81,6 +87,9 @@ class Workout(TimestampMixin, Base):
     max_hr: Mapped[float | None] = mapped_column(Float, nullable=True)
     kcal: Mapped[float | None] = mapped_column(Float, nullable=True)
     rpe: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rpe_source: Mapped[RpeSource | None] = mapped_column(
+        _enum(RpeSource, "rpe_source"), nullable=True
+    )
     feeling: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     pain: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     load: Mapped[float] = mapped_column(Float, nullable=False)
