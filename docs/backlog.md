@@ -44,7 +44,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | PostgreSQL 17/18: the production database stays on 16; a major version needs a dump and restore of the `pgdata` volume (and the 18 image keeps its data in another folder), tried with `restore.sh` first | #75 | Own task before beta |
 | Phone: ZIP export buffers the archive in JavaScript memory (`Blob` -> `Uint8Array` / base64) before writing to `Paths.cache`; stream straight to disk (e.g. `expo-file-system/legacy` `downloadAsync` with error parsing) if accounts with many photos hit memory limits | #108 | When it bites |
 | Account deletion asks for the password only, also with two-step login on (the API takes no code); asking for a second-factor code too is an owner decision | #77 | Product decision |
-| Data export as JSON (`GET /privacy/export`, no longer called by web or phone): built in the server's memory and without a limit; stream it like `data.json` in the ZIP, or retire the endpoint | #90 (ADR-0025), #108 | When it bites |
 | ZIP exports: the places and download tickets are in the memory of the one API process; a second worker needs them in one shared place | #90 (ADR-0025) | With a second API worker |
 | Coach: a second tab keeps showing a red flag that was released in another one, until it is used or loaded again | website check for #90 | When it bites |
 | Web: a page opened during the seconds of a deploy can name a script that is gone and stays empty until it is loaded again (nothing of the app runs yet) | #90 | When it bites |

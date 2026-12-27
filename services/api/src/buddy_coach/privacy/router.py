@@ -52,11 +52,9 @@ EXPORT_LIMIT_S = 3600.0
 """One export in all, so a very slow receiver frees its place in the end."""
 
 
-class ArchiveResponse(StreamingResponse):
-    """The ZIP sent in pieces; stops with an error (a failed download, never a file that looks
+class _TimedStreamResponse(StreamingResponse):
+    """An export sent in pieces; stops with an error (a failed download, never a file that looks
     complete) when the receiver stalls or takes too long in all."""
-
-    media_type = "application/zip"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Send the response."""
@@ -70,8 +68,20 @@ class ArchiveResponse(StreamingResponse):
                 await super().__call__(scope, receive, send_in_time)
         except TimeoutError:
             # One line without traceback; returning without more_body=False lets the server close
-            # the socket so the receiver never treats an incomplete ZIP as complete.
+            # the socket so the receiver never treats an incomplete export as complete.
             logger.warning("export_stream_aborted")
+
+
+class ArchiveResponse(_TimedStreamResponse):
+    """The ZIP export sent in pieces."""
+
+    media_type = "application/zip"
+
+
+class JsonExportResponse(_TimedStreamResponse):
+    """The JSON export sent in pieces."""
+
+    media_type = "application/json"
 
 
 async def _archive_response(
@@ -100,11 +110,10 @@ async def export_data(
 ) -> Response:
     """Everything stored about the account as one JSON file (photos as metadata only)."""
     now = clock()
-    data = await service.export(current.id, now)
+    pieces = await service.export_stream(current.id, now)
     filename = f"buddy-coach-export-{now.date().isoformat()}.json"
-    return Response(
-        content=data.model_dump_json(),
-        media_type="application/json",
+    return JsonExportResponse(
+        pieces,
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
             "Cache-Control": "no-store",

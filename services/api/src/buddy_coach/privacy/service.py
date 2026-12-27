@@ -7,10 +7,10 @@ accounts are ended at their providers where they offer that (best effort), then 
 module's rows are deleted in one transaction, the account last. Photo files go after that commit.
 If the second transaction fails, the account is unblocked again so the user can retry.
 
-The ZIP export (ADR-0019, ADR-0025) holds about one photo or one batch of rows at a time, however
-large the account is, and writes nothing decrypted to disk. What cannot grow without end (the
-account, the profile, the list of photos, ...) is read before the response starts; the check-ins,
-workouts, weights and meals are read through a cursor while they are sent.
+The JSON and ZIP exports (ADR-0019, ADR-0025) hold about one photo or one batch of rows at a time,
+however large the account is, and write nothing decrypted to disk. What cannot grow without end
+(the account, the profile, the list of photos, ...) is read before the response starts; the
+check-ins, workouts, weights and meals are read through a cursor while they are sent.
 """
 
 from __future__ import annotations
@@ -132,15 +132,23 @@ class PrivacyService:
         self._connections = connections
         self._consents = consents
 
-    async def export(self, user_id: uuid.UUID, now: datetime) -> DataExport:
-        """Everything stored about the user."""
+    async def export_stream(self, user_id: uuid.UUID, now: datetime) -> AsyncIterator[bytes]:
+        """Everything stored about the user as UTF-8 JSON, streamed in pieces. Reads the small
+        lists and commits before the response starts so pre-stream failures still return an error
+        status rather than an aborted 200 stream."""
         data = await self._export_without_streams(user_id, now)
-        return data.model_copy(
-            update={
-                name: [record async for record in stream(user_id)]
-                for name, stream in self._streams().items()
-            }
-        )
+        await self._session.commit()
+        return self._json(user_id, data)
+
+    async def _json(self, user_id: uuid.UUID, data: DataExport) -> AsyncIterator[bytes]:
+        try:
+            async for text in self._document(user_id, data):
+                if text:
+                    yield text.encode("utf-8")
+        except Exception:
+            # The 200 is already sent, so the download just stops; this line makes it visible.
+            logger.warning("export_json_failed", extra={"user_id": str(user_id)})
+            raise
 
     def _streams(self) -> dict[str, Callable[[uuid.UUID], AsyncIterator[BaseModel]]]:
         """The export's lists that grow with every day of use, by field."""
@@ -209,7 +217,7 @@ class PrivacyService:
                         yield piece
         yield out.take()
 
-    async def _document(self, user_id: uuid.UUID, document: ArchiveData) -> AsyncIterator[str]:
+    async def _document(self, user_id: uuid.UUID, document: DataExport) -> AsyncIterator[str]:
         """``document`` as JSON in pieces, with the streamed lists read as they are written."""
         streams = self._streams()
         parts: list[str] = []
@@ -221,7 +229,8 @@ class PrivacyService:
                 yield "".join(parts)
                 parts.clear()
                 size = 0
-        yield "".join(parts)
+        if parts:
+            yield "".join(parts)
 
     async def delete_account(self, user_id: uuid.UUID, password: str) -> None:
         """Delete the account and all its data. A wrong password changes nothing."""
