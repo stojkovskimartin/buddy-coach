@@ -1,5 +1,5 @@
 import { dayMark, formatDate } from "@buddy/shared";
-import { ApiError, type Photo, type PhotoKind } from "@buddy/api-client";
+import { ApiError, newMessageId, type Photo, type PhotoKind } from "@buddy/api-client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -73,7 +73,7 @@ export function PhotoButtons({
   const { api } = useSession();
   const { t } = useI18n();
   const [busy, setBusy] = useState<PhotoSource | "again" | null>(null);
-  const [failed, setFailed] = useState<{ image: Blob; ofAnotherDay: () => boolean } | null>(null);
+  const [failed, setFailed] = useState<{ id: string; image: Blob; ofAnotherDay: () => boolean } | null>(null);
   const again = useRef(false); // a second tap before the busy state shows sends nothing twice
   const [error, setError] = useState<string | null>(null);
   const gone = useRef(false);
@@ -103,13 +103,15 @@ export function PhotoButtons({
     try {
       const image = from === "again" ? failed?.image : await pickPhoto(from);
       if (!image) return;
+      const id = from === "again" ? failed?.id : newMessageId();
+      if (!id) return;
       setError(null);
       if (from !== "again") {
         const picked = dayMark();
         picked.set();
-        setFailed({ image, ofAnotherDay: kind === "avatar" ? () => false : picked.past });
+        setFailed({ id, image, ofAnotherDay: kind === "avatar" ? () => false : picked.past });
       }
-      const photo = await api.uploadPhoto(kind, image);
+      const photo = await api.uploadPhoto(kind, image, id);
       setFailed(null);
       await onUploaded(photo);
     } catch (e) {

@@ -145,7 +145,7 @@ export interface CoachApi {
   workoutFeedback(id: string, feedback: WorkoutFeedback): Promise<Workout>;
   deleteWorkout(id: string): Promise<void>;
   listCheckins(range?: { from?: string; to?: string }): Promise<Checkin[]>;
-  uploadPhoto(kind: PhotoKind, image: Blob): Promise<Photo>;
+  uploadPhoto(kind: PhotoKind, image: Blob, id?: string): Promise<Photo>;
   listPhotos(query?: { kind?: PhotoKind; from?: string; to?: string }): Promise<Photo[]>;
   photoImage(id: string, size?: "full" | "thumb"): Promise<Blob>;
   deletePhoto(id: string): Promise<void>;

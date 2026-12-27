@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 18:30
+Last update: 2026-12-27, 18:35
 
 ## How to run it
 
@@ -157,8 +157,9 @@ pull request numbers.
 | #117 | Stream JSON data export (`GET /api/v1/privacy/export`): extracts `_TimedStreamResponse` in `privacy/router.py` (`SEND_TIMEOUT_S` + `EXPORT_LIMIT_S`, aborts cleanly without `more_body=False` and logs `export_stream_aborted`), subclassed by `ArchiveResponse` and `JsonExportResponse`. Widens `PrivacyService._document()` to `DataExport`, replaces in-memory `export()` with two-function `export_stream()` / `_json()` (commits small reads before streaming, logs `export_json_failed` on mid-stream error, skips empty trailing chunks), and keeps ADR-0025 intact (JSON export does not share the ZIP photo-decryption gate or 3/hr quota; no OpenAPI drift) | +2 API |
 | #118 | Profile-timezone dates on web and mobile: uses `athleteDay()` instead of device `localToday()` / `monthOf(new Date())` for Progress page ranges (web & mobile), web Training month navigation, and the post-guided-start first check-in hint (`GuidedStart`, `DashboardPage`, `HomeScreen`), while keeping workout form `day` on device `localToday()` to match `localTime()` / `localStartedAt()`. Sets `setAthleteZone()` synchronously before `setProfile()` in `RequireProfile`, `ProfileEditor`, `GuidedStart`, and mobile `HomeScreen` (`load`, `onProfile`, `onFinished`), and clears `setAthleteZone(null)` on logout in both `SessionProvider`s | +2 frontend (web 1, mobile 1) |
 | #119 | Logout history flag and permanent photo upload errors: persists the non-sensitive `buddy-leaving` flag in `sessionStorage` (wrapped in `try/catch`, set on logout and cross-tab logout while restoring, cleared on login and session expiry) so Back and a full reload of `/login` after logout never reopen the previous user's page on the next login; clears `sessionStorage` in web `test-setup.ts`. In mobile `PhotoButtons`, hides "Try again" and drops the kept image on permanent upload refusals (`photo_quota_exceeded` or HTTP `400`/`413`/`415`/`422`) while keeping it for retryable errors (`too_many_attempts`, `5xx`, `NetworkError`) | +11 frontend (web 4, mobile 7) |
+| #120 | Photo upload idempotency (ADR-0028): adds optional `?id=<uuid>` query param to `POST /api/v1/photos` (`uuid5(user_id, str(client_id))`, no migration). Checks `find()` before quota and body read so retrying photo #20/20 returns the stored photo with 201 instead of 429, returns 409 `conflict` if reused for another `kind`, and moves `storage.put` inside `lock_user` after `find()` and `_check_quota()` so concurrent identical uploads never clobber or delete the winning photo file. Regenerates `@buddy/api-client` and updates mobile `PhotoButtons` to generate one `newMessageId()` per picked photo and reuse it on "Try again" | +5 API, +2 frontend (client 1, mobile 1) |
 
-Totals: backend 2380 tests, frontend 1432 tests (shared 178, client 91, web 494, mobile 669), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2385 tests, frontend 1434 tests (shared 178, client 92, web 494, mobile 670), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

@@ -976,6 +976,7 @@ export interface paths {
          * @description Upload a JPEG, PNG or WebP photo (max 10 MB). It is shrunk to 1280 px, stored without
          *     EXIF/GPS data and encrypted, and a new avatar replaces the old one. Per day (the user's
          *     local day) at most 20 meal, 5 progress and 10 profile photos, and 2000 photos in all.
+         *     An optional ``id`` (UUID) makes retrying the same upload safe (ADR-0028).
          */
         post: operations["upload_photo_api_v1_photos_post"];
         delete?: never;
@@ -6304,6 +6305,7 @@ export interface operations {
         parameters: {
             query: {
                 kind: components["schemas"]["PhotoKind"];
+                id?: string | null;
             };
             header?: never;
             path?: never;
@@ -6328,6 +6330,13 @@ export interface operations {
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This upload id was already used for another kind of photo */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

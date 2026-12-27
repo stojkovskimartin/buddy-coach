@@ -8417,7 +8417,7 @@
         ]
       },
       "post": {
-        "description": "Upload a JPEG, PNG or WebP photo (max 10 MB). It is shrunk to 1280 px, stored without\nEXIF/GPS data and encrypted, and a new avatar replaces the old one. Per day (the user's\nlocal day) at most 20 meal, 5 progress and 10 profile photos, and 2000 photos in all.",
+        "description": "Upload a JPEG, PNG or WebP photo (max 10 MB). It is shrunk to 1280 px, stored without\nEXIF/GPS data and encrypted, and a new avatar replaces the old one. Per day (the user's\nlocal day) at most 20 meal, 5 progress and 10 profile photos, and 2000 photos in all.\nAn optional ``id`` (UUID) makes retrying the same upload safe (ADR-0028).",
         "operationId": "upload_photo_api_v1_photos_post",
         "parameters": [
           {
@@ -8426,6 +8426,23 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PhotoKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Id"
             }
           }
         ],
@@ -8465,6 +8482,9 @@
           },
           "403": {
             "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "409": {
+            "description": "This upload id was already used for another kind of photo"
           },
           "413": {
             "description": "The file can be at most 10 MB."

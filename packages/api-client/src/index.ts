@@ -749,11 +749,12 @@ export class BuddyClient {
     return unwrap(await this.raw.GET("/api/v1/training/load", { params: { query: { days } } }));
   }
 
-  /** Upload a JPEG, PNG or WebP photo (max 10 MB) as the raw body. */
-  async uploadPhoto(kind: PhotoKind, image: Blob): Promise<Photo> {
+  /** Upload a JPEG, PNG or WebP photo (max 10 MB) as the raw body. Passing a client-generated
+   * `id` (UUID) lets a retried upload return the already stored photo instead of duplicating it. */
+  async uploadPhoto(kind: PhotoKind, image: Blob, id?: string): Promise<Photo> {
     return unwrap(
       await this.raw.POST("/api/v1/photos", {
-        params: { query: { kind } },
+        params: { query: { kind, ...(id ? { id } : {}) } },
         body: image as unknown as string, // sent as is, not as JSON
         bodySerializer: (body) => body,
         headers: { "Content-Type": image.type || "image/jpeg" },
