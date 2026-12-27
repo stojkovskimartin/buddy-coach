@@ -1,9 +1,16 @@
 import type { WeightHistory } from "@buddy/api-client";
-import { formatDate, formatNumber, parseWeightKg } from "@buddy/shared";
+import {
+  displayWeight,
+  formatDate,
+  formatWeight,
+  parseWeightKg,
+  weightUnitLabel,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
 import { useSession } from "../lib/session";
+import { useUnits } from "../lib/units";
 import { LineChart } from "./Charts";
 
 const RECENT = 5;
@@ -22,7 +29,9 @@ export function WeightCard({
   const { api } = useSession();
   const i18n = useI18n();
   const { t, s, locale } = i18n;
-  const kg = (value: number) => formatNumber(value, locale, 1);
+  const [units] = useUnits();
+  const unit = weightUnitLabel(units, locale);
+  const w = (value: number) => formatWeight(value, locale, units);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,37 +104,38 @@ export function WeightCard({
   } else {
     const { weights, trend } = load.history;
     const latest = weights[0];
-    const points = trend.map((t) => ({ day: t.day, value: t.weight_kg }));
-    const changeText = s.trendChangeText(trend);
+    const points = trend.map((p) => ({ day: p.day, value: displayWeight(p.weight_kg, units) }));
+    const rawPoints = trend;
+    const changeText = s.trendChangeText(rawPoints, units);
     body = latest ? (
       <>
         <p className="kcal">
-          <strong>{kg(latest.weight_kg)}</strong> {t.units.kg}
+          <strong>{w(latest.weight_kg)}</strong> {unit}
           <span className="muted"> · {changeText ?? t.weight.measured(formatDate(latest.day, locale, "medium"))}</span>
         </p>
         {points.length > 1 && (
           <LineChart
-            label={t.weight.trend(kg(points[0]!.value), kg(points[points.length - 1]!.value))}
+            label={t.weight.trend(w(rawPoints[0]!.weight_kg), w(rawPoints[rawPoints.length - 1]!.weight_kg), unit)}
             days={[points[0]!.day, points[points.length - 1]!.day]}
-            unit={t.units.kg}
+            unit={unit}
             series={[{ name: t.progress.trend, points, tone: "accent" }]}
           />
         )}
         <ul className="entries">
-          {weights.slice(0, RECENT).map((w) => (
-            <li key={w.id}>
+          {weights.slice(0, RECENT).map((entry) => (
+            <li key={entry.id}>
               <span>
-                {kg(w.weight_kg)} {t.units.kg}{" "}
+                {w(entry.weight_kg)} {unit}{" "}
                 <span className="muted">
-                  · {formatDate(w.day, locale, "medium")} · {s.weightSourceLabel[w.source]}
+                  · {formatDate(entry.day, locale, "medium")} · {s.weightSourceLabel[entry.source]}
                 </span>
               </span>
               <button
                 type="button"
                 className="link"
                 disabled={busy}
-                aria-label={t.weight.deleteEntry(kg(w.weight_kg), formatDate(w.day, locale, "medium"))}
-                onClick={() => void change(() => api.deleteWeight(w.id))}
+                aria-label={t.weight.deleteEntry(w(entry.weight_kg), formatDate(entry.day, locale, "medium"), unit)}
+                onClick={() => void change(() => api.deleteWeight(entry.id))}
               >
                 {t.delete}
               </button>

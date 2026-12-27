@@ -11,7 +11,8 @@ if (typeof jsdom !== "undefined" && !globalThis.localStorage) {
   });
 }
 
-// Keep the per-tab logout flag from leaking across tests.
+// Keep the per-tab logout flag and display unit preference from leaking across tests.
 afterEach(() => {
   window.sessionStorage?.clear();
+  window.localStorage?.removeItem("buddy-units");
 });

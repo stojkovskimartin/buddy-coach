@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { failure, useI18n, useMessage } from "../i18n";
 import { CheckIcon, CoachIcon, FoodIcon, ProgressIcon, TrainingIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
+import { useUnits } from "../lib/units";
 import { RampText, distanceText } from "./TrainingPage";
 
 /**
@@ -67,6 +68,7 @@ type Session = { load: TrainingLoad; workouts: Workout[] };
 export function SessionCard({ version, onDay }: { version: number; onDay: (day: string | null) => void }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
+  const [units] = useUnits();
   const [session, setSession] = useState<Session | null>(null);
   const [loaded] = useState(dayMark);
   const [error, setError] = useMessage();
@@ -116,7 +118,7 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
                   <span className="muted">
                     {[
                       t.training.duration(Math.round(w.duration_min)),
-                      w.distance_km != null ? distanceText(w.distance_km, locale, t) : null,
+                      w.distance_km != null ? distanceText(w.distance_km, locale, t, units) : null,
                       w.load > 0 ? t.training.load(Math.round(w.load)) : null,
                     ]
                       .filter(Boolean)

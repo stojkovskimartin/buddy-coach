@@ -5,7 +5,7 @@ import {
   athleteDay,
   feedbackChanges,
   formatDate,
-  formatNumber,
+  formatDistance,
   formatTime,
   localTime,
   localToday,
@@ -14,6 +14,7 @@ import {
   sameWorkoutForm,
   workoutChanges,
   workoutForm,
+  type UnitSystem,
   type WorkoutForm,
   type WorkoutFormError,
 } from "@buddy/shared";
@@ -26,6 +27,7 @@ import { DateField } from "../lib/DateField";
 import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { monthRange, shiftMonth } from "../lib/training";
+import { useUnits } from "../lib/units";
 
 
 /**
@@ -165,9 +167,9 @@ export function RampText({ ramp }: { ramp: TrainingLoad["ramp"] }) {
   );
 }
 
-/** "12.35 km" ("12,35 км"), rounded to 10 m. */
-export function distanceText(km: number, locale: Locale, t: Messages): string {
-  return t.training.km(formatNumber(Math.round(km * 100) / 100, locale));
+/** "12.35 km" ("12,35 км") or "7.67 mi" ("7,67 mi"), rounded to 2 decimals. */
+export function distanceText(km: number, locale: Locale, _t: Messages, units: UnitSystem = "metric"): string {
+  return formatDistance(km, locale, units);
 }
 
 type WorkoutFieldsValue = WorkoutForm<ActivityType>;
@@ -442,6 +444,7 @@ function WorkoutItem({
 }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
+  const [units] = useUnits();
   const [mode, setMode] = useState<Mode>("view");
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
@@ -463,7 +466,7 @@ function WorkoutItem({
     t.training.sources[workout.source],
     t.training.duration(Math.round(workout.duration_min)),
     workout.distance_km !== null && workout.distance_km !== undefined
-      ? distanceText(workout.distance_km, locale, t)
+      ? distanceText(workout.distance_km, locale, t, units)
       : null,
     workout.load > 0 ? t.training.load(Math.round(workout.load)) : null,
     workout.pain ? t.training.painNoted : null,
