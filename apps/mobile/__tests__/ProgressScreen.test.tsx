@@ -1,8 +1,9 @@
+import { setAthleteZone } from "@buddy/shared";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import App from "../App";
 import { watchForeground } from "../test/foreground";
-import { appProps, checkin, fakeApi, trainingLoad, weight } from "../test/fakeApi";
+import { appProps, checkin, fakeApi, profile, trainingLoad, weight } from "../test/fakeApi";
 
 async function openProgress(api: ReturnType<typeof fakeApi>) {
   await render(<App {...appProps(api, true)} />);
@@ -90,5 +91,23 @@ describe("ProgressScreen", () => {
     answerFirst([{ day: "2026-11-18", kcal: 3000, protein_g: 100, carbs_g: 200, fat_g: 60 }]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText(/on average 3000 kcal/)).toBeNull();
+  });
+
+  it("ends the period on the profile's day, not the device's", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-18T23:30:00Z") });
+    try {
+      const api = fakeApi({
+        getProfile: jest.fn().mockResolvedValue(profile({ timezone: "Pacific/Auckland" })),
+      });
+      await openProgress(api);
+      await screen.findByText("No weights in this period yet.");
+      // 2026-11-18T23:30:00Z is already 2026-11-19 in Auckland (UTC+13).
+      expect(api.listWeights).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+      expect(api.listDailyTotals).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+    } finally {
+      setAthleteZone(null);
+      jest.useRealTimers();
+    }
   });
 });

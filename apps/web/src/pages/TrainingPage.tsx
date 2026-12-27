@@ -2,6 +2,7 @@ import type { ActivityType, TrainingLoad, Workout, WorkoutFeedback, WorkoutIn } 
 import {
   EFFORT_VALUES,
   SCALE_VALUES,
+  athleteDay,
   feedbackChanges,
   formatDate,
   formatNumber,
@@ -24,7 +25,7 @@ import type { Messages } from "../i18n/messages";
 import { DateField } from "../lib/DateField";
 import { keepFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
-import { monthOf, monthRange, shiftMonth } from "../lib/training";
+import { monthRange, shiftMonth } from "../lib/training";
 
 
 /**
@@ -34,7 +35,7 @@ import { monthOf, monthRange, shiftMonth } from "../lib/training";
 export function TrainingPage() {
   const { api } = useSession();
   const { t, locale } = useI18n();
-  const [month, setMonth] = useState(() => monthOf(new Date()));
+  const [month, setMonth] = useState(() => athleteDay().slice(0, 7));
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [load, setLoad] = useState<TrainingLoad | null>(null);
   const [listError, setListError] = useMessage();
@@ -72,7 +73,7 @@ export function TrainingPage() {
 
   const changed = useCallback(() => setVersion((v) => v + 1), []);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const thisMonth = monthOf(new Date());
+  const thisMonth = athleteDay().slice(0, 7);
 
   return (
     <main className="stack">

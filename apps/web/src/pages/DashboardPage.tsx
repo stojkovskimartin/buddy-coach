@@ -1,12 +1,12 @@
 import type { Checkin, Goal, GoalIn, GoalUpdate } from "@buddy/api-client";
 import {
   GOAL_LIMITS,
+  athleteDay,
   daysBefore,
   daysUntil,
   editableNumber,
   formatDate,
   goalDateBounds,
-  localToday,
   parseOptionalNumber,
   weighedToday,
 } from "@buddy/shared";
@@ -64,7 +64,7 @@ export function DashboardPage() {
           <p className="muted">{formatDate(now, locale, "long")}</p>
         </div>
       </header>
-      {(state as { started?: string } | null)?.started === localToday(now) && checkin === null && (
+      {(state as { started?: string } | null)?.started === athleteDay(now) && checkin === null && (
         <section className="card" aria-labelledby="first-title">
           <h2 id="first-title">{s.start.firstTitle}</h2>
           <p>{s.start.firstText}</p>

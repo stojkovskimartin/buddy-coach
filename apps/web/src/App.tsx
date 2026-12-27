@@ -39,7 +39,11 @@ function RequireProfile({ home, children }: { home?: boolean; children: ReactNod
     if (!loggedIn) return;
     let active = true;
     api.getProfile().then(
-      (p) => active && setProfile(p),
+      (p) => {
+        if (!active) return;
+        setAthleteZone(p?.timezone);
+        setProfile(p);
+      },
       (e: unknown) => active && setError(failure(e)),
     );
     return () => {
@@ -80,7 +84,11 @@ function ProfileEditor() {
     if (!loggedIn) return;
     let active = true;
     api.getProfile().then(
-      (p) => active && setProfile(p),
+      (p) => {
+        if (!active) return;
+        setAthleteZone(p?.timezone);
+        setProfile(p);
+      },
       // Never fall back to an empty form: saving it would overwrite the real profile.
       (e: unknown) => active && setError(failure(e)),
     );

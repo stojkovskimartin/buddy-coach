@@ -33,6 +33,7 @@ import type {
   WorkoutSourceSummary,
 } from "@buddy/api-client";
 import { ApiError, ConsentRequiredError, NetworkError, type SyncResult } from "@buddy/api-client";
+import { setAthleteZone } from "@buddy/shared";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5804,5 +5805,23 @@ describe("web app", () => {
       expect(window.localStorage.getItem("buddy-coach.tokens")).toBe("{}");
       expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     });
+  });
+
+  it("loads Progress ranges in the profile time zone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-11-18T23:30:00Z"));
+    try {
+      const api = fakeApi({
+        getProfile: vi.fn(async () => ({ ...PROFILE, timezone: "Pacific/Auckland" })),
+      });
+      renderAt("/progress", api, true);
+      await screen.findByRole("heading", { name: "Progress" });
+      expect(api.listWeights).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+      expect(api.listDailyTotals).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+    } finally {
+      setAthleteZone(null);
+      vi.useRealTimers();
+    }
   });
 });
