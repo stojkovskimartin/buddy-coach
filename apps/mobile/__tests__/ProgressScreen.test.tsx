@@ -94,17 +94,17 @@ describe("ProgressScreen", () => {
   });
 
   it("ends the period on the profile's day, not the device's", async () => {
-    jest.useFakeTimers({ now: new Date("2026-11-18T23:30:00Z") });
+    jest.useFakeTimers({ now: new Date("2026-11-19T12:00:00Z") });
     try {
       const api = fakeApi({
         getProfile: jest.fn().mockResolvedValue(profile({ timezone: "Pacific/Auckland" })),
       });
       await openProgress(api);
       await screen.findByText("No weights in this period yet.");
-      // 2026-11-18T23:30:00Z is already 2026-11-19 in Auckland (UTC+13).
-      expect(api.listWeights).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
-      expect(api.listDailyTotals).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
-      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+      // 2026-11-19T12:00:00Z is 2026-11-20 in Auckland (UTC+13), still 2026-11-19 in UTC and Zurich.
+      expect(api.listWeights).toHaveBeenCalledWith({ from: "2026-10-24", to: "2026-11-20" });
+      expect(api.listDailyTotals).toHaveBeenCalledWith({ from: "2026-10-24", to: "2026-11-20" });
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-10-24", to: "2026-11-20" });
     } finally {
       setAthleteZone(null);
       jest.useRealTimers();

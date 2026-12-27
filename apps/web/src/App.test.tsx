@@ -5809,16 +5809,19 @@ describe("web app", () => {
 
   it("loads Progress ranges in the profile time zone", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-11-18T23:30:00Z"));
+    vi.setSystemTime(new Date("2026-11-19T12:00:00Z"));
     try {
       const api = fakeApi({
         getProfile: vi.fn(async () => ({ ...PROFILE, timezone: "Pacific/Auckland" })),
       });
       renderAt("/progress", api, true);
       await screen.findByRole("heading", { name: "Progress" });
-      expect(api.listWeights).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
-      expect(api.listDailyTotals).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
-      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-10-23", to: "2026-11-19" });
+      // 2026-11-19T12:00:00Z is 2026-11-20 in Auckland (UTC+13), still 2026-11-19 in UTC and Zurich.
+      await waitFor(() =>
+        expect(api.listWeights).toHaveBeenCalledWith({ from: "2026-10-24", to: "2026-11-20" }),
+      );
+      expect(api.listDailyTotals).toHaveBeenCalledWith({ from: "2026-10-24", to: "2026-11-20" });
+      expect(api.listCheckins).toHaveBeenCalledWith({ from: "2026-10-24", to: "2026-11-20" });
     } finally {
       setAthleteZone(null);
       vi.useRealTimers();

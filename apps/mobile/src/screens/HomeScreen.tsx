@@ -137,6 +137,14 @@ export function HomeScreen({
     shown.current = true;
   }, [active, load, reload]);
 
+  // Cancel any in-flight profile load on unmount (e.g. logout) so it never re-applies the old zone.
+  useEffect(
+    () => () => {
+      request.current++;
+    },
+    [],
+  );
+
   // Left open overnight, Today is another day by now.
   useForeground(() => {
     if (active) reload(); // else when the tab is shown again
