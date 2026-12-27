@@ -206,22 +206,19 @@ def count_once[W: WorkoutLike](sessions: Sequence[W], *, prefer_load: bool = Fal
     ``prefer_load`` is true, a matched entry with higher ``LoadSource`` fidelity (RPE > HR >
     typical) is kept over one with lower fidelity."""
     counted = _recorded_once([s for s in sessions if not _typed_in(s)], prefer_load=prefer_load)
-    unmatched = list(counted)
-    unmatched_by_day = _index_by_day(unmatched)
+    unmatched_by_day = _index_by_day(counted)
     typed = [s for s in sessions if _typed_in(s)]
     for session in sorted(typed, key=lambda s: (-s.duration_min, s.started_at)):
         copies = [d for d in _nearby(unmatched_by_day, session.day) if same_workout(session, d)]
         recordings = [d for d in copies if not _clearly_longer(session, d)]
         if recordings:
             match = min(recordings, key=lambda d: abs(d.started_at - session.started_at))
-            unmatched.remove(match)
             unmatched_by_day[match.day].remove(match)
             if prefer_load and _load_rank(session) > _load_rank(match):
                 counted.remove(match)
                 counted.append(session)
             continue
         for fragment in copies:
-            unmatched.remove(fragment)
             unmatched_by_day[fragment.day].remove(fragment)
             counted.remove(fragment)
         counted.append(session)
@@ -314,7 +311,8 @@ def session_load(
             predicted -= SWIM_MAX_HR_OFFSET
         # A maximum the athlete actually reached beats the age formula.
         ceiling = max(predicted, max_hr or 0.0)
-        effort = rpe_from_heart_rate(avg_hr, rest_hr or DEFAULT_REST_HR, ceiling)
+        effective_rest = rest_hr if rest_hr is not None and rest_hr < ceiling else DEFAULT_REST_HR
+        effort = rpe_from_heart_rate(avg_hr, effective_rest, ceiling)
         source = LoadSource.HEART_RATE
     else:
         effort, source = TYPICAL_RPE.get(activity, DEFAULT_TYPICAL_RPE), LoadSource.TYPICAL

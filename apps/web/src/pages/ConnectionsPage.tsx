@@ -184,7 +184,7 @@ export function ConnectionsPage() {
     setFitMessage(null);
     setConnected(null);
     setMessage(null);
-    if (!file.name.toLowerCase().endsWith(".fit"))
+    if (!/\.(fit|gpx|tcx)$/i.test(file.name))
       return setError(({ t }) => t.connections.notFit);
     if (file.size > MAX_FIT_BYTES) return setError(({ t }) => t.connections.fitTooBig);
     setUploading(true);
@@ -298,7 +298,12 @@ export function ConnectionsPage() {
         <div aria-live="polite">{uploading ? <p>{t.connections.importing}</p> : fitMessage && <p>{fitMessage}</p>}</div>
         <label className="upload button secondary">
           {t.connections.upload}
-          <input type="file" accept=".fit" disabled={uploading} onChange={(e) => void upload(e)} />
+          <input
+            type="file"
+            accept=".fit,.gpx,.tcx"
+            disabled={uploading}
+            onChange={(e) => void upload(e)}
+          />
         </label>
       </section>
 

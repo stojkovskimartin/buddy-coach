@@ -5081,16 +5081,16 @@ describe("web app", () => {
       renderAt("/connections", api, true);
       expect(await screen.findByText(/12 workouts, latest .* · 30 weights, latest/)).toBeInTheDocument();
 
-      const fit = screen.getByRole("region", { name: "Watch files (FIT)" });
-      await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["fit"], "run.fit"));
+      const fit = screen.getByRole("region", { name: "Watch files (FIT, GPX, TCX)" });
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["fit"], "run.fit"));
       expect(api.uploadFit).toHaveBeenCalledWith(expect.any(File));
       expect(await within(fit).findByText("1 new workout.")).toBeInTheDocument();
       vi.mocked(api.uploadFit).mockResolvedValueOnce({ created: 0, updated: 1, skipped: 1 });
-      await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["fit"], "two.fit"));
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["fit"], "two.fit"));
       expect(await within(fit).findByText("0 new workouts, 1 updated, 1 skipped (deleted earlier).")).toBeInTheDocument();
 
       vi.mocked(api.uploadFit).mockRejectedValueOnce(new Error("The FIT file is damaged."));
-      await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["x"], "bad.FIT"));
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["x"], "bad.FIT"));
       expect(await screen.findByRole("alert")).toHaveTextContent("damaged");
     });
 
@@ -5231,7 +5231,7 @@ describe("web app", () => {
       await act(async () => finish({ synced: true, last_sync_at: null, created: 2, updated: 0, skipped: 0 }));
       expect(status).toHaveTextContent(/^Withings is connected: 2 new weights\.$/);
 
-      await userEvent.upload(screen.getByLabelText("Upload a .fit file"), new File(["x"], "run.fit"));
+      await userEvent.upload(screen.getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["x"], "run.fit"));
       expect(status).toBeEmptyDOMElement();
     });
 
@@ -5365,15 +5365,22 @@ describe("web app", () => {
       expect(within(phone).getByRole("link", { name: "Open the Buddy Coach app" })).toHaveAttribute("href", "buddycoach://");
     });
 
-    it("refuses other files", async () => {
+    it("accepts gpx and tcx files and refuses other files", async () => {
       const api = fakeApi();
       renderAt("/connections", api, true);
-      const fit = await screen.findByRole("region", { name: "Watch files (FIT)" });
-      await userEvent.upload(within(fit).getByLabelText("Upload a .fit file"), new File(["x"], "run.gpx"), {
+      const fit = await screen.findByRole("region", { name: "Watch files (FIT, GPX, TCX)" });
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["x"], "run.txt"), {
         applyAccept: false,
       });
-      expect(await screen.findByRole("alert")).toHaveTextContent(".fit file");
+      expect(await screen.findByRole("alert")).toHaveTextContent(".fit, .gpx or .tcx file");
       expect(api.uploadFit).not.toHaveBeenCalled();
+
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["<gpx/>"], "run.gpx"));
+      await userEvent.upload(
+        within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"),
+        new File(["<TrainingCenterDatabase/>"], "ride.tcx"),
+      );
+      expect(api.uploadFit).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -415,15 +415,15 @@ const en = {
       "Android are included: Apple Watch, Garmin, WHOOP, Withings and many more on iPhone; Samsung, Google " +
       "and Fitbit, Xiaomi, Garmin and many more on Android. Connect it once in the Buddy Coach phone app " +
       "(Today → Watch and scale); it syncs when you open the app.",
-    fitTitle: "Watch files (FIT)",
+    fitTitle: "Watch files (FIT, GPX, TCX)",
     fitText:
-      "Sports watches save activities as .fit files. On the Garmin Connect website: open the activity → ⚙ → " +
-      "Export original (a zip with the .fit file inside); other brands offer an export in their app or " +
-      "website. Uploading the same activity again updates it.",
+      "Sports watches save activities as .fit, .gpx or .tcx files. On the Garmin Connect website: open the " +
+      "activity → ⚙ → Export original (a zip with the .fit file inside) or Export to GPX/TCX; other brands " +
+      "offer an export in their app or website. Uploading the same activity again updates it.",
     importing: "Importing…",
-    upload: "Upload a .fit file",
-    notFit: "Choose a .fit file exported from your watch.",
-    fitTooBig: "A FIT file can be at most 10 MB.",
+    upload: "Upload a .fit, .gpx or .tcx file",
+    notFit: "Choose a .fit, .gpx or .tcx file exported from your watch.",
+    fitTooBig: "A watch file can be at most 10 MB.",
     manualTitle: "Typed in",
     accountsTitle: "Accounts",
     accountsText:
@@ -1314,16 +1314,16 @@ const mk: Messages = {
       "iPhone или во Health Connect на Android: Apple Watch, Garmin, WHOOP, Withings и многу други на " +
       "iPhone; Samsung, Google и Fitbit, Xiaomi, Garmin и многу други на Android. Поврзи еднаш во " +
       "апликацијата Buddy Coach на телефонот (Денес → Часовник и вага); се синхронизира кога ќе ја отвориш.",
-    fitTitle: "Датотеки од часовник (FIT)",
+    fitTitle: "Датотеки од часовник (FIT, GPX, TCX)",
     fitText:
-      "Спортските часовници ги зачувуваат активностите како .fit датотеки. На веб-страницата Garmin " +
-      "Connect: отвори ја активноста → ⚙ → Export original (zip со .fit датотеката внатре); другите " +
-      "брендови нудат извоз во нивната апликација или веб-страница. Ако истата активност ја прикачиш " +
-      "повторно, таа се ажурира.",
+      "Спортските часовници ги зачувуваат активностите како .fit, .gpx или .tcx датотеки. На веб-страницата " +
+      "Garmin Connect: отвори ја активноста → ⚙ → Export original (zip со .fit датотеката внатре) или Export " +
+      "to GPX/TCX; другите брендови нудат извоз во нивната апликација или веб-страница. Ако истата активност " +
+      "ја прикачиш повторно, таа се ажурира.",
     importing: "Се внесува…",
-    upload: "Прикачи .fit датотека",
-    notFit: "Избери .fit датотека извезена од часовникот.",
-    fitTooBig: "FIT датотеката може да има најмногу 10 MB.",
+    upload: "Прикачи .fit, .gpx или .tcx датотека",
+    notFit: "Избери .fit, .gpx или .tcx датотека извезена од часовникот.",
+    fitTooBig: "Датотеката од часовникот може да има најмногу 10 MB.",
     manualTitle: "Рачно внесено",
     accountsTitle: "Сметки",
     accountsText:
@@ -1803,7 +1803,8 @@ const mk: Messages = {
     validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",
     target_not_below_weight: "За слабеење, целната тежина мора да е под сегашната.",
     target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",
-    fit_unreadable: "Датотеката не може да се прочита: не е FIT датотека или е оштетена. Извези ја повторно од часовникот.",
+    fit_unreadable:
+      "Датотеката не може да се прочита: не е FIT, GPX или TCX датотека или е оштетена. Извези ја повторно од часовникот.",
     fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
     not_found: "Не е пронајдено.",
     payload_too_large: "Датотеката е преголема.",
