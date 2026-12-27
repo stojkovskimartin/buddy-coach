@@ -149,6 +149,26 @@ const LEGACY_TOKENS_KEY = "buddy-coach.tokens";
 /** Tells the other tabs of this browser that the session ended (logout, account deleted). */
 const SESSION_CHANNEL = "buddy-coach-session";
 
+/** Non-sensitive tab flag set on logout so Back + reload of /login starts afresh. */
+const LEAVING_KEY = "buddy-leaving";
+
+function readLeaving(): boolean {
+  try {
+    return window.sessionStorage.getItem(LEAVING_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeLeaving(value: boolean): void {
+  try {
+    if (value) window.sessionStorage.setItem(LEAVING_KEY, "1");
+    else window.sessionStorage.removeItem(LEAVING_KEY);
+  } catch {
+    // Storage blocked: the in-memory flag still protects this page load.
+  }
+}
+
 function announceLogout(): void {
   if (typeof BroadcastChannel === "undefined") return;
   const channel = new BroadcastChannel(SESSION_CHANNEL);
@@ -225,7 +245,9 @@ function restoreWithin(client: CoachApi, ms: number): Promise<SessionRestore> {
 /**
  * The web session: the refresh token is in an httpOnly cookie that scripts cannot read, and the
  * access token only in this client's memory. Nothing of the session is in localStorage or
- * sessionStorage; a reload restores it with a silent refresh.
+ * sessionStorage (only a non-sensitive "logged out" flag in sessionStorage, so Back and a reload
+ * after logout never reopen the last page for the next login); a reload restores it with a silent
+ * refresh.
  */
 export function createDefaultApi(onSessionExpired: () => void): CoachApi {
   try {
@@ -252,7 +274,7 @@ export function SessionProvider({
   /** null until the silent refresh on load has answered. */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(initiallyLoggedIn ?? null);
   const [notice, setNotice] = useState<SessionNotice | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState(() => readLeaving());
   const [restoreFailed, setRestoreFailed] = useState<"failed" | "retrying" | null>(null);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [healthConsent, setHealthConsent] = useState<boolean | null>(null);
@@ -262,6 +284,8 @@ export function SessionProvider({
   const expired = useCallback(() => {
     if (!signedIn.current) return;
     signedIn.current = false;
+    writeLeaving(false);
+    setLeaving(false);
     setNotice("sessionExpired");
     setLoggedIn(false);
   }, []);
@@ -275,12 +299,14 @@ export function SessionProvider({
   /** The user's own end of the session. */
   const leave = useCallback((reason: SessionNotice | null) => {
     signedIn.current = false;
+    writeLeaving(true);
     setLeaving(true);
     setNotice(reason);
     setLoggedIn(false);
   }, []);
   const enter = useCallback(() => {
     setNotice(null);
+    writeLeaving(false);
     setLeaving(false);
     setLoggedIn(true);
   }, []);
@@ -327,7 +353,11 @@ export function SessionProvider({
       if (event.data !== "logout") return;
       client.forgetAccessToken();
       if (signedIn.current) leave(null); // else this tab's own logout, heard here too: its notice stays
-      else setLoggedIn(false);
+      else {
+        writeLeaving(true);
+        setLeaving(true);
+        setLoggedIn(false);
+      }
     };
     return () => channel.close();
   }, [client, leave]);

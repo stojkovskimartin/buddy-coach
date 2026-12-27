@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
 
 // Node 25+ has its own experimental `localStorage` (undefined without --localstorage-file) that
 // hides jsdom's. Put jsdom's back so the tests see the browser's storage on every Node version.
@@ -9,3 +10,8 @@ if (typeof jsdom !== "undefined" && !globalThis.localStorage) {
     value: jsdom.window.localStorage,
   });
 }
+
+// Keep the per-tab logout flag from leaking across tests.
+afterEach(() => {
+  window.sessionStorage?.clear();
+});

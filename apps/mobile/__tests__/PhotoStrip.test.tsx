@@ -1,4 +1,4 @@
-import type { Photo } from "@buddy/api-client";
+import { ApiError, NetworkError, type Photo } from "@buddy/api-client";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
@@ -165,5 +165,45 @@ describe("PhotoStrip", () => {
     await show(api, { canAdd: false });
     expect(await screen.findByLabelText("Meal photos from 19 Nov 2026 (could not be loaded)")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take a photo" })).toBeNull();
+  });
+
+  it.each([
+    ["daily quota", new ApiError(429, "photo_quota_exceeded", "At most 20 meal photos per day. Try again tomorrow.")],
+    ["invalid photo", new ApiError(422, "validation_failed", "The photo has too many pixels.", undefined, undefined, "photo_too_many_pixels")],
+    ["oversized file", new ApiError(413, "payload_too_large", "The file can be at most 10 MB.")],
+  ])("hides Try again when the server refuses the upload permanently (%s)", async (_label, err) => {
+    const api = fakeApi({ uploadPhoto: jest.fn().mockRejectedValueOnce(err) });
+    await show(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Take a photo" }));
+    expect(await screen.findByText(err.message)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("clears a kept failed photo when a newer upload hits a permanent error", async () => {
+    const permanent = new ApiError(429, "photo_quota_exceeded", "At most 20 meal photos per day. Try again tomorrow.");
+    const api = fakeApi({
+      uploadPhoto: jest.fn().mockRejectedValueOnce(new NetworkError(new TypeError("offline"))).mockRejectedValueOnce(permanent),
+    });
+    await show(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Take a photo" }));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Choose from photos" }));
+    expect(await screen.findByText(permanent.message)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it.each([
+    ["rate limit", new ApiError(429, "too_many_attempts", "Too many attempts.")],
+    ["server error", new ApiError(500, "internal_error", "Something went wrong.")],
+    ["network failure", new NetworkError(new TypeError("offline"))],
+  ])("keeps Try again for retryable upload errors (%s)", async (_label, err) => {
+    const api = fakeApi({ uploadPhoto: jest.fn().mockRejectedValueOnce(err).mockResolvedValue(PHOTO) });
+    await show(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Take a photo" }));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2);
   });
 });
