@@ -207,8 +207,8 @@ async def purge_unverified_accounts(settings: Settings, database: Database, now:
 
 
 async def purge_attempts(settings: Settings, database: Database, now: Clock) -> int:
-    """Delete expired codes, challenges, login sessions, pending OAuth states and ended attempt
-    windows; returns how many rows."""
+    """Delete expired codes, challenges, unconfirmed authenticator enrolments, login sessions,
+    pending OAuth states and ended attempt windows; returns how many rows."""
     at = now()
     async with database.session_factory() as session:
         accounts = IdentityService(session, settings, InProcessEventBus())

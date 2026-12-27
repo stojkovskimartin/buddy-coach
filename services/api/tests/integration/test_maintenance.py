@@ -5,20 +5,26 @@ from __future__ import annotations
 import io
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from PIL import Image
+from sqlalchemy import text
 
 from buddy_coach.core.deps import get_clock
 from buddy_coach.core.security import media_keyring
-from buddy_coach.maintenance import encrypt_photos, purge_meal_photos, sweep_photo_folders
+from buddy_coach.maintenance import (
+    encrypt_photos,
+    purge_attempts,
+    purge_meal_photos,
+    sweep_photo_folders,
+)
 from buddy_coach.media.deps import get_photo_storage
 from buddy_coach.media.storage import MAGIC, EncryptedPhotoStorage, LocalPhotoStorage
-from tests.support import VALID_PROFILE, register_and_login
+from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -163,3 +169,55 @@ async def test_encrypt_photos_with_nothing_stored(
     app: FastAPI, storage: EncryptedPhotoStorage
 ) -> None:
     assert sum((await encrypt_photos(app.state.settings, app.state.db, storage)).values()) == 0
+
+
+async def test_purge_removes_only_stale_unconfirmed_totp_secrets(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    # Start TOTP enrolment for three accounts: stale pending, restarted pending, and confirmed.
+    stale_headers = await _athlete(client, "stale@example.com")
+    restarted_headers = await _athlete(client, "restarted@example.com")
+    confirmed_headers = await _athlete(client, "confirmed@example.com")
+
+    for hdrs in (stale_headers, restarted_headers, confirmed_headers):
+        resp = await client.post(
+            "/api/v1/users/me/mfa/totp", json={"password": DEFAULT_PASSWORD}, headers=hdrs
+        )
+        assert resp.status_code == 200, resp.text
+
+    now = UPLOADED_AT
+    old = now - timedelta(days=2)
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE identity_totp SET created_at = :old"),
+            {"old": old},
+        )
+        confirmed_id = (await client.get("/api/v1/users/me", headers=confirmed_headers)).json()[
+            "id"
+        ]
+        await conn.execute(
+            text("UPDATE identity_totp SET confirmed_at = :old WHERE user_id = CAST(:uid AS uuid)"),
+            {"old": old, "uid": confirmed_id},
+        )
+
+    # Restarting enrolment must refresh created_at so the immediate purge keeps it.
+    assert (
+        await client.post(
+            "/api/v1/users/me/mfa/totp",
+            json={"password": DEFAULT_PASSWORD},
+            headers=restarted_headers,
+        )
+    ).status_code == 200
+
+    # At UPLOADED_AT, only the untouched stale unconfirmed secret is removed.
+    assert await purge_attempts(app.state.settings, app.state.db, lambda: now) == 1
+    stale_id = (await client.get("/api/v1/users/me", headers=stale_headers)).json()["id"]
+    restarted_id = (await client.get("/api/v1/users/me", headers=restarted_headers)).json()["id"]
+    async with app.state.db.engine.connect() as conn:
+        remaining = {
+            str(uid)
+            for uid in (await conn.execute(text("SELECT user_id FROM identity_totp"))).scalars()
+        }
+    assert stale_id not in remaining
+    assert restarted_id in remaining
+    assert confirmed_id in remaining

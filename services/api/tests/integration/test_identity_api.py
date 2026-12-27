@@ -706,3 +706,118 @@ async def test_revoke_session_returns_404_for_missing_revoked_and_expired(
     assert (
         await client.delete(f"/api/v1/users/me/sessions/{non_current[1]}", headers=headers)
     ).status_code == 404
+
+
+@pytest.mark.parametrize("reason", ["mfa_changed", "reset"])
+async def test_refresh_after_reset_or_mfa_change_logs_session_ended_without_revoking_new_sessions(
+    app: FastAPI, client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture, reason: str
+) -> None:
+    await register_and_login(client)
+    old = await _login(client)
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), revoked_reason = :reason "
+                "WHERE revoked_at IS NULL"
+            ),
+            {"reason": reason},
+        )
+    fresh = await _login(client)
+    with caplog.at_level("INFO", logger="buddy_coach.identity.service"):
+        replay = await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": old["refresh_token"]}
+        )
+    assert replay.status_code == 401
+    ended = [r for r in caplog.records if r.getMessage() == "session_ended"]
+    assert len(ended) == 1
+    assert ended[0].levelname == "INFO"
+    assert getattr(ended[0], "reason", None) == reason
+    assert "refresh_token_reuse" not in [r.getMessage() for r in caplog.records]
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": fresh["refresh_token"]})
+    ).status_code == 200
+
+
+@pytest.mark.parametrize("reason", ["mfa_changed", "reset"])
+async def test_rotated_parent_of_ended_child_logs_session_ended_without_revoking_new_sessions(
+    app: FastAPI, client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture, reason: str
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), revoked_reason = :reason "
+                "WHERE revoked_at IS NULL"
+            ),
+            {"reason": reason},
+        )
+    fresh = await _login(client)
+    with caplog.at_level("INFO", logger="buddy_coach.identity.service"):
+        replay = await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]}
+        )
+    assert replay.status_code == 401
+    ended = [r for r in caplog.records if r.getMessage() == "session_ended"]
+    assert len(ended) == 1
+    assert ended[0].levelname == "INFO"
+    assert getattr(ended[0], "reason", None) == reason
+    assert "refresh_token_reuse" not in [r.getMessage() for r in caplog.records]
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": fresh["refresh_token"]})
+    ).status_code == 200
+
+
+async def test_rotated_parent_with_ended_revoked_and_active_sibling_revokes_family(
+    app: FastAPI, client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    keeper = await _login(client)
+    child_one = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    child_two = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    child_three = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    id_one = str(jwt.decode(child_one["access_token"], options={"verify_signature": False})["sid"])
+    id_two = str(jwt.decode(child_two["access_token"], options={"verify_signature": False})["sid"])
+
+    # Simulate [reset, revoked, active] siblings on the same rotated parent.
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), "
+                "revoked_reason = 'reset' WHERE id = CAST(:id AS uuid)"
+            ),
+            {"id": id_one},
+        )
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), "
+                "revoked_reason = 'revoked' WHERE id = CAST(:id AS uuid)"
+            ),
+            {"id": id_two},
+        )
+
+    with caplog.at_level("INFO", logger="buddy_coach.identity.service"):
+        replay = await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]}
+        )
+    assert replay.status_code == 401
+    messages = [r.getMessage() for r in caplog.records]
+    assert "refresh_token_reuse" in messages
+    assert "session_ended" not in messages
+    # Both the escaped active sibling and the other session must be revoked.
+    assert (
+        await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": child_three["refresh_token"]}
+        )
+    ).status_code == 401
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": keeper["refresh_token"]})
+    ).status_code == 401

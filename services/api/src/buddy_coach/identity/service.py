@@ -58,6 +58,7 @@ from buddy_coach.identity.domain import (
     MFA_RESET_GRACE,
     REFRESH_RECOVERY_WINDOW,
     UNCONFIRMED_BACKUP_TTL,
+    UNCONFIRMED_TOTP_TTL,
     CodePurpose,
     MfaMethod,
     MfaPurpose,
@@ -111,6 +112,9 @@ INVALID_CREDENTIALS = "Email or password is incorrect."
 # Mobile apps often fire two refreshes at once on resume. A token revoked this recently is
 # treated as that race, not as theft (same idea as a "reuse interval" in common IdPs).
 REFRESH_REUSE_GRACE = timedelta(seconds=10)
+_ENDED_REASONS = ("mfa_changed", "reset")
+_NON_THEFT_REASONS = ("revoked", *_ENDED_REASONS)
+_NON_THEFT_CHILD_REASONS = (*_NON_THEFT_REASONS, "superseded", "logout")
 
 
 class InvalidPasswordError(PermissionDeniedError):
@@ -597,7 +601,9 @@ class IdentityService:
             raise MfaAlreadyEnabledError("Two-step login is already on.")
         secret = new_secret()
         sealed = seal(self._totp_keys, secret.encode(), user_id.bytes)
-        if not await self._repo.put_totp(user_id, sealed):  # confirmed in the meantime
+        if not await self._repo.put_totp(
+            user_id, sealed, clock.utcnow()
+        ):  # confirmed in the meantime
             raise MfaAlreadyEnabledError("Two-step login is already on.")
         await self._session.commit()
         logger.info("mfa_enrolment_started", extra={"user_id": str(user_id)})
@@ -702,8 +708,9 @@ class IdentityService:
     async def refresh(self, refresh_token: str) -> TokenPair:
         """Rotate a refresh token. A rotated token whose answer was lost may be used once more
         within ``REFRESH_RECOVERY_WINDOW`` while all of its successors are still unused (ADR-0031).
-        A token revoked remotely from the device list fails without ending other sessions. Any
-        other reuse revokes the whole family."""
+        A token revoked remotely from the device list, or by a password reset or two-step login
+        change, fails as ``session_ended`` without ending other sessions. Any other reuse revokes
+        the whole family."""
         claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
         now = clock.utcnow()
@@ -722,7 +729,11 @@ class IdentityService:
             )
             await self._session.commit()
             return pair
-        if stored.revoked_reason == "revoked":
+        if stored.revoked_reason in _NON_THEFT_REASONS:
+            logger.info(
+                "session_ended",
+                extra={"user_id": str(stored.user_id), "reason": stored.revoked_reason},
+            )
             raise AuthenticationError("Refresh token has been revoked.")
         if stored.revoked_reason == "rotated":
             children = await self._repo.get_refresh_token_children(stored.id)
@@ -732,14 +743,27 @@ class IdentityService:
             can_recover = not in_grace and since_rotated <= REFRESH_RECOVERY_WINDOW and all_active
             superseded = [c for c in children if c.revoked_reason == "superseded"]
             active = [c for c in children if c.revoked_at is None]
-            if (
-                children
-                and any(c.revoked_reason == "revoked" for c in children)
-                and all(
-                    c.revoked_reason in ("revoked", "superseded", "logout") or c.revoked_at is None
-                    for c in children
+            all_revoked_non_theft = all(
+                c.revoked_reason in _NON_THEFT_CHILD_REASONS for c in children
+            )
+            has_revoked_child = any(c.revoked_reason == "revoked" for c in children)
+            has_ended_child = any(c.revoked_reason in _ENDED_REASONS for c in children)
+            if children and (
+                (has_ended_child and all_revoked_non_theft)
+                or (
+                    not has_ended_child
+                    and has_revoked_child
+                    and all(
+                        c.revoked_reason in _NON_THEFT_CHILD_REASONS or c.revoked_at is None
+                        for c in children
+                    )
                 )
             ):
+                reasons = {c.revoked_reason for c in children}
+                reason = next(r for r in ("reset", "mfa_changed", "revoked") if r in reasons)
+                logger.info(
+                    "session_ended", extra={"user_id": str(stored.user_id), "reason": reason}
+                )
                 raise AuthenticationError("Refresh token has been revoked.")
             in_recovery_grace = (
                 not in_grace
@@ -999,13 +1023,14 @@ class IdentityService:
         return await self._repo.delete_if_unverified(user_id)
 
     async def purge_expired_records(self, now: datetime) -> int:
-        """Delete expired codes and challenges, ended attempt windows, backup addresses left
-        unconfirmed, long-closed recoveries and refresh tokens that expired (revoked or not);
-        commits. Returns how many rows."""
+        """Delete expired codes and challenges, ended attempt windows, backup addresses and
+        authenticator enrolments left unconfirmed, long-closed recoveries and refresh tokens that
+        expired (revoked or not); commits. Returns how many rows."""
         removed = await self._repo.purge_expired(
             now,
             now - LONGEST_WINDOW,
             now - UNCONFIRMED_BACKUP_TTL,
+            now - UNCONFIRMED_TOTP_TTL,
             now - CLOSED_RECOVERY_RETENTION,
             now - EXPIRED_SESSION_RETENTION,
         )
