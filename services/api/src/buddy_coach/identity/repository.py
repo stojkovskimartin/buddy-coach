@@ -57,15 +57,88 @@ class IdentityRepository:
         jti_hash: str,
         expires_at: datetime,
         *,
+        token_id: uuid.UUID | None = None,
         parent_id: uuid.UUID | None = None,
+        created_at: datetime | None = None,
+        client_kind: str = "app",
     ) -> None:
         """Store a newly issued refresh token."""
-        self._session.add(
-            RefreshToken(
-                user_id=user_id, jti_hash=jti_hash, expires_at=expires_at, parent_id=parent_id
-            )
+        token = RefreshToken(
+            id=token_id or uuid.uuid4(),
+            user_id=user_id,
+            jti_hash=jti_hash,
+            expires_at=expires_at,
+            parent_id=parent_id,
+            client_kind=client_kind,
         )
+        if created_at is not None:
+            token.created_at = created_at
+        self._session.add(token)
         await self._session.flush()
+
+    async def list_active_sessions(self, user_id: uuid.UUID, now: datetime) -> list[RefreshToken]:
+        """Return active, unexpired refresh tokens of a user, newest first."""
+        result = await self._session.execute(
+            select(RefreshToken)
+            .where(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+                RefreshToken.expires_at > now,
+            )
+            .order_by(RefreshToken.created_at.desc(), RefreshToken.id.desc())
+        )
+        return list(result.scalars().all())
+
+    async def revoke_session(
+        self, user_id: uuid.UUID, session_id: uuid.UUID, at: datetime, reason: str = "revoked"
+    ) -> bool:
+        """Revoke one active, unexpired refresh token owned by ``user_id``. Returns False when
+        it does not exist, belongs to another account, is expired or already revoked."""
+        result = await self._session.execute(
+            select(RefreshToken)
+            .where(
+                RefreshToken.id == session_id,
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+                RefreshToken.expires_at > at,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        token = result.scalar_one_or_none()
+        if token is None:
+            return False
+        token.revoked_at = at
+        token.revoked_reason = reason
+        return True
+
+    async def revoke_other_sessions(
+        self,
+        user_id: uuid.UUID,
+        keep_session_id: uuid.UUID | None,
+        at: datetime,
+        reason: str = "revoked",
+    ) -> int:
+        """Revoke every active, unexpired refresh token of a user except ``keep_session_id``
+        (when known), locking active rows in id order to avoid deadlocks."""
+        conditions = [
+            RefreshToken.user_id == user_id,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > at,
+        ]
+        if keep_session_id is not None:
+            conditions.append(RefreshToken.id != keep_session_id)
+        active = (
+            select(RefreshToken.id).where(*conditions).order_by(RefreshToken.id).with_for_update()
+        )
+        ids = list((await self._session.execute(active)).scalars().all())
+        if ids:
+            await self._session.execute(
+                update(RefreshToken)
+                .where(RefreshToken.id.in_(ids))
+                .values(revoked_at=at, revoked_reason=reason)
+            )
+        return len(ids)
 
     async def get_refresh_token(self, jti_hash: str) -> RefreshToken | None:
         """Return a refresh token by the hash of its id, locked for update."""

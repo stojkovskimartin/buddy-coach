@@ -16,6 +16,7 @@ PASSWORD_MAX_LENGTH = 128
 CODE_PATTERN = rf"^\s*[0-9]{{{CODE_DIGITS}}}\s*$"
 
 MailLanguage = Literal["en", "mk"]
+ClientKind = Literal["web", "mobile", "app"]
 _LOCALE_DESCRIPTION = "Language of the e-mail; without it, the request's Accept-Language"
 
 
@@ -264,12 +265,23 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
+class SessionOut(BaseModel):
+    """One active login session shown in the device list."""
+
+    id: uuid.UUID
+    client_kind: ClientKind
+    created_at: datetime
+    expires_at: datetime
+    is_current: bool
+
+
 @dataclass(frozen=True, slots=True)
 class CurrentUser:
     """The authenticated caller. Other modules depend on this, never on the User table."""
 
     id: uuid.UUID
     email: str
+    session_id: uuid.UUID | None = None
 
 
 class TwoFactorRecord(BaseModel):

@@ -45,6 +45,7 @@ import {
   type ProfileIn,
   type ProfileUpdate,
   type ProviderStatus,
+  type Session,
   type SyncResult,
   type SyncRun,
   type TokenStore,
@@ -102,6 +103,9 @@ export interface CoachApi {
   setBackupEmail(email: string, password: string, code?: string): Promise<void>;
   verifyBackupEmail(code: string): Promise<void>;
   removeBackupEmail(password: string, code?: string): Promise<void>;
+  listSessions(): Promise<Session[]>;
+  revokeSession(id: string): Promise<void>;
+  revokeOtherSessions(): Promise<void>;
   logout(): Promise<void>;
   getProfile(): Promise<Profile | null>;
   saveProfile(profile: ProfileIn): Promise<Profile>;

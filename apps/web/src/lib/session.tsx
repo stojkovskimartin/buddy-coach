@@ -36,6 +36,7 @@ import {
   type ProfileUpdate,
   type ProviderStatus,
   type Recognition,
+  type Session,
   type SessionRestore,
   type RecognitionStatus,
   type RedFlag,
@@ -76,6 +77,9 @@ export interface CoachApi {
   setBackupEmail(email: string, password: string, code?: string): Promise<void>;
   verifyBackupEmail(code: string): Promise<void>;
   removeBackupEmail(password: string, code?: string): Promise<void>;
+  listSessions(): Promise<Session[]>;
+  revokeSession(id: string): Promise<void>;
+  revokeOtherSessions(): Promise<void>;
   /** Whether the browser has a session (a silent refresh with the httpOnly cookie). */
   restoreSession(): Promise<SessionRestore>;
   /** Drop the in-memory access token (another tab logged out). */

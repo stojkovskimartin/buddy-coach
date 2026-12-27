@@ -39,6 +39,9 @@ OPEN = {
     ("POST", f"{V1}/auth/web/session/refresh"),
     ("POST", f"{V1}/auth/web/session/logout"),
     ("GET", f"{V1}/users/me"),
+    ("GET", f"{V1}/users/me/sessions"),
+    ("DELETE", f"{V1}/users/me/sessions/{{session_id}}"),
+    ("DELETE", f"{V1}/users/me/sessions"),
     ("POST", f"{V1}/auth/register"),
     # Two-step login: its second step and turning it on and off protect the account itself
     # (ADR-0017); the identity router is open.

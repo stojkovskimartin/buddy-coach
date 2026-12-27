@@ -14,6 +14,8 @@ type Schemas = components["schemas"];
 export type TokenPair = Schemas["TokenPair"];
 export type AccessToken = Schemas["AccessTokenOut"];
 export type User = Schemas["UserOut"];
+export type Session = Schemas["SessionOut"];
+export type ClientKind = Session["client_kind"];
 export type ProfileIn = Schemas["ProfileIn"];
 export type ProfileUpdate = Schemas["ProfileUpdate"];
 export type Profile = Schemas["ProfileOut"];
@@ -488,6 +490,25 @@ export class BuddyClient {
 
   async me(): Promise<User> {
     return unwrap(await this.raw.GET("/api/v1/users/me"));
+  }
+
+  /** Active, unexpired login sessions for this account, newest first. */
+  async listSessions(): Promise<Session[]> {
+    return unwrap(await this.raw.GET("/api/v1/users/me/sessions"));
+  }
+
+  /** Remotely log out one active session without ending other sessions. */
+  async revokeSession(id: string): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/users/me/sessions/{session_id}", {
+      params: { path: { session_id: id } },
+    });
+    if (!result.response.ok) unwrap(result);
+  }
+
+  /** Remotely log out every other active session. */
+  async revokeOtherSessions(): Promise<void> {
+    const result = await this.raw.DELETE("/api/v1/users/me/sessions");
+    if (!result.response.ok) unwrap(result);
   }
 
   /** The profile, or null before onboarding. */

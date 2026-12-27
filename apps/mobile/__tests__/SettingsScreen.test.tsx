@@ -504,4 +504,35 @@ describe("Settings: security", () => {
     expect(screen.queryByRole("header", { name: "Settings" })).toBeNull();
     expect(screen.getByLabelText("Quick actions")).toBeTruthy();
   });
+
+  it("lists active sessions and logs out other devices", async () => {
+    const current = {
+      id: "sess-1",
+      client_kind: "mobile" as const,
+      created_at: "2099-12-14T09:30:00Z",
+      expires_at: "2100-01-13T09:30:00Z",
+      is_current: true,
+    };
+    const web = {
+      id: "sess-2",
+      client_kind: "web" as const,
+      created_at: "2099-12-15T10:00:00Z",
+      expires_at: "2100-01-14T10:00:00Z",
+      is_current: false,
+    };
+    const api = fakeApi({
+      listSessions: jest
+        .fn()
+        .mockResolvedValueOnce([web, current])
+        .mockResolvedValueOnce([current]),
+    });
+    await openSettings(api);
+    expect(await screen.findByText("Logged-in devices")).toBeTruthy();
+    expect(screen.getByText(/Phone app · This device/)).toBeTruthy();
+    expect(screen.getByText("Web browser")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Log out other devices" }));
+    expect(api.revokeOtherSessions).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("All other devices were logged out.")).toBeTruthy();
+    expect(screen.queryByText("Web browser")).toBeNull();
+  });
 });
