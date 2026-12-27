@@ -6,6 +6,8 @@ import {
   currentStreak,
   daysBefore,
   longestStreak,
+  reviewAnchorDay,
+  summarizeWindow,
   trainingLoadDaysCount,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -117,9 +119,35 @@ function Sections({ data }: { data: Data }) {
   const foodDays = food.map((d) => d.day);
   const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
   const activeTrainingDays = trainingLoadDaysCount(load.days);
+  const anchor = reviewAnchorDay(load.today.day, today);
+  const reviewInput = { weights, food, load, checkins };
+  const prev7 = summarizeWindow(reviewInput, daysBefore(anchor, 7), 7, {
+    exactTotalLoad: load.ramp?.last_week_load,
+  });
+  const last7 = summarizeWindow(reviewInput, anchor, 7, {
+    exactTotalLoad: load.ramp?.this_week_load,
+  });
+  const last30 = days >= 30 ? summarizeWindow(reviewInput, anchor, 30) : null;
 
   return (
     <>
+      <Card>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {s.reviewTitle(last30 !== null)}
+        </Text>
+        <Text style={styles.body}>
+          {s.reviewLast7Label}: {s.reviewSummary(last7, prev7.totalLoad)}
+        </Text>
+        <Text style={styles.body}>
+          {s.reviewPrev7Label}: {s.reviewSummary(prev7)}
+        </Text>
+        {last30 && (
+          <Text style={styles.body}>
+            {s.reviewLast30Label}: {s.reviewSummary(last30)}
+          </Text>
+        )}
+      </Card>
+
       <Card>
         <Text accessibilityRole="header" style={styles.heading}>
           {s.consistencyTitle}

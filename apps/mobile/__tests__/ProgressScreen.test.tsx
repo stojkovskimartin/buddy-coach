@@ -143,4 +143,30 @@ describe("ProgressScreen", () => {
       jest.useRealTimers();
     }
   });
+
+  it("shows weekly review on 4 weeks and adds Last 30 days on 1 year", async () => {
+    jest.useFakeTimers({ now: new Date("2026-11-19T12:00:00Z") });
+    try {
+      const api = fakeApi({
+        getTrainingLoad: jest.fn().mockResolvedValue(
+          trainingLoad([{ day: "2026-11-19", load: 200, fitness: 42, fatigue: 50, form: -8 }]),
+        ),
+        listDailyTotals: jest.fn().mockResolvedValue([
+          { day: "2026-11-18", kcal: 2400, protein_g: 140, carbs_g: 280, fat_g: 70 },
+        ]),
+      });
+      await openProgress(api);
+
+      expect(await screen.findByText("Weekly review")).toBeTruthy();
+      expect(screen.getByText(/^Last 7 days:/)).toBeTruthy();
+      expect(screen.getByText(/^Previous 7 days:/)).toBeTruthy();
+      expect(screen.queryByText(/^Last 30 days:/)).toBeNull();
+
+      await fireEvent.press(screen.getByRole("radio", { name: "1 year" }));
+      expect(await screen.findByText("Weekly & monthly review")).toBeTruthy();
+      expect(screen.getByText(/^Last 30 days:/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

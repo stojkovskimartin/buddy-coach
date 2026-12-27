@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 18:55
+Last update: 2026-12-27, 19:00
 
 ## How to run it
 
@@ -161,8 +161,9 @@ pull request numbers.
 | #121 | Food diary portion precision: keeps 4 decimals in `@buddy/shared` `portion()` (matching backend `meals/domain.py:scale()`) so logging a tiny portion no longer rounds small macros to `0` and lose them when edited to a larger portion; fixes `sumValues()` to sum before rounding once to `0.1`; exports `rounded()` and rounds macros to `0.1` (without trailing `.0`) at all preview/estimate display sites (web `en`/`mk` `preview()`, mobile `AddFood` and `PhotoRecognition`) | +2 frontend (shared 2) |
 | #122 | Offline coach evaluation set (Roadmap `8.4.1`): adds versioned synthetic benchmark dataset `tests/agents/eval_cases.json` (EN, DE, MK Cyrillic/Latin across `routing`, `safety_input`, `safety_output`, `language`, and `privacy_and_limits`), CLI runner `tests/agents/eval_coach.py` (`python -m tests.agents.eval_coach [--json] [--suite]`, reporting recall, false-positive rate, follow-up accuracy, confusion matrix, p95/max latency, and failing IDs without echoing raw text; exits non-zero on any failure), and CI regression gate `tests/agents/test_coach_eval.py` | +4 API |
 | #123 | Streaks and milestones (Roadmap `10.3.1`): adds pure `@buddy/shared` `streaks.ts` (`currentStreak` anchored on `today` or yesterday, `longestStreak`, `reachedMilestones`, window-capped `nextMilestone`, `trainingLoadDaysCount` on `load.days`) and calm, truthful EN/MK copy on `SharedText` (using `mkCount` & `formatNumber`, `(last 92 days)` cap note on 1-year check-ins, and days-with-training-load instead of a daily training streak to respect rest days and zero-load activities). Renders "Consistency & milestones" on web `ProgressPage` and mobile `ProgressScreen` using `range[1]` and existing theme tokens | +8 frontend (shared 7, mobile 1) |
+| #124 | Weekly and monthly review (Roadmap `10.1.1`): adds pure `@buddy/shared` `review.ts` (`reviewAnchorDay`, `summarizeWindow`) anchored on `load.today.day`, sorting trend slices defensively before `trendChangeText()`, preferring exact `load.ramp` totals for 7-day windows, and guarding empty windows against `0 kcal` / `null of 100`. Adds target-free EN/MK copy on `SharedText` and renders "Weekly review" (Last 7 vs Previous 7 days) on 4 weeks and "Weekly & monthly review" (+ Last 30 days) on 3 months / 1 year on web `ProgressPage` and mobile `ProgressScreen` | +8 frontend (shared 7, mobile 1) |
 
-Totals: backend 2389 tests, frontend 1444 tests (shared 187, client 92, web 494, mobile 671), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2389 tests, frontend 1452 tests (shared 194, client 92, web 494, mobile 672), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

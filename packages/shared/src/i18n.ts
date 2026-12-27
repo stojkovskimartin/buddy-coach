@@ -47,6 +47,7 @@ import {
   type Activity,
 } from "./progress";
 import { nextMilestone, reachedMilestones } from "./streaks";
+import type { ReviewWindow } from "./review";
 import { START_TEXT } from "./start";
 import {
   DAILY_MOVEMENT_TEXT,
@@ -159,6 +160,11 @@ export interface SharedText {
   streakSummary: (current: number, best: number, windowDays: number, capped?: boolean) => string;
   trainingDaysSummary: (activeDays: number, totalDays: number) => string;
   trainingDaysNote: string;
+  reviewTitle: (hasMonthly: boolean) => string;
+  reviewLast7Label: string;
+  reviewPrev7Label: string;
+  reviewLast30Label: string;
+  reviewSummary: (window: ReviewWindow, previousLoad?: number) => string;
 }
 
 const enDays = (count: number) => `${formatNumber(count, "en")} ${count === 1 ? "day" : "days"}`;
@@ -221,6 +227,35 @@ const en: SharedText = {
   trainingDaysSummary: (activeDays, totalDays) =>
     `${formatNumber(activeDays, "en")} of ${enDays(totalDays)} with training load`,
   trainingDaysNote: "Walking, alpine skiing and yoga carry no training load here; rest days are part of training.",
+  reviewTitle: (hasMonthly) => (hasMonthly ? "Weekly & monthly review" : "Weekly review"),
+  reviewLast7Label: "Last 7 days",
+  reviewPrev7Label: "Previous 7 days",
+  reviewLast30Label: "Last 30 days",
+  reviewSummary: (window, previousLoad) => {
+    if (window.isEmpty) return "No entries in this window yet.";
+    const parts: string[] = [];
+    if (window.trainingLoadDays > 0 || window.totalLoad > 0) {
+      let loadPart = `${enDays(window.trainingLoadDays)} with load (${formatNumber(window.totalLoad, "en")})`;
+      if (previousLoad !== undefined && (window.totalLoad > 0 || previousLoad > 0)) {
+        const diff = window.totalLoad - previousLoad;
+        const sign = diff > 0 ? "+" : "";
+        loadPart += `, prev. ${formatNumber(previousLoad, "en")} (${sign}${formatNumber(diff, "en")})`;
+      }
+      parts.push(loadPart);
+    }
+    if (window.checkinCount > 0 && window.avgReadiness !== null) {
+      const checkins = `${formatNumber(window.checkinCount, "en")} ${window.checkinCount === 1 ? "check-in" : "check-ins"}`;
+      parts.push(`${checkins} (avg readiness ${window.avgReadiness})`);
+    }
+    if (window.foodDays > 0 && window.avgKcal !== null && window.avgProteinG !== null) {
+      parts.push(
+        `${enDays(window.foodDays)} logged (avg ${formatNumber(window.avgKcal, "en")} kcal, ${window.avgProteinG} g protein)`,
+      );
+    }
+    const weightChange = trendChangeText(window.trend);
+    if (weightChange !== null) parts.push(weightChange);
+    return parts.join(" · ");
+  },
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -504,6 +539,34 @@ const mk: SharedText = {
   trainingDaysSummary: (activeDays, totalDays) =>
     `${mkNumber(activeDays)} од ${mkDays(totalDays)} со оптоварување`,
   trainingDaysNote: "Пешачењето, алпското скијање и јогата не носат оптоварување тука; деновите за одмор се дел од тренингот.",
+  reviewTitle: (hasMonthly) => (hasMonthly ? "Неделен и месечен преглед" : "Неделен преглед"),
+  reviewLast7Label: "Последните 7 дена",
+  reviewPrev7Label: "Претходните 7 дена",
+  reviewLast30Label: "Последните 30 дена",
+  reviewSummary: (window, previousLoad) => {
+    if (window.isEmpty) return "Сè уште нема записи во овој период.";
+    const parts: string[] = [];
+    if (window.trainingLoadDays > 0 || window.totalLoad > 0) {
+      let loadPart = `${mkDays(window.trainingLoadDays)} со оптоварување (${mkNumber(window.totalLoad)})`;
+      if (previousLoad !== undefined && (window.totalLoad > 0 || previousLoad > 0)) {
+        const diff = window.totalLoad - previousLoad;
+        const sign = diff > 0 ? "+" : "";
+        loadPart += `, претх. ${mkNumber(previousLoad)} (${sign}${mkNumber(diff)})`;
+      }
+      parts.push(loadPart);
+    }
+    if (window.checkinCount > 0 && window.avgReadiness !== null) {
+      parts.push(`${mkCount(window.checkinCount, "проверка", "проверки")} (просек ${window.avgReadiness})`);
+    }
+    if (window.foodDays > 0 && window.avgKcal !== null && window.avgProteinG !== null) {
+      parts.push(
+        `внесено ${mkDays(window.foodDays)} (просек ${mkNumber(window.avgKcal)} ккал, ${window.avgProteinG} г протеини)`,
+      );
+    }
+    const weightChange = mk.trendChangeText(window.trend);
+    if (weightChange !== null) parts.push(weightChange);
+    return parts.join(" · ");
+  },
 };
 
 /** The shared wording in one language. */
