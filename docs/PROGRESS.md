@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 18:45
+Last update: 2026-12-27, 18:55
 
 ## How to run it
 
@@ -160,8 +160,9 @@ pull request numbers.
 | #120 | Photo upload idempotency (ADR-0028): adds optional `?id=<uuid>` query param to `POST /api/v1/photos` (`uuid5(user_id, str(client_id))`, no migration). Checks `find()` before quota and body read so retrying photo #20/20 returns the stored photo with 201 instead of 429, returns 409 `conflict` if reused for another `kind`, and moves `storage.put` inside `lock_user` after `find()` and `_check_quota()` so concurrent identical uploads never clobber or delete the winning photo file. Regenerates `@buddy/api-client` and updates mobile `PhotoButtons` to generate one `newMessageId()` per picked photo and reuse it on "Try again" | +5 API, +2 frontend (client 1, mobile 1) |
 | #121 | Food diary portion precision: keeps 4 decimals in `@buddy/shared` `portion()` (matching backend `meals/domain.py:scale()`) so logging a tiny portion no longer rounds small macros to `0` and lose them when edited to a larger portion; fixes `sumValues()` to sum before rounding once to `0.1`; exports `rounded()` and rounds macros to `0.1` (without trailing `.0`) at all preview/estimate display sites (web `en`/`mk` `preview()`, mobile `AddFood` and `PhotoRecognition`) | +2 frontend (shared 2) |
 | #122 | Offline coach evaluation set (Roadmap `8.4.1`): adds versioned synthetic benchmark dataset `tests/agents/eval_cases.json` (EN, DE, MK Cyrillic/Latin across `routing`, `safety_input`, `safety_output`, `language`, and `privacy_and_limits`), CLI runner `tests/agents/eval_coach.py` (`python -m tests.agents.eval_coach [--json] [--suite]`, reporting recall, false-positive rate, follow-up accuracy, confusion matrix, p95/max latency, and failing IDs without echoing raw text; exits non-zero on any failure), and CI regression gate `tests/agents/test_coach_eval.py` | +4 API |
+| #123 | Streaks and milestones (Roadmap `10.3.1`): adds pure `@buddy/shared` `streaks.ts` (`currentStreak` anchored on `today` or yesterday, `longestStreak`, `reachedMilestones`, window-capped `nextMilestone`, `trainingLoadDaysCount` on `load.days`) and calm, truthful EN/MK copy on `SharedText` (using `mkCount` & `formatNumber`, `(last 92 days)` cap note on 1-year check-ins, and days-with-training-load instead of a daily training streak to respect rest days and zero-load activities). Renders "Consistency & milestones" on web `ProgressPage` and mobile `ProgressScreen` using `range[1]` and existing theme tokens | +8 frontend (shared 7, mobile 1) |
 
-Totals: backend 2389 tests, frontend 1436 tests (shared 180, client 92, web 494, mobile 670), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2389 tests, frontend 1444 tests (shared 187, client 92, web 494, mobile 671), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

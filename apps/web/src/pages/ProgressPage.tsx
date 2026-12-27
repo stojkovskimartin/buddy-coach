@@ -1,5 +1,14 @@
 import type { Checkin, DailyTotals, NutritionTargets, TrainingLoad, WeightHistory } from "@buddy/api-client";
-import { CHECKIN_RANGE_DAYS, PROGRESS_RANGES, athleteDay, daysBefore, formatNumber } from "@buddy/shared";
+import {
+  CHECKIN_RANGE_DAYS,
+  PROGRESS_RANGES,
+  athleteDay,
+  currentStreak,
+  daysBefore,
+  formatNumber,
+  longestStreak,
+  trainingLoadDaysCount,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -112,9 +121,35 @@ function Sections({ data }: { data: Data }) {
   const trend = weights.trend.map((t) => ({ day: t.day, value: t.weight_kg }));
   const measured = weights.weights.map((w) => ({ day: w.day, value: w.weight_kg }));
   const readiness = checkins.map((c) => ({ day: c.day, value: c.readiness.score }));
+  const today = range[1];
+  const checkinDays = checkins.map((c) => c.day);
+  const foodDays = food.map((d) => d.day);
+  const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
+  const activeTrainingDays = trainingLoadDaysCount(load.days);
 
   return (
     <>
+      <section className="card" aria-labelledby="p-consistency">
+        <h2 id="p-consistency">{s.consistencyTitle}</h2>
+        <p>
+          <strong>{s.streakCheckinsLabel}:</strong>{" "}
+          {s.streakSummary(
+            currentStreak(checkinDays, today),
+            longestStreak(checkinDays, today),
+            checkinWindow,
+            days > CHECKIN_RANGE_DAYS,
+          )}
+        </p>
+        <p>
+          <strong>{s.streakFoodLabel}:</strong>{" "}
+          {s.streakSummary(currentStreak(foodDays, today), longestStreak(foodDays, today), days)}
+        </p>
+        <p>
+          <strong>{s.streakTrainingLabel}:</strong> {s.trainingDaysSummary(activeTrainingDays, days)}
+        </p>
+        <p className="muted small">{s.trainingDaysNote}</p>
+      </section>
+
       <section className="card" aria-labelledby="p-weight">
         <h2 id="p-weight">{t.progress.weight}</h2>
         {trend.length === 0 ? (
