@@ -144,8 +144,9 @@ MOVEMENT_ANSWERS = frozenset(MovementNote) - {MovementNote.ASSUMED}
 
 async def get_today_targets(ctx: ToolContext, _: NoArguments) -> TargetsOut:
     """Today's targets with the numbers the app shows (nutrition module), without the reason that
-    holds the athlete's daily movement."""
-    targets = await ctx.targets.targets_today(ctx.user_id)
+    holds the athlete's daily movement and without Withings weights. May use measured_maintenance
+    when enough completed days of meals and weights are logged."""
+    targets = await ctx.targets.targets_today(ctx.user_id, without=WITHHELD_WEIGHT_SOURCES)
     kept = [reason for reason in targets.reasons if reason.code not in MOVEMENT_ANSWERS]
     return targets.model_copy(update={"reasons": kept})
 

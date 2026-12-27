@@ -35,7 +35,9 @@ class CheckinReader(Protocol):
 class TargetsReader(Protocol):
     """Reads today's nutrition targets (implemented by the nutrition module)."""
 
-    async def targets_today(self, user_id: uuid.UUID) -> TargetsOut: ...
+    async def targets_today(
+        self, user_id: uuid.UUID, without: Collection[WeightSource] = ()
+    ) -> TargetsOut: ...
 
 
 class LoadReader(Protocol):

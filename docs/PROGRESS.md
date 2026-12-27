@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-26, 23:39
+Last update: 2026-12-27, 10:56
 
 ## How to run it
 
@@ -150,8 +150,9 @@ pull request numbers.
 | #110 | Coach Safety Guard fixes and Macedonian fallback: splits low-kcal output checks into sentence-bounded strict daily limits (never masked by snack words like `"eat only 800 kcal, drink water"`) while preserving the wider non-snack window for heading/bullet layouts (`"Daily target:\n800 kcal"`), and narrows `drink` in `_SNACK_CONTEXT` to noun uses so imperative `"drink water"` / `"drink warm water"` never masks low calories. Excludes `"air in my bike tyre"` (keeping `"air in a bike race"` flagged) and gym-load `"weight on my chest"` phrasing by masking only `"weight"` so co-occurring symptoms still match `"chest"`, and stops the arm/jaw pattern from crossing sentence boundaries `.!?;` (keeping `,` allowed). Localises `LIMIT_FALLBACK` and `UNAVAILABLE_MESSAGE` in EN/DE/MK with accurate `CoachReply.language` | +33 API |
 | #111 | Workouts unified deduplication, resting HR baseline and DB checks: moves `same_workout`, `count_once`, `SIMILAR_ACTIVITIES` and `NEARLY_AS_LONG` into `workouts/domain.py` (re-exported by `nutrition/domain.py`) with day-bucketed O(N) lookup and `prefer_load=True` (`RPE > HEART_RATE > TYPICAL`) so `GET /training/load` counts duplicate recordings once and keeps athlete RPE over unrated device copies. Adds pure `resting_hr_baseline_on` and single-query batch `CheckinService.resting_hr_baselines` wired into both `workouts/deps.py` and `integrations/deps.py` for HR-based session load. Adds PostgreSQL `CheckConstraint`s for `distance_km`, `elevation_gain_m`, `avg_hr`, `max_hr`, `max_hr >= avg_hr` and `kcal` (migration `0022`) | +9 API |
 | #112 | GPX and TCX workout file upload (Roadmap 6.2.2) + #111 minor cleanups: adds zero-dependency streaming `workouts/gpx_tcx.py` (`iterparse` + `elem.clear()`, element cap, null-byte/DTD/entity rejection, per-segment pause-safe duration/Haversine, 3 m elevation hysteresis, finite-float validation, TCX `StartTime` fallback and HR-order clamp) dispatched by `workouts_from_file` on `POST /api/v1/workouts/fit` (keeping `workouts_from_fit` unchanged, no migration or OpenAPI drift). Updates web Connections upload (`.fit,.gpx,.tcx`) and EN/MK texts. Applies #111 review cleanups (`rest_hr < ceiling` fallback, dead `unmatched` list removed, `>` assertion on resting-HR load test) | +13 API |
+| #113 | Adaptive maintenance in nutrition targets (Roadmap 5.1.4): wires `adaptive_maintenance_kcal` into `nutrition/domain.py` and `nutrition/service.py` (using the same 28-completed-day window for meals with `kcal > 0` and deduplicated morning weights, clamped against the average planned formula maintenance instead of today's single workout). When active, sets `training_estimated=False` and emits `measured_maintenance` without contradictory `training_*` or `movement_*` reasons. Injects `MealServiceDep` and `BodyServiceDep` in `nutrition/deps.py` and passes `without=WITHHELD_WEIGHT_SOURCES` from the coach's `get_today_targets` tool so Withings weights never influence AI model inputs (ADR-0026) | +4 API |
 
-Totals: backend 2356 tests, frontend 1415 tests (shared 178, client 91, web 487, mobile 659), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2360 tests, frontend 1415 tests (shared 178, client 91, web 487, mobile 659), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
