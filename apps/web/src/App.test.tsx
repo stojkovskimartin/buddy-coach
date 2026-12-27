@@ -188,6 +188,7 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
       day, sleep_hours: null, hrv_ms: null, resting_hr: null,
     })),
     getTodayTargets: vi.fn(async () => null),
+    getPlannedWeek: vi.fn(async () => null),
     logWeight: vi.fn(async (w: WeightIn) => weightOf(w.weight_kg)),
     listWeights: vi.fn(async (): Promise<WeightHistory> => ({ weights: [], trend: [] })),
     deleteWeight: vi.fn(async () => undefined),
@@ -5833,5 +5834,41 @@ describe("web app", () => {
       setAthleteZone(null);
       vi.useRealTimers();
     }
+  });
+
+  it("shows today's planned session on Overview and refreshes after saving a check-in", async () => {
+    const plan = (pain: boolean) => ({
+      week_start: "2026-11-16",
+      today: "2026-11-19",
+      goal: "endurance_event" as const,
+      phase: "build" as const,
+      target_load: pain ? 300 : 480,
+      max_allowed_load: 520,
+      ramp_verdict: "ok" as const,
+      adapted_for_readiness: pain ? ("red" as const) : null,
+      pain_reported: pain,
+      today_session: pain
+        ? { day: "2026-11-19", kind: "rest" as const, duration_min: 0, target_rpe: null, estimated_load: 0 }
+        : { day: "2026-11-19", kind: "tempo" as const, duration_min: 45, target_rpe: 6, estimated_load: 270 },
+      sessions: [],
+    });
+    const getPlannedWeek = vi.fn().mockResolvedValueOnce(plan(false)).mockResolvedValue(plan(true));
+    const api = fakeApi({ getPlannedWeek });
+    renderAt("/", api, true);
+
+    expect(await screen.findByRole("heading", { name: "Today's planned session" })).toBeInTheDocument();
+    expect(screen.getByText("Tempo session · 45 min · effort 6/10")).toBeInTheDocument();
+    expect(screen.getByText("Build · week load 480")).toBeInTheDocument();
+
+    // Saving a pain check-in refreshes the planned session card to rest day.
+    const form = await screen.findByRole("form", { name: "Daily check-in" });
+    for (const g of within(form).getAllByRole("group")) {
+      await userEvent.click(within(g).getByRole("radio", { name: /^4 of 5/ }));
+    }
+    await userEvent.click(within(form).getByRole("checkbox", { name: /pain/i }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save check-in" }));
+
+    expect(await screen.findByText("Rest day")).toBeInTheDocument();
+    expect(screen.getByText("Build · week load 300 · rested due to pain")).toBeInTheDocument();
   });
 });

@@ -40,6 +40,7 @@ import {
   type MfaStatus,
   type NutritionTargets,
   type Photo,
+  type PlannedWeek,
   type PhotoKind,
   type Profile,
   type ProfileIn,
@@ -119,6 +120,7 @@ export interface CoachApi {
   releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
+  getPlannedWeek(): Promise<PlannedWeek | null>;
   logWeight(weight: WeightIn): Promise<Weight>;
   listWeights(range?: { from?: string; to?: string }): Promise<WeightHistory>;
   deleteWeight(id: string): Promise<void>;

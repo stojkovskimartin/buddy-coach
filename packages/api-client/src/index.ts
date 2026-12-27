@@ -36,6 +36,8 @@ export type DeviceValues = Schemas["DeviceValuesOut"];
 export type ValueSource = Schemas["ValueSource"];
 export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
+export type PlannedWeek = Schemas["PlannedWeekOut"];
+export type PlannedSession = Schemas["PlannedSessionOut"];
 export type ImportedWorkout = Schemas["ImportedWorkout"];
 export type ImportResult = Schemas["ImportResult"];
 export type WorkoutIn = Schemas["WorkoutData"];
@@ -597,6 +599,13 @@ export class BuddyClient {
   /** Today's calories and macros; null before onboarding (no profile yet). */
   async getTodayTargets(): Promise<NutritionTargets | null> {
     const result = await this.raw.GET("/api/v1/nutrition/targets/today");
+    if (result.response.status === 404) return null;
+    return unwrap(result);
+  }
+
+  /** This week's periodised training plan; null before onboarding (no profile yet). */
+  async getPlannedWeek(): Promise<PlannedWeek | null> {
+    const result = await this.raw.GET("/api/v1/planning/week");
     if (result.response.status === 404) return null;
     return unwrap(result);
   }

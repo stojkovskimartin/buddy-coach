@@ -165,6 +165,11 @@ export interface SharedText {
   reviewPrev7Label: string;
   reviewLast30Label: string;
   reviewSummary: (window: ReviewWindow, previousLoad?: number) => string;
+  plannedTitle: string;
+  phaseLabel: Record<"base" | "build" | "peak" | "taper" | "recovery" | "maintenance", string>;
+  sessionKindLabel: Record<"easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest", string>;
+  plannedSessionText: (session: { kind: "easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest"; duration_min: number; target_rpe: number | null }) => string;
+  plannedWeekNote: (phase: "base" | "build" | "peak" | "taper" | "recovery" | "maintenance", targetLoad: number, painReported: boolean, readiness: "green" | "amber" | "red" | null) => string;
 }
 
 const enDays = (count: number) => `${formatNumber(count, "en")} ${count === 1 ? "day" : "days"}`;
@@ -255,6 +260,37 @@ const en: SharedText = {
     const weightChange = trendChangeText(window.trend);
     if (weightChange !== null) parts.push(weightChange);
     return parts.join(" · ");
+  },
+  plannedTitle: "Today's planned session",
+  phaseLabel: {
+    base: "Base",
+    build: "Build",
+    peak: "Peak",
+    taper: "Taper",
+    recovery: "Recovery week",
+    maintenance: "Maintenance",
+  },
+  sessionKindLabel: {
+    easy: "Easy session",
+    tempo: "Tempo session",
+    intervals: "Intervals",
+    long: "Long session",
+    strength: "Strength training",
+    recovery: "Easy recovery",
+    rest: "Rest day",
+  },
+  plannedSessionText: (session) => {
+    const label = en.sessionKindLabel[session.kind];
+    if (session.kind === "rest") return label;
+    const rpe = session.target_rpe !== null ? ` · effort ${formatNumber(session.target_rpe, "en")}/10` : "";
+    return `${label} · ${session.duration_min} min${rpe}`;
+  },
+  plannedWeekNote: (phase, targetLoad, painReported, readiness) => {
+    const base = `${en.phaseLabel[phase]} · week load ${formatNumber(Math.round(targetLoad), "en")}`;
+    if (painReported) return `${base} · rested due to pain`;
+    if (readiness === "red") return `${base} · rested due to red readiness`;
+    if (readiness === "amber") return `${base} · eased due to amber readiness`;
+    return base;
   },
 };
 
@@ -566,6 +602,37 @@ const mk: SharedText = {
     const weightChange = mk.trendChangeText(window.trend);
     if (weightChange !== null) parts.push(weightChange);
     return parts.join(" · ");
+  },
+  plannedTitle: "Планиран тренинг за денес",
+  phaseLabel: {
+    base: "Основа",
+    build: "Изградба",
+    peak: "Врв",
+    taper: "Опуштање пред настан",
+    recovery: "Недела за опоравување",
+    maintenance: "Одржување",
+  },
+  sessionKindLabel: {
+    easy: "Лесен тренинг",
+    tempo: "Темпо тренинг",
+    intervals: "Интервали",
+    long: "Долг тренинг",
+    strength: "Тренинг за сила",
+    recovery: "Лесно опоравување",
+    rest: "Ден за одмор",
+  },
+  plannedSessionText: (session) => {
+    const label = mk.sessionKindLabel[session.kind];
+    if (session.kind === "rest") return label;
+    const rpe = session.target_rpe !== null ? ` · напор ${mkNumber(session.target_rpe)}/10` : "";
+    return `${label} · ${session.duration_min} мин${rpe}`;
+  },
+  plannedWeekNote: (phase, targetLoad, painReported, readiness) => {
+    const base = `${mk.phaseLabel[phase]} · неделно оптоварување ${mkNumber(Math.round(targetLoad))}`;
+    if (painReported) return `${base} · одмор поради болка`;
+    if (readiness === "red") return `${base} · одмор поради црвена подготвеност`;
+    if (readiness === "amber") return `${base} · олеснето поради жолта подготвеност`;
+    return base;
   },
 };
 

@@ -520,6 +520,29 @@ describe("BuddyClient", () => {
     expect(new URL(api.calls[0]!.url).searchParams.get("id")).toBe(uploadId);
   });
 
+  it("loads the current planned week and returns null on 404", async () => {
+    const week = {
+      week_start: "2026-11-16",
+      today: "2026-11-18",
+      goal: "general_fitness",
+      phase: "base",
+      target_load: 300,
+      max_allowed_load: 330,
+      ramp_verdict: "ok",
+      adapted_for_readiness: null,
+      pain_reported: false,
+      today_session: { day: "2026-11-18", kind: "easy", duration_min: 45, target_rpe: 4, estimated_load: 180 },
+      sessions: [],
+    };
+    const ok = fakeApi({ "GET /api/v1/planning/week": () => json(200, week) });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: ok.fetch });
+    expect(await client.getPlannedWeek()).toEqual(week);
+
+    const missing = fakeApi({ "GET /api/v1/planning/week": () => json(404, { code: "not_found", detail: "No profile." }) });
+    const client404 = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: missing.fetch });
+    expect(await client404.getPlannedWeek()).toBeNull();
+  });
+
   it("carries the purpose of a consent_required refusal", async () => {
     const api = fakeApi({
       "POST /api/v1/photos/p1/recognition": () =>

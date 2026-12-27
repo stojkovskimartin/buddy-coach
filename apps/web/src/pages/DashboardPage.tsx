@@ -21,7 +21,7 @@ import { keepFocus, losesFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
 import { TargetsCard } from "./TargetsCard";
-import { QuickActions, SessionCard } from "./TodayCards";
+import { PlannedSessionCard, QuickActions, SessionCard } from "./TodayCards";
 import { WeightCard } from "./WeightCard";
 
 const HISTORY_DAYS = 7;
@@ -34,9 +34,13 @@ export function DashboardPage() {
   const [now, setNow] = useState(() => new Date());
   const [historyVersion, setHistoryVersion] = useState(0);
   const [sessionVersion, setSessionVersion] = useState(0);
+  const [planVersion, setPlanVersion] = useState(0);
   /** Counts the changes on this page that move the food targets: goals and weights. */
   const [targetsVersion, setTargetsVersion] = useState(0);
-  const targetsChanged = useCallback(() => setTargetsVersion((v) => v + 1), []);
+  const targetsChanged = useCallback(() => {
+    setTargetsVersion((v) => v + 1);
+    setPlanVersion((v) => v + 1);
+  }, []);
   const [openCheckin, setOpenCheckin] = useState(0);
   const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
@@ -51,6 +55,7 @@ export function DashboardPage() {
       setNow(new Date());
       setHistoryVersion((v) => v + 1); // a dashboard left open overnight shows the new week
       setSessionVersion((v) => v + 1);
+      setPlanVersion((v) => v + 1);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -83,11 +88,15 @@ export function DashboardPage() {
       <div className="dashboard">
         <div className="stack">
           <CheckinCard
-            onSaved={() => setHistoryVersion((v) => v + 1)}
+            onSaved={() => {
+              setHistoryVersion((v) => v + 1);
+              setPlanVersion((v) => v + 1);
+            }}
             onToday={setCheckin}
             openRequest={openCheckin}
             serverDay={serverToday}
           />
+          <PlannedSessionCard version={planVersion} />
           <SessionCard version={sessionVersion} onDay={setServerToday} />
           <TargetsCard version={targetsVersion} />
         </div>

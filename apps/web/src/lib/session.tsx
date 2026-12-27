@@ -30,6 +30,7 @@ import {
   type MealEntryIn,
   type NutritionTargets,
   type Photo,
+  type PlannedWeek,
   type PhotoKind,
   type Profile,
   type ProfileIn,
@@ -100,6 +101,7 @@ export interface CoachApi {
   getTodayCheckin(): Promise<Checkin | null>;
   deviceValues(day?: string): Promise<DeviceValues>;
   getTodayTargets(): Promise<NutritionTargets | null>;
+  getPlannedWeek(): Promise<PlannedWeek | null>;
   logWeight(weight: WeightIn): Promise<Weight>;
   listWeights(range?: { from?: string; to?: string }): Promise<WeightHistory>;
   deleteWeight(id: string): Promise<void>;

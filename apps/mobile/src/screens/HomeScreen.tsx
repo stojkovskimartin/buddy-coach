@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckinCard } from "../components/CheckinCard";
 import { GoalForm } from "../components/GoalForm";
 import { HealthSyncCard } from "../components/HealthSyncCard";
-import { QuickActions, SessionCard, type MealAction } from "../components/TodayCards";
+import { PlannedSessionCard, QuickActions, SessionCard, type MealAction } from "../components/TodayCards";
 import { PhotoStrip } from "../components/PhotoStrip";
 import { TargetsCard } from "../components/TargetsCard";
 import { WeightCard } from "../components/WeightCard";
@@ -361,6 +361,14 @@ export function HomeScreen({
           <View onLayout={(e) => (positions.current.checkin = e.nativeEvent.layout.y)}>
             <CheckinCard serverDay={serverToday} reloadKey={reloads} onToday={setCheckin} headingRef={checkinHeading} />
           </View>
+          <PlannedSessionCard
+            reloadKey={
+              reloads +
+              workoutChanges +
+              targetChanges +
+              (checkin ? (checkin.pain ? 10 : 1) + (checkin.readiness.level === "red" ? 20 : checkin.readiness.level === "amber" ? 30 : 0) : 0)
+            }
+          />
           <SessionCard
             // A saved, rated or deleted workout refreshes the card as well, and the targets below.
             reloadKey={reloads + workoutChanges}

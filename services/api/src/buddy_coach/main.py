@@ -31,6 +31,7 @@ from buddy_coach.integrations.router import router as integrations_router
 from buddy_coach.meals.router import router as meals_router
 from buddy_coach.media.router import router as media_router
 from buddy_coach.nutrition.router import router as nutrition_router
+from buddy_coach.planning.router import router as planning_router
 from buddy_coach.privacy.gate import ExportGate
 from buddy_coach.privacy.router import router as privacy_router
 from buddy_coach.profile.router import router as profile_router
@@ -111,6 +112,7 @@ def create_app(
     api.include_router(profile_router, **health_data)
     api.include_router(checkin_router, **health_data)
     api.include_router(nutrition_router, **health_data)
+    api.include_router(planning_router, **health_data)
     api.include_router(workouts_router, **health_data)
     api.include_router(body_router, **health_data)
     api.include_router(meals_router, **health_data)

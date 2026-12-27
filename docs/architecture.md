@@ -39,7 +39,7 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    The web app keeps an error or status message on screen as what picks its text (`useMessage`,
    `failure(e)`), not as the text, so it follows a language switch.
 2. **API** – FastAPI app in `services/api`, versioned under `/api/v1`, JWT auth, RFC 9457 errors.
-3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `workouts`, `body` (weight, smart scales), `recovery` (sleep, HRV and resting heart rate from devices), `meals` (food diary), `media` (photos), `recognition` (food on meal photos, no tables), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `planning`, `progress`.
+3. **Domain modules** – `identity`, `profile`, `checkin`, `nutrition`, `planning` (read-only weekly plan, no tables), `workouts`, `body` (weight, smart scales), `recovery` (sleep, HRV and resting heart rate from devices), `meals` (food diary), `media` (photos), `recognition` (food on meal photos, no tables), `integrations` (directly connected accounts), `coach`, `consent` (consent per purpose), `privacy` (data export, account deletion; no tables), `health` (probes). Planned: `progress`.
 4. **Engines** – pure, deterministic science code in `science/`: nutrition targets, micronutrients, recovery nutrition, supplements, training load, readiness.
 5. **Coach agent network** – Head Coach + specialists + Safety Guard, acting only through tools (ADR-0003).
 6. **Infrastructure** – PostgreSQL (TimescaleDB and pgvector later), Redis, an event bus (in-process now, broker later).
