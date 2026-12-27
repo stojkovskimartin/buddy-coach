@@ -399,15 +399,17 @@ function ActiveSessions() {
   const { t, locale } = useI18n();
   const s = t.security;
   const [sessions, setSessions] = useState<Session[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       setSessions(await api.listSessions());
+      return true;
     } catch (e) {
       setError(errorMessage(e));
+      return false;
     }
   }, [api]);
 
@@ -415,22 +417,29 @@ function ActiveSessions() {
     void load();
   }, [load]);
 
-  async function run(task: () => Promise<void>, doneText: string) {
-    setBusy(true);
+  async function run(
+    key: string,
+    task: () => Promise<void>,
+    optimistic: (prev: Session[]) => Session[],
+    doneText: string,
+  ) {
+    setBusyKey(key);
     setError(null);
     setInfo(null);
     try {
       await task();
-      await load();
-      setInfo(doneText);
+      setSessions((prev) => (prev ? optimistic(prev) : prev));
+      if (await load()) setInfo(doneText);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   }
 
-  const hasOthers = sessions?.some((item) => !item.is_current) ?? false;
+  const busy = busyKey !== null;
+  const hasCurrent = sessions?.some((item) => item.is_current) ?? false;
+  const hasOthers = hasCurrent && (sessions?.some((item) => !item.is_current) ?? false);
 
   return (
     <View style={styles.section}>
@@ -452,8 +461,16 @@ function ActiveSessions() {
             <Button
               variant="secondary"
               label={s.sessionLogout}
-              busy={busy}
-              onPress={() => void run(() => api.revokeSession(item.id), s.sessionRevoked)}
+              busy={busyKey === item.id}
+              disabled={busy}
+              onPress={() =>
+                void run(
+                  item.id,
+                  () => api.revokeSession(item.id),
+                  (prev) => prev.filter((row) => row.id !== item.id),
+                  s.sessionRevoked,
+                )
+              }
             />
           )}
         </View>
@@ -462,8 +479,16 @@ function ActiveSessions() {
         <Button
           variant="secondary"
           label={s.sessionsLogoutOthers}
-          busy={busy}
-          onPress={() => void run(() => api.revokeOtherSessions(), s.sessionsOthersRevoked)}
+          busy={busyKey === "others"}
+          disabled={busy}
+          onPress={() =>
+            void run(
+              "others",
+              () => api.revokeOtherSessions(),
+              (prev) => prev.filter((row) => row.is_current),
+              s.sessionsOthersRevoked,
+            )
+          }
         />
       )}
     </View>

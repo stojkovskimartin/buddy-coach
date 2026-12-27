@@ -7401,6 +7401,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Access token has no session id yet; refresh first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     revoke_session_api_v1_users_me_sessions__session_id__delete: {

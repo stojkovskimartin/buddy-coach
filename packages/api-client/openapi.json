@@ -9679,6 +9679,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "Access token has no session id yet; refresh first"
           }
         },
         "security": [

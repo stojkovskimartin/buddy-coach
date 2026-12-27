@@ -505,6 +505,34 @@ describe("Settings: security", () => {
     expect(screen.getByLabelText("Quick actions")).toBeTruthy();
   });
 
+  it("logs out one other device", async () => {
+    const current = {
+      id: "sess-1",
+      client_kind: "mobile" as const,
+      created_at: "2099-12-14T09:30:00Z",
+      expires_at: "2100-01-13T09:30:00Z",
+      is_current: true,
+    };
+    const web = {
+      id: "sess-2",
+      client_kind: "web" as const,
+      created_at: "2099-12-15T10:00:00Z",
+      expires_at: "2100-01-14T10:00:00Z",
+      is_current: false,
+    };
+    const api = fakeApi({
+      listSessions: jest
+        .fn()
+        .mockResolvedValueOnce([web, current])
+        .mockResolvedValueOnce([current]),
+    });
+    await openSettings(api);
+    await fireEvent.press(await screen.findByRole("button", { name: "Log out" }));
+    expect(api.revokeSession).toHaveBeenCalledWith("sess-2");
+    expect(await screen.findByText("That device was logged out.")).toBeTruthy();
+    expect(screen.queryByText("Web browser")).toBeNull();
+  });
+
   it("lists active sessions and logs out other devices", async () => {
     const current = {
       id: "sess-1",

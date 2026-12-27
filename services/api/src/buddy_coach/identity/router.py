@@ -454,6 +454,11 @@ async def revoke_session(
 @router.delete(
     "/users/me/sessions",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "description": "Access token has no session id yet; refresh first"
+        }
+    },
     tags=["users"],
 )
 async def revoke_other_sessions(current: CurrentUserDep, service: ServiceDep) -> None:

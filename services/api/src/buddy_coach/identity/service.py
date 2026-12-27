@@ -734,9 +734,11 @@ class IdentityService:
             active = [c for c in children if c.revoked_at is None]
             if (
                 children
-                and not active
                 and any(c.revoked_reason == "revoked" for c in children)
-                and all(c.revoked_reason in ("revoked", "superseded") for c in children)
+                and all(
+                    c.revoked_reason in ("revoked", "superseded", "logout") or c.revoked_at is None
+                    for c in children
+                )
             ):
                 raise AuthenticationError("Refresh token has been revoked.")
             in_recovery_grace = (
@@ -837,7 +839,10 @@ class IdentityService:
     async def revoke_other_sessions(
         self, user_id: uuid.UUID, keep_session_id: uuid.UUID | None
     ) -> None:
-        """Remotely log out every other active session of ``user_id``."""
+        """Remotely log out every other active session of ``user_id``. Raises ConflictError when
+        the current access token predates session IDs."""
+        if keep_session_id is None:
+            raise ConflictError("Refresh your session before logging out other devices.")
         count = await self._repo.revoke_other_sessions(user_id, keep_session_id, clock.utcnow())
         await self._session.commit()
         if count:

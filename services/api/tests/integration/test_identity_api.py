@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 import uuid
 
 import httpx
+import jwt
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
@@ -582,3 +584,125 @@ async def test_legacy_access_token_without_sid_still_works(
     rows = listed.json()
     assert len(rows) == 1
     assert rows[0]["is_current"] is False
+
+    # Legacy access token cannot revoke "other" sessions safely; returns 409 and keeps the session.
+    conflict = await client.delete(
+        "/api/v1/users/me/sessions", headers={"Authorization": f"Bearer {legacy_access}"}
+    )
+    assert conflict.status_code == 409
+    assert (
+        await client.get(
+            "/api/v1/users/me/sessions", headers={"Authorization": f"Bearer {legacy_access}"}
+        )
+    ).json()[0]["id"] == rows[0]["id"]
+
+
+@pytest.mark.parametrize("sibling_reason", ["superseded", "logout", None])
+async def test_remote_revoke_mixed_children_never_triggers_family_revocation(
+    client: httpx.AsyncClient, app: FastAPI, sibling_reason: str | None
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    keeper = await _login(client)
+    child_one = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    # Second sibling issued inside the 10-second grace window from the same rotated parent.
+    child_two = (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).json()
+    headers_keeper = {"Authorization": f"Bearer {keeper['access_token']}"}
+    child_one_id = str(
+        jwt.decode(child_one["access_token"], options={"verify_signature": False})["sid"]
+    )
+    child_two_id = str(
+        jwt.decode(child_two["access_token"], options={"verify_signature": False})["sid"]
+    )
+    assert child_one_id != child_two_id
+
+    # Remotely revoke one sibling.
+    assert (
+        await client.delete(f"/api/v1/users/me/sessions/{child_one_id}", headers=headers_keeper)
+    ).status_code == 204
+    if sibling_reason == "logout":
+        await client.post("/api/v1/auth/logout", json={"refresh_token": child_two["refresh_token"]})
+    elif sibling_reason == "superseded":
+        async with app.state.db.engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE identity_refresh_tokens SET revoked_at = now(), "
+                    "revoked_reason = 'superseded' WHERE id = CAST(:id AS uuid)"
+                ),
+                {"id": child_two_id},
+            )
+
+    # Replaying the rotated parent must return 401 WITHOUT wiping the keeper session.
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    ).status_code == 401
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": keeper["refresh_token"]})
+    ).status_code == 200
+
+
+async def test_malformed_sid_claim_is_rejected_with_401(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await register_and_login(client)
+    me = (await client.get("/api/v1/users/me", headers=headers)).json()
+    settings = app.state.settings
+    now_ts = int(time.time())
+    bad_token = jwt.encode(
+        {
+            "sub": me["id"],
+            "typ": "access",
+            "jti": "bad-sid-jti",
+            "iss": settings.jwt_issuer,
+            "aud": settings.jwt_audience,
+            "iat": now_ts,
+            "exp": now_ts + 300,
+            "sid": "not-a-uuid",
+        },
+        settings.jwt_secret.get_secret_value(),
+        algorithm=settings.jwt_algorithm,
+    )
+    response = await client.get(
+        "/api/v1/users/me/sessions", headers={"Authorization": f"Bearer {bad_token}"}
+    )
+    assert response.status_code == 401
+
+
+async def test_revoke_session_returns_404_for_missing_revoked_and_expired(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await register_and_login(client)
+    keeper = await _login(client)
+    await _login(client)
+    await _login(client)
+    headers = {"Authorization": f"Bearer {keeper['access_token']}"}
+    assert (
+        await client.delete(f"/api/v1/users/me/sessions/{uuid.uuid4()}", headers=headers)
+    ).status_code == 404
+
+    sessions = (await client.get("/api/v1/users/me/sessions", headers=headers)).json()
+    non_current = [row["id"] for row in sessions if not row["is_current"]]
+    # Revoke once -> 204; twice -> 404.
+    assert (
+        await client.delete(f"/api/v1/users/me/sessions/{non_current[0]}", headers=headers)
+    ).status_code == 204
+    assert (
+        await client.delete(f"/api/v1/users/me/sessions/{non_current[0]}", headers=headers)
+    ).status_code == 404
+
+    # Expire another session row directly -> 404.
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET expires_at = now() - interval '1 hour' "
+                "WHERE id = CAST(:id AS uuid)"
+            ),
+            {"id": non_current[1]},
+        )
+    assert (
+        await client.delete(f"/api/v1/users/me/sessions/{non_current[1]}", headers=headers)
+    ).status_code == 404

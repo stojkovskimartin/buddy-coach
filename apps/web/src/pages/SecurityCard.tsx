@@ -585,11 +585,13 @@ function ActiveSessions() {
   const [error, setError] = useMessage();
   const [notice, setNotice] = useMessage();
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     try {
       setSessions(await api.listSessions());
+      return true;
     } catch (e) {
       setError(failure(e));
+      return false;
     }
   }, [api]);
 
@@ -603,8 +605,8 @@ function ActiveSessions() {
     setNotice(null);
     try {
       await api.revokeSession(id);
-      await load();
-      setNotice(({ t: texts }) => texts.security.sessionRevoked);
+      setSessions((prev) => (prev ? prev.filter((item) => item.id !== id) : prev));
+      if (await load()) setNotice(({ t: texts }) => texts.security.sessionRevoked);
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -618,8 +620,8 @@ function ActiveSessions() {
     setNotice(null);
     try {
       await api.revokeOtherSessions();
-      await load();
-      setNotice(({ t: texts }) => texts.security.sessionsOthersRevoked);
+      setSessions((prev) => (prev ? prev.filter((item) => item.is_current) : prev));
+      if (await load()) setNotice(({ t: texts }) => texts.security.sessionsOthersRevoked);
     } catch (e) {
       setError(failure(e));
     } finally {
@@ -627,7 +629,8 @@ function ActiveSessions() {
     }
   }
 
-  const hasOthers = sessions?.some((s) => !s.is_current) ?? false;
+  const hasCurrent = sessions?.some((s) => s.is_current) ?? false;
+  const hasOthers = hasCurrent && (sessions?.some((s) => !s.is_current) ?? false);
 
   return (
     <div role="group" aria-labelledby="s-sessions">
