@@ -751,7 +751,8 @@ class IdentityService:
             if children and (
                 (has_ended_child and all_revoked_non_theft)
                 or (
-                    has_revoked_child
+                    not has_ended_child
+                    and has_revoked_child
                     and all(
                         c.revoked_reason in _NON_THEFT_CHILD_REASONS or c.revoked_at is None
                         for c in children
