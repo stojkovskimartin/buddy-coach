@@ -269,14 +269,24 @@ class IdentityRepository:
         codes_before: datetime,
         windows_before: datetime,
         unconfirmed_backup_before: datetime,
+        unconfirmed_totp_before: datetime,
         closed_recoveries_before: datetime,
         sessions_expired_before: datetime,
     ) -> int:
-        """Delete expired codes and second-factor challenges, attempt windows that ended,
-        backup addresses never confirmed since before ``unconfirmed_backup_before``,
-        recoveries closed before ``closed_recoveries_before`` and refresh tokens that expired
-        before ``sessions_expired_before``; returns how many rows. Being revoked is no reason to
-        delete a refresh token: only its row can tell that it was used again."""
+        """Delete unconfirmed authenticator secrets older than ``unconfirmed_totp_before`` (first,
+        matching the module lock order), expired codes and second-factor challenges, attempt
+        windows that ended, backup addresses never confirmed since before
+        ``unconfirmed_backup_before``, recoveries closed before ``closed_recoveries_before`` and
+        refresh tokens that expired before ``sessions_expired_before``; returns how many rows.
+        Being revoked is no reason to delete a refresh token: only its row can tell that it was
+        used again."""
+        # Lock order: identity_totp before challenges, backup addresses and recoveries.
+        pending_totp = await self._session.execute(
+            delete(TotpFactor).where(
+                TotpFactor.confirmed_at.is_(None),
+                TotpFactor.created_at < unconfirmed_totp_before,
+            )
+        )
         codes = await self._session.execute(
             delete(EmailCode).where(EmailCode.expires_at < codes_before)
         )
@@ -303,7 +313,15 @@ class IdentityRepository:
         )
         return sum(
             int(getattr(result, "rowcount", 0) or 0)
-            for result in (codes, challenges, windows, backups, recoveries, sessions)
+            for result in (
+                pending_totp,
+                codes,
+                challenges,
+                windows,
+                backups,
+                recoveries,
+                sessions,
+            )
         )
 
     async def get_totp(self, user_id: uuid.UUID) -> TotpFactor | None:
@@ -325,10 +343,15 @@ class IdentityRepository:
         )
         return result.scalar_one_or_none() is not None
 
-    async def put_totp(self, user_id: uuid.UUID, secret_sealed: bytes) -> bool:
-        """Store a new, unconfirmed secret, replacing an earlier unconfirmed one; False (nothing
-        changes) when the user's secret is already confirmed."""
-        values = {"secret_sealed": secret_sealed, "confirmed_at": None, "last_used_step": None}
+    async def put_totp(self, user_id: uuid.UUID, secret_sealed: bytes, at: datetime) -> bool:
+        """Store a new, unconfirmed secret, replacing an earlier unconfirmed one and refreshing
+        ``created_at``; False (nothing changes) when the user's secret is already confirmed."""
+        values = {
+            "secret_sealed": secret_sealed,
+            "confirmed_at": None,
+            "last_used_step": None,
+            "created_at": at,
+        }
         result = await self._session.execute(
             insert(TotpFactor)
             .values(user_id=user_id, **values)

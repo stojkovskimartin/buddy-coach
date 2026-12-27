@@ -22,8 +22,10 @@ MFA_RESET_GRACE = timedelta(days=7)
 # go to both addresses and a login with the second factor cancels it (owner decision, ADR-0018).
 MFA_RECOVERY_WAIT = timedelta(days=7)
 # An unconfirmed backup address goes with the nightly clean-up once its code is long gone;
-# cancelled and completed recoveries stay this long for the export, then go too.
+# unconfirmed authenticator enrolments go after a day; cancelled and completed recoveries stay
+# this long for the export, then go too.
 UNCONFIRMED_BACKUP_TTL = CODE_TTL + timedelta(days=1)
+UNCONFIRMED_TOTP_TTL = timedelta(days=1)
 CLOSED_RECOVERY_RETENTION = timedelta(days=90)
 # A refresh token's row goes this long after the token expired, never sooner, also when it was
 # revoked: until then a rotated token that comes back must be recognised as stolen (ADR-0024).

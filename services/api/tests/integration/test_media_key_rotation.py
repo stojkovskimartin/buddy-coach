@@ -9,6 +9,7 @@ import json
 import os
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -586,7 +587,7 @@ async def test_a_new_enrolment_during_the_job_is_not_overwritten(
     async with app.state.db.session_factory() as enrolling, app.state.db.session_factory() as own:
         [user_id] = await IdentityRepository(enrolling).totp_user_ids()
         newer = seal(keys, b"NEWERSECRET", user_id.bytes)
-        assert await IdentityRepository(enrolling).put_totp(user_id, newer)
+        assert await IdentityRepository(enrolling).put_totp(user_id, newer, datetime.now(UTC))
         service = IdentityService(own, settings, InProcessEventBus())
         job = asyncio.create_task(service.reseal_totp_secrets())
         done, _ = await asyncio.wait({job}, timeout=1)

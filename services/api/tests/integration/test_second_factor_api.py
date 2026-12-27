@@ -694,7 +694,7 @@ async def test_a_confirmed_secret_is_never_replaced(
     async with app.state.db.session_factory() as session:
         repo = IdentityRepository(session)
         before = (await repo.get_totp(user_id)).secret_sealed  # type: ignore[union-attr]
-        assert await repo.put_totp(user_id, b"another") is False
+        assert await repo.put_totp(user_id, b"another", datetime.now(UTC)) is False
         after = (await repo.get_totp(user_id)).secret_sealed  # type: ignore[union-attr]
         await session.commit()
     assert after == before

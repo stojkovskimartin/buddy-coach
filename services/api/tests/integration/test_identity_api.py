@@ -706,3 +706,60 @@ async def test_revoke_session_returns_404_for_missing_revoked_and_expired(
     assert (
         await client.delete(f"/api/v1/users/me/sessions/{non_current[1]}", headers=headers)
     ).status_code == 404
+
+
+@pytest.mark.parametrize("reason", ["mfa_changed", "reset"])
+async def test_refresh_after_reset_or_mfa_change_logs_session_ended_without_revoking_new_sessions(
+    app: FastAPI, client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture, reason: str
+) -> None:
+    await register_and_login(client)
+    old = await _login(client)
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), revoked_reason = :reason "
+                "WHERE revoked_at IS NULL"
+            ),
+            {"reason": reason},
+        )
+    fresh = await _login(client)
+    with caplog.at_level("INFO", logger="buddy_coach.identity.service"):
+        replay = await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": old["refresh_token"]}
+        )
+    assert replay.status_code == 401
+    messages = [record.getMessage() for record in caplog.records]
+    assert "session_ended" in messages
+    assert "refresh_token_reuse" not in messages
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": fresh["refresh_token"]})
+    ).status_code == 200
+
+
+@pytest.mark.parametrize("reason", ["mfa_changed", "reset"])
+async def test_rotated_parent_of_ended_child_logs_session_ended_without_revoking_new_sessions(
+    app: FastAPI, client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture, reason: str
+) -> None:
+    await register_and_login(client)
+    first = await _login(client)
+    await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), revoked_reason = :reason "
+                "WHERE revoked_at IS NULL"
+            ),
+            {"reason": reason},
+        )
+    fresh = await _login(client)
+    with caplog.at_level("INFO", logger="buddy_coach.identity.service"):
+        replay = await client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]}
+        )
+    assert replay.status_code == 401
+    messages = [record.getMessage() for record in caplog.records]
+    assert "session_ended" in messages
+    assert "refresh_token_reuse" not in messages
+    assert (
+        await client.post("/api/v1/auth/refresh", json={"refresh_token": fresh["refresh_token"]})
+    ).status_code == 200
