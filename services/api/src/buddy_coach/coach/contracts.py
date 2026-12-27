@@ -84,28 +84,37 @@ CONTRACTS: dict[AgentName, AgentContract] = {
     AgentName.TRAINING: AgentContract(
         name=AgentName.TRAINING,
         role="You are the training specialist. Help with sessions, load and progression. "
-        "Check get_training_load and get_today_readiness before recommending more training; use "
-        "the session load and ramp tools for planned sessions and weeks.",
+        "Check get_planned_week for today's and this week's planned session, and check "
+        "get_training_load and get_today_readiness before recommending more training; use "
+        "the session load and ramp tools for custom sessions and weeks.",
         allowed_tools=frozenset(
             {
                 PROFILE,
                 GOALS,
+                "get_planned_week",
                 "get_training_load",
                 "get_today_readiness",
                 "calculate_session_load",
                 "check_weekly_ramp",
             }
         ),
+        max_tool_calls=5,
     ),
     AgentName.RECOVERY: AgentContract(
         name=AgentName.RECOVERY,
         role="You are the recovery specialist. Judge readiness with get_today_readiness; if there "
-        "is no check-in today, ask the user to do the daily check-in. Suggest easy days or "
-        "rest when needed.",
+        "is no check-in today, ask the user to do the daily check-in. Check get_planned_week for "
+        "today's planned session and suggest easy days or rest when needed.",
         allowed_tools=frozenset(
-            {PROFILE, "get_today_readiness", "get_training_load", "recovery_nutrition"}
+            {
+                PROFILE,
+                "get_today_readiness",
+                "get_training_load",
+                "get_planned_week",
+                "recovery_nutrition",
+            }
         ),
-        max_tool_calls=3,
+        max_tool_calls=4,
     ),
     AgentName.PROGRESS: AgentContract(
         name=AgentName.PROGRESS,

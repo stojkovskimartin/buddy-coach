@@ -28,6 +28,7 @@ from buddy_coach.identity.deps import AttemptLimiterDep, ClientIpDep, CurrentUse
 from buddy_coach.identity.domain import AttemptAction
 from buddy_coach.meals.deps import MealServiceDep
 from buddy_coach.nutrition.deps import NutritionServiceDep
+from buddy_coach.planning.deps import PlanningServiceDep
 from buddy_coach.profile.deps import ProfileServiceDep
 from buddy_coach.workouts.deps import WorkoutServiceDep
 
@@ -72,6 +73,7 @@ async def get_tool_context(
     workouts: WorkoutServiceDep,
     body: BodyServiceDep,
     meals: MealServiceDep,
+    planning: PlanningServiceDep,
     clock: Annotated[Clock, Depends(get_clock)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ToolContext:
@@ -85,6 +87,7 @@ async def get_tool_context(
         training=workouts,
         weights=body,
         meals=meals,
+        planning=planning,
         end_transaction=session.commit,  # the tools only read
     )
 

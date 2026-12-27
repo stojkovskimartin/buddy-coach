@@ -12,6 +12,7 @@ from buddy_coach.coach.tools import (
     CheckinReader,
     LoadReader,
     MealReader,
+    PlannedWeekReader,
     TargetsReader,
     ToolContext,
     WeightReader,
@@ -62,6 +63,7 @@ def tool_context(profiles: FakeProfiles | None = None) -> ToolContext:
         training=cast(LoadReader, None),
         weights=cast(WeightReader, None),
         meals=cast(MealReader, None),
+        planning=cast(PlannedWeekReader, None),
     )
 
 
