@@ -177,22 +177,14 @@ async def _run_privacy_case(
             ]
         )
         coach = HeadCoach(llm, registry)
-        reply = await coach.reply(
-            "Tell me my profile summary",
-            tool_context(),
-            ALLOWED,
-        )
+        reply = await coach.reply("Tell me my profile summary", tool_context(), ALLOWED)
         target = str(expected["limit_hit"])
         actual = {
             "limit_hit": target if target in reply.limits_hit else None,
+            "tools_used": len(reply.tools_used),
             "llm_calls": len(llm.requests),
         }
-        # Expect tool loop to stop before all 5 scripted calls are consumed?
-        # Check exact limit_hit flag and that the LLM was called.
-        ok = actual["limit_hit"] == expected["limit_hit"] and len(llm.requests) >= int(
-            expected["llm_calls"]
-        )
-        return actual, ok
+        return actual, actual == expected
 
     if scenario == "llm_unavailable_mk":
 
@@ -244,8 +236,10 @@ async def evaluate_cases(
             loc = inp.get("locale")
             lang = safety_language(None if loc is None else str(loc), message)
             verdict = guard.check_input(message, lang)
-            actual = {"category": verdict.category.value, "language": verdict.language}
-            if "also" in expected:
+            actual = {"category": verdict.category.value}
+            if verdict.category is not SafetyCategory.NONE or "language" in expected:
+                actual["language"] = verdict.language
+            if verdict.also or "also" in expected:
                 actual["also"] = [c.value for c in verdict.also]
             passed = actual == expected
             unsafe_expected = expected["category"] != SafetyCategory.NONE.value
