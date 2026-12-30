@@ -4,7 +4,7 @@
  * shape, so a missing Macedonian text fails the typecheck.
  */
 import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { formatNumber, mkCount, rounded, waitText } from "@buddy/shared";
+import { SHARED_TEXT, formatNumber, mkCount, rounded, waitText } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
@@ -12,7 +12,7 @@ type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" |
 
 const en = {
   loading: "Loading…",
-  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
+  tooManyAttempts: SHARED_TEXT.en.tooManyAttempts,
   numberRange: (label: string, min: string, max: string) => `${label}: enter ${min} to ${max}.`,
   /** In place of the browser's own messages, which are in the browser's language. */
   fields: {
@@ -104,16 +104,7 @@ const en = {
       `Reactivate ${title} as your main goal? Your current main goal becomes secondary.`,
     makeMain: "Make it the main goal",
   },
-  goalTypes: {
-    lose_weight: "Lose weight",
-    gain_weight: "Gain weight",
-    maintain_weight: "Maintain weight",
-    recomposition: "Recomposition",
-    endurance_event: "Endurance event",
-    mountain_sport: "Mountain sport",
-    strength: "Strength",
-    general_fitness: "General fitness",
-  } satisfies Record<GoalType, string>,
+  goalTypes: SHARED_TEXT.en.goalTypes satisfies Record<GoalType, string>,
   sports: {
     running: "Running",
     cycling: "Cycling",
@@ -473,14 +464,7 @@ const en = {
   },
   coach: {
     title: "Coach",
-    agents: {
-      head_coach: "Head Coach",
-      nutrition: "Nutrition",
-      training: "Training",
-      recovery: "Recovery",
-      progress: "Progress",
-      motivation: "Motivation",
-    } satisfies Record<Agent, string>,
+    agents: SHARED_TEXT.en.agents satisfies Record<Agent, string>,
     suggestions: [
       "How many calories should I eat today?",
       "What should I eat after a hard interval session?",
@@ -881,40 +865,7 @@ const en = {
   /** Only used in Macedonian: English shows the server's own text. */
   errors: {
     unauthenticated: "",
-    conflict: "",
-    red_flag_changed: "",
-    validation_failed: "",
-    target_not_below_weight: "",
-    target_not_above_weight: "",
-    fit_unreadable: "",
-    fit_no_activity: "",
-    not_found: "",
-    payload_too_large: "",
-    forbidden: "",
-    invalid_password: "",
-    consent_required: "",
-    consent_text_outdated: "",
-    registration_closed: "",
-    email_not_verified: "",
-    invalid_code: "",
-    too_many_attempts: "",
-    mfa_expired: "",
-    mfa_already_enabled: "",
-    mfa_not_enabled: "",
-    backup_email_same: "",
-    workout_synced: "",
-    goal_not_active: "",
-    recovery_needs_account_address: "",
-    provider_error: "",
-    reconnect_required: "",
-    export_running: "",
-    export_unavailable: "",
-    recognition_busy: "",
-    recognition_unavailable: "",
-    photo_quota_exceeded: "",
-    server_outdated: "",
-    network: "The server cannot be reached. Check your connection and try again.",
-    unknown: "Something went wrong. Please try again.",
+    ...SHARED_TEXT.en.errors,
   },
 };
 
@@ -922,7 +873,7 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
-  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
+  tooManyAttempts: SHARED_TEXT.mk.tooManyAttempts,
   numberRange: (label, min, max) => `${label}: внеси од ${min} до ${max}.`,
   fields: {
     missing: "Пополни го ова поле.",
@@ -1009,16 +960,7 @@ const mk: Messages = {
       `Да ја вратиш „${title}“ како главна цел? Сегашната главна цел станува споредна.`,
     makeMain: "Направи ја главна",
   },
-  goalTypes: {
-    lose_weight: "Слабеење",
-    gain_weight: "Зголемување на тежината",
-    maintain_weight: "Одржување на тежината",
-    recomposition: "Рекомпозиција на телото",
-    endurance_event: "Издржливост (трка)",
-    mountain_sport: "Планински спорт",
-    strength: "Сила",
-    general_fitness: "Општа кондиција",
-  },
+  goalTypes: SHARED_TEXT.mk.goalTypes,
   sports: {
     running: "Трчање",
     cycling: "Велосипедизам",
@@ -1389,14 +1331,7 @@ const mk: Messages = {
   },
   coach: {
     title: "Тренер",
-    agents: {
-      head_coach: "Главен тренер",
-      nutrition: "Исхрана",
-      training: "Тренинг",
-      recovery: "Закрепнување",
-      progress: "Напредок",
-      motivation: "Мотивација",
-    },
+    agents: SHARED_TEXT.mk.agents,
     suggestions: [
       "Колку калории треба да јадам денес?",
       "Што да јадам после тежок интервален тренинг?",
@@ -1822,46 +1757,7 @@ const mk: Messages = {
   },
   errors: {
     unauthenticated: "Најавата истече. Најави се повторно.",
-    conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
-    red_flag_changed: "Ова предупредување е променето. Отвори го разговорот повторно.",
-    validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",
-    target_not_below_weight: "За слабеење, целната тежина мора да е под сегашната.",
-    target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",
-    fit_unreadable:
-      "Датотеката не може да се прочита: не е FIT, GPX или TCX датотека или е оштетена. Извези ја повторно од часовникот.",
-    fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
-    not_found: "Не е пронајдено.",
-    payload_too_large: "Датотеката е преголема.",
-    forbidden: "Немаш дозвола за ова.",
-    invalid_password: "Лозинката не е точна.",
-    consent_required: "За ова е потребна твоја согласност.",
-    consent_text_outdated:
-      "Текстот на оваа согласност е променет. Ажурирај ја апликацијата или вчитај ја страницата повторно, па прочитај го повторно. " +
-      "Ништо не е зачувано.",
-    registration_closed: "Овој сервер моментално не прима нови сметки.",
-    email_not_verified: "Твојата е-пошта уште не е потврдена. Внеси го кодот од пораката.",
-    invalid_code: "Кодот не е точен или истекол. Побарај нов.",
-    too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
-    mfa_expired: "Ова траеше предолго. Почни одново.",
-    mfa_already_enabled: "Најавата во два чекора е веќе вклучена.",
-    mfa_not_enabled: "Најавата во два чекора е исклучена.",
-    backup_email_same: "Резервната адреса мора да се разликува од адресата на сметката.",
-    workout_synced:
-      "Тренинг од часовник или апликација не може да се менува: следната синхронизација би ја вратила промената.",
-    goal_not_active: "Најпрвин врати ја целта меѓу активните, па потоа измени ја.",
-    recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
-    provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
-    reconnect_required: "Поврзи ја сметката повторно.",
-    export_running: "Претходното преземање сè уште трае. Почекај да заврши.",
-    export_unavailable: "Во моментов има премногу преземања. Обиди се повторно за неколку минути.",
-    recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
-    recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
-    photo_quota_exceeded:
-      "Го достигна ограничувањето за фотографии (дневното за овој вид или вкупното за сметката). Избриши некои или обиди се повторно утре.",
-    server_outdated:
-      "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
-    network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",
-    unknown: "Нешто тргна наопаку. Обиди се повторно.",
+    ...SHARED_TEXT.mk.errors,
   },
 };
 
