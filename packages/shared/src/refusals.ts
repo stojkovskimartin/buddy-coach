@@ -22,3 +22,28 @@ export const REFUSAL_MK: Readonly<Record<string, string>> = {
   photo_too_many_pixels: "Фотографијата има премногу пиксели. Намали ја или избери друга.",
   connection_expired: "Најавата траеше предолго или не е важечка. Поврзи ја сметката повторно.",
 };
+
+/**
+ * German texts of the same server refusal reasons (standard German). Kept key-identical with
+ * `REFUSAL_MK`, verified by unit tests.
+ */
+export const REFUSAL_DE: Readonly<Record<string, string>> = {
+  macros_over_portion: "Eiweiß, Kohlenhydrate und Fett wiegen zusammen mehr als die Portion.",
+  energy_over_portion: "Diese Portion kann nicht so viel Energie enthalten. Vielleicht kJ statt kcal eingegeben?",
+  energy_over_limit: "Ein Eintrag darf höchstens 10.000 kcal haben.",
+  food_in_future: "Essen kann nicht für einen zukünftigen Tag eingetragen werden.",
+  food_too_old: "Essen kann höchstens 365 Tage rückwirkend eingetragen werden.",
+  meal_not_empty: "In dieser Mahlzeit ist schon Essen eingetragen. Es wurde nichts hinzugefügt.",
+  foods_already_there: "Diese Lebensmittel sind an diesem Tag schon in dieser Mahlzeit. Es wurde nichts hinzugefügt.",
+  under_age: "Buddy Coach ist nur für Erwachsene (ab 18 Jahren).",
+  goal_date_past: "Das Zieldatum muss in der Zukunft liegen.",
+  goal_date_far: "Das Zieldatum darf höchstens 3 Jahre in der Zukunft liegen.",
+  checkin_in_future: "Der Check-in kann nicht für einen zukünftigen Tag gespeichert werden.",
+  checkin_too_late: "Der Check-in kann höchstens 7 Tage nachträglich eingetragen werden.",
+  workout_in_future: "Ein Training kann nicht in der Zukunft beginnen.",
+  fit_too_many_sessions: "Die FIT-Datei enthält zu viele Einheiten (höchstens 500).",
+  fit_implausible: "Die FIT-Datei enthält ein Training mit unplausiblen Werten. Es wurde nichts importiert.",
+  photo_format: "Das Foto konnte nicht gelesen werden: Es ist beschädigt oder kein JPEG, PNG oder WebP. Wähle ein anderes.",
+  photo_too_many_pixels: "Das Foto hat zu viele Pixel. Verkleinere es oder wähle ein anderes.",
+  connection_expired: "Die Anmeldung hat zu lange gedauert oder ist ungültig. Verbinde das Konto erneut.",
+};

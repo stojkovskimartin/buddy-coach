@@ -222,6 +222,204 @@ const ROWS: readonly Row[] = [
   [29, 178, 4, 0, 0, 1, "Coffee", "Кафе", "black coffee"],
 ];
 
+/**
+ * German names and search aliases for every row in `FOOD_TABLE`, keyed by USDA item ID.
+ * Ready to wire into `TableFood.name.de` when `Locale` widens to include `"de"`.
+ */
+export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: string]>> = {
+  // fruit
+  264: ["Apfel", "Äpfel;Apfelscheiben"],
+  271: ["Aprikose", "Aprikosen;Marille"],
+  278: ["Avocado", "Avocados"],
+  281: ["Banane", "Bananen;Bananenscheiben"],
+  282: ["Brombeeren", "Brombeere"],
+  283: ["Heidelbeeren", "Blaubeeren;Heidelbeere;Blaubeere"],
+  288: ["Kirschen", "Kirsche;Süßkirschen"],
+  293: ["Datteln (getrocknet)", "Datteln;Dattel"],
+  297: ["Grapefruit", "Pampelmuse"],
+  307: ["Trauben", "Weintrauben;rote Trauben;grüne Trauben"],
+  311: ["Kiwi", "Kiwis"],
+  312: ["Zitrone", "Zitronen;Zitronenscheibe"],
+  319: ["Mango", "Mangos"],
+  322: ["Melone", "Zuckermelone;Cantaloupe"],
+  328: ["Orange", "Orangen;Apfelsine"],
+  338: ["Pfirsich", "Pfirsiche"],
+  345: ["Birne", "Birnen"],
+  350: ["Ananas"],
+  358: ["Pflaume", "Pflaumen;Zwetschge"],
+  366: ["Rosinen", "Sultaninen"],
+  368: ["Himbeeren", "Himbeere"],
+  373: ["Erdbeeren", "Erdbeere"],
+  375: ["Mandarine", "Mandarinen;Clementine"],
+  379: ["Wassermelone", "Wassermelonen"],
+  // vegetables
+  1206: ["Tomate", "Tomaten;Kirschtomaten;Cherrytomaten"],
+  1107: ["Gurke", "Salatgurke;Gurken;Gurkenscheiben"],
+  1126: ["Kopfsalat", "Blattsalat;Salat;grüner Salat;Römersalat"],
+  1137: ["Zwiebel", "Zwiebeln;rote Zwiebel;weiße Zwiebel"],
+  1143: ["Frühlingszwiebel", "Lauchzwiebel;Frühlingszwiebeln"],
+  1080: ["Karotte", "Möhre;Karotten;Möhren;Rüebli"],
+  1082: ["Gekochte Karotten", "gekochte Möhren;gedünstete Karotten"],
+  1155: ["Paprika", "Gemüsepaprika;rote Paprika;gelbe Paprika;grüne Paprika"],
+  1067: ["Brokkoli", "Broccoli"],
+  1087: ["Blumenkohl"],
+  1072: ["Weißkohl", "Kohl;Weißkraut"],
+  1186: ["Sauerkraut"],
+  1096: ["Krautsalat", "Coleslaw"],
+  1193: ["Spinat", "Blattspinat"],
+  1197: ["Zucchini"],
+  1111: ["Aubergine", "Auberginen;Melanzani"],
+  1130: ["Pilze", "Champignons;Pilz;Champignon"],
+  1049: ["Grüne Bohnen", "Buschbohnen;Schnittbohnen"],
+  1151: ["Erbsen", "grüne Erbsen"],
+  1103: ["Mais", "Zuckermais"],
+  1057: ["Rote Bete", "Randen;Rote Rübe"],
+  1091: ["Sellerie", "Staudensellerie;Stangensellerie"],
+  1040: ["Spargel"],
+  1070: ["Rosenkohl", "Kohlsprossen"],
+  1119: ["Lauch", "Porree"],
+  1182: ["Kürbis"],
+  1168: ["Salzkartoffeln", "gekochte Kartoffeln;Kartoffeln;Kartoffel"],
+  1163: ["Ofenkartoffel", "Folienkartoffel;Backkartoffel"],
+  1176: ["Kartoffelpüree", "Kartoffelbrei;Kartoffelstock"],
+  1200: ["Süßkartoffel", "Süßkartoffeln"],
+  838: ["Pommes frites", "Pommes"],
+  1179: ["Kartoffelsalat"],
+  1145: ["Zwiebelringe", "frittierte Zwiebelringe"],
+  1247: ["Schwarze Oliven", "Oliven"],
+  1246: ["Grüne Oliven"],
+  1253: ["Gewürzgurke", "Essiggurke;Saure Gurke;Cornichons"],
+  // grains
+  636: ["Reis", "weißer Reis;Basmatireis;Jasminreis"],
+  634: ["Vollkornreis", "Naturreis;brauner Reis"],
+  646: ["Nudeln", "Pasta;Spaghetti;Penne;Fusilli;Tagliatelle;Makkaroni"],
+  647: ["Vollkornnudeln", "Vollkornpasta;Vollkornspaghetti"],
+  598: ["Eiernudeln"],
+  557: ["Couscous", "Kuskus"],
+  497: ["Bulgur"],
+  495: ["Buchweizen"],
+  433: ["Haferbrei", "Porridge;Haferflockenbrei"],
+  427: ["Polenta", "Maisgrieß"],
+  417: ["Weißbrot", "Brot;Toast;Toastbrot;Brötchen"],
+  419: ["Vollkornbrot", "Vollkorntoast"],
+  409: ["Roggenbrot"],
+  395: ["Baguette"],
+  404: ["Fladenbrot", "Pitabrot;Pita"],
+  571: ["Croissant", "Buttercroissant;Gipfeli"],
+  661: ["Weizentortilla", "Tortilla"],
+  605: ["Pfannkuchen (amerikanisch)", "Pancake;Pancakes"],
+  662: ["Waffel", "Waffeln"],
+  456: ["Cornflakes"],
+  472: ["Granola", "Knuspermüsli"],
+  564: ["Cracker", "Salzcracker"],
+  632: ["Salzbrezeln", "Brezeln;Brezel"],
+  // legumes & nuts
+  676: ["Kidneybohnen", "rote Bohnen"],
+  675: ["Weiße Bohnen"],
+  674: ["Schwarze Bohnen"],
+  695: ["Kichererbsen"],
+  703: ["Linsen"],
+  702: ["Hummus"],
+  728: ["Tofu", "Naturtofu"],
+  672: ["Mandeln", "Mandel"],
+  733: ["Walnüsse", "Walnuss;Baumnüsse"],
+  700: ["Haselnüsse", "Haselnuss"],
+  709: ["Erdnüsse", "Erdnuss"],
+  692: ["Cashewnüsse", "Cashews;Cashew"],
+  721: ["Pistazien", "Pistazie"],
+  730: ["Sonnenblumenkerne"],
+  713: ["Erdnussbutter", "Erdnussmus"],
+  // dairy & eggs
+  118: ["Vollmilch", "Milch"],
+  119: ["Fettarme Milch", "halbfette Milch;teilentrahmte Milch"],
+  727: ["Sojamilch", "Sojadrink"],
+  138: ["Naturjoghurt", "Joghurt"],
+  134: ["Fruchtjoghurt", "Erdbeerjoghurt"],
+  56: ["Cheddar", "Cheddarkäse"],
+  69: ["Mozzarella"],
+  67: ["Feta", "Schafskäse;Hirtenkäse"],
+  73: ["Parmesan"],
+  79: ["Emmentaler", "Emmental"],
+  58: ["Hüttenkäse", "Körniger Frischkäse"],
+  77: ["Ricotta"],
+  95: ["Saure Sahne", "Sauerrahm"],
+  91: ["Schlagsahne", "Rahm;Vollrahm"],
+  112: ["Eiscreme", "Eis;Vanilleeis"],
+  147: ["Gekochtes Ei", "Ei;Eier;gekochte Eier"],
+  145: ["Spiegelei", "Spiegeleier"],
+  149: ["Rührei", "Rühreier;Omelett"],
+  // fats
+  151: ["Butter"],
+  160: ["Margarine"],
+  175: ["Olivenöl"],
+  187: ["Sonnenblumenöl", "Pflanzenöl;Speiseöl"],
+  197: ["Mayonnaise", "Mayo"],
+  // meat & fish
+  876: ["Hähnchenbrust", "Pouletbrust;Hühnerbrust;Hähnchen"],
+  878: ["Hähnchenschenkel (Oberschenkel)", "Hühnerschenkel"],
+  877: ["Hähnchenunterschenkel", "Hähnchenkeule"],
+  871: ["Frittierte Hähnchenflügel", "Chicken Wings;Hähnchenflügel"],
+  868: ["Paniertes Hähnchen", "Backhähnchen;frittiertes Hähnchen"],
+  827: ["Chicken Nuggets", "Hähnchennuggets"],
+  885: ["Pute", "Putenbrust;Truthahn"],
+  883: ["Ente", "Entenbrust"],
+  740: ["Rinderhackfleisch", "Hackfleisch;Rinderhack"],
+  747: ["Rindersteak", "Rindfleisch;Steak"],
+  794: ["Kalbfleisch", "Kalbschnitzel"],
+  755: ["Lammfleisch", "Lamm"],
+  764: ["Schweinekotelett", "Schweinefleisch;Schwein"],
+  759: ["Speck", "Bacon"],
+  786: ["Wiener Würstchen", "Frankfurter;Wienerli"],
+  788: ["Wurst", "Bratwurst;Würstchen"],
+  790: ["Salami"],
+  246: ["Lachs", "Lachsfilet"],
+  248: ["Räucherlachs", "geräucherter Lachs"],
+  216: ["Kabeljau", "Dorsch"],
+  257: ["Forelle", "Forellenfilet"],
+  261: ["Thunfisch (in Wasser)", "Thunfisch;Thunfisch Dose"],
+  260: ["Thunfisch (in Öl)"],
+  259: ["Thunfischsteak", "frischer Thunfisch"],
+  249: ["Sardinen"],
+  254: ["Garnelen", "Shrimps;Crevetten"],
+  226: ["Fischstäbchen"],
+  // dishes
+  851: ["Pizza Margherita", "Pizza;Käsepizza"],
+  853: ["Salamipizza", "Pizza Salami;Pepperoni-Pizza"],
+  841: ["Hamburger", "Burger"],
+  820: ["Cheeseburger"],
+  844: ["Hot Dog", "Hotdog"],
+  828: ["Chili con Carne"],
+  803: ["Spaghetti mit Fleischbällchen"],
+  797: ["Rindergulasch", "Rinderragout"],
+  911: ["Tomatensuppe"],
+  917: ["Gemüsesuppe"],
+  928: ["Hühnersuppe", "Hühnernudelsuppe"],
+  // sauces
+  1216: ["Tomatensoße", "Tomatensauce"],
+  942: ["Pastasoße", "Pastasauce;Nudelsoße"],
+  1214: ["Tomatenmark"],
+  1231: ["Ketchup", "Tomatenketchup"],
+  941: ["Sojasoße", "Sojasauce"],
+  // sweets
+  1005: ["Honig"],
+  1006: ["Marmelade", "Konfitüre;Erdbeermarmelade"],
+  1026: ["Zucker", "weißer Zucker"],
+  955: ["Vollmilchschokolade", "Milchschokolade;Schokolade"],
+  960: ["Zartbitterschokolade", "dunkle Schokolade"],
+  1010: ["Schokoladenpudding", "Schokopudding"],
+  1015: ["Milchreis"],
+  500: ["Schokoladenkuchen", "Schokotorte"],
+  520: ["Käsekuchen", "Cheesecake"],
+  491: ["Brownie", "Schokobrownie;Brownies"],
+  618: ["Apfelkuchen", "Apfeltorte"],
+  578: ["Donut", "Berliner;Krapfen"],
+  // drinks
+  329: ["Orangensaft", "O-Saft"],
+  267: ["Apfelsaft"],
+  14: ["Cola"],
+  29: ["Kaffee", "schwarzer Kaffee"],
+};
+
 const one = (value: number) => Math.round(value * 10) / 10;
 
 export const FOOD_TABLE: readonly TableFood[] = ROWS.map(([id, grams, kcal, protein, fat, carbs, en, mk]) => {
@@ -263,10 +461,14 @@ function singular(word: string): string {
   return /[^s]s$/.test(word) ? word.slice(0, -1) : word;
 }
 
-function words(text: string): string[] {
+function rawWords(text: string): string[] {
   // Latin and Cyrillic letters by range: the phone's engine may lack \p{L}.
   // "ф'стаци" is one word, with any apostrophe or none.
-  return (text.toLowerCase().replace(/['\u2018\u2019\u02bc`]/g, "").match(/[a-z\u00df-\u024f\u0400-\u04ff]+/g) ?? []).map(singular);
+  return text.toLowerCase().replace(/['\u2018\u2019\u02bc`]/g, "").match(/[a-z\u00df-\u024f\u0400-\u04ff]+/g) ?? [];
+}
+
+function words(text: string): string[] {
+  return rawWords(text).map(singular);
 }
 
 const KEYS = ROWS.map(([, , , , , , en, mk, moreEn = "", moreMk = ""]) =>
@@ -299,8 +501,8 @@ const SEARCH_NAMES: Readonly<Record<number, string>> = {
   1151: "frozen peas;замрзнат грашок",
 };
 
-/** Whole words only: "ham" is not the hamburger, "water" not the watermelon. */
-const NOT_A_BEGINNING = new Set(["ham", "water"]);
+/** Whole words only: "ham" is not the hamburger, "water" not the watermelon, "ei" not "eis". */
+const NOT_A_BEGINNING = new Set(["ham", "water", "wasser", "ei"]);
 
 /** An amount in grams at the start or at the end. */
 const GRAMS =
@@ -355,6 +557,12 @@ const searchNames = (split: (text: string) => string[], only: (name: string) => 
       .filter((name) => name.words.length > 0),
   );
 const NAMES = searchNames(words);
+const GERMAN_NAMES = ROWS.map(([id]) => {
+  const [de = "", moreDe = ""] = FOOD_DE[id] ?? [];
+  return [de, ...moreDe.split(";")]
+    .map((name): SearchName => ({ words: rawWords(name), main: rawWords(name.replace(/\(.*\)/, "")) }))
+    .filter((name) => name.words.length > 0);
+});
 const MACEDONIAN_IN_LATIN = searchNames(latin, (name) => /[\u0400-\u04ff]/.test(name));
 
 /** Shorter words in Latin letters are only read as whole Macedonian ones: "sole" is no "солени". */
@@ -384,6 +592,8 @@ export function searchFoodTable(query: string, locale: Locale): TableFood[] {
   const { text } = splitGrams(query);
   const found = search(text, NAMES, words, locale);
   if (found.length > 0) return found;
+  const german = search(text, GERMAN_NAMES, rawWords, locale);
+  if (german.length > 0) return german;
   const short = latin(text).filter((word) => word.length < SHORT);
   return search(text, MACEDONIAN_IN_LATIN, latin, locale, new Set(short));
 }

@@ -1,5 +1,5 @@
 /** Wording for today's calorie and macro targets. */
-import { formatNumber } from "./format";
+import { formatNumber, type FormatLocale } from "./format";
 
 export type EnergyGoal = "lose" | "maintain" | "gain";
 
@@ -85,7 +85,7 @@ export interface TargetReason {
 export function targetReasons(
   reasons: readonly TargetReason[],
   texts: TargetReasonTexts,
-  locale: "en" | "mk",
+  locale: FormatLocale,
 ): string[] {
   const number = (value: number | null | undefined) => formatNumber(value ?? 0, locale);
   return reasons
