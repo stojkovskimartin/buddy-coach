@@ -237,6 +237,7 @@ export interface SharedText {
   plannedDayChanged: string;
   briefTitle: Record<BriefMode, string>;
   briefSummary: (brief: DailyBrief) => string;
+  coachFollowUps: Record<Agent, readonly string[]>;
   goalTypes: Record<GoalType, string>;
   agents: Record<Agent, string>;
   tooManyAttempts: (seconds: number) => string;
@@ -448,6 +449,14 @@ const en: SharedText = {
         return `${formatNumber(part.eaten, "en")} / ${formatNumber(part.target, "en")} kcal`;
       })
       .join(" · "),
+  coachFollowUps: {
+    head_coach: ["What is my plan this week?", "How is my progress?"],
+    nutrition: ["What should I eat after training?", "How does my training week look?"],
+    training: ["Adjust for today's readiness", "What should I eat after this?"],
+    recovery: ["What is my plan this week?", "Easy day or rest?"],
+    progress: ["What is my plan this week?", "Any nutrition focus?"],
+    motivation: ["What is my plan this week?", "One small step today?"],
+  },
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -885,6 +894,14 @@ const mk: SharedText = {
         return `${mkNumber(part.eaten)} / ${mkNumber(part.target)} ккал`;
       })
       .join(" · "),
+  coachFollowUps: {
+    head_coach: ["Кој ми е планот оваа недела?", "Како напредувам?"],
+    nutrition: ["Што да јадам после тренинг?", "Како ми изгледа неделата?"],
+    training: ["Прилагоди според подготвеноста", "Што да јадам после ова?"],
+    recovery: ["Кој ми е планот оваа недела?", "Лесен ден или одмор?"],
+    progress: ["Кој ми е планот оваа недела?", "Фокус за исхрана?"],
+    motivation: ["Кој ми е планот оваа недела?", "Еден мал чекор денес?"],
+  },
 };
 
 /** The shared wording in one language. */

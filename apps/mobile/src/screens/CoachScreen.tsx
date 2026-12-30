@@ -282,14 +282,16 @@ export function CoachScreen() {
           allowed && loading !== "first" ? (
             <View style={styles.suggestions}>
               <Text style={styles.muted}>{t.coach.intro}</Text>
-              {t.coach.suggestions.map((s) => (
+              {t.coach.suggestions.map((prompt) => (
                 <Pressable
-                  key={s}
+                  key={prompt}
                   accessibilityRole="button"
-                  onPress={() => void send(s)}
+                  accessibilityState={{ disabled: busy || clear.busy }}
+                  disabled={busy || clear.busy}
+                  onPress={() => void send(prompt)}
                   style={styles.chip}
                 >
-                  <Text style={styles.chipText}>{s}</Text>
+                  <Text style={styles.chipText}>{prompt}</Text>
                 </Pressable>
               ))}
             </View>
@@ -333,6 +335,29 @@ export function CoachScreen() {
             <Text accessibilityLiveRegion="polite" style={styles.muted}>
               {t.coach.thinking}
             </Text>
+          ) : allowed && flag === null && !clear.busy && !typing ? (
+            (() => {
+              const lastTurn = turns[turns.length - 1];
+              if (!lastTurn || lastTurn.state !== "answered" || !lastTurn.reply || lastTurn.reply.escalated) {
+                return undefined;
+              }
+              return (
+                <View style={styles.followUps}>
+                  {s.coachFollowUps[lastTurn.reply.agent].map((prompt) => (
+                    <Pressable
+                      key={prompt}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: busy || clear.busy }}
+                      disabled={busy || clear.busy}
+                      onPress={() => void send(prompt)}
+                      style={styles.followUpChip}
+                    >
+                      <Text style={styles.chipText}>{prompt}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              );
+            })()
           ) : undefined
         }
       />
@@ -493,6 +518,18 @@ const useStyles = themed((colors) => StyleSheet.create({
   exchange: { gap: space.sm },
   day: { color: colors.muted, fontSize: font.small, fontWeight: "600", textAlign: "center" },
   suggestions: { gap: space.sm },
+  followUps: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, paddingTop: space.sm },
+  followUpChip: {
+    minHeight: TOUCH_TARGET,
+    justifyContent: "center",
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    flexShrink: 1,
+  },
   chip: {
     minHeight: TOUCH_TARGET,
     justifyContent: "center",

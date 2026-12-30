@@ -133,6 +133,7 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "wander*",
         "krafttraining",
         "training",
+        r"re:\b(?:trainings|wochen)pl[aä]n\w*\b",
         "intervall*",
         "тренинг*",
         "тренир*",
@@ -272,6 +273,14 @@ _STRONG: dict[AgentName, re.Pattern[str]] = {
     ),
     # "Спиев лошо, дали да тренирам?" asks about recovery, like "I slept badly".
     AgentName.RECOVERY: re.compile("|".join(_pattern(k) for k in _MK_SLEEPING), re.IGNORECASE),
+    # "What is my plan this week?" routes to TRAINING (get_planned_week) without hijacking
+    # meal, diet, nutrition, recovery or sleep plans.
+    AgentName.TRAINING: re.compile(
+        r"(?<!meal )(?<!diet )(?<!food )(?<!nutrition )(?<!recovery )(?<!sleep )"
+        r"\bplan\b(?:\s+for)?\s+this\s+week\b"
+        r"|\bплан(?:от)?(?:\s+за)?\s+оваа\s+недела\b",
+        re.IGNORECASE,
+    ),
 }
 
 
@@ -317,6 +326,7 @@ _FALLBACK = {
 _FALLBACK_STRONG = {
     AgentName.NUTRITION: re.compile("|".join(_latin(_MK_EATING + _MK_SUPPLEMENTS)), re.IGNORECASE),
     AgentName.RECOVERY: re.compile("|".join(["geschlafen", *_latin(_MK_SLEEPING)]), re.IGNORECASE),
+    AgentName.TRAINING: re.compile(r"\bplan(?:ot)?(?:\s+za)?\s+ovaa\s+nedela\b", re.IGNORECASE),
 }
 
 

@@ -29,6 +29,7 @@ export function CoachPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   const [loading, setLoading] = useState<"first" | "earlier" | null>("first");
   const [hasMore, setHasMore] = useState(false);
   /** The oldest stored exchange on the page; earlier ones are asked for from here. */
@@ -117,7 +118,8 @@ export function CoachPage() {
   /** Send a new message, or one again that got no answer (it moves to the end). */
   async function send(text: string, again?: Turn) {
     const trimmed = text.trim();
-    if (!trimmed || busy || clearing) return;
+    if (!trimmed || sending.current || busy || clearing) return;
+    sending.current = true;
     const id = again?.id ?? newMessageId();
     const showFlag = flagRequest();
     const turn: Turn = { id, message: trimmed, askedAt: new Date(), state: "sending", live: true };
@@ -158,6 +160,7 @@ export function CoachPage() {
       }
       settle({ state: "failed", error });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -248,9 +251,15 @@ export function CoachPage() {
         )}
         {empty && !loadError && allowed && (
           <div className="suggestions">
-            {t.coach.suggestions.map((s) => (
-              <button key={s} type="button" className="chip" disabled={busy} onClick={() => void send(s)}>
-                {s}
+            {t.coach.suggestions.map((text) => (
+              <button
+                key={text}
+                type="button"
+                className="chip"
+                disabled={busy || clearing}
+                onClick={() => void send(text)}
+              >
+                {text}
               </button>
             ))}
           </div>
@@ -261,6 +270,29 @@ export function CoachPage() {
           {turns.map((turn, index) => turn.live && exchange(turn, index))}
           {busy && <p className="muted">{t.coach.thinking}</p>}
         </div>
+        {allowed &&
+          flag === null &&
+          !busy &&
+          !clearing &&
+          (() => {
+            const lastTurn = turns[turns.length - 1];
+            if (!lastTurn || lastTurn.state !== "answered" || !lastTurn.reply || lastTurn.reply.escalated) return null;
+            return (
+              <div className="suggestions">
+                {s.coachFollowUps[lastTurn.reply.agent].map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className="chip"
+                    disabled={busy || clearing}
+                    onClick={() => void send(prompt)}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
       </div>
       <p role="status" className="visually-hidden">
         {/* A new element per release: the next pause may have the same words and is still announced. */}

@@ -527,3 +527,19 @@ describe("deleting the conversation in Settings", () => {
     expect(api.clearCoachConversation).toHaveBeenCalledOnce();
   });
 });
+
+describe("contextual follow-up chips", () => {
+  it("shows follow-up chips outside role=log after a normal reply and hides them on escalation", async () => {
+    const api = fakeApi([turn(1)]);
+    show(api);
+    await screen.findByText("answer 1");
+    const chip = screen.getByRole("button", { name: "What should I eat after training?" });
+    expect(screen.getByRole("log")).not.toContainElement(chip);
+
+    const flagged = turn(2);
+    flagged.reply = { ...flagged.reply!, text: "Call 144.", escalated: true, safety_category: "emergency" };
+    show(fakeApi([turn(1), flagged]));
+    await screen.findByText("Call 144.");
+    expect(screen.queryAllByRole("button", { name: "What should I eat after training?" })).toHaveLength(1);
+  });
+});
