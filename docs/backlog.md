@@ -25,7 +25,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Photos: S3-compatible storage with pre-signed URLs, one avatar per user enforced in the database (the per-user quota is done: #65) | #36 | Before beta |
 | Tests: `BUDDY_*` variables set in the shell (or `uv run --env-file .env pytest`) still reach `Settings` in tests; only the `.env` file is shut out | #50 review | When it bites |
 | Macedonian: texts that still reach the apps in English: the development coach's notice and data list (development only), and the names a vision model gives to recognised foods. Product names from Open Food Facts stay as the database has them | #55, #87, #110 | Next coach PR |
-| Shared web/mobile wording (goal types, coach agents, errors) into @buddy/shared | #56 review | Next i18n change |
 | Units (imperial): input/edit forms stay metric (`kg`, `cm`, `km`) to avoid rounding drift on unchanged edits; add dirty-tracked imperial inputs + native MK confirmation for Latin `lb`/`mi` symbols | #129 | Next units change |
 | Privacy notice: controller, contact, hosting and a legal + native-MK review before beta | #58 | Before beta |
 | Refuse hosted free LLM tiers without a DPA in production or name them in the notice (an open decision before the first deploy, `PROGRESS.md`) | #58 | Before the first deploy |

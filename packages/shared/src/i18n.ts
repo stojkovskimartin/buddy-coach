@@ -107,6 +107,56 @@ export type Meal = keyof typeof MEAL_LABEL;
 export type WeightSource = keyof typeof WEIGHT_SOURCE_LABEL;
 export type RangeDays = 28 | 90 | 365;
 
+export type GoalType =
+  | "lose_weight"
+  | "gain_weight"
+  | "maintain_weight"
+  | "recomposition"
+  | "endurance_event"
+  | "mountain_sport"
+  | "strength"
+  | "general_fitness";
+
+export type Agent = "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
+
+/** Shared API error codes (plus network/unknown). `unauthenticated` stays app-specific because
+ * web handles wrong credentials separately in LoginPage while mobile combines both cases. */
+export type SharedErrorCode =
+  | "conflict"
+  | "red_flag_changed"
+  | "validation_failed"
+  | "target_not_below_weight"
+  | "target_not_above_weight"
+  | "fit_unreadable"
+  | "fit_no_activity"
+  | "not_found"
+  | "payload_too_large"
+  | "forbidden"
+  | "invalid_password"
+  | "consent_required"
+  | "consent_text_outdated"
+  | "registration_closed"
+  | "email_not_verified"
+  | "invalid_code"
+  | "too_many_attempts"
+  | "mfa_expired"
+  | "mfa_already_enabled"
+  | "mfa_not_enabled"
+  | "backup_email_same"
+  | "workout_synced"
+  | "goal_not_active"
+  | "recovery_needs_account_address"
+  | "provider_error"
+  | "reconnect_required"
+  | "export_running"
+  | "export_unavailable"
+  | "recognition_busy"
+  | "recognition_unavailable"
+  | "photo_quota_exceeded"
+  | "server_outdated"
+  | "network"
+  | "unknown";
+
 export interface SharedText {
   checkinQuestions: readonly { key: CheckinScale; question: string; low: string; high: string }[];
   scaleOptionLabel: (value: number, question: { low: string; high: string }) => string;
@@ -174,6 +224,11 @@ export interface SharedText {
   sessionKindLabel: Record<"easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest", string>;
   plannedSessionText: (session: { kind: "easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest"; duration_min: number; target_rpe: number | null }) => string;
   plannedWeekNote: (phase: "base" | "build" | "peak" | "taper" | "recovery" | "maintenance", targetLoad: number, painReported: boolean, readiness: "green" | "amber" | "red" | null) => string;
+  goalTypes: Record<GoalType, string>;
+  agents: Record<Agent, string>;
+  tooManyAttempts: (seconds: number) => string;
+  /** English leaves server error codes empty because it shows the server's own message. */
+  errors: Record<SharedErrorCode, string>;
 }
 
 const enDays = (count: number) => `${formatNumber(count, "en")} ${count === 1 ? "day" : "days"}`;
@@ -269,6 +324,61 @@ const en: SharedText = {
     return parts.join(" · ");
   },
   plannedTitle: "Today's planned session",
+  goalTypes: {
+    lose_weight: "Lose weight",
+    gain_weight: "Gain weight",
+    maintain_weight: "Maintain weight",
+    recomposition: "Recomposition",
+    endurance_event: "Endurance event",
+    mountain_sport: "Mountain sport",
+    strength: "Strength",
+    general_fitness: "General fitness",
+  },
+  agents: {
+    head_coach: "Head Coach",
+    nutrition: "Nutrition",
+    training: "Training",
+    recovery: "Recovery",
+    progress: "Progress",
+    motivation: "Motivation",
+  },
+  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
+  errors: {
+    conflict: "",
+    red_flag_changed: "",
+    validation_failed: "",
+    target_not_below_weight: "",
+    target_not_above_weight: "",
+    fit_unreadable: "",
+    fit_no_activity: "",
+    not_found: "",
+    payload_too_large: "",
+    forbidden: "",
+    invalid_password: "",
+    consent_required: "",
+    consent_text_outdated: "",
+    registration_closed: "",
+    email_not_verified: "",
+    invalid_code: "",
+    too_many_attempts: "",
+    mfa_expired: "",
+    mfa_already_enabled: "",
+    mfa_not_enabled: "",
+    backup_email_same: "",
+    workout_synced: "",
+    goal_not_active: "",
+    recovery_needs_account_address: "",
+    provider_error: "",
+    reconnect_required: "",
+    export_running: "",
+    export_unavailable: "",
+    recognition_busy: "",
+    recognition_unavailable: "",
+    photo_quota_exceeded: "",
+    server_outdated: "",
+    network: "The server cannot be reached. Check your connection and try again.",
+    unknown: "Something went wrong. Please try again.",
+  },
   phaseLabel: {
     base: "Base",
     build: "Build",
@@ -616,6 +726,70 @@ const mk: SharedText = {
     return parts.join(" · ");
   },
   plannedTitle: "Планиран тренинг за денес",
+  goalTypes: {
+    lose_weight: "Слабеење",
+    gain_weight: "Зголемување на тежината",
+    maintain_weight: "Одржување на тежината",
+    recomposition: "Рекомпозиција на телото",
+    endurance_event: "Издржливост (трка)",
+    mountain_sport: "Планински спорт",
+    strength: "Сила",
+    general_fitness: "Општа кондиција",
+  },
+  agents: {
+    head_coach: "Главен тренер",
+    nutrition: "Исхрана",
+    training: "Тренинг",
+    recovery: "Закрепнување",
+    progress: "Напредок",
+    motivation: "Мотивација",
+  },
+  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
+  errors: {
+    conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
+    red_flag_changed: "Ова предупредување е променето. Отвори го разговорот повторно.",
+    validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",
+    target_not_below_weight: "За слабеење, целната тежина мора да е под сегашната.",
+    target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",
+    fit_unreadable:
+      "Датотеката не може да се прочита: не е FIT, GPX или TCX датотека или е оштетена. Извези ја повторно од часовникот.",
+    fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
+    not_found: "Не е пронајдено.",
+    payload_too_large: "Датотеката е преголема.",
+    forbidden: "Немаш дозвола за ова.",
+    invalid_password: "Лозинката не е точна.",
+    consent_required: "За ова е потребна твоја согласност.",
+    consent_text_outdated:
+      "Текстот на оваа согласност е променет. Ажурирај ја апликацијата или вчитај ја страницата повторно, па прочитај го повторно. " +
+      "Ништо не е зачувано.",
+    registration_closed: "Овој сервер моментално не прима нови сметки.",
+    email_not_verified: "Твојата е-пошта уште не е потврдена. Внеси го кодот од пораката.",
+    invalid_code: "Кодот не е точен или истекол. Побарај нов.",
+    too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
+    mfa_expired: "Ова траеше предолго. Почни одново.",
+    mfa_already_enabled: "Најавата во два чекора е веќе вклучена.",
+    mfa_not_enabled: "Најавата во два чекора е исклучена.",
+    backup_email_same: "Резервната адреса мора да се разликува од адресата на сметката.",
+    workout_synced:
+      "Тренинг од часовник или апликација не може да се менува: следната синхронизација би ја вратила промената.",
+    goal_not_active: "Најпрвин врати ја целта меѓу активните, па потоа измени ја.",
+    recovery_needs_account_address:
+      "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
+    provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
+    reconnect_required: "Поврзи ја сметката повторно.",
+    export_running: "Претходното преземање сè уште трае. Почекај да заврши.",
+    export_unavailable: "Во моментов има премногу преземања. Обиди се повторно за неколку минути.",
+    recognition_busy:
+      "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
+    recognition_unavailable:
+      "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
+    photo_quota_exceeded:
+      "Го достигна ограничувањето за фотографии (дневното за овој вид или вкупното за сметката). Избриши некои или обиди се повторно утре.",
+    server_outdated:
+      "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
+    network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",
+    unknown: "Нешто тргна наопаку. Обиди се повторно.",
+  },
   phaseLabel: {
     base: "Основа",
     build: "Изградба",

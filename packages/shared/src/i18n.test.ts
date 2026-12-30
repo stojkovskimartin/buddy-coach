@@ -121,3 +121,11 @@ it("says how long to wait, rounded up", () => {
     expect(waitText(seconds, "mk")).toBe(mk);
   }
 });
+
+it("keeps shared goal types, agents, errors and rate-limit wording in key order", () => {
+  expect(Object.keys(SHARED_TEXT.mk.goalTypes)).toEqual(Object.keys(SHARED_TEXT.en.goalTypes));
+  expect(Object.keys(SHARED_TEXT.mk.agents)).toEqual(Object.keys(SHARED_TEXT.en.agents));
+  expect(Object.keys(SHARED_TEXT.mk.errors)).toEqual(Object.keys(SHARED_TEXT.en.errors));
+  expect(SHARED_TEXT.en.tooManyAttempts(60)).toBe("Too many attempts. Try again in 1 minute.");
+  expect(SHARED_TEXT.mk.tooManyAttempts(60)).toBe("Премногу обиди. Обиди се повторно за 1 минута.");
+});

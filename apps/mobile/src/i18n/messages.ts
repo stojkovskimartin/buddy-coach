@@ -4,11 +4,11 @@
  * English shape, so a missing Macedonian text fails the typecheck.
  */
 import type { ChatReply, Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { mkCount, mkPlural, waitText } from "@buddy/shared";
+import { SHARED_TEXT, mkCount, mkPlural, waitText } from "@buddy/shared";
 
 const en = {
   loading: "Loading…",
-  tooManyAttempts: (seconds: number) => `Too many attempts. Try again in ${waitText(seconds, "en")}.`,
+  tooManyAttempts: SHARED_TEXT.en.tooManyAttempts,
   tryAgain: "Try again",
   delete: "Delete",
   cancel: "Cancel",
@@ -179,16 +179,7 @@ const en = {
   },
   home: {
     title: "Today",
-    goalTypes: {
-      lose_weight: "Lose weight",
-      gain_weight: "Gain weight",
-      maintain_weight: "Maintain weight",
-      recomposition: "Recomposition",
-      endurance_event: "Endurance event",
-      mountain_sport: "Mountain sport",
-      strength: "Strength",
-      general_fitness: "General fitness",
-    } satisfies Record<Goal["goal_type"], string>,
+    goalTypes: SHARED_TEXT.en.goalTypes satisfies Record<Goal["goal_type"], string>,
     editProfile: "Edit profile",
     mainGoal: "Main goal",
     otherGoal: "Other goal",
@@ -640,14 +631,7 @@ const en = {
     readinessChart: "Readiness score per check-in, 0 to 100",
   },
   coach: {
-    agents: {
-      head_coach: "Head Coach",
-      nutrition: "Nutrition",
-      training: "Training",
-      recovery: "Recovery",
-      progress: "Progress",
-      motivation: "Motivation",
-    } satisfies Record<ChatReply["agent"], string>,
+    agents: SHARED_TEXT.en.agents satisfies Record<ChatReply["agent"], string>,
     suggestions: [
       "How many calories should I eat today?",
       "What should I eat after a hard interval session?",
@@ -750,39 +734,7 @@ const en = {
    */
   errors: {
     unauthenticated: "",
-    conflict: "",
-    red_flag_changed: "",
-    validation_failed: "",
-    target_not_below_weight: "",
-    target_not_above_weight: "",
-    fit_unreadable: "",
-    fit_no_activity: "",
-    not_found: "",
-    workout_synced: "",
-    payload_too_large: "",
-    forbidden: "",
-    consent_required: "",
-    consent_text_outdated: "",
-    registration_closed: "",
-    email_not_verified: "",
-    invalid_code: "",
-    too_many_attempts: "",
-    invalid_password: "",
-    mfa_expired: "",
-    mfa_already_enabled: "",
-    mfa_not_enabled: "",
-    backup_email_same: "",
-    recovery_needs_account_address: "",
-    provider_error: "",
-    reconnect_required: "",
-    export_running: "",
-    export_unavailable: "",
-    recognition_busy: "",
-    recognition_unavailable: "",
-    photo_quota_exceeded: "",
-    server_outdated: "",
-    network: "The server cannot be reached. Check your connection and try again.",
-    unknown: "Something went wrong. Please try again.",
+    ...SHARED_TEXT.en.errors,
   },
 };
 
@@ -790,7 +742,7 @@ export type Messages = typeof en;
 
 const mk: Messages = {
   loading: "Се вчитува…",
-  tooManyAttempts: (seconds) => `Премногу обиди. Обиди се повторно за ${waitText(seconds, "mk")}.`,
+  tooManyAttempts: SHARED_TEXT.mk.tooManyAttempts,
   tryAgain: "Обиди се повторно",
   delete: "Избриши",
   cancel: "Откажи",
@@ -969,16 +921,7 @@ const mk: Messages = {
   },
   home: {
     title: "Денес",
-    goalTypes: {
-      lose_weight: "Слабеење",
-      gain_weight: "Зголемување на тежината",
-      maintain_weight: "Одржување на тежината",
-      recomposition: "Рекомпозиција на телото",
-      endurance_event: "Издржливост (трка)",
-      mountain_sport: "Планински спорт",
-      strength: "Сила",
-      general_fitness: "Општа кондиција",
-    },
+    goalTypes: SHARED_TEXT.mk.goalTypes,
     editProfile: "Уреди го профилот",
     mainGoal: "Главна цел",
     otherGoal: "Друга цел",
@@ -1446,14 +1389,7 @@ const mk: Messages = {
     readinessChart: "Подготвеност по проверка, од 0 до 100",
   },
   coach: {
-    agents: {
-      head_coach: "Главен тренер",
-      nutrition: "Исхрана",
-      training: "Тренинг",
-      recovery: "Закрепнување",
-      progress: "Напредок",
-      motivation: "Мотивација",
-    },
+    agents: SHARED_TEXT.mk.agents,
     suggestions: [
       "Колку калории треба да јадам денес?",
       "Што да јадам после тежок интервален тренинг?",
@@ -1557,44 +1493,7 @@ const mk: Messages = {
 
   errors: {
     unauthenticated: "Е-поштата или лозинката не се точни, или најавата истече. Најави се повторно.",
-    conflict: "Ова веќе постои, на пример сметка со оваа е-пошта.",
-    red_flag_changed: "Ова предупредување е променето. Отвори го разговорот повторно.",
-    validation_failed: "Некои податоци не се точни. Провери ги и обиди се повторно.",
-    target_not_below_weight: "За слабеење, целната тежина мора да е под сегашната.",
-    target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",
-    fit_unreadable: "Датотеката не може да се прочита: не е FIT датотека или е оштетена. Извези ја повторно од часовникот.",
-    fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
-    not_found: "Не е пронајдено.",
-    workout_synced:
-      "Тренинг од часовник или апликација не може да се менува: следната синхронизација би ја вратила промената.",
-    payload_too_large: "Датотеката е преголема.",
-    forbidden: "Немаш дозвола за ова.",
-    consent_required: "За ова е потребна твоја согласност.",
-    consent_text_outdated:
-      "Текстот на оваа согласност е променет. Ажурирај ја апликацијата, па прочитај го повторно. " +
-      "Ништо не е зачувано.",
-    registration_closed: "Овој сервер моментално не прима нови сметки.",
-    email_not_verified: "Твојата е-пошта уште не е потврдена. Внеси го кодот од пораката.",
-    invalid_code: "Кодот не е точен или истекол. Побарај нов.",
-    too_many_attempts: "Премногу обиди. Почекај неколку минути и обиди се повторно.",
-    invalid_password: "Лозинката не е точна.",
-    mfa_expired: "Ова траеше предолго. Почни одново.",
-    mfa_already_enabled: "Најавата во два чекора е веќе вклучена.",
-    mfa_not_enabled: "Најавата во два чекора е исклучена.",
-    backup_email_same: "Резервната адреса мора да се разликува од адресата на сметката.",
-    recovery_needs_account_address: "Побарај код на адресата на сметката: со кодот од резервната адреса не може да почне обнова.",
-    provider_error: "Поврзаната услуга не одговори како што треба. Обиди се подоцна.",
-    reconnect_required: "Поврзи ја сметката повторно.",
-    export_running: "Претходното преземање сè уште трае. Почекај да заврши.",
-    export_unavailable: "Во моментов има премногу преземања. Обиди се повторно за неколку минути.",
-    recognition_busy: "Веќе се препознава една фотографија (откажаната можеби сè уште завршува). Обиди се повторно за една минута.",
-    recognition_unavailable: "Препознавањето храна е зафатено во моментов. Обиди се повторно за една минута.",
-    photo_quota_exceeded:
-      "Го достигна ограничувањето за фотографии (дневното за овој вид или вкупното за сметката). Избриши некои или обиди се повторно утре.",
-    server_outdated:
-      "Ова бара понова верзија на серверот. Рестартирај го API-то со најновиот код (docs/running.md).",
-    network: "Серверот не е достапен. Провери ја врската и обиди се повторно.",
-    unknown: "Нешто тргна наопаку. Обиди се повторно.",
+    ...SHARED_TEXT.mk.errors,
   },
 };
 
