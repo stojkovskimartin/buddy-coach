@@ -81,11 +81,13 @@ export interface TargetReason {
   minutes?: number | null;
 }
 
+import type { Locale } from "./i18n";
+
 /** The reasons in one language. A code this version does not know is left out, never shown raw. */
 export function targetReasons(
   reasons: readonly TargetReason[],
   texts: TargetReasonTexts,
-  locale: "en" | "mk",
+  locale: Locale | "de",
 ): string[] {
   const number = (value: number | null | undefined) => formatNumber(value ?? 0, locale);
   return reasons

@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  editableNumber,
   formatDate,
   formatDateTime,
   formatMoment,
   formatNumber,
   formatTime,
   monthGrid,
+  monthName,
   shiftMonth,
   weekdayHeaders,
 } from "./format";
@@ -62,6 +64,18 @@ describe("dates", () => {
     vi.stubGlobal("Intl", undefined);
     expect(formatDate("2026-12-22", "mk", "long")).toBe("вторник, 22 декември");
     expect(formatNumber(2573, "mk")).toBe("2.573");
+    expect(formatDate("2026-12-22", "de", "long")).toBe("Dienstag, 22. Dezember");
+    expect(formatDate("2026-12-22", "de", "weekday")).toBe("Di., 22. Dez.");
+    expect(formatDate("2026-12-22", "de", "short")).toBe("22. Dez.");
+    expect(formatDate("2026-12-22", "de", "medium")).toBe("22. Dez. 2026");
+    expect(formatDate("2026-12-22", "de", "full")).toBe("22. Dezember 2026");
+    expect(formatDate("2026-12-22", "de", "month")).toBe("Dezember 2026");
+    expect(formatDateTime(new Date(2026, 11, 22, 18, 5), "de")).toBe("22. Dez. 2026, 18:05");
+    expect(formatMoment(new Date(2026, 11, 22, 18, 5), "de")).toBe("22. Dezember 2026 um 18:05");
+    expect(formatNumber(2573.4, "de")).toBe("2.573,4");
+    expect(editableNumber(1250.5, "de")).toBe("1250,5");
+    expect(monthName(3, "de")).toBe("März");
+    expect(weekdayHeaders("de")[0]).toBe("Mo.");
   });
 });
 

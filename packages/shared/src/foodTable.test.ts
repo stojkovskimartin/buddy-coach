@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FOOD_TABLE, matchFood, searchFoodTable, splitGrams } from "./foodTable";
+import { FOOD_DE, FOOD_TABLE, matchFood, searchFoodTable, splitGrams } from "./foodTable";
 
 const name = (text: string) => matchFood(text)?.name.en ?? null;
 
@@ -37,6 +37,18 @@ describe("the built-in food table", () => {
       expect(food.name.mk).toMatch(/^[\u0400-\u04FF]/);
       expect(food.name.en).toMatch(/^[A-Z]/);
     }
+  });
+
+  it("provides a non-empty German name for every row and finds foods via German search", () => {
+    expect(Object.keys(FOOD_DE).length).toBe(FOOD_TABLE.length);
+    for (const food of FOOD_TABLE) {
+      const de = FOOD_DE[food.id]?.[0];
+      expect(de, `${food.id} ${food.name.en}`).toBeTruthy();
+      expect(de?.trim().length, `${food.id} ${food.name.en}`).toBeGreaterThan(0);
+    }
+    expect(searchFoodTable("Haferbrei", "en").map((f) => f.id)).toContain(433);
+    expect(searchFoodTable("Hähnchenbrust", "en").map((f) => f.id)).toContain(876);
+    expect(searchFoodTable("Käsekuchen", "en").map((f) => f.id)).toContain(520);
   });
 });
 
