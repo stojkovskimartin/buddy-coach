@@ -224,6 +224,16 @@ export interface SharedText {
   sessionKindLabel: Record<"easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest", string>;
   plannedSessionText: (session: { kind: "easy" | "tempo" | "intervals" | "long" | "strength" | "recovery" | "rest"; duration_min: number; target_rpe: number | null }) => string;
   plannedWeekNote: (phase: "base" | "build" | "peak" | "taper" | "recovery" | "maintenance", targetLoad: number, painReported: boolean, readiness: "green" | "amber" | "red" | null) => string;
+  doneAsPlanned: string;
+  plannedActivityLabel: string;
+  plannedActivityChoose: string;
+  plannedMinutesLabel: string;
+  plannedRpeLabel: string;
+  plannedRpeHint: (rpe: number) => string;
+  plannedSave: string;
+  plannedMinutesError: string;
+  plannedActivityRequired: string;
+  plannedDayChanged: string;
   goalTypes: Record<GoalType, string>;
   agents: Record<Agent, string>;
   tooManyAttempts: (seconds: number) => string;
@@ -409,6 +419,16 @@ const en: SharedText = {
     if (readiness === "amber") return `${base} · eased due to amber readiness`;
     return base;
   },
+  doneAsPlanned: "Done as planned",
+  plannedActivityLabel: "Activity",
+  plannedActivityChoose: "Choose activity",
+  plannedMinutesLabel: "Minutes",
+  plannedRpeLabel: "Effort (optional, 1–10)",
+  plannedRpeHint: (rpe) => `Planned RPE: ${rpe}. Leave blank so watch heart rate takes priority.`,
+  plannedSave: "Save workout",
+  plannedMinutesError: "Enter minutes between 1 and 1440.",
+  plannedActivityRequired: "Choose an activity first.",
+  plannedDayChanged: "Today changed — refreshed your plan.",
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -820,6 +840,16 @@ const mk: SharedText = {
     if (readiness === "amber") return `${base} · олеснето поради жолта подготвеност`;
     return base;
   },
+  doneAsPlanned: "Завршено според план",
+  plannedActivityLabel: "Активност",
+  plannedActivityChoose: "Избери активност",
+  plannedMinutesLabel: "Минути",
+  plannedRpeLabel: "Напор (опционално, 1–10)",
+  plannedRpeHint: (rpe) => `Планиран RPE: ${rpe}. Остави празно за да важи пулсот од часовникот.`,
+  plannedSave: "Зачувај тренинг",
+  plannedMinutesError: "Внеси минути помеѓу 1 и 1440.",
+  plannedActivityRequired: "Прво избери активност.",
+  plannedDayChanged: "Денот се смени — планот е освежен.",
 };
 
 /** The shared wording in one language. */

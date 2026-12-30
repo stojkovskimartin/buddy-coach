@@ -47,6 +47,13 @@ export function DashboardPage() {
   /** The server's today (the profile's time zone): undefined while loading, null when it could
    * not be loaded. */
   const [serverToday, setServerToday] = useState<string | null | undefined>(undefined);
+  const [hasWorkoutToday, setHasWorkoutToday] = useState<boolean | null>(null);
+  const [primarySport, setPrimarySport] = useState<string | null>(null);
+  const workoutLogged = useCallback(() => {
+    setSessionVersion((v) => v + 1);
+    setTargetsVersion((v) => v + 1);
+    setPlanVersion((v) => v + 1);
+  }, []);
 
   useEffect(() => {
     // The greeting follows the clock when the tab is shown again (e.g. the next morning).
@@ -96,12 +103,17 @@ export function DashboardPage() {
             openRequest={openCheckin}
             serverDay={serverToday}
           />
-          <PlannedSessionCard version={planVersion} />
-          <SessionCard version={sessionVersion} onDay={setServerToday} />
+          <PlannedSessionCard
+            version={planVersion}
+            hasWorkoutToday={hasWorkoutToday}
+            primarySport={primarySport}
+            onLogged={workoutLogged}
+          />
+          <SessionCard version={sessionVersion} onDay={setServerToday} onHasWorkouts={setHasWorkoutToday} />
           <TargetsCard version={targetsVersion} />
         </div>
         <div className="stack">
-          <GoalsCard onChanged={targetsChanged} />
+          <GoalsCard onChanged={targetsChanged} onPrimarySport={setPrimarySport} />
           <WeightCard onLatestDay={setWeighedOn} onChanged={targetsChanged} />
           <HistoryCard version={historyVersion} today={serverToday} />
         </div>
@@ -115,7 +127,13 @@ const editId = (goal: Goal) => `edit-goal-${goal.id}`;
 type GoalTab = "active" | "done";
 
 /** Active goals with Edit / Achieved / Abandon; done goals with Reactivate (edited once active). */
-function GoalsCard({ onChanged }: { onChanged: () => void }) {
+function GoalsCard({
+  onChanged,
+  onPrimarySport,
+}: {
+  onChanged: () => void;
+  onPrimarySport?: (sport: string | null) => void;
+}) {
   const { api } = useSession();
   const { t } = useI18n();
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -135,12 +153,15 @@ function GoalsCard({ onChanged }: { onChanged: () => void }) {
 
   const load = useCallback(async () => {
     try {
-      setGoals(await api.listGoals());
+      const list = await api.listGoals();
+      setGoals(list);
+      const primary = list.find((g) => g.status === "active" && g.priority === "primary");
+      onPrimarySport?.(primary?.sport ?? null);
       setError(null);
     } catch (e) {
       setError(failure(e));
     }
-  }, [api]);
+  }, [api, onPrimarySport]);
 
   useEffect(() => {
     void load();
