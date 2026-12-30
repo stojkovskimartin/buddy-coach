@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddFood, type NewEntry, type Prefill } from "../components/AddFood";
 import { CalendarModal } from "../components/CalendarModal";
 import { DayTotals } from "../components/DayTotals";
+import { MicronutrientsCard } from "../components/MicronutrientsCard";
 import { EditEntry } from "../components/EditEntry";
 import { MEALS, type Meal } from "../components/MealChoice";
 import { PhotoRecognition } from "../components/PhotoRecognition";
@@ -740,6 +741,7 @@ export function FoodScreen({
             />
           </View>
         )}
+        <MicronutrientsCard />
       </ScrollView>
       {showCalendar && today !== null && oldest !== null && (
         <CalendarModal

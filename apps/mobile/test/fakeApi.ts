@@ -261,6 +261,7 @@ export function fakeApi(overrides: Partial<Record<FakeKeys, jest.Mock>> = {}) {
     getTodayCheckin: jest.fn().mockResolvedValue(null),
     getTodayTargets: jest.fn().mockResolvedValue(null),
     getPlannedWeek: jest.fn().mockResolvedValue(null),
+    getMicronutrients: jest.fn().mockResolvedValue(null),
     logWeight: jest.fn(async (w: WeightIn) => weight(w.weight_kg)),
     listWeights: jest.fn().mockResolvedValue({ weights: [], trend: [] }),
     deleteWeight: jest.fn().mockResolvedValue(undefined),

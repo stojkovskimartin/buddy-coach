@@ -33,6 +33,7 @@ import {
   type MailLocale,
   type MealCopyIn,
   type MealDay,
+  type Micronutrients,
   type MealEntry,
   type MealEntryEdit,
   type MealEntryIn,
@@ -121,6 +122,7 @@ export interface CoachApi {
   getTodayCheckin(): Promise<Checkin | null>;
   getTodayTargets(): Promise<NutritionTargets | null>;
   getPlannedWeek(): Promise<PlannedWeek | null>;
+  getMicronutrients(): Promise<Micronutrients | null>;
   logWeight(weight: WeightIn): Promise<Weight>;
   listWeights(range?: { from?: string; to?: string }): Promise<WeightHistory>;
   deleteWeight(id: string): Promise<void>;

@@ -33,6 +33,7 @@ import { keepFocus, losesFocus } from "../lib/focus";
 import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
 import { DayTotals } from "./DayTotals";
+import { MicronutrientsCard } from "./MicronutrientsCard";
 import { EditEntry } from "./EditEntry";
 import { PhotoStrip, PhotoUpload } from "./Photos";
 import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
@@ -591,6 +592,7 @@ export function FoodPage() {
           }
         />
       )}
+      <MicronutrientsCard />
     </main>
   );
 }

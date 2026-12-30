@@ -14,9 +14,21 @@ from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.schemas import DailyTotalsOut
 from buddy_coach.nutrition.domain import ADAPTIVE_WINDOW_DAYS, PLAN_WINDOW_DAYS, targets_for
-from buddy_coach.nutrition.schemas import TargetsOut
+from buddy_coach.nutrition.schemas import (
+    MicronutrientReferenceOut,
+    MicronutrientsOut,
+    TargetsOut,
+    UpperLimitScope,
+)
 from buddy_coach.profile.domain import AthleteSnapshot
-from buddy_coach.science.nutrition import DailyIntake, WeightEntry
+from buddy_coach.science.micronutrients import (
+    SUPPLEMENT_ONLY_LIMITS,
+    UNITS,
+    UPPER_LIMIT,
+    Nutrient,
+    reference_for,
+)
+from buddy_coach.science.nutrition import DailyIntake, Sex, WeightEntry
 from buddy_coach.workouts.domain import TrainingSession
 
 ONBOARDING_NEEDED = "Complete your profile first, so the coach can calculate your targets."
@@ -113,3 +125,26 @@ class NutritionService:
             training_kcal_estimated=result.training_estimated,
             reasons=list(result.reasons),
         )
+
+    async def micronutrients(self, user_id: uuid.UUID) -> MicronutrientsOut:
+        """Adult (19-65) D-A-CH reference intakes and EFSA upper limits for the athlete's sex."""
+        athlete = await self._athletes.athlete_snapshot(user_id)
+        if athlete is None:
+            raise NotFoundError(ONBOARDING_NEEDED)
+        sex = Sex(athlete.sex.value)
+        items: list[MicronutrientReferenceOut] = []
+        for nutrient in Nutrient:
+            ul = UPPER_LIMIT.get(nutrient)
+            scope: UpperLimitScope | None = None
+            if ul is not None:
+                scope = "supplements_only" if nutrient in SUPPLEMENT_ONLY_LIMITS else "all_sources"
+            items.append(
+                MicronutrientReferenceOut(
+                    nutrient=nutrient,
+                    daily_reference=reference_for(nutrient, sex),
+                    unit=UNITS[nutrient],
+                    upper_limit=ul,
+                    upper_limit_scope=scope,
+                )
+            )
+        return MicronutrientsOut(sex=sex, items=items)

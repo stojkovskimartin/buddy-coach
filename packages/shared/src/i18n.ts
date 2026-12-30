@@ -238,6 +238,42 @@ export interface SharedText {
   briefTitle: Record<BriefMode, string>;
   briefSummary: (brief: DailyBrief) => string;
   coachFollowUps: Record<Agent, readonly string[]>;
+  micronutrients: {
+    title: string;
+    intro: string;
+    refLabel: string;
+    limitLabel: string;
+    foodLabel: string;
+    limitAll: string;
+    limitSupp: string;
+    unavailable: string;
+    names: Record<
+      | "vitamin_d"
+      | "vitamin_b12"
+      | "vitamin_c"
+      | "folate"
+      | "iron"
+      | "calcium"
+      | "magnesium"
+      | "zinc"
+      | "potassium"
+      | "fibre",
+      string
+    >;
+    sources: Record<
+      | "vitamin_d"
+      | "vitamin_b12"
+      | "vitamin_c"
+      | "folate"
+      | "iron"
+      | "calcium"
+      | "magnesium"
+      | "zinc"
+      | "potassium"
+      | "fibre",
+      string
+    >;
+  };
   goalTypes: Record<GoalType, string>;
   agents: Record<Agent, string>;
   tooManyAttempts: (seconds: number) => string;
@@ -456,6 +492,42 @@ const en: SharedText = {
     recovery: ["What is my plan this week?", "Easy day or rest?"],
     progress: ["What is my plan this week?", "Any food focus?"],
     motivation: ["What is my plan this week?", "One small step today?"],
+  },
+  micronutrients: {
+    title: "Vitamins & minerals reference (D-A-CH)",
+    intro:
+      "Daily reference intakes for adults (19–65) — food first, not measured intake or a diagnosis. " +
+      "Female iron assumes before menopause. Open Food Facts products do not include these values.",
+    refLabel: "Reference",
+    limitLabel: "Upper limit",
+    foodLabel: "Food sources",
+    limitAll: "all sources",
+    limitSupp: "supplements only",
+    unavailable: "Complete onboarding to see sex-specific reference values.",
+    names: {
+      vitamin_d: "Vitamin D",
+      vitamin_b12: "Vitamin B12",
+      vitamin_c: "Vitamin C",
+      folate: "Folate",
+      iron: "Iron",
+      calcium: "Calcium",
+      magnesium: "Magnesium",
+      zinc: "Zinc",
+      potassium: "Potassium",
+      fibre: "Fibre",
+    },
+    sources: {
+      vitamin_d: "fatty fish (salmon, herring, mackerel), eggs, sunlight on skin",
+      vitamin_b12: "meat, fish, dairy, eggs, fortified plant drinks (vegans)",
+      vitamin_c: "peppers, citrus fruit, kiwi, broccoli, berries",
+      folate: "leafy greens, legumes, whole grains, asparagus",
+      iron: "red meat, legumes, whole grains, seeds (pair with vitamin C)",
+      calcium: "dairy, calcium-rich mineral water, fortified plant drinks, kale",
+      magnesium: "nuts and seeds, whole grains, legumes, dark chocolate",
+      zinc: "meat, seafood, legumes, seeds, whole grains",
+      potassium: "potatoes, bananas, legumes, vegetables",
+      fibre: "whole grains, legumes, vegetables, fruit, nuts",
+    },
   },
 };
 
@@ -901,6 +973,42 @@ const mk: SharedText = {
     recovery: ["Кој ми е планот оваа недела?", "Лесен ден или одмор?"],
     progress: ["Кој ми е планот оваа недела?", "Фокус за исхрана?"],
     motivation: ["Кој ми е планот оваа недела?", "Еден мал чекор денес?"],
+  },
+  micronutrients: {
+    title: "Референца за витамини и минерали (D-A-CH)",
+    intro:
+      "Дневни референтни вредности за возрасни (19–65 год.) — храна на прво место, не се измерен внес ниту дијагноза. " +
+      "Железото за жени важи пред менопауза. Производите од Open Food Facts ги немаат овие вредности.",
+    refLabel: "Референца",
+    limitLabel: "Горна граница",
+    foodLabel: "Извори во храна",
+    limitAll: "сите извори",
+    limitSupp: "само додатоци",
+    unavailable: "Пополни го профилот за да ги видиш референтните вредности.",
+    names: {
+      vitamin_d: "Витамин D",
+      vitamin_b12: "Витамин B12",
+      vitamin_c: "Витамин C",
+      folate: "Фолат",
+      iron: "Железо",
+      calcium: "Калциум",
+      magnesium: "Магнезиум",
+      zinc: "Цинк",
+      potassium: "Калиум",
+      fibre: "Влакна",
+    },
+    sources: {
+      vitamin_d: "мрсна риба (лосос, харинга, скуша), јајца, сончева светлина",
+      vitamin_b12: "месо, риба, млечни производи, јајца, збогатени растителни пијалоци",
+      vitamin_c: "пиперки, цитрусно овошје, киви, брокула, бобинки",
+      folate: "зелен лиснат зеленчук, мешунки, цели зрна, аспарагус",
+      iron: "црвено месо, мешунки, цели зрна, семки (со витамин C)",
+      calcium: "млечни производи, минерална вода богата со калциум, кељ",
+      magnesium: "јаткасти плодови и семки, цели зрна, мешунки, темно чоколадо",
+      zinc: "месо, морска храна, мешунки, семки, цели зрна",
+      potassium: "компири, банани, мешунки, зеленчук",
+      fibre: "цели зрна, мешунки, зеленчук, овошје, јаткасти плодови",
+    },
   },
 };
 

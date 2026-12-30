@@ -3,8 +3,11 @@ from __future__ import annotations
 import pytest
 
 from buddy_coach.science.micronutrients import (
+    FOOD_SOURCES,
     REFERENCE_INTAKE,
+    SUPPLEMENT_ONLY_LIMITS,
     UNITS,
+    UPPER_LIMIT,
     IntakeStatus,
     Nutrient,
     assess_intake,
@@ -38,6 +41,8 @@ def test_every_nutrient_has_reference_unit_and_sources() -> None:
     for nutrient in Nutrient:
         assert set(REFERENCE_INTAKE[nutrient]) == {Sex.MALE, Sex.FEMALE}
         assert UNITS[nutrient]
+        assert FOOD_SOURCES[nutrient]
+    assert UPPER_LIMIT.keys() >= SUPPLEMENT_ONLY_LIMITS
 
 
 def test_sex_specific_references() -> None:

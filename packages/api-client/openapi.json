@@ -2684,6 +2684,78 @@
         "title": "MfaTokenIn",
         "type": "object"
       },
+      "MicronutrientReferenceOut": {
+        "description": "D-A-CH adult (19-65) daily reference and EFSA upper limit as codes for client i18n.",
+        "properties": {
+          "daily_reference": {
+            "title": "Daily Reference",
+            "type": "number"
+          },
+          "nutrient": {
+            "$ref": "#/components/schemas/Nutrient"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "upper_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Limit"
+          },
+          "upper_limit_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all_sources",
+                  "supplements_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Limit Scope"
+          }
+        },
+        "required": [
+          "nutrient",
+          "daily_reference",
+          "unit",
+          "upper_limit",
+          "upper_limit_scope"
+        ],
+        "title": "MicronutrientReferenceOut",
+        "type": "object"
+      },
+      "MicronutrientsOut": {
+        "description": "Daily micronutrient reference values for the athlete's sex (not measured intake).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MicronutrientReferenceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sex": {
+            "$ref": "#/components/schemas/buddy_coach__science__nutrition__Sex"
+          }
+        },
+        "required": [
+          "sex",
+          "items"
+        ],
+        "title": "MicronutrientsOut",
+        "type": "object"
+      },
       "MovementNote": {
         "description": "The daily movement outside training in the targets: the athlete's choice, or assumed.",
         "enum": [
@@ -2776,6 +2848,23 @@
         ],
         "title": "NightIn",
         "type": "object"
+      },
+      "Nutrient": {
+        "description": "Micronutrients (and fibre) the coach tracks.",
+        "enum": [
+          "vitamin_d",
+          "vitamin_b12",
+          "vitamin_c",
+          "folate",
+          "iron",
+          "calcium",
+          "magnesium",
+          "zinc",
+          "potassium",
+          "fibre"
+        ],
+        "title": "Nutrient",
+        "type": "string"
       },
       "NutrientTotals": {
         "description": "Sums of a day (or of any set of entries).",
@@ -3156,7 +3245,7 @@
             "type": "boolean"
           },
           "sex": {
-            "$ref": "#/components/schemas/Sex"
+            "$ref": "#/components/schemas/Sex-Input"
           },
           "timezone": {
             "default": "Europe/Zurich",
@@ -3238,7 +3327,7 @@
             "type": "boolean"
           },
           "sex": {
-            "$ref": "#/components/schemas/Sex"
+            "$ref": "#/components/schemas/buddy_coach__profile__domain__Sex"
           },
           "timezone": {
             "default": "Europe/Zurich",
@@ -3332,7 +3421,7 @@
             "type": "boolean"
           },
           "sex": {
-            "$ref": "#/components/schemas/Sex"
+            "$ref": "#/components/schemas/buddy_coach__profile__domain__Sex"
           },
           "timezone": {
             "default": "Europe/Zurich",
@@ -3493,7 +3582,7 @@
           "sex": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Sex"
+                "$ref": "#/components/schemas/Sex-Input"
               },
               {
                 "type": "null"
@@ -4255,7 +4344,7 @@
         "title": "SessionOut",
         "type": "object"
       },
-      "Sex": {
+      "Sex-Input": {
         "description": "Sex used for energy-expenditure equations.",
         "enum": [
           "male",
@@ -5528,6 +5617,24 @@
         ],
         "title": "WorkoutSourceOut",
         "type": "object"
+      },
+      "buddy_coach__profile__domain__Sex": {
+        "description": "Sex used for energy-expenditure equations.",
+        "enum": [
+          "male",
+          "female"
+        ],
+        "title": "Sex",
+        "type": "string"
+      },
+      "buddy_coach__science__nutrition__Sex": {
+        "description": "Sex used by energy and load equations.",
+        "enum": [
+          "male",
+          "female"
+        ],
+        "title": "Sex",
+        "type": "string"
       }
     },
     "securitySchemes": {
@@ -8439,6 +8546,39 @@
         "summary": "Recent Foods",
         "tags": [
           "meals"
+        ]
+      }
+    },
+    "/api/v1/nutrition/micronutrients": {
+      "get": {
+        "description": "Adult (19-65) D-A-CH daily reference intakes and EFSA upper limits for the athlete's sex.\n\nReturns codes only (no localised prose) so clients translate names, food sources and notes.",
+        "operationId": "micronutrients_api_v1_nutrition_micronutrients_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicronutrientsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "No profile yet (complete onboarding first)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Micronutrients",
+        "tags": [
+          "nutrition"
         ]
       }
     },
