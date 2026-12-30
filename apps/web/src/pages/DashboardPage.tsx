@@ -1,7 +1,10 @@
-import type { Checkin, Goal, GoalIn, GoalUpdate } from "@buddy/api-client";
+import type { Checkin, Goal, GoalIn, GoalUpdate, PlannedWeek } from "@buddy/api-client";
 import {
   GOAL_LIMITS,
   athleteDay,
+  athleteHour,
+  briefMode,
+  buildDailyBrief,
   daysBefore,
   daysUntil,
   editableNumber,
@@ -49,11 +52,27 @@ export function DashboardPage() {
   const [serverToday, setServerToday] = useState<string | null | undefined>(undefined);
   const [hasWorkoutToday, setHasWorkoutToday] = useState<boolean | null>(null);
   const [primarySport, setPrimarySport] = useState<string | null>(null);
+  const [plannedWeek, setPlannedWeek] = useState<PlannedWeek | null>(null);
+  const [workoutSummary, setWorkoutSummary] = useState<{ count: number; totalMin: number } | null>(null);
+  const [targetSummary, setTargetSummary] = useState<{ eatenKcal: number | null; targetKcal: number | null } | null>(
+    null,
+  );
   const workoutLogged = useCallback(() => {
+    setHasWorkoutToday(null);
     setSessionVersion((v) => v + 1);
     setTargetsVersion((v) => v + 1);
     setPlanVersion((v) => v + 1);
   }, []);
+  const brief = buildDailyBrief({
+    mode: briefMode(athleteHour(now)),
+    readinessScore: checkin?.readiness.score ?? null,
+    hasCheckin: checkin === undefined || serverToday == null ? null : checkin !== null,
+    plannedSession: plannedWeek?.today_session ?? null,
+    workoutsCount: workoutSummary?.count ?? null,
+    workoutsMinutes: workoutSummary?.totalMin ?? null,
+    eatenKcal: targetSummary?.eatenKcal ?? null,
+    targetKcal: targetSummary?.targetKcal ?? null,
+  });
 
   useEffect(() => {
     // The greeting follows the clock when the tab is shown again (e.g. the next morning).
@@ -76,6 +95,11 @@ export function DashboardPage() {
           <p className="muted">{formatDate(now, locale, "long")}</p>
         </div>
       </header>
+      {brief && (
+        <p className="muted small">
+          <strong>{s.briefTitle[brief.mode]}:</strong> {s.briefSummary(brief)}
+        </p>
+      )}
       {(state as { started?: string } | null)?.started === athleteDay(now) && checkin === null && (
         <section className="card" aria-labelledby="first-title">
           <h2 id="first-title">{s.start.firstTitle}</h2>
@@ -108,9 +132,15 @@ export function DashboardPage() {
             hasWorkoutToday={hasWorkoutToday}
             primarySport={primarySport}
             onLogged={workoutLogged}
+            onWeek={setPlannedWeek}
           />
-          <SessionCard version={sessionVersion} onDay={setServerToday} onHasWorkouts={setHasWorkoutToday} />
-          <TargetsCard version={targetsVersion} />
+          <SessionCard
+            version={sessionVersion}
+            onDay={setServerToday}
+            onHasWorkouts={setHasWorkoutToday}
+            onWorkoutSummary={setWorkoutSummary}
+          />
+          <TargetsCard version={targetsVersion} onSummary={setTargetSummary} />
         </div>
         <div className="stack">
           <GoalsCard onChanged={targetsChanged} onPrimarySport={setPrimarySport} />

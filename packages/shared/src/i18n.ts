@@ -3,6 +3,7 @@
  * checkin.ts, targets.ts, ... are the English texts); Macedonian must have every key, which the
  * `SharedText` type enforces at compile time.
  */
+import type { BriefMode, DailyBrief } from "./brief";
 import {
   CHECKIN_QUESTIONS,
   PAIN_LABEL,
@@ -234,6 +235,8 @@ export interface SharedText {
   plannedMinutesError: string;
   plannedActivityRequired: string;
   plannedDayChanged: string;
+  briefTitle: Record<BriefMode, string>;
+  briefSummary: (brief: DailyBrief) => string;
   goalTypes: Record<GoalType, string>;
   agents: Record<Agent, string>;
   tooManyAttempts: (seconds: number) => string;
@@ -429,6 +432,22 @@ const en: SharedText = {
   plannedMinutesError: "Enter minutes between 1 and 1440.",
   plannedActivityRequired: "Choose an activity first.",
   plannedDayChanged: "Today changed — refreshed your plan.",
+  briefTitle: { morning: "Morning brief", evening: "Evening wrap-up" },
+  briefSummary: (brief) =>
+    brief.parts
+      .map((part) => {
+        if (part.type === "readiness") return `Readiness ${part.score}`;
+        if (part.type === "checkin_prompt") return "Check-in ready";
+        if (part.type === "planned") {
+          const label = en.sessionKindLabel[part.kind];
+          return part.kind === "rest" ? label : `${label} (${part.durationMin} min)`;
+        }
+        if (part.type === "workouts") {
+          return `${part.count} ${part.count === 1 ? "workout" : "workouts"} (${part.totalMin} min)`;
+        }
+        return `${formatNumber(part.eaten, "en")} / ${formatNumber(part.target, "en")} kcal`;
+      })
+      .join(" · "),
 };
 
 const MK_FACTORS: Record<string, string> = {
@@ -850,6 +869,22 @@ const mk: SharedText = {
   plannedMinutesError: "Внеси минути помеѓу 1 и 1440.",
   plannedActivityRequired: "Прво избери активност.",
   plannedDayChanged: "Денот се смени — планот е освежен.",
+  briefTitle: { morning: "Утрински преглед", evening: "Вечерен преглед" },
+  briefSummary: (brief) =>
+    brief.parts
+      .map((part) => {
+        if (part.type === "readiness") return `Подготвеност ${part.score}`;
+        if (part.type === "checkin_prompt") return "Проверката е спремна";
+        if (part.type === "planned") {
+          const label = mk.sessionKindLabel[part.kind];
+          return part.kind === "rest" ? label : `${label} (${part.durationMin} мин)`;
+        }
+        if (part.type === "workouts") {
+          return `${mkCount(part.count, "тренинг", "тренинзи")} (${part.totalMin} мин)`;
+        }
+        return `${mkNumber(part.eaten)} / ${mkNumber(part.target)} ккал`;
+      })
+      .join(" · "),
 };
 
 /** The shared wording in one language. */

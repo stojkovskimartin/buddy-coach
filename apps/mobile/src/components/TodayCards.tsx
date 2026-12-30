@@ -77,12 +77,14 @@ export function SessionCard({
   reloadKey = 0,
   onDay,
   onHasWorkouts,
+  onWorkoutSummary,
   onLogWorkout,
   headingRef,
 }: {
   reloadKey?: number;
   onDay: (day: string | null) => void;
   onHasWorkouts?: (has: boolean | null) => void;
+  onWorkoutSummary?: (summary: { count: number; totalMin: number } | null) => void;
   /** Open the form to log a workout by hand. */
   onLogWorkout: () => void;
   /** The card's heading, for moving screen-reader focus to it. */
@@ -101,6 +103,7 @@ export function SessionCard({
     if (loaded.past()) {
       setSession(null); // yesterday's workouts are not today's
       onHasWorkouts?.(null);
+      onWorkoutSummary?.(null);
     }
     // The default list (last 28 days) always holds today; the load says which day that is.
     Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
@@ -112,6 +115,10 @@ export function SessionCard({
         setError(null);
         onDay(load.today.day);
         onHasWorkouts?.(todayWorkouts.length > 0);
+        onWorkoutSummary?.({
+          count: todayWorkouts.length,
+          totalMin: todayWorkouts.reduce((sum, w) => sum + w.duration_min, 0),
+        });
       },
       (e: unknown) => {
         if (!active) return;
@@ -119,12 +126,13 @@ export function SessionCard({
         setError(errorMessage(e));
         onDay(null);
         onHasWorkouts?.(null);
+        onWorkoutSummary?.(null);
       },
     );
     return () => {
       active = false;
     };
-  }, [api, reloadKey, onDay, onHasWorkouts, loaded]);
+  }, [api, reloadKey, onDay, onHasWorkouts, onWorkoutSummary, loaded]);
 
   const ramp = session?.load.ramp;
   const rampColors = LEVEL_COLORS[ramp?.verdict === "too_steep" ? "amber" : "green"];
@@ -168,11 +176,13 @@ export function PlannedSessionCard({
   hasWorkoutToday = null,
   primarySport = null,
   onLogged,
+  onWeek,
 }: {
   reloadKey?: string | number;
   hasWorkoutToday?: boolean | null;
   primarySport?: string | null;
   onLogged?: () => void;
+  onWeek?: (week: PlannedWeek | null) => void;
 }) {
   const styles = useStyles();
   const { api } = useSession();
@@ -193,12 +203,14 @@ export function PlannedSessionCard({
     if (loaded.past()) {
       setWeek(null);
       setOpen(false);
+      onWeek?.(null);
     }
     api.getPlannedWeek().then(
       (next) => {
         if (!active) return;
         loaded.set();
         setWeek(next);
+        onWeek?.(next);
         setError(null);
       },
       (e) => {
@@ -208,7 +220,7 @@ export function PlannedSessionCard({
     return () => {
       active = false;
     };
-  }, [api, reloadKey, loaded]);
+  }, [api, reloadKey, loaded, onWeek]);
 
   const canLog =
     week !== null &&
