@@ -454,7 +454,7 @@ const en: SharedText = {
     nutrition: ["What should I eat after training?", "How does my training week look?"],
     training: ["Adjust for today's readiness", "What should I eat after this?"],
     recovery: ["What is my plan this week?", "Easy day or rest?"],
-    progress: ["What is my plan this week?", "Any nutrition focus?"],
+    progress: ["What is my plan this week?", "Any food focus?"],
     motivation: ["What is my plan this week?", "One small step today?"],
   },
 };
@@ -896,7 +896,7 @@ const mk: SharedText = {
       .join(" · "),
   coachFollowUps: {
     head_coach: ["Кој ми е планот оваа недела?", "Како напредувам?"],
-    nutrition: ["Што да јадам после тренинг?", "Како ми изгледа неделата?"],
+    nutrition: ["Што да јадам после тренинг?", "Како ми изгледа тренинг-неделата?"],
     training: ["Прилагоди според подготвеноста", "Што да јадам после ова?"],
     recovery: ["Кој ми е планот оваа недела?", "Лесен ден или одмор?"],
     progress: ["Кој ми е планот оваа недела?", "Фокус за исхрана?"],

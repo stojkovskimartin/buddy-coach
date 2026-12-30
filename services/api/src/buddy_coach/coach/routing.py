@@ -273,15 +273,16 @@ _STRONG: dict[AgentName, re.Pattern[str]] = {
     ),
     # "Спиев лошо, дали да тренирам?" asks about recovery, like "I slept badly".
     AgentName.RECOVERY: re.compile("|".join(_pattern(k) for k in _MK_SLEEPING), re.IGNORECASE),
-    # "What is my plan this week?" routes to TRAINING (get_planned_week) without hijacking
-    # meal, diet, nutrition, recovery or sleep plans.
-    AgentName.TRAINING: re.compile(
-        r"(?<!meal )(?<!diet )(?<!food )(?<!nutrition )(?<!recovery )(?<!sleep )"
-        r"\bplan\b(?:\s+for)?\s+this\s+week\b"
-        r"|\bплан(?:от)?(?:\s+за)?\s+оваа\s+недела\b",
-        re.IGNORECASE,
-    ),
 }
+
+# Breaks a strict TRAINING vs PROGRESS tie ("plan this week") in favour of TRAINING
+# without ever hijacking nutrition, meal, diet, recovery or sleep plans.
+_PLAN_WEEK = re.compile(
+    r"\bplan\b(?:\s+for)?\s+this\s+week\b"
+    r"|\bплан(?:от)?(?:\s+за)?\s+оваа\s+недела\b"
+    r"|\bplan(?:ot)?(?:\s+za)?\s+ovaa\s+nedela\b",
+    re.IGNORECASE,
+)
 
 
 # Read only when a message has no keyword from above, so they move no message away from another
@@ -326,7 +327,6 @@ _FALLBACK = {
 _FALLBACK_STRONG = {
     AgentName.NUTRITION: re.compile("|".join(_latin(_MK_EATING + _MK_SUPPLEMENTS)), re.IGNORECASE),
     AgentName.RECOVERY: re.compile("|".join(["geschlafen", *_latin(_MK_SLEEPING)]), re.IGNORECASE),
-    AgentName.TRAINING: re.compile(r"\bplan(?:ot)?(?:\s+za)?\s+ovaa\s+nedela\b", re.IGNORECASE),
 }
 
 
@@ -345,7 +345,11 @@ def _leader(
     if best == 0:
         return None
     winners = [agent for agent, score in scores.items() if score == best]
-    return winners[0] if len(winners) == 1 else AgentName.HEAD_COACH
+    if len(winners) == 1:
+        return winners[0]
+    if set(winners) == {AgentName.TRAINING, AgentName.PROGRESS} and _PLAN_WEEK.search(message):
+        return AgentName.TRAINING
+    return AgentName.HEAD_COACH
 
 
 class IntentRouter:
@@ -361,8 +365,13 @@ class IntentRouter:
     def route(self, message: str, previous: AgentName = AgentName.HEAD_COACH) -> AgentName:
         """Return the agent that should handle the message. Without any keyword ("and on rest
         days?") the ``previous`` specialist answers the follow-up."""
-        return (
-            _leader(message, _PATTERNS, _STRONG)
-            or _leader(message, _FALLBACK, _FALLBACK_STRONG)
-            or previous
-        )
+        lead = _leader(message, _PATTERNS, _STRONG)
+        if lead is None:
+            return _leader(message, _FALLBACK, _FALLBACK_STRONG) or previous
+        # Avoid hijacking mixed MK-Latin nutrition/recovery questions that include English "plan"
+        # (e.g. "hrana plan za ovaa nedela" or "odmor plan ovaa nedela").
+        if lead is AgentName.TRAINING and not _CYRILLIC.search(message):
+            fb = _leader(message, _FALLBACK, _FALLBACK_STRONG)
+            if fb is not None and fb is not AgentName.TRAINING and _PLAN_WEEK.search(message):
+                return AgentName.HEAD_COACH
+        return lead

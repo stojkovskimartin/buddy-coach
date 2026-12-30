@@ -1,6 +1,6 @@
 import { ApiError, NetworkError, type ChatReply, type CoachTurn, type Consents } from "@buddy/api-client";
 import { formatDate } from "@buddy/shared";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -536,10 +536,11 @@ describe("contextual follow-up chips", () => {
     const chip = screen.getByRole("button", { name: "What should I eat after training?" });
     expect(screen.getByRole("log")).not.toContainElement(chip);
 
+    cleanup();
     const flagged = turn(2);
     flagged.reply = { ...flagged.reply!, text: "Call 144.", escalated: true, safety_category: "emergency" };
     show(fakeApi([turn(1), flagged]));
     await screen.findByText("Call 144.");
-    expect(screen.queryAllByRole("button", { name: "What should I eat after training?" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "What should I eat after training?" })).not.toBeInTheDocument();
   });
 });

@@ -443,9 +443,15 @@ def test_real_air_emergencies_stay_flagged(message: str) -> None:
         ("Meine Trainingspläne", AgentName.TRAINING),
         # Non-regressions: nutrition, recovery and progress stay where they belong
         ("meal plan for this week", AgentName.HEAD_COACH),
+        ("meal-plan this week", AgentName.HEAD_COACH),
+        ("calorie plan this week", AgentName.HEAD_COACH),
+        ("rest plan this week", AgentName.HEAD_COACH),
         ("my diet plan", AgentName.HEAD_COACH),
         ("What is my recovery plan this week?", AgentName.HEAD_COACH),
         ("Ernährungsplan für diese Woche", AgentName.HEAD_COACH),
+        ("hrana plan za ovaa nedela", AgentName.HEAD_COACH),
+        ("исхрана план за оваа недела", AgentName.HEAD_COACH),
+        ("odmor plan ovaa nedela", AgentName.HEAD_COACH),
         ("How is my progress this week?", AgentName.PROGRESS),
         ("Wie ist mein Fortschritt diese Woche?", AgentName.PROGRESS),
         ("Како ми е напредокот оваа недела?", AgentName.PROGRESS),  # noqa: RUF001
