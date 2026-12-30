@@ -14,7 +14,13 @@ type Load =
 
 /** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown
  * again and when `version` changes (something on the page moved the targets). */
-export function TargetsCard({ version }: { version: number }) {
+export function TargetsCard({
+  version,
+  onSummary,
+}: {
+  version: number;
+  onSummary?: (summary: { eatenKcal: number | null; targetKcal: number | null } | null) => void;
+}) {
   const { api } = useSession();
   const i18n = useI18n();
   const { t, s } = i18n;
@@ -24,19 +30,30 @@ export function TargetsCard({ version }: { version: number }) {
 
   const fetchTargets = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
-    if (loaded.past()) setLoad({ state: "loading" }); // yesterday's numbers are not today's
+    if (loaded.past()) {
+      setLoad({ state: "loading" }); // yesterday's numbers are not today's
+      onSummary?.(null);
+    }
     try {
       // The diary is optional here: without it the targets still show.
       const [targets, day] = await Promise.all([api.getTodayTargets(), api.getMealDay().catch(() => null)]);
       if (id !== request.current) return;
       loaded.set();
       setLoad({ state: "ready", targets, day });
+      onSummary?.({
+        eatenKcal: day ? day.totals.kcal : null,
+        targetKcal: targets ? targets.kcal : null,
+      });
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
       if (id === request.current)
-        setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: failure(e) }));
+        setLoad((current) => {
+          if (current.state === "ready") return current;
+          onSummary?.(null);
+          return { state: "failed", error: failure(e) };
+        });
     }
-  }, [api, loaded]);
+  }, [api, loaded, onSummary]);
 
   useEffect(() => {
     void fetchTargets();

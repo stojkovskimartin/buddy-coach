@@ -286,4 +286,31 @@ describe("Goals on the phone", () => {
       jest.useRealTimers();
     }
   });
+
+  it("renders the concise morning brief strip from loaded Today data", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-11-19T08:00:00Z"));
+    try {
+      const api = fakeApi({
+        getPlannedWeek: jest.fn().mockResolvedValue({
+          week_start: "2026-11-16",
+          today: "2026-11-19",
+          goal: "general_fitness",
+          phase: "base",
+          target_load: 250,
+          max_allowed_load: 300,
+          ramp_verdict: "ok",
+          adapted_for_readiness: "green",
+          pain_reported: false,
+          today_session: { day: "2026-11-19", kind: "easy", duration_min: 35, target_rpe: 4, estimated_load: 140 },
+          sessions: [],
+        }),
+      });
+      await render(<App {...appProps(api, true)} />);
+      expect(await screen.findByText(/Morning brief:.*Easy session \(35 min\)/)).toBeTruthy();
+      expect(api.getMealDay).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

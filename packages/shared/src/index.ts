@@ -3,6 +3,7 @@
  * same thing. No UI code and no dependencies: plain data and pure functions; the only state is the
  * athlete's time zone (`setAthleteZone`).
  */
+export * from "./brief";
 export * from "./checkin";
 export * from "./targets";
 export * from "./chart";

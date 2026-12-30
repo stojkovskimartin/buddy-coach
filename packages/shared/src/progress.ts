@@ -46,17 +46,45 @@ export function todayIn(timeZone: string | null | undefined, now: Date = new Dat
   return dayIn(timeZone)(now);
 }
 
+/** Hour (0–23) of a moment in a time zone, using h23 so midnight is always 0. */
+function makeHourIn(timeZone: string | null | undefined): (at: Date) => number {
+  if (!timeZone) return (at) => at.getHours();
+  try {
+    const format = new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", hourCycle: "h23" });
+    const hour = (at: Date) => {
+      const value = Number(format.formatToParts(at).find((p) => p.type === "hour")?.value);
+      return Number.isFinite(value) ? value % 24 : at.getHours();
+    };
+    hour(new Date(0));
+    return hour;
+  } catch {
+    return (at) => at.getHours();
+  }
+}
+
+/** Hour (0–23) of a moment in a time zone; this device's hour when missing or unknown. */
+export function hourIn(timeZone: string | null | undefined, now: Date = new Date()): number {
+  return makeHourIn(timeZone)(now);
+}
+
 let athleteDayOf = dayIn(null);
+let athleteHourOf = makeHourIn(null);
 
 /** The apps set the profile's time zone here once it is loaded; null (no profile yet, another
  * account) means this device's. */
 export function setAthleteZone(timeZone: string | null | undefined): void {
   athleteDayOf = dayIn(timeZone);
+  athleteHourOf = makeHourIn(timeZone);
 }
 
 /** The athlete's day of a moment, as the server counts days: in the profile's time zone. */
 export function athleteDay(at: Date = new Date()): string {
   return athleteDayOf(at);
+}
+
+/** The athlete's hour (0–23) of a moment in the profile's time zone. */
+export function athleteHour(at: Date = new Date()): number {
+  return athleteHourOf(at);
 }
 
 /** Remembers when something was loaded, to tell whether that was on another day of the athlete's:

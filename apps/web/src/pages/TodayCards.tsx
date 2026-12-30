@@ -75,10 +75,12 @@ export function SessionCard({
   version,
   onDay,
   onHasWorkouts,
+  onWorkoutSummary,
 }: {
   version: number;
   onDay: (day: string | null) => void;
   onHasWorkouts?: (has: boolean | null) => void;
+  onWorkoutSummary?: (summary: { count: number; totalMin: number } | null) => void;
 }) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
@@ -92,6 +94,7 @@ export function SessionCard({
     if (loaded.past()) {
       setSession(null); // yesterday's workouts are not today's
       onHasWorkouts?.(null);
+      onWorkoutSummary?.(null);
     }
     // The default list (last 28 days) always holds today; the load says which day that is.
     Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
@@ -103,6 +106,10 @@ export function SessionCard({
         setError(null);
         onDay(load.today.day);
         onHasWorkouts?.(todayWorkouts.length > 0);
+        onWorkoutSummary?.({
+          count: todayWorkouts.length,
+          totalMin: todayWorkouts.reduce((sum, w) => sum + w.duration_min, 0),
+        });
       },
       (e: unknown) => {
         if (!active) return;
@@ -110,12 +117,13 @@ export function SessionCard({
         setError(failure(e));
         onDay(null);
         onHasWorkouts?.(null);
+        onWorkoutSummary?.(null);
       },
     );
     return () => {
       active = false;
     };
-  }, [api, version, onDay, onHasWorkouts, loaded]);
+  }, [api, version, onDay, onHasWorkouts, onWorkoutSummary, loaded]);
 
   return (
     <section className="card" aria-labelledby="session-title">
@@ -166,12 +174,14 @@ export function PlannedSessionCard({
   hasWorkoutToday = null,
   primarySport = null,
   onLogged,
+  onWeek,
 }: {
   version: number;
   /** False only when today's workout list loaded empty; null hides the quick-log button. */
   hasWorkoutToday?: boolean | null;
   primarySport?: string | null;
   onLogged?: () => void;
+  onWeek?: (week: PlannedWeek | null) => void;
 }) {
   const { api } = useSession();
   const { t, s } = useI18n();
@@ -191,12 +201,14 @@ export function PlannedSessionCard({
     if (loaded.past()) {
       setWeek(null);
       setOpen(false);
+      onWeek?.(null);
     }
     api.getPlannedWeek().then(
       (next) => {
         if (!active) return;
         loaded.set();
         setWeek(next);
+        onWeek?.(next);
         setError(null);
       },
       (e) => {
@@ -206,7 +218,7 @@ export function PlannedSessionCard({
     return () => {
       active = false;
     };
-  }, [api, version, loaded, setError]);
+  }, [api, version, loaded, onWeek, setError]);
 
   const canLog =
     week !== null &&

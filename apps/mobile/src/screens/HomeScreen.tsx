@@ -1,5 +1,13 @@
-import type { Checkin, Goal, Profile } from "@buddy/api-client";
-import { athleteDay, daysUntil, setAthleteZone, weighedToday } from "@buddy/shared";
+import type { Checkin, Goal, PlannedWeek, Profile } from "@buddy/api-client";
+import {
+  athleteDay,
+  athleteHour,
+  briefMode,
+  buildDailyBrief,
+  daysUntil,
+  setAthleteZone,
+  weighedToday,
+} from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
@@ -74,6 +82,16 @@ export function HomeScreen({
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
   const [serverToday, setServerToday] = useState<string | null>(null);
   const [hasWorkoutToday, setHasWorkoutToday] = useState<boolean | null>(null);
+  const [plannedWeek, setPlannedWeek] = useState<PlannedWeek | null>(null);
+  const [workoutSummary, setWorkoutSummary] = useState<{ count: number; totalMin: number } | null>(null);
+  const brief = buildDailyBrief({
+    mode: briefMode(athleteHour()),
+    readinessScore: checkin?.readiness.score ?? null,
+    hasCheckin: checkin === undefined || serverToday === null ? null : checkin !== null,
+    plannedSession: plannedWeek?.today_session ?? null,
+    workoutsCount: workoutSummary?.count ?? null,
+    workoutsMinutes: workoutSummary?.totalMin ?? null,
+  });
   const [training, setTraining] = useState(false);
   const [settings, setSettings] = useState(false);
   const [workoutChanges, setWorkoutChanges] = useState(0);
@@ -335,6 +353,11 @@ export function HomeScreen({
           <Text ref={titleRef} accessibilityRole="header" style={styles.title}>
             {t.home.title}
           </Text>
+          {brief && (
+            <Text style={styles.brief}>
+              {s.briefTitle[brief.mode]}: {s.briefSummary(brief)}
+            </Text>
+          )}
           <ErrorBanner message={error} />
           {startedOn === athleteDay() && checkin === null && (
             <Card>
@@ -366,13 +389,18 @@ export function HomeScreen({
             reloadKey={`${reloads}:${workoutChanges}:${targetChanges}:${checkin?.pain ?? ""}:${checkin?.readiness.level ?? ""}`}
             hasWorkoutToday={hasWorkoutToday}
             primarySport={primary?.sport ?? null}
-            onLogged={() => setWorkoutChanges((n) => n + 1)}
+            onLogged={() => {
+              setHasWorkoutToday(null);
+              setWorkoutChanges((n) => n + 1);
+            }}
+            onWeek={setPlannedWeek}
           />
           <SessionCard
             // A saved, rated or deleted workout refreshes the card as well, and the targets below.
             reloadKey={reloads + workoutChanges}
             onDay={setServerToday}
             onHasWorkouts={setHasWorkoutToday}
+            onWorkoutSummary={setWorkoutSummary}
             onLogWorkout={() => setTraining(true)}
             headingRef={sessionHeading}
           />
@@ -477,6 +505,7 @@ const useStyles = themed((colors) => StyleSheet.create({
   heading: { fontSize: font.title, fontWeight: "600", color: colors.text },
   label: { fontSize: font.small, color: colors.muted, textTransform: "uppercase" },
   body: { fontSize: font.body, color: colors.text },
+  brief: { fontSize: font.small, color: colors.muted },
   countdown: { alignSelf: "flex-start" },
   countdownText: { color: colors.primary, fontWeight: "700", fontSize: font.body },
 }));
