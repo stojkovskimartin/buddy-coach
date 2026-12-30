@@ -692,4 +692,33 @@ describe("CoachScreen", () => {
       expect(screen.getByText(NUMBERS)).toBeTruthy();
     });
   });
+
+  it("shows contextual follow-up chips after a normal reply and hides them when escalated", async () => {
+    const normal = {
+      id: "7b0c2f9e-0000-4000-8000-000000000010",
+      message: "Plan my week",
+      language: "en",
+      asked_at: "2026-12-21T18:00:00Z",
+      reply: {
+        text: "Easy run tomorrow.",
+        agent: "training" as const,
+        language: "en",
+        replied_at: "2026-12-21T18:00:01Z",
+        safety_category: "none" as const,
+        escalated: false,
+        released_at: null,
+      },
+    };
+    await openCoach(fakeApi({ coachConversation: jest.fn().mockResolvedValue(page([normal])) }));
+    expect(await screen.findByRole("button", { name: "Adjust for today's readiness" })).toBeTruthy();
+
+    await screen.unmount();
+    const escalated = {
+      ...normal,
+      reply: { ...normal.reply, text: "Please rest.", escalated: true, safety_category: "injury" as const },
+    };
+    await openCoach(fakeApi({ coachConversation: jest.fn().mockResolvedValue(page([escalated])) }));
+    expect(await screen.findByText("Please rest.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Adjust for today's readiness" })).toBeNull();
+  });
 });

@@ -431,6 +431,38 @@ def test_real_air_emergencies_stay_flagged(message: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("message", "agent"),
+    [
+        ("What is my plan this week?", AgentName.TRAINING),
+        ("my plan for this week", AgentName.TRAINING),
+        ("Кој ми е планот оваа недела?", AgentName.TRAINING),  # noqa: RUF001
+        ("Мојот план за оваа недела", AgentName.TRAINING),
+        ("Koj mi e planot ovaa nedela?", AgentName.TRAINING),
+        ("Wie sieht mein Trainingsplan aus?", AgentName.TRAINING),
+        ("Was ist mein Wochenplan?", AgentName.TRAINING),
+        ("Meine Trainingspläne", AgentName.TRAINING),
+        # Non-regressions: nutrition, recovery and progress stay where they belong
+        ("meal plan for this week", AgentName.HEAD_COACH),
+        ("meal-plan this week", AgentName.HEAD_COACH),
+        ("calorie plan this week", AgentName.HEAD_COACH),
+        ("rest plan this week", AgentName.HEAD_COACH),
+        ("my diet plan", AgentName.HEAD_COACH),
+        ("What is my recovery plan this week?", AgentName.HEAD_COACH),
+        ("Ernährungsplan für diese Woche", AgentName.HEAD_COACH),
+        ("hrana plan za ovaa nedela", AgentName.HEAD_COACH),
+        ("исхрана план за оваа недела", AgentName.HEAD_COACH),
+        ("odmor plan ovaa nedela", AgentName.HEAD_COACH),
+        ("How is my progress this week?", AgentName.PROGRESS),
+        ("Wie ist mein Fortschritt diese Woche?", AgentName.PROGRESS),
+        ("Како ми е напредокот оваа недела?", AgentName.PROGRESS),  # noqa: RUF001
+        ("Kako mi e napredokot ovaa nedela?", AgentName.PROGRESS),
+    ],
+)
+def test_plan_this_week_and_german_training_plan_routing(message: str, agent: AgentName) -> None:
+    assert router.route(message) is agent
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "You probably have tendonitis, rest it.",
