@@ -39,6 +39,7 @@ import { useBackButton, useForeground } from "../lib/phone";
 import { errorMessage, useSession } from "../lib/session";
 import { font, space, themed, useColors } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
+import { RacesScreen } from "./RacesScreen";
 import { SettingsScreen } from "./SettingsScreen";
 import { StartScreen } from "./StartScreen";
 import { TrainingScreen } from "./TrainingScreen";
@@ -93,6 +94,7 @@ export function HomeScreen({
     workoutsMinutes: workoutSummary?.totalMin ?? null,
   });
   const [training, setTraining] = useState(false);
+  const [racesOpen, setRacesOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const [workoutChanges, setWorkoutChanges] = useState(0);
   /** Counts the changes on this screen that move the food targets: goals and weights. */
@@ -198,9 +200,27 @@ export function HomeScreen({
     }, 0);
   }, []);
 
+  /** Close Races and give the screen reader back Today's heading when returning to Today. */
+  const closeRaces = useCallback(() => {
+    setRacesOpen(false);
+    if (!training) {
+      setTimeout(() => {
+        if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current, "focus");
+      }, 0);
+    }
+  }, [training]);
+
   // Android's back button closes an open screen on top of Today instead of leaving the app.
   const closeProfile = useCallback(() => setEditingProfile(false), []);
-  const overlay = training ? closeTraining : settings ? closeSettings : editingProfile ? closeProfile : null;
+  const overlay = racesOpen
+    ? closeRaces
+    : training
+      ? closeTraining
+      : settings
+        ? closeSettings
+        : editingProfile
+          ? closeProfile
+          : null;
   useBackButton(overlay !== null, active, () => overlay?.());
 
   /** Achieved or abandoned, after the user confirms; the goal then leaves the active list. */
@@ -289,16 +309,29 @@ export function HomeScreen({
     <KeyboardAvoidingView
       // On an iPhone the training screen and the guided start move the field typed in above the
       // keyboard themselves.
-      enabled={(!training && !starting) || Platform.OS === "android"}
+      enabled={(!training && !racesOpen && !starting) || Platform.OS === "android"}
       behavior="padding"
       keyboardVerticalOffset={insets.top}
       style={styles.fill}
     >
-      {training && (
+      {training && !racesOpen && (
         <TrainingScreen
           active={active}
           onClose={closeTraining}
+          onOpenRaces={() => setRacesOpen(true)}
           onChanged={() => setWorkoutChanges((n) => n + 1)}
+        />
+      )}
+      {racesOpen && (
+        <RacesScreen
+          hasPrimary={primary !== undefined}
+          currentWeightKg={profile?.weight_kg}
+          onClose={closeRaces}
+          onGoalCreated={() => {
+            setRacesOpen(false);
+            targetsChanged();
+            void load();
+          }}
         />
       )}
       {settings && (
@@ -318,7 +351,7 @@ export function HomeScreen({
           profile={profile ?? null}
           goal={primary ?? null}
           active={active}
-          hidden={settings || training}
+          hidden={settings || training || racesOpen}
           headingRef={titleRef}
           onProfile={(saved) =>
             keep(() => {
@@ -345,7 +378,7 @@ export function HomeScreen({
         // its cards.
         <ScrollView
           ref={scroll}
-          style={(training || settings) && styles.hidden}
+          style={(training || racesOpen || settings) && styles.hidden}
           contentContainerStyle={styles.screen}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
@@ -441,11 +474,22 @@ export function HomeScreen({
             <Text style={styles.body}>{t.home.noGoal}</Text>
           )}
           {profile && (
-            <Button
-              variant="secondary"
-              label={addingGoal ? t.close : t.goals.newGoal}
-              onPress={() => setAddingGoal((open) => !open)}
-            />
+            <View style={styles.actions}>
+              <View style={styles.action}>
+                <Button
+                  variant="secondary"
+                  label={addingGoal ? t.close : t.goals.newGoal}
+                  onPress={() => setAddingGoal((open) => !open)}
+                />
+              </View>
+              <View style={styles.action}>
+                <Button
+                  variant="secondary"
+                  label={s.races.browseLink}
+                  onPress={() => setRacesOpen(true)}
+                />
+              </View>
+            </View>
           )}
           {profile && addingGoal && (
             <GoalForm

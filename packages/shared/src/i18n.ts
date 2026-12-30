@@ -48,6 +48,7 @@ import {
   type Activity,
 } from "./progress";
 import { nextMilestone, reachedMilestones } from "./streaks";
+import type { RaceCategory, RaceRegion } from "./races";
 import type { ReviewWindow } from "./review";
 import { START_TEXT } from "./start";
 import {
@@ -276,6 +277,29 @@ export interface SharedText {
   };
   goalTypes: Record<GoalType, string>;
   agents: Record<Agent, string>;
+  races: {
+    title: string;
+    intro: string;
+    disclaimer: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    categoryLabel: string;
+    regionLabel: string;
+    all: string;
+    categories: Record<RaceCategory, string>;
+    regions: Record<RaceRegion, string>;
+    typicalMonth: (month: string) => string;
+    flagshipDistance: string;
+    dateHint: string;
+    taperHint: string;
+    setAsGoal: string;
+    officialSite: string;
+    empty: string;
+    linkFailed: string;
+    back: string;
+    browseLink: string;
+    goalSaved: (title: string) => string;
+  };
   tooManyAttempts: (seconds: number) => string;
   /** English leaves server error codes empty because it shows the server's own message. */
   errors: Record<SharedErrorCode, string>;
@@ -528,6 +552,43 @@ const en: SharedText = {
       potassium: "potatoes, bananas, legumes, vegetables",
       fibre: "whole grains, legumes, vegetables, fruit, nuts",
     },
+  },
+  races: {
+    title: "Worldwide races",
+    intro: "Browse marathons, half marathons, trail ultras and triathlons worldwide, then set one as an endurance goal.",
+    disclaimer:
+      "Independent catalogue with no affiliation or endorsement by event organisers (including IRONMAN® / 70.3®). " +
+      "Distances for multi-distance festivals show the flagship course. Confirm official dates, rules and routes on the event website.",
+    searchLabel: "Search races",
+    searchPlaceholder: "City, country or race name",
+    categoryLabel: "Event type",
+    regionLabel: "Region",
+    all: "All",
+    categories: {
+      marathon: "Marathon",
+      half_marathon: "Half marathon",
+      trail: "Trail & ultra",
+      ironman: "Full-distance (226 km)",
+      half_ironman: "Half-distance (113 km)",
+      triathlon: "Olympic triathlon",
+    } satisfies Record<RaceCategory, string>,
+    regions: {
+      europe: "Europe",
+      north_america: "North America",
+      asia_pacific: "Asia-Pacific",
+      other: "Africa & Americas",
+    } satisfies Record<RaceRegion, string>,
+    typicalMonth: (month: string) => `Typical month: ${month}`,
+    flagshipDistance: "Flagship distance",
+    dateHint: "Typical month — confirm the official race date before saving.",
+    taperHint: "Make this your main goal if you want the weekly plan to build a race taper toward it.",
+    setAsGoal: "Set as goal",
+    officialSite: "Official site",
+    empty: "No races match these filters.",
+    linkFailed: "Could not open the official website.",
+    back: "Back",
+    browseLink: "Browse races",
+    goalSaved: (title: string) => `Added "${title}" as a goal.`,
   },
 };
 
@@ -1009,6 +1070,43 @@ const mk: SharedText = {
       potassium: "компири, банани, мешунки, зеленчук",
       fibre: "цели зрна, мешунки, зеленчук, овошје, јаткасти плодови",
     },
+  },
+  races: {
+    title: "Светски трки",
+    intro: "Разгледај маратони, полумаратони, планински ултри и триатлони низ светот и постави трка како цел.",
+    disclaimer:
+      "Независен каталог без поврзаност или одобрување од организаторите (вклучувајќи IRONMAN® / 70.3®). " +
+      "Кај фестивалите со повеќе дистанци е прикажана главната патека. Провери ги официјалните датуми, правила и рути на веб-страницата.",
+    searchLabel: "Пребарај трки",
+    searchPlaceholder: "Град, земја или име на трка",
+    categoryLabel: "Вид на трка",
+    regionLabel: "Регион",
+    all: "Сите",
+    categories: {
+      marathon: "Маратон",
+      half_marathon: "Полумаратон",
+      trail: "Трејл и ултра",
+      ironman: "Полна дистанца (226 км)",
+      half_ironman: "Полу-дистанца (113 км)",
+      triathlon: "Олимписки триатлон",
+    },
+    regions: {
+      europe: "Европа",
+      north_america: "Северна Америка",
+      asia_pacific: "Азија-Пацифик",
+      other: "Африка и Ј. Америка",
+    },
+    typicalMonth: (month: string) => `Вообичаен месец: ${month}`,
+    flagshipDistance: "Главна дистанца",
+    dateHint: "Вообичаен месец — потврди го официјалниот датум пред да зачуваш.",
+    taperHint: "Постави ја како главна цел ако сакаш неделниот план да гради тапер кон трката.",
+    setAsGoal: "Постави како цел",
+    officialSite: "Официјална страница",
+    empty: "Нема трки што одговараат на овие филтри.",
+    linkFailed: "Официјалната веб-страница не можеше да се отвори.",
+    back: "Назад",
+    browseLink: "Разгледај трки",
+    goalSaved: (title: string) => `„${title}“ е додадена како цел.`,
   },
 };
 

@@ -23,6 +23,7 @@ import { OnboardingPage } from "./pages/OnboardingPage";
 import { PhotoStrip } from "./pages/Photos";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { ProgressPage } from "./pages/ProgressPage";
+import { RacesPage } from "./pages/RacesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TrainingPage } from "./pages/TrainingPage";
 
@@ -163,6 +164,14 @@ export function AppRoutes() {
                 element={
                   <RequireProfile>
                     <TrainingPage />
+                  </RequireProfile>
+                }
+              />
+              <Route
+                path="/races"
+                element={
+                  <RequireProfile>
+                    <RacesPage />
                   </RequireProfile>
                 }
               />

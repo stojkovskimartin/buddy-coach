@@ -432,16 +432,25 @@ function HistoryCard({ version, today }: { version: number; today: string | null
 }
 
 /** A new goal, or corrections to an active one (`goal`): its type and priority stay, and only
- * the fields changed are sent. In the guided start (`guided`: the buttons beside "Save and
- * continue") the goal is the main one, its title may stay empty and the page keeps the focus. */
+ * the fields changed are sent. `prefill` drafts a new goal (stays in create mode) with canonical
+ * metric values. In the guided start (`guided`: the buttons beside "Save and continue") the goal
+ * is the main one, its title may stay empty and the page keeps the focus. */
 export function GoalForm({
   goal,
+  prefill,
   guided,
   onSaved,
   onCancel,
   hasPrimary,
 }: {
   goal?: Goal;
+  prefill?: {
+    goal_type: GoalIn["goal_type"];
+    title?: string;
+    sport?: NonNullable<GoalIn["sport"]>;
+    event_distance_km?: number;
+    target_date?: string;
+  };
   guided?: ReactNode;
   onSaved: (created?: Goal) => Promise<void> | void;
   onCancel?: () => void;
@@ -449,14 +458,18 @@ export function GoalForm({
 }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
-  const [goalType, setGoalType] = useState<GoalIn["goal_type"]>(goal?.goal_type ?? "general_fitness");
-  const [title, setTitle] = useState(goal?.title ?? "");
-  const [sport, setSport] = useState<NonNullable<GoalIn["sport"]>>(
-    goal?.sport ?? (goal?.goal_type === "mountain_sport" ? "hiking" : "running"),
+  const [goalType, setGoalType] = useState<GoalIn["goal_type"]>(
+    goal?.goal_type ?? prefill?.goal_type ?? "general_fitness",
   );
-  const [targetDate, setTargetDate] = useState(goal?.target_date ?? "");
+  const [title, setTitle] = useState(goal?.title ?? prefill?.title ?? "");
+  const [sport, setSport] = useState<NonNullable<GoalIn["sport"]>>(
+    goal?.sport ?? prefill?.sport ?? (goal?.goal_type === "mountain_sport" ? "hiking" : "running"),
+  );
+  const [targetDate, setTargetDate] = useState(goal?.target_date ?? prefill?.target_date ?? "");
   const [targetWeight, setTargetWeight] = useState(numberText(goal?.target_weight_kg, locale));
-  const [distance, setDistance] = useState(numberText(goal?.event_distance_km, locale));
+  const [distance, setDistance] = useState(
+    numberText(goal?.event_distance_km ?? prefill?.event_distance_km, locale),
+  );
   const [makeMain, setMakeMain] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
@@ -646,6 +659,15 @@ export function GoalForm({
               {t.profile.saveContinue}
             </button>
             {guided}
+          </div>
+        ) : onCancel ? (
+          <div className="actions span">
+            <button type="submit" disabled={busy}>
+              {t.goalForm.add}
+            </button>
+            <button type="button" className="ghost" onClick={onCancel}>
+              {t.cancel}
+            </button>
           </div>
         ) : (
           <button type="submit" className="span" disabled={busy}>

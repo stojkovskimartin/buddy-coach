@@ -36,7 +36,7 @@ import { useUnits } from "../lib/units";
  */
 export function TrainingPage() {
   const { api } = useSession();
-  const { t, locale } = useI18n();
+  const { t, s, locale } = useI18n();
   const [month, setMonth] = useState(() => athleteDay().slice(0, 7));
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [load, setLoad] = useState<TrainingLoad | null>(null);
@@ -83,9 +83,14 @@ export function TrainingPage() {
         <div>
           <h1>{t.training.title}</h1>
         </div>
-        <Link to="/progress" className="button secondary">
-          {t.training.chartLink}
-        </Link>
+        <div className="actions">
+          <Link to="/races" className="button secondary">
+            {s.races.browseLink}
+          </Link>
+          <Link to="/progress" className="button secondary">
+            {t.training.chartLink}
+          </Link>
+        </div>
       </header>
       {(load || loadError) && (
         <section className="card" aria-labelledby="t-week">
@@ -643,7 +648,7 @@ function EditWorkoutForm({
   onDone: (saved: boolean) => void;
 }) {
   const { api } = useSession();
-  const { t, locale } = useI18n();
+  const { t, s, locale } = useI18n();
   const [fields, setFields] = useState<WorkoutFieldsValue>(() => workoutForm(workout, locale));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
