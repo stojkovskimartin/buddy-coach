@@ -49,6 +49,16 @@ describe("the built-in food table", () => {
     expect(searchFoodTable("Haferbrei", "en").map((f) => f.id)).toContain(433);
     expect(searchFoodTable("Hähnchenbrust", "en").map((f) => f.id)).toContain(876);
     expect(searchFoodTable("Käsekuchen", "en").map((f) => f.id)).toContain(520);
+    // Regression: German "-s" nouns must not collide via English singular() stripping
+    expect(searchFoodTable("Eis", "en").map((f) => f.id)).toContain(112);
+    expect(searchFoodTable("Eis", "en").map((f) => f.id)).not.toContain(147);
+    expect(searchFoodTable("Ei", "en").map((f) => f.id)).toContain(147);
+    expect(searchFoodTable("Ei", "en").map((f) => f.id)).not.toContain(112);
+    expect(searchFoodTable("Wasser", "en").map((f) => f.id)).not.toContain(379);
+    // Pepperoni pizza is cured salami sausage, not German chili peppers (Peperoni)
+    expect(FOOD_DE[853]?.[0]).toBe("Salamipizza");
+    // English search stays unaffected by German aliases like Cornichons
+    expect(searchFoodTable("corn", "en").map((f) => f.id)).not.toContain(1253);
   });
 });
 

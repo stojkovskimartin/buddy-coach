@@ -43,7 +43,7 @@ export const REFUSAL_DE: Readonly<Record<string, string>> = {
   workout_in_future: "Ein Training kann nicht in der Zukunft beginnen.",
   fit_too_many_sessions: "Die FIT-Datei enthält zu viele Einheiten (höchstens 500).",
   fit_implausible: "Die FIT-Datei enthält ein Training mit unplausiblen Werten. Es wurde nichts importiert.",
-  photo_format: "Das Foto konnte nicht gelesen werden: es ist beschädigt oder kein JPEG, PNG oder WebP. Wähle ein anderes.",
+  photo_format: "Das Foto konnte nicht gelesen werden: Es ist beschädigt oder kein JPEG, PNG oder WebP. Wähle ein anderes.",
   photo_too_many_pixels: "Das Foto hat zu viele Pixel. Verkleinere es oder wähle ein anderes.",
   connection_expired: "Die Anmeldung hat zu lange gedauert oder ist ungültig. Verbinde das Konto erneut.",
 };

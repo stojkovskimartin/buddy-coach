@@ -301,7 +301,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   433: ["Haferbrei", "Porridge;Haferflockenbrei"],
   427: ["Polenta", "Maisgrieß"],
   417: ["Weißbrot", "Brot;Toast;Toastbrot;Brötchen"],
-  419: ["Vollkornbrot", "Schwarzbrot;Vollkorntoast"],
+  419: ["Vollkornbrot", "Vollkorntoast"],
   409: ["Roggenbrot"],
   395: ["Baguette"],
   404: ["Fladenbrot", "Pitabrot;Pita"],
@@ -357,7 +357,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   // meat & fish
   876: ["Hähnchenbrust", "Pouletbrust;Hühnerbrust;Hähnchen"],
   878: ["Hähnchenschenkel (Oberschenkel)", "Hühnerschenkel"],
-  877: ["Hähnchenkeule", "Hähnchenunterschenkel"],
+  877: ["Hähnchenunterschenkel", "Hähnchenkeule"],
   871: ["Frittierte Hähnchenflügel", "Chicken Wings;Hähnchenflügel"],
   868: ["Paniertes Hähnchen", "Backhähnchen;frittiertes Hähnchen"],
   827: ["Chicken Nuggets", "Hähnchennuggets"],
@@ -384,7 +384,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   226: ["Fischstäbchen"],
   // dishes
   851: ["Pizza Margherita", "Pizza;Käsepizza"],
-  853: ["Pizza Peperoni", "Salamipizza;Pepperoni-Pizza"],
+  853: ["Salamipizza", "Pizza Salami;Pepperoni-Pizza"],
   841: ["Hamburger", "Burger"],
   820: ["Cheeseburger"],
   844: ["Hot Dog", "Hotdog"],
@@ -461,10 +461,14 @@ function singular(word: string): string {
   return /[^s]s$/.test(word) ? word.slice(0, -1) : word;
 }
 
-function words(text: string): string[] {
+function rawWords(text: string): string[] {
   // Latin and Cyrillic letters by range: the phone's engine may lack \p{L}.
   // "ф'стаци" is one word, with any apostrophe or none.
-  return (text.toLowerCase().replace(/['\u2018\u2019\u02bc`]/g, "").match(/[a-z\u00df-\u024f\u0400-\u04ff]+/g) ?? []).map(singular);
+  return text.toLowerCase().replace(/['\u2018\u2019\u02bc`]/g, "").match(/[a-z\u00df-\u024f\u0400-\u04ff]+/g) ?? [];
+}
+
+function words(text: string): string[] {
+  return rawWords(text).map(singular);
 }
 
 const KEYS = ROWS.map(([, , , , , , en, mk, moreEn = "", moreMk = ""]) =>
@@ -497,8 +501,8 @@ const SEARCH_NAMES: Readonly<Record<number, string>> = {
   1151: "frozen peas;замрзнат грашок",
 };
 
-/** Whole words only: "ham" is not the hamburger, "water" not the watermelon. */
-const NOT_A_BEGINNING = new Set(["ham", "water"]);
+/** Whole words only: "ham" is not the hamburger, "water" not the watermelon, "ei" not "eis". */
+const NOT_A_BEGINNING = new Set(["ham", "water", "wasser", "ei"]);
 
 /** An amount in grams at the start or at the end. */
 const GRAMS =
@@ -546,22 +550,19 @@ interface SearchName {
 }
 
 const searchNames = (split: (text: string) => string[], only: (name: string) => boolean = () => true) =>
-  ROWS.map(([id, , , , , , en, mk, moreEn = "", moreMk = ""]) => {
-    const [de = "", moreDe = ""] = FOOD_DE[id] ?? [];
-    return [
-      en,
-      mk,
-      de,
-      ...moreEn.split(";"),
-      ...moreMk.split(";"),
-      ...moreDe.split(";"),
-      ...(SEARCH_NAMES[id] ?? "").split(";"),
-    ]
+  ROWS.map(([id, , , , , , en, mk, moreEn = "", moreMk = ""]) =>
+    [en, mk, ...moreEn.split(";"), ...moreMk.split(";"), ...(SEARCH_NAMES[id] ?? "").split(";")]
       .filter(only)
       .map((name): SearchName => ({ words: split(name), main: split(name.replace(/\(.*\)/, "")) }))
-      .filter((name) => name.words.length > 0);
-  });
+      .filter((name) => name.words.length > 0),
+  );
 const NAMES = searchNames(words);
+const GERMAN_NAMES = ROWS.map(([id]) => {
+  const [de = "", moreDe = ""] = FOOD_DE[id] ?? [];
+  return [de, ...moreDe.split(";")]
+    .map((name): SearchName => ({ words: rawWords(name), main: rawWords(name.replace(/\(.*\)/, "")) }))
+    .filter((name) => name.words.length > 0);
+});
 const MACEDONIAN_IN_LATIN = searchNames(latin, (name) => /[\u0400-\u04ff]/.test(name));
 
 /** Shorter words in Latin letters are only read as whole Macedonian ones: "sole" is no "солени". */
@@ -591,6 +592,8 @@ export function searchFoodTable(query: string, locale: Locale): TableFood[] {
   const { text } = splitGrams(query);
   const found = search(text, NAMES, words, locale);
   if (found.length > 0) return found;
+  const german = search(text, GERMAN_NAMES, rawWords, locale);
+  if (german.length > 0) return german;
   const short = latin(text).filter((word) => word.length < SHORT);
   return search(text, MACEDONIAN_IN_LATIN, latin, locale, new Set(short));
 }

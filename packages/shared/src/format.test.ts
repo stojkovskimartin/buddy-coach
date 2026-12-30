@@ -37,7 +37,7 @@ describe("dates", () => {
 
   it("names every month and weekday", () => {
     const days = Array.from({ length: 12 }, (_, m) => `2026-${String(m + 1).padStart(2, "0")}-0${(m % 7) + 1}`);
-    for (const locale of ["en", "mk"] as const) {
+    for (const locale of ["en", "de", "mk"] as const) {
       expect(new Set(days.map((d) => formatDate(d, locale, "month"))).size).toBe(12);
       expect(new Set(days.map((d) => formatDate(d, locale, "short").split(" ")[1])).size).toBe(12);
     }
