@@ -119,6 +119,13 @@ export const CameraIcon = () => (
   </Icon>
 );
 
+export const FlagIcon = () => (
+  <Icon>
+    <path d="M5 21V4" />
+    <path d="M5 5h11l-2.5 4L16 13H5" />
+  </Icon>
+);
+
 /** The brand mark: a rising line in a rounded square. */
 export const BrandMark = () => (
   <svg className="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">

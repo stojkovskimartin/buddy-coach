@@ -41,16 +41,18 @@ import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 export function TrainingScreen({
   active = true,
   onClose,
+  onOpenRaces,
   onChanged,
 }: {
   /** Whether its tab is shown: only then is Android's back button its own. */
   active?: boolean;
   onClose: () => void;
+  onOpenRaces?: () => void;
   onChanged: () => void;
 }) {
   const styles = useStyles();
   const { api } = useSession();
-  const { t } = useI18n();
+  const { t, s } = useI18n();
   const [workouts, setWorkouts] = useState<Workout[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -90,6 +92,7 @@ export function TrainingScreen({
       keyboardShouldPersistTaps="handled"
     >
       <Button variant="secondary" label={t.training.back} onPress={onClose} />
+      {onOpenRaces && <Button variant="secondary" label={s.races.browseLink} onPress={onOpenRaces} />}
       <Text ref={heading} accessibilityRole="header" style={styles.title}>
         {t.training.title}
       </Text>

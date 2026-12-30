@@ -11,6 +11,7 @@ export * from "./weight";
 export * from "./foods";
 export * from "./foodTable";
 export * from "./progress";
+export * from "./races";
 export * from "./connections";
 export * from "./conversation";
 export * from "./diary";

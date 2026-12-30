@@ -93,6 +93,11 @@ export function formatNumber(value: number, locale: Locale, digits?: number): st
 const iso = (year: number, month: number, day: number) =>
   `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
+/** Month name without a year (1 = January .. 12 = December). */
+export function monthName(month: number, locale: Locale): string {
+  return MONTHS[locale][month - 1] ?? "";
+}
+
 /** Short weekday names, Monday first, matching the calendar grid. */
 export function weekdayHeaders(locale: Locale): readonly string[] {
   return [...WEEKDAYS_SHORT[locale].slice(1), WEEKDAYS_SHORT[locale][0]!];

@@ -1,0 +1,921 @@
+/**
+ * Independent, curated catalogue of worldwide endurance events (marathons, half marathons,
+ * trail/ultra, full- and half-distance Ironman/Challenge, and Olympic triathlons).
+ *
+ * Pure data and helpers with no UI or backend dependencies. Official links are top-level
+ * HTTPS homepages only; dates are typical months so the athlete always confirms the official
+ * race date before saving a goal.
+ */
+import type { Locale } from "./i18n";
+import { isoDate } from "./rules";
+
+export type RaceCategory =
+  | "marathon"
+  | "half_marathon"
+  | "trail"
+  | "ironman"
+  | "half_ironman"
+  | "triathlon";
+
+export type RaceRegion = "europe" | "north_america" | "asia_pacific" | "other";
+
+/** Strictly matches GoalIn["sport"] for endurance_event goals (no trail_running enum in API). */
+export type RaceSport = "running" | "triathlon";
+
+export interface RaceEvent {
+  readonly id: string;
+  readonly name: string;
+  readonly category: RaceCategory;
+  readonly sport: RaceSport;
+  readonly distanceKm: number;
+  /** True when the event is a multi-distance festival and `distanceKm` is its flagship course. */
+  readonly isFlagshipDistance?: boolean;
+  readonly city: string;
+  readonly country: string;
+  readonly region: RaceRegion;
+  /** 1 = January .. 12 = December. Placeholder only; confirm the official edition date. */
+  readonly typicalMonth: number;
+  readonly website: string;
+  readonly notes: Readonly<Record<Locale, string>>;
+}
+
+export interface RaceGoalPrefill {
+  readonly goal_type: "endurance_event";
+  readonly title: string;
+  readonly sport: RaceSport;
+  readonly event_distance_km: number;
+  readonly target_date: string;
+}
+
+export interface RaceFilter {
+  readonly category?: RaceCategory | "all";
+  readonly region?: RaceRegion | "all";
+  readonly query?: string;
+}
+
+export const RACE_CATEGORIES: readonly RaceCategory[] = [
+  "marathon",
+  "half_marathon",
+  "trail",
+  "ironman",
+  "half_ironman",
+  "triathlon",
+];
+
+export const RACE_REGIONS: readonly RaceRegion[] = [
+  "europe",
+  "north_america",
+  "asia_pacific",
+  "other",
+];
+
+export const RACES: readonly RaceEvent[] = [
+  // Marathons (42.195 km)
+  {
+    id: "berlin-marathon",
+    name: "BMW Berlin Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Berlin",
+    country: "Germany",
+    region: "europe",
+    typicalMonth: 9,
+    website: "https://www.bmw-berlin-marathon.com",
+    notes: {
+      en: "Fast, flat World Marathon Major; ballot entry opens months ahead.",
+      mk: "Брз и рамен светски мејџор; пријавите преку лотарија се отвораат месеци однапред.",
+    },
+  },
+  {
+    id: "london-marathon",
+    name: "TCS London Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "London",
+    country: "United Kingdom",
+    region: "europe",
+    typicalMonth: 4,
+    website: "https://www.tcslondonmarathon.com",
+    notes: {
+      en: "Iconic flat Thames-side World Marathon Major with ballot and charity entries.",
+      mk: "Култен рамен светски мејџор низ Лондон со лотарија и хуманитарни места.",
+    },
+  },
+  {
+    id: "boston-marathon",
+    name: "Boston Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Boston",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 4,
+    website: "https://www.baa.org",
+    notes: {
+      en: "World's oldest annual marathon; requires a qualifying time for most runners.",
+      mk: "Најстариот годишен маратон во светот; за повеќето тркачи е потребна норма.",
+    },
+  },
+  {
+    id: "chicago-marathon",
+    name: "Bank of America Chicago Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Chicago",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 10,
+    website: "https://www.chicagomarathon.com",
+    notes: {
+      en: "Flat, fast loop course through 29 Chicago neighbourhoods.",
+      mk: "Рамна и брза кружна патека низ 29 населби во Чикаго.",
+    },
+  },
+  {
+    id: "new-york-marathon",
+    name: "TCS New York City Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "New York",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 11,
+    website: "https://www.nyrr.org",
+    notes: {
+      en: "Rolling five-borough World Marathon Major with bridges and massive crowds.",
+      mk: "Светски мејџор низ петте делови на Њујорк со мостови и огромна публика.",
+    },
+  },
+  {
+    id: "tokyo-marathon",
+    name: "Tokyo Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Tokyo",
+    country: "Japan",
+    region: "asia_pacific",
+    typicalMonth: 3,
+    website: "https://www.marathon.tokyo",
+    notes: {
+      en: "Smooth city-centre World Marathon Major with cool spring conditions.",
+      mk: "Градски светски мејџор со свежи пролетни услови и одлична организација.",
+    },
+  },
+  {
+    id: "sydney-marathon",
+    name: "TCS Sydney Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Sydney",
+    country: "Australia",
+    region: "asia_pacific",
+    typicalMonth: 8,
+    website: "https://www.sydneymarathon.com",
+    notes: {
+      en: "Harbour Bridge start and Opera House finish; rolling southern-winter marathon.",
+      mk: "Старт преку Харбор Бриџ и финиш кај Операта во Сиднеј.",
+    },
+  },
+  {
+    id: "paris-marathon",
+    name: "Schneider Electric Marathon de Paris",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Paris",
+    country: "France",
+    region: "europe",
+    typicalMonth: 4,
+    website: "https://www.schneiderelectricparismarathon.com",
+    notes: {
+      en: "Scenic European spring marathon along the Seine and central landmarks.",
+      mk: "Сликовит пролетен маратон покрај Сена и знаменитостите на Париз.",
+    },
+  },
+  {
+    id: "valencia-marathon",
+    name: "Valencia Marathon Trinidad Alfonso",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Valencia",
+    country: "Spain",
+    region: "europe",
+    typicalMonth: 12,
+    website: "https://www.valenciaciudaddelrunning.com",
+    notes: {
+      en: "Fast late-season course with mild Mediterranean weather.",
+      mk: "Брза патека на крајот од сезоната со благо медитеранско време.",
+    },
+  },
+  {
+    id: "skopje-marathon",
+    name: "Skopje Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Skopje",
+    country: "North Macedonia",
+    region: "europe",
+    typicalMonth: 10,
+    website: "https://skopskimaraton.com.mk",
+    notes: {
+      en: "North Macedonia's flagship autumn marathon; also offers a half marathon and relays.",
+      mk: "Најголемиот есенски маратон во Македонија; нуди и полумаратон и штафети.",
+    },
+  },
+  {
+    id: "athens-marathon",
+    name: "Athens Marathon, The Authentic",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Athens",
+    country: "Greece",
+    region: "europe",
+    typicalMonth: 11,
+    website: "https://www.athensauthenticmarathon.gr",
+    notes: {
+      en: "Historic point-to-point course from Marathon with a sustained middle climb.",
+      mk: "Историска патека од Маратон до Атина со долг среден успон.",
+    },
+  },
+  {
+    id: "zurich-marathon",
+    name: "Zurich Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Zurich",
+    country: "Switzerland",
+    region: "europe",
+    typicalMonth: 4,
+    website: "https://www.zurichmarathon.ch",
+    notes: {
+      en: "Fast lakeside spring course along Lake Zurich and the city centre.",
+      mk: "Брза пролетна патека покрај Циришкото Езеро и центарот на градот.",
+    },
+  },
+  {
+    id: "cape-town-marathon",
+    name: "Sanlam Cape Town Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Cape Town",
+    country: "South Africa",
+    region: "other",
+    typicalMonth: 10,
+    website: "https://www.capetownmarathon.com",
+    notes: {
+      en: "Africa's premier city marathon beneath Table Mountain.",
+      mk: "Најпознатиот градски маратон во Африка под планината Тејбл Маунтин.",
+    },
+  },
+  {
+    id: "buenos-aires-marathon",
+    name: "Buenos Aires Marathon",
+    category: "marathon",
+    sport: "running",
+    distanceKm: 42.195,
+    city: "Buenos Aires",
+    country: "Argentina",
+    region: "other",
+    typicalMonth: 9,
+    website: "https://www.maratondebuenosaires.com",
+    notes: {
+      en: "Fast, wide-boulevard marathon and one of South America's largest road races.",
+      mk: "Брз маратон низ широки булевари и една од најголемите трки во Јужна Америка.",
+    },
+  },
+
+  // Half marathons (21.0975 km)
+  {
+    id: "copenhagen-half",
+    name: "Copenhagen Half Marathon",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Copenhagen",
+    country: "Denmark",
+    region: "europe",
+    typicalMonth: 9,
+    website: "https://cphhalf.dk",
+    notes: {
+      en: "Super-fast SuperHalfs course known for personal-best times.",
+      mk: "Исклучително брза SuperHalfs патека позната по лични рекорди.",
+    },
+  },
+  {
+    id: "valencia-half",
+    name: "Valencia Half Marathon",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Valencia",
+    country: "Spain",
+    region: "europe",
+    typicalMonth: 10,
+    website: "https://www.valenciaciudaddelrunning.com",
+    notes: {
+      en: "World-record-fast SuperHalfs race with flat wide turns.",
+      mk: "Светски брза SuperHalfs трка со рамна и широка патека.",
+    },
+  },
+  {
+    id: "prague-half",
+    name: "Prague Half Marathon",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Prague",
+    country: "Czechia",
+    region: "europe",
+    typicalMonth: 4,
+    website: "https://www.runczech.com",
+    notes: {
+      en: "Fast riverside SuperHalfs course through historic Prague bridges.",
+      mk: "Брза SuperHalfs патека покрај реката и историските мостови во Прага.",
+    },
+  },
+  {
+    id: "lisbon-half",
+    name: "Lisbon Half Marathon",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Lisbon",
+    country: "Portugal",
+    region: "europe",
+    typicalMonth: 3,
+    website: "https://maratonaclubedeportugal.com",
+    notes: {
+      en: "Famous bridge start across the 25 de Abril Bridge with a flat coastal run.",
+      mk: "Познат старт преку мостот 25 Април и рамен финиш покрај водата.",
+    },
+  },
+  {
+    id: "berlin-half",
+    name: "Berlin Half Marathon",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Berlin",
+    country: "Germany",
+    region: "europe",
+    typicalMonth: 4,
+    website: "https://www.generali-berliner-halbmarathon.de",
+    notes: {
+      en: "Flat, wide SuperHalfs loop passing Brandenburg Gate.",
+      mk: "Рамна и широка SuperHalfs патека покрај Бранденбуршката порта.",
+    },
+  },
+  {
+    id: "great-north-run",
+    name: "Great North Run",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Newcastle",
+    country: "United Kingdom",
+    region: "europe",
+    typicalMonth: 9,
+    website: "https://www.greatrun.org",
+    notes: {
+      en: "World's largest half marathon, finishing on the coast at South Shields.",
+      mk: "Најголемиот полумаратон во светот со финиш на брегот во Саут Шилдс.",
+    },
+  },
+  {
+    id: "nyc-half",
+    name: "United Airlines NYC Half",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "New York",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 3,
+    website: "https://www.nyrr.org",
+    notes: {
+      en: "Spring half marathon from Brooklyn through Times Square to Central Park.",
+      mk: "Пролетен полумаратон од Бруклин преку Тајмс Сквер до Централ Парк.",
+    },
+  },
+  {
+    id: "melbourne-half",
+    name: "Melbourne Half Marathon",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Melbourne",
+    country: "Australia",
+    region: "asia_pacific",
+    typicalMonth: 10,
+    website: "https://melbournemarathon.com.au",
+    notes: {
+      en: "Fast spring course finishing on the grass of the Melbourne Cricket Ground.",
+      mk: "Брза патека со финиш на тревата на стадионот MCG во Мелбурн.",
+    },
+  },
+  {
+    id: "bogota-half",
+    name: "Media Maratón de Bogotá",
+    category: "half_marathon",
+    sport: "running",
+    distanceKm: 21.0975,
+    city: "Bogotá",
+    country: "Colombia",
+    region: "other",
+    typicalMonth: 7,
+    website: "https://www.mediamaratonbogota.com",
+    notes: {
+      en: "High-altitude (~2,600 m) road half marathon; allow extra acclimatisation.",
+      mk: "Полумаратон на висока надморска височина (~2.600 м); планирај аклиматизација.",
+    },
+  },
+
+  // Trail & ultra (sport: "running", goal_type: "endurance_event")
+  {
+    id: "utmb-mont-blanc",
+    name: "UTMB Mont-Blanc",
+    category: "trail",
+    sport: "running",
+    distanceKm: 171,
+    isFlagshipDistance: true,
+    city: "Chamonix",
+    country: "France / Italy / Switzerland",
+    region: "europe",
+    typicalMonth: 8,
+    website: "https://montblanc.utmb.world",
+    notes: {
+      en: "Flagship alpine 100-mile loop around Mont Blanc; routes vary slightly by edition.",
+      mk: "Главен алпски ултрамаратон околу Мон Блан; патеката благо варира секоја година.",
+    },
+  },
+  {
+    id: "eiger-ultra-trail",
+    name: "Eiger Ultra Trail",
+    category: "trail",
+    sport: "running",
+    distanceKm: 101,
+    isFlagshipDistance: true,
+    city: "Grindelwald",
+    country: "Switzerland",
+    region: "europe",
+    typicalMonth: 7,
+    website: "https://eiger.utmb.world",
+    notes: {
+      en: "Flagship E101 course beneath the Eiger North Face; shorter distances also exist.",
+      mk: "Главна E101 патека под северната страна на Ајгер; има и пократки дистанци.",
+    },
+  },
+  {
+    id: "lavaredo-ultra-trail",
+    name: "Lavaredo Ultra Trail",
+    category: "trail",
+    sport: "running",
+    distanceKm: 120,
+    isFlagshipDistance: true,
+    city: "Cortina d'Ampezzo",
+    country: "Italy",
+    region: "europe",
+    typicalMonth: 6,
+    website: "https://lavaredo.utmb.world",
+    notes: {
+      en: "Flagship Dolomites ultra past Tre Cime di Lavaredo; festival offers shorter options.",
+      mk: "Главен ултрамаратон низ Доломитите покрај Тре Чиме; има и пократки трки.",
+    },
+  },
+  {
+    id: "ohrid-ultra-trail",
+    name: "Ohrid Ultra-Trail",
+    category: "trail",
+    sport: "running",
+    distanceKm: 110,
+    isFlagshipDistance: true,
+    city: "Ohrid",
+    country: "North Macedonia",
+    region: "europe",
+    typicalMonth: 5,
+    website: "https://ohridultratrail.com",
+    notes: {
+      en: "Flagship mountain ultra across Galičica above Lake Ohrid; multiple distances offered.",
+      mk: "Главен планински ултрамаратон низ Галичица над Охридското Езеро; повеќе дистанци.",
+    },
+  },
+  {
+    id: "western-states-100",
+    name: "Western States 100",
+    category: "trail",
+    sport: "running",
+    distanceKm: 161,
+    city: "Olympic Valley",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 6,
+    website: "https://www.wser.org",
+    notes: {
+      en: "Classic Sierra Nevada 100-mile trail race with hot canyon climbs; qualifier required.",
+      mk: "Класична трка од 100 милји низ Сиера Невада; потребна е квалификација и лотарија.",
+    },
+  },
+  {
+    id: "leadville-100",
+    name: "Leadville Trail 100 Run",
+    category: "trail",
+    sport: "running",
+    distanceKm: 161,
+    city: "Leadville",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 8,
+    website: "https://www.leadvilleraceseries.com",
+    notes: {
+      en: "High-altitude Rocky Mountains 100-miler crossing Hope Pass twice.",
+      mk: "Планински ултрамаратон на голема височина во Карпестите Планини.",
+    },
+  },
+  {
+    id: "mt-fuji-100",
+    name: "Mt. Fuji 100",
+    category: "trail",
+    sport: "running",
+    distanceKm: 165,
+    isFlagshipDistance: true,
+    city: "Fujiyoshida",
+    country: "Japan",
+    region: "asia_pacific",
+    typicalMonth: 4,
+    website: "https://mtfuji100.com",
+    notes: {
+      en: "Flagship 100-mile loop around Mount Fuji; routes vary slightly by edition.",
+      mk: "Главен ултрамаратон околу планината Фуџи; патеката благо варира по изданија.",
+    },
+  },
+  {
+    id: "tarawera-ultra",
+    name: "Tarawera Ultra-Trail",
+    category: "trail",
+    sport: "running",
+    distanceKm: 102,
+    isFlagshipDistance: true,
+    city: "Rotorua",
+    country: "New Zealand",
+    region: "asia_pacific",
+    typicalMonth: 2,
+    website: "https://tarawera.utmb.world",
+    notes: {
+      en: "Flagship 102 km course through native forest and lakes; shorter trails offered.",
+      mk: "Главна патека од 102 км низ шуми и езера во Нов Зеланд; има и пократки трки.",
+    },
+  },
+  {
+    id: "comrades-marathon",
+    name: "Comrades Marathon",
+    category: "trail",
+    sport: "running",
+    distanceKm: 89,
+    isFlagshipDistance: true,
+    city: "Durban / Pietermaritzburg",
+    country: "South Africa",
+    region: "other",
+    typicalMonth: 6,
+    website: "https://www.comrades.com",
+    notes: {
+      en: "Historic road ultramarathon alternating Up and Down years (~86–90 km).",
+      mk: "Историски друмски ултрамаратон кој се менува нагоре/надолу (~86–90 км).",
+    },
+  },
+  {
+    id: "ultra-trail-cape-town",
+    name: "Ultra-Trail Cape Town",
+    category: "trail",
+    sport: "running",
+    distanceKm: 100,
+    isFlagshipDistance: true,
+    city: "Cape Town",
+    country: "South Africa",
+    region: "other",
+    typicalMonth: 11,
+    website: "https://www.ultratrailcapetown.com",
+    notes: {
+      en: "Flagship 100 km technical course around Table Mountain; multiple distances exist.",
+      mk: "Главна техничка патека од 100 км околу Тејбл Маунтин; има повеќе дистанци.",
+    },
+  },
+
+  // Full-distance Ironman® & Challenge Family (226 km)
+  {
+    id: "ironman-kona",
+    name: "IRONMAN World Championship Kona",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Kailua-Kona",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 10,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Full-distance world championship in heat and crosswinds; qualification required.",
+      mk: "Светско првенство на полна дистанца во жештина и ветер; потребна е квалификација.",
+    },
+  },
+  {
+    id: "ironman-frankfurt",
+    name: "IRONMAN Frankfurt",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Frankfurt",
+    country: "Germany",
+    region: "europe",
+    typicalMonth: 6,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "European Championship full-distance race with a flat riverside marathon.",
+      mk: "Европско првенство на полна дистанца со рамен маратон покрај реката Мајна.",
+    },
+  },
+  {
+    id: "ironman-switzerland",
+    name: "IRONMAN Switzerland Thun",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Thun",
+    country: "Switzerland",
+    region: "europe",
+    typicalMonth: 7,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Alpine-view swim in Lake Thun followed by a rolling Bernese Oberland bike leg.",
+      mk: "Пливање во езерото Тун со алпски поглед и ридска велосипедска делница.",
+    },
+  },
+  {
+    id: "ironman-hamburg",
+    name: "IRONMAN Hamburg",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Hamburg",
+    country: "Germany",
+    region: "europe",
+    typicalMonth: 6,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Fast, flat full-distance course starting in the Inner Alster lake.",
+      mk: "Брза и рамна полна дистанца со старт во езерото Алстер во Хамбург.",
+    },
+  },
+  {
+    id: "challenge-roth",
+    name: "Challenge Roth",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Roth",
+    country: "Germany",
+    region: "europe",
+    typicalMonth: 7,
+    website: "https://www.challenge-roth.com",
+    notes: {
+      en: "Challenge Family full-distance triathlon (not Ironman®), famed for Solar Hill crowds.",
+      mk: "Challenge Family триатлон на полна дистанца (не е Ironman®), познат по Солар Хил.",
+    },
+  },
+  {
+    id: "ironman-cairns",
+    name: "IRONMAN Cairns",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Cairns",
+    country: "Australia",
+    region: "asia_pacific",
+    typicalMonth: 6,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Tropical coastal full-distance race with a scenic Highway bike course.",
+      mk: "Тропска крајбрежна полна дистанца со сликовита велосипедска патека.",
+    },
+  },
+  {
+    id: "ironman-south-africa",
+    name: "IRONMAN South Africa",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Gqeberha",
+    country: "South Africa",
+    region: "other",
+    typicalMonth: 3,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "African Championship full-distance race with ocean swim and coastal winds.",
+      mk: "Африканско првенство на полна дистанца со океанско пливање и крајбрежен ветер.",
+    },
+  },
+  {
+    id: "ironman-brazil",
+    name: "IRONMAN Brazil",
+    category: "ironman",
+    sport: "triathlon",
+    distanceKm: 226,
+    city: "Florianópolis",
+    country: "Brazil",
+    region: "other",
+    typicalMonth: 5,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Popular fast full-distance race in southern Brazil.",
+      mk: "Популарна и брза трка на полна дистанца во јужен Бразил.",
+    },
+  },
+
+  // Half-distance / 70.3® (113 km)
+  {
+    id: "ironman-703-zell-am-see",
+    name: "IRONMAN 70.3 Zell am See-Kaprun",
+    category: "half_ironman",
+    sport: "triathlon",
+    distanceKm: 113,
+    city: "Zell am See",
+    country: "Austria",
+    region: "europe",
+    typicalMonth: 8,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Scenic alpine middle-distance triathlon with a crystal-clear lake swim.",
+      mk: "Сликовит алпски полу-триатлон со пливање во бистро планинско езеро.",
+    },
+  },
+  {
+    id: "ironman-703-switzerland",
+    name: "IRONMAN 70.3 Switzerland",
+    category: "half_ironman",
+    sport: "triathlon",
+    distanceKm: 113,
+    city: "Rapperswil-Jona",
+    country: "Switzerland",
+    region: "europe",
+    typicalMonth: 6,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Classic Lake Zurich middle-distance course with rolling hills and castle steps.",
+      mk: "Класична средна дистанца на Циришкото Езеро со ридови и стапки низ стариот град.",
+    },
+  },
+  {
+    id: "the-championship-samorin",
+    name: "The Championship Šamorín",
+    category: "half_ironman",
+    sport: "triathlon",
+    distanceKm: 113,
+    city: "Šamorín",
+    country: "Slovakia",
+    region: "europe",
+    typicalMonth: 5,
+    website: "https://thechampionship.de",
+    notes: {
+      en: "Challenge Family middle-distance championship (not Ironman®), fast flat course.",
+      mk: "Challenge Family првенство на средна дистанца (не е Ironman®), брза и рамна патека.",
+    },
+  },
+  {
+    id: "ironman-703-oceanside",
+    name: "IRONMAN 70.3 Oceanside",
+    category: "half_ironman",
+    sport: "triathlon",
+    distanceKm: 113,
+    city: "Oceanside",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 4,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Early-season California harbour swim with rolling coastal hills.",
+      mk: "Рана сезонска трка во Калифорнија со пливање во пристаниште и ридска патека.",
+    },
+  },
+  {
+    id: "ironman-703-geelong",
+    name: "IRONMAN 70.3 Geelong",
+    category: "half_ironman",
+    sport: "triathlon",
+    distanceKm: 113,
+    city: "Geelong",
+    country: "Australia",
+    region: "asia_pacific",
+    typicalMonth: 3,
+    website: "https://www.ironman.com",
+    notes: {
+      en: "Flat, beginner-friendly waterfront middle-distance triathlon.",
+      mk: "Рамна и погодна за почетници средна дистанца покрај заливот.",
+    },
+  },
+
+  // Olympic & classic triathlon (51.5 km)
+  {
+    id: "wtcs-hamburg",
+    name: "Hamburg Wasser World Triathlon",
+    category: "triathlon",
+    sport: "triathlon",
+    distanceKm: 51.5,
+    city: "Hamburg",
+    country: "Germany",
+    region: "europe",
+    typicalMonth: 7,
+    website: "https://www.triathlon.org",
+    notes: {
+      en: "Age-group Olympic-distance race alongside the World Triathlon Championship weekend.",
+      mk: "Олимписка дистанца за рекреативци покрај викендот на светското првенство.",
+    },
+  },
+  {
+    id: "chicago-triathlon",
+    name: "Chicago Triathlon",
+    category: "triathlon",
+    sport: "triathlon",
+    distanceKm: 51.5,
+    city: "Chicago",
+    country: "United States",
+    region: "north_america",
+    typicalMonth: 8,
+    website: "https://www.chicagotriathlon.com",
+    notes: {
+      en: "Large urban Olympic-distance triathlon with a Lake Michigan harbour swim.",
+      mk: "Голем градски олимписки триатлон со пливање во езерото Мичиген.",
+    },
+  },
+  {
+    id: "noosa-triathlon",
+    name: "Noosa Triathlon",
+    category: "triathlon",
+    sport: "triathlon",
+    distanceKm: 51.5,
+    city: "Noosa",
+    country: "Australia",
+    region: "asia_pacific",
+    typicalMonth: 11,
+    website: "https://noosatri.com.au",
+    notes: {
+      en: "World's largest Olympic-distance triathlon festival on the Sunshine Coast.",
+      mk: "Најголемиот фестивал на олимписки триатлон во светот на Саншајн Коуст.",
+    },
+  },
+];
+
+/**
+ * Placeholder date for a race's typical month: always rolls to next year when
+ * `typicalMonth <= currentMonth`, avoiding past dates and UTC-midnight edges.
+ */
+export function nextRaceDate(typicalMonth: number, today: Date = new Date()): string {
+  const currentMonth = today.getMonth() + 1; // 1..12
+  const year = typicalMonth <= currentMonth ? today.getFullYear() + 1 : today.getFullYear();
+  return isoDate(new Date(year, typicalMonth - 1, 15));
+}
+
+/** Prefill payload for GoalForm (always create mode, canonical metric km). */
+export function raceGoalPrefill(race: RaceEvent, today: Date = new Date()): RaceGoalPrefill {
+  return {
+    goal_type: "endurance_event",
+    title: race.name,
+    sport: race.sport,
+    event_distance_km: race.distanceKm,
+    target_date: nextRaceDate(race.typicalMonth, today),
+  };
+}
+
+/** Filter the race catalogue by category, region, and free-text query. */
+export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): RaceEvent[] {
+  const q = filter.query?.trim().toLowerCase() ?? "";
+  return races.filter((race) => {
+    if (filter.category && filter.category !== "all" && race.category !== filter.category) {
+      return false;
+    }
+    if (filter.region && filter.region !== "all" && race.region !== filter.region) {
+      return false;
+    }
+    if (!q) return true;
+    const haystack = [
+      race.name,
+      race.city,
+      race.country,
+      race.notes.en,
+      race.notes.mk,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}

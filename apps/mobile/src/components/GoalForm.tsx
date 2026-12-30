@@ -31,30 +31,43 @@ function isDay(text: string): boolean {
   return isoDate(new Date(y!, m! - 1, d!)) === text;
 }
 
-/** New goal, like the web's "New goal" panel: the fields follow the goal type. In the guided start
- * (`guided`: what stands under its button) it is the main goal, and the title may stay empty. */
+/** New goal, like the web's "New goal" panel: the fields follow the goal type. `prefill` drafts
+ * a new goal in create mode with canonical metric values. In the guided start (`guided`: what
+ * stands under its button) it is the main goal, and the title may stay empty. */
 export function GoalForm({
   hasPrimary,
   currentWeightKg,
+  prefill,
   guided,
   onCreated,
+  onCancel,
 }: {
   hasPrimary: boolean;
   /** From the profile: a weight-loss target must be below it, a gain target above it. */
   currentWeightKg?: number | undefined;
+  prefill?: {
+    goal_type: GoalType;
+    title?: string;
+    sport?: Sport;
+    event_distance_km?: number;
+    target_date?: string;
+  };
   guided?: ReactNode;
   onCreated: (goal: Goal) => void;
+  onCancel?: () => void;
 }) {
   const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
   const f = t.goalForm;
-  const [goalType, setGoalType] = useState<GoalType>("general_fitness");
-  const [title, setTitle] = useState("");
-  const [sport, setSport] = useState<Sport>("running");
-  const [targetDate, setTargetDate] = useState("");
+  const [goalType, setGoalType] = useState<GoalType>(prefill?.goal_type ?? "general_fitness");
+  const [title, setTitle] = useState(prefill?.title ?? "");
+  const [sport, setSport] = useState<Sport>(prefill?.sport ?? "running");
+  const [targetDate, setTargetDate] = useState(prefill?.target_date ?? "");
   const [targetWeight, setTargetWeight] = useState("");
-  const [distance, setDistance] = useState("");
+  const [distance, setDistance] = useState(
+    prefill?.event_distance_km !== undefined ? editableNumber(prefill.event_distance_km, locale) : "",
+  );
   const [makeMain, setMakeMain] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -201,6 +214,7 @@ export function GoalForm({
       {hasPrimary && main && <Text style={styles.muted}>{f.mainReplaced}</Text>}
       <ErrorBanner message={error} />
       <Button label={guided ? t.profile.saveContinue : f.add} busy={busy} onPress={() => void submit()} />
+      {onCancel && !guided && <Button variant="secondary" label={t.cancel} disabled={busy} onPress={onCancel} />}
       {guided}
     </Card>
   );
