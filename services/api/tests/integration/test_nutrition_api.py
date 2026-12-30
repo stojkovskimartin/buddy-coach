@@ -370,3 +370,50 @@ async def test_coach_targets_tool_excludes_withings_weights_from_adaptive_mainte
     assert "get_today_targets" in body["tools_used"]
     assert "training_planned" in body["reply"]
     assert "measured_maintenance" not in body["reply"]
+
+
+async def test_micronutrients_reference_returns_sex_specific_codes(
+    client: httpx.AsyncClient,
+) -> None:
+    male_headers = await _athlete(client, "male@example.com")
+    male = (await client.get("/api/v1/nutrition/micronutrients", headers=male_headers)).json()
+    assert male["sex"] == "male"
+    by_code = {item["nutrient"]: item for item in male["items"]}
+    assert by_code["iron"] == {
+        "nutrient": "iron",
+        "daily_reference": 11.0,
+        "unit": "mg",
+        "upper_limit": None,
+        "upper_limit_scope": None,
+    }
+    assert by_code["magnesium"]["daily_reference"] == 350.0
+    assert by_code["magnesium"]["upper_limit"] == 250.0
+    assert by_code["magnesium"]["upper_limit_scope"] == "supplements_only"
+    assert by_code["vitamin_d"]["upper_limit_scope"] == "all_sources"
+
+    female_headers = await register_and_login(client, "female@example.com")
+    await client.put(
+        "/api/v1/profile", json={**VALID_PROFILE, "sex": "female"}, headers=female_headers
+    )
+    female = (await client.get("/api/v1/nutrition/micronutrients", headers=female_headers)).json()
+    assert female["sex"] == "female"
+    female_by_code = {item["nutrient"]: item for item in female["items"]}
+    assert female_by_code["iron"]["daily_reference"] == 16.0
+    assert female_by_code["magnesium"]["daily_reference"] == 300.0
+    assert female_by_code["zinc"]["daily_reference"] == 8.0
+
+
+async def test_micronutrients_requires_onboarding(client: httpx.AsyncClient) -> None:
+    headers = await register_and_login(client, "new@example.com")
+    response = await client.get("/api/v1/nutrition/micronutrients", headers=headers)
+    assert response.status_code == 404
+
+
+async def test_micronutrients_requires_health_data_consent(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client, "noconsent@example.com")
+    revoked = await client.put(
+        "/api/v1/privacy/consents/health_data", json={"granted": False}, headers=headers
+    )
+    assert revoked.status_code == 200
+    response = await client.get("/api/v1/nutrition/micronutrients", headers=headers)
+    assert response.status_code == 403

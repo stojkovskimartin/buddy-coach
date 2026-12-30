@@ -1465,3 +1465,40 @@ describe("BuddyClient with the web cookie session", () => {
     expect(api.calls[2]?.headers.get("Authorization")).toBe("Bearer access-2");
   });
 });
+
+describe("micronutrients", () => {
+  it("returns null on 404 before onboarding and returns reference items on 200", async () => {
+    const missingApi = fakeApi({
+      "GET /api/v1/nutrition/micronutrients": () => json(404, { code: "not_found", detail: "Complete onboarding" }),
+    });
+    const missingClient = new BuddyClient({
+      baseUrl: BASE,
+      tokens: memoryTokenStore(tokens(1)),
+      fetch: missingApi.fetch,
+    });
+    expect(await missingClient.getMicronutrients()).toBeNull();
+
+    const payload = {
+      sex: "female",
+      items: [
+        {
+          nutrient: "iron",
+          daily_reference: 16,
+          unit: "mg",
+          upper_limit: null,
+          upper_limit_scope: null,
+        },
+        {
+          nutrient: "magnesium",
+          daily_reference: 300,
+          unit: "mg",
+          upper_limit: 250,
+          upper_limit_scope: "supplements_only",
+        },
+      ],
+    };
+    const okApi = fakeApi({ "GET /api/v1/nutrition/micronutrients": () => json(200, payload) });
+    const okClient = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: okApi.fetch });
+    expect(await okClient.getMicronutrients()).toEqual(payload);
+  });
+});

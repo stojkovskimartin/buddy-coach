@@ -937,6 +937,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nutrition/micronutrients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Micronutrients
+         * @description Adult (19-65) D-A-CH daily reference intakes and EFSA upper limits for the athlete's sex.
+         *
+         *     Returns codes only (no localised prose) so clients translate names, food sources and notes.
+         */
+        get: operations["micronutrients_api_v1_nutrition_micronutrients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nutrition/targets/today": {
         parameters: {
             query?: never;
@@ -2878,6 +2900,30 @@ export interface components {
             mfa_token: string;
         };
         /**
+         * MicronutrientReferenceOut
+         * @description D-A-CH adult (19-65) daily reference and EFSA upper limit as codes for client i18n.
+         */
+        MicronutrientReferenceOut: {
+            /** Daily Reference */
+            daily_reference: number;
+            nutrient: components["schemas"]["Nutrient"];
+            /** Unit */
+            unit: string;
+            /** Upper Limit */
+            upper_limit: number | null;
+            /** Upper Limit Scope */
+            upper_limit_scope: ("all_sources" | "supplements_only") | null;
+        };
+        /**
+         * MicronutrientsOut
+         * @description Daily micronutrient reference values for the athlete's sex (not measured intake).
+         */
+        MicronutrientsOut: {
+            /** Items */
+            items: components["schemas"]["MicronutrientReferenceOut"][];
+            sex: components["schemas"]["buddy_coach__science__nutrition__Sex"];
+        };
+        /**
          * MovementNote
          * @description The daily movement outside training in the targets: the athlete's choice, or assumed.
          * @enum {string}
@@ -2915,6 +2961,12 @@ export interface components {
              */
             started_at?: string | null;
         };
+        /**
+         * Nutrient
+         * @description Micronutrients (and fibre) the coach tracks.
+         * @enum {string}
+         */
+        Nutrient: "vitamin_d" | "vitamin_b12" | "vitamin_c" | "folate" | "iron" | "calcium" | "magnesium" | "zinc" | "potassium" | "fibre";
         /**
          * NutrientTotals
          * @description Sums of a day (or of any set of entries).
@@ -3104,7 +3156,7 @@ export interface components {
              * @default false
              */
             setup_open?: boolean;
-            sex: components["schemas"]["Sex"];
+            sex: components["schemas"]["Sex-Input"];
             /**
              * Timezone
              * @default Europe/Zurich
@@ -3140,7 +3192,7 @@ export interface components {
              * @default false
              */
             setup_open?: boolean;
-            sex: components["schemas"]["Sex"];
+            sex: components["schemas"]["buddy_coach__profile__domain__Sex"];
             /**
              * Timezone
              * @default Europe/Zurich
@@ -3186,7 +3238,7 @@ export interface components {
              * @default false
              */
             setup_open?: boolean;
-            sex: components["schemas"]["Sex"];
+            sex: components["schemas"]["buddy_coach__profile__domain__Sex"];
             /**
              * Timezone
              * @default Europe/Zurich
@@ -3228,7 +3280,7 @@ export interface components {
             minutes_per_session?: number | null;
             /** Setup Open */
             setup_open?: boolean | null;
-            sex?: components["schemas"]["Sex"] | null;
+            sex?: components["schemas"]["Sex-Input"] | null;
             /** Timezone */
             timezone?: string | null;
             /** Weight Kg */
@@ -3599,7 +3651,7 @@ export interface components {
          * @description Sex used for energy-expenditure equations.
          * @enum {string}
          */
-        Sex: "male" | "female";
+        "Sex-Input": "male" | "female";
         /**
          * Sport
          * @description Sports the coach can plan for.
@@ -4146,6 +4198,18 @@ export interface components {
             /** Workouts */
             workouts: number;
         };
+        /**
+         * Sex
+         * @description Sex used for energy-expenditure equations.
+         * @enum {string}
+         */
+        buddy_coach__profile__domain__Sex: "male" | "female";
+        /**
+         * Sex
+         * @description Sex used by energy and load equations.
+         * @enum {string}
+         */
+        buddy_coach__science__nutrition__Sex: "male" | "female";
     };
     responses: never;
     parameters: never;
@@ -6308,6 +6372,40 @@ export interface operations {
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    micronutrients_api_v1_nutrition_micronutrients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicronutrientsOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No profile yet (complete onboarding first) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

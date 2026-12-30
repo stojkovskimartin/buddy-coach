@@ -38,6 +38,9 @@ export type Readiness = Schemas["ReadinessOut"];
 export type NutritionTargets = Schemas["TargetsOut"];
 export type PlannedWeek = Schemas["PlannedWeekOut"];
 export type PlannedSession = Schemas["PlannedSessionOut"];
+export type Micronutrients = Schemas["MicronutrientsOut"];
+export type MicronutrientReference = Schemas["MicronutrientReferenceOut"];
+export type UpperLimitScope = NonNullable<MicronutrientReference["upper_limit_scope"]>;
 export type ImportedWorkout = Schemas["ImportedWorkout"];
 export type ImportResult = Schemas["ImportResult"];
 export type WorkoutIn = Schemas["WorkoutData"];
@@ -606,6 +609,13 @@ export class BuddyClient {
   /** This week's periodised training plan; null before onboarding (no profile yet). */
   async getPlannedWeek(): Promise<PlannedWeek | null> {
     const result = await this.raw.GET("/api/v1/planning/week");
+    if (result.response.status === 404) return null;
+    return unwrap(result);
+  }
+
+  /** Adult (19–65) D-A-CH micronutrient reference intakes; null before onboarding. */
+  async getMicronutrients(): Promise<Micronutrients | null> {
+    const result = await this.raw.GET("/api/v1/nutrition/micronutrients");
     if (result.response.status === 404) return null;
     return unwrap(result);
   }

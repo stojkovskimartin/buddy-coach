@@ -28,6 +28,7 @@ import {
   type MealEntry,
   type MealEntryEdit,
   type MealEntryIn,
+  type Micronutrients,
   type NutritionTargets,
   type Photo,
   type PlannedWeek,
@@ -102,6 +103,7 @@ export interface CoachApi {
   deviceValues(day?: string): Promise<DeviceValues>;
   getTodayTargets(): Promise<NutritionTargets | null>;
   getPlannedWeek(): Promise<PlannedWeek | null>;
+  getMicronutrients(): Promise<Micronutrients | null>;
   logWeight(weight: WeightIn): Promise<Weight>;
   listWeights(range?: { from?: string; to?: string }): Promise<WeightHistory>;
   deleteWeight(id: string): Promise<void>;

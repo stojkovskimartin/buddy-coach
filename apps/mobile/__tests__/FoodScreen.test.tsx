@@ -181,4 +181,29 @@ describe("FoodScreen", () => {
       expect.objectContaining({ name: "Homemade soup", grams: 350, kcal: 210.5, protein_g: 0 }),
     );
   });
+
+  it("lazy-loads the collapsed D-A-CH micronutrients card only on expand", async () => {
+    const getMicronutrients = jest.fn().mockResolvedValue({
+      sex: "female",
+      items: [
+        { nutrient: "iron", daily_reference: 16, unit: "mg", upper_limit: null, upper_limit_scope: null },
+        {
+          nutrient: "magnesium",
+          daily_reference: 300,
+          unit: "mg",
+          upper_limit: 250,
+          upper_limit_scope: "supplements_only",
+        },
+      ],
+    });
+    const api = fakeApi({ getMicronutrients });
+    await openFood(api);
+    const toggle = await screen.findByRole("button", { name: "Vitamins & minerals reference (D-A-CH)" });
+    expect(getMicronutrients).not.toHaveBeenCalled();
+
+    await fireEvent.press(toggle);
+    expect(getMicronutrients).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/300 mg · Upper limit: 250 mg \(supplements only\)/)).toBeTruthy();
+    expect(screen.getByText(/Reference: 16 mg$/)).toBeTruthy();
+  });
 });
