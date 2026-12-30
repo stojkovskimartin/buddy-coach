@@ -2298,7 +2298,7 @@ describe("web app", () => {
       const weight = screen.getByLabelText("Weight now (kg)");
       await userEvent.type(weight, "7");
       await act(async () => saved(checkinFor("2026-11-19", { sleep_quality: 3, soreness: 3, mood: 3 })));
-      expect(await screen.findByText(/^Readiness/)).toBeInTheDocument();
+      expect(await screen.findByText(/^Readiness \d+\/100$/)).toBeInTheDocument();
       expect(weight).toHaveFocus();
     });
 

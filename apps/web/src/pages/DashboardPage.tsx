@@ -96,7 +96,7 @@ export function DashboardPage() {
         </div>
       </header>
       {brief && (
-        <p className="muted small" aria-label={s.briefTitle[brief.mode]}>
+        <p className="muted small">
           <strong>{s.briefTitle[brief.mode]}:</strong> {s.briefSummary(brief)}
         </p>
       )}

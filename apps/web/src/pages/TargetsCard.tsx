@@ -26,11 +26,13 @@ export function TargetsCard({
   const { t, s } = i18n;
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const request = useRef(0);
+  const readyRef = useRef(false);
   const [loaded] = useState(dayMark);
 
   const fetchTargets = useCallback(async () => {
     const id = ++request.current; // only the newest request may update the card
     if (loaded.past()) {
+      readyRef.current = false;
       setLoad({ state: "loading" }); // yesterday's numbers are not today's
       onSummary?.(null);
     }
@@ -39,6 +41,7 @@ export function TargetsCard({
       const [targets, day] = await Promise.all([api.getTodayTargets(), api.getMealDay().catch(() => null)]);
       if (id !== request.current) return;
       loaded.set();
+      readyRef.current = true;
       setLoad({ state: "ready", targets, day });
       onSummary?.({
         eatenKcal: day ? day.totals.kcal : null,
@@ -46,12 +49,10 @@ export function TargetsCard({
       });
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
-      if (id === request.current)
-        setLoad((current) => {
-          if (current.state === "ready") return current;
-          onSummary?.(null);
-          return { state: "failed", error: failure(e) };
-        });
+      if (id === request.current && !readyRef.current) {
+        onSummary?.(null);
+        setLoad({ state: "failed", error: failure(e) });
+      }
     }
   }, [api, loaded, onSummary]);
 
