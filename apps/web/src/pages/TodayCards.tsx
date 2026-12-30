@@ -1,6 +1,12 @@
-import type { PlannedWeek, TrainingLoad, Workout } from "@buddy/api-client";
-import { dayMark } from "@buddy/shared";
-import { useEffect, useState } from "react";
+import type { ActivityType, PlannedWeek, TrainingLoad, Workout } from "@buddy/api-client";
+import {
+  EFFORT_VALUES,
+  athleteDay,
+  dayMark,
+  parseWorkoutMinutes,
+  suggestedPlannedActivity,
+} from "@buddy/shared";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -65,7 +71,15 @@ type Session = { load: TrainingLoad; workouts: Workout[] };
  * or null while unknown: a failed refresh clears the card, so yesterday's workouts never show as
  * today's.
  */
-export function SessionCard({ version, onDay }: { version: number; onDay: (day: string | null) => void }) {
+export function SessionCard({
+  version,
+  onDay,
+  onHasWorkouts,
+}: {
+  version: number;
+  onDay: (day: string | null) => void;
+  onHasWorkouts?: (has: boolean | null) => void;
+}) {
   const { api } = useSession();
   const { t, s, locale } = useI18n();
   const [units] = useUnits();
@@ -75,27 +89,33 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
 
   useEffect(() => {
     let active = true;
-    if (loaded.past()) setSession(null); // yesterday's workouts are not today's
+    if (loaded.past()) {
+      setSession(null); // yesterday's workouts are not today's
+      onHasWorkouts?.(null);
+    }
     // The default list (last 28 days) always holds today; the load says which day that is.
     Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
       ([load, recent]) => {
         if (!active) return;
         loaded.set();
-        setSession({ load, workouts: recent.filter((w) => w.day === load.today.day) });
+        const todayWorkouts = recent.filter((w) => w.day === load.today.day);
+        setSession({ load, workouts: todayWorkouts });
         setError(null);
         onDay(load.today.day);
+        onHasWorkouts?.(todayWorkouts.length > 0);
       },
       (e: unknown) => {
         if (!active) return;
         setSession(null);
         setError(failure(e));
         onDay(null);
+        onHasWorkouts?.(null);
       },
     );
     return () => {
       active = false;
     };
-  }, [api, version, onDay, loaded]);
+  }, [api, version, onDay, onHasWorkouts, loaded]);
 
   return (
     <section className="card" aria-labelledby="session-title">
@@ -141,16 +161,37 @@ export function SessionCard({ version, onDay }: { version: number; onDay: (day: 
 }
 
 /** Today's planned session from the periodised week, adapted to check-in readiness and pain. */
-export function PlannedSessionCard({ version }: { version: number }) {
+export function PlannedSessionCard({
+  version,
+  hasWorkoutToday = null,
+  primarySport = null,
+  onLogged,
+}: {
+  version: number;
+  /** False only when today's workout list loaded empty; null hides the quick-log button. */
+  hasWorkoutToday?: boolean | null;
+  primarySport?: string | null;
+  onLogged?: () => void;
+}) {
   const { api } = useSession();
-  const { s } = useI18n();
+  const { t, s } = useI18n();
   const [week, setWeek] = useState<PlannedWeek | null>(null);
   const [loaded] = useState(dayMark);
   const [error, setError] = useMessage();
+  const [open, setOpen] = useState(false);
+  const [activity, setActivity] = useState<ActivityType | "">("");
+  const [minutes, setMinutes] = useState("");
+  const [rpe, setRpe] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useMessage();
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let active = true;
-    if (loaded.past()) setWeek(null);
+    if (loaded.past()) {
+      setWeek(null);
+      setOpen(false);
+    }
     api.getPlannedWeek().then(
       (next) => {
         if (!active) return;
@@ -167,11 +208,65 @@ export function PlannedSessionCard({ version }: { version: number }) {
     };
   }, [api, version, loaded, setError]);
 
+  const canLog =
+    week !== null &&
+    week.today_session.kind !== "rest" &&
+    week.today_session.duration_min > 0 &&
+    hasWorkoutToday === false;
+
+  function openConfirm() {
+    if (!week) return;
+    setActivity(suggestedPlannedActivity(week.today_session.kind, primarySport) as ActivityType | "");
+    setMinutes(String(Math.round(week.today_session.duration_min)));
+    setRpe("");
+    setFormError(null);
+    setOpen(true);
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!week || busyRef.current) return;
+    if (athleteDay(new Date()) !== week.today || loaded.past()) {
+      setOpen(false);
+      setError(({ s }) => s.plannedDayChanged);
+      onLogged?.();
+      return;
+    }
+    if (!activity) {
+      setFormError(({ s }) => s.plannedActivityRequired);
+      return;
+    }
+    const duration_min = parseWorkoutMinutes(minutes);
+    if (duration_min === null) {
+      setFormError(({ s }) => s.plannedMinutesError);
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setFormError(null);
+    try {
+      const parsedRpe = rpe ? Number(rpe) : undefined;
+      await api.logWorkout({
+        activity,
+        started_at: new Date().toISOString(),
+        duration_min,
+        ...(parsedRpe !== undefined ? { rpe: parsedRpe } : {}),
+      });
+      setOpen(false);
+      onLogged?.();
+    } catch (e) {
+      setFormError(failure(e));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
   if (!week && !error) return null;
   return (
     <section className="card" aria-labelledby="planned-session-title">
       <h2 id="planned-session-title">{s.plannedTitle}</h2>
-      {error && !week && (
+      {error && (
         <p role="alert" className="error">
           {error}
         </p>
@@ -184,6 +279,59 @@ export function PlannedSessionCard({ version }: { version: number }) {
           <p className="muted small">
             {s.plannedWeekNote(week.phase, week.target_load, week.pain_reported, week.adapted_for_readiness)}
           </p>
+          {canLog && !open && (
+            <div className="actions">
+              <button type="button" className="secondary" onClick={openConfirm}>
+                {s.doneAsPlanned}
+              </button>
+            </div>
+          )}
+          {canLog && open && (
+            <form className="stack" onSubmit={(e) => void save(e)}>
+              <label>
+                {s.plannedActivityLabel}
+                <select value={activity} onChange={(e) => setActivity(e.target.value as ActivityType | "")}>
+                  <option value="">{s.plannedActivityChoose}</option>
+                  {(Object.keys(s.activityLabel) as ActivityType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {s.activityLabel[key]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {s.plannedMinutesLabel}
+                <input inputMode="decimal" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+              </label>
+              <label>
+                {s.plannedRpeLabel}
+                <select value={rpe} onChange={(e) => setRpe(e.target.value)}>
+                  <option value="">—</option>
+                  {EFFORT_VALUES.map((val) => (
+                    <option key={val} value={String(val)}>
+                      {val}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {week.today_session.target_rpe !== null && (
+                <p className="muted small">{s.plannedRpeHint(week.today_session.target_rpe)}</p>
+              )}
+              {formError && (
+                <p role="alert" className="error">
+                  {formError}
+                </p>
+              )}
+              <div className="actions">
+                <button type="submit" disabled={busy}>
+                  {s.plannedSave}
+                </button>
+                <button type="button" className="secondary" disabled={busy} onClick={() => setOpen(false)}>
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
+          )}
         </>
       )}
     </section>

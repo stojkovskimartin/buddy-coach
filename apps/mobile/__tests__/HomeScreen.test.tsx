@@ -249,4 +249,41 @@ describe("Goals on the phone", () => {
     await screen.findByRole("header", { name: "Today" });
     expect(screen.queryByText("Today's planned session")).toBeNull();
   });
+
+  it("logs a planned session via Done as planned confirm without pre-filling RPE", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-11-19T12:00:00Z"));
+    try {
+      const logWorkout = jest.fn().mockResolvedValue({});
+      const api = fakeApi({
+        getPlannedWeek: jest.fn().mockResolvedValue({
+          week_start: "2026-11-16",
+          today: "2026-11-19",
+          goal: "general_fitness",
+          phase: "base",
+          target_load: 250,
+          max_allowed_load: 300,
+          ramp_verdict: "ok",
+          adapted_for_readiness: "green",
+          pain_reported: false,
+          today_session: { day: "2026-11-19", kind: "strength", duration_min: 45, target_rpe: 6, estimated_load: 270 },
+          sessions: [],
+        }),
+        listWorkouts: jest.fn().mockResolvedValue([]),
+        logWorkout,
+      });
+      await render(<App {...appProps(api, true)} />);
+      await fireEvent.press(await screen.findByRole("button", { name: "Done as planned" }));
+      expect(screen.getByText(/Planned RPE: 6/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Save workout" }));
+      expect(logWorkout).toHaveBeenCalledTimes(1);
+      const payload = logWorkout.mock.calls[0][0];
+      expect(payload.activity).toBe("strength");
+      expect(payload.duration_min).toBe(45);
+      expect(payload.rpe).toBeUndefined();
+      expect(payload.started_at).toMatch(/Z$/);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

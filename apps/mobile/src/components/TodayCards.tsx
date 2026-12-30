@@ -1,13 +1,20 @@
-import type { PlannedWeek, TrainingLoad, Workout } from "@buddy/api-client";
-import { dayMark, rampKey } from "@buddy/shared";
-import { useEffect, useState, type ComponentRef, type Ref } from "react";
+import type { ActivityType, PlannedWeek, TrainingLoad, Workout } from "@buddy/api-client";
+import {
+  EFFORT_VALUES,
+  athleteDay,
+  dayMark,
+  parseWorkoutMinutes,
+  rampKey,
+  suggestedPlannedActivity,
+} from "@buddy/shared";
+import { useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { font, radius, space, themed, useColors } from "../theme";
 import { LEVEL_COLORS } from "./CheckinCard";
-import { Button, Card, ErrorBanner } from "./ui";
+import { Button, Card, Choices, ErrorBanner, Field } from "./ui";
 
 /** What the Food tab opens with from a quick action. */
 export type MealAction = "photo" | "search" | "scan";
@@ -69,11 +76,13 @@ type Session = { load: TrainingLoad; workouts: Workout[] };
 export function SessionCard({
   reloadKey = 0,
   onDay,
+  onHasWorkouts,
   onLogWorkout,
   headingRef,
 }: {
   reloadKey?: number;
   onDay: (day: string | null) => void;
+  onHasWorkouts?: (has: boolean | null) => void;
   /** Open the form to log a workout by hand. */
   onLogWorkout: () => void;
   /** The card's heading, for moving screen-reader focus to it. */
@@ -89,27 +98,33 @@ export function SessionCard({
 
   useEffect(() => {
     let active = true;
-    if (loaded.past()) setSession(null); // yesterday's workouts are not today's
+    if (loaded.past()) {
+      setSession(null); // yesterday's workouts are not today's
+      onHasWorkouts?.(null);
+    }
     // The default list (last 28 days) always holds today; the load says which day that is.
     Promise.all([api.getTrainingLoad(7), api.listWorkouts()]).then(
       ([load, recent]) => {
         if (!active) return;
         loaded.set();
-        setSession({ load, workouts: recent.filter((w) => w.day === load.today.day) });
+        const todayWorkouts = recent.filter((w) => w.day === load.today.day);
+        setSession({ load, workouts: todayWorkouts });
         setError(null);
         onDay(load.today.day);
+        onHasWorkouts?.(todayWorkouts.length > 0);
       },
       (e: unknown) => {
         if (!active) return;
         setSession(null);
         setError(errorMessage(e));
         onDay(null);
+        onHasWorkouts?.(null);
       },
     );
     return () => {
       active = false;
     };
-  }, [api, reloadKey, onDay, loaded]);
+  }, [api, reloadKey, onDay, onHasWorkouts, loaded]);
 
   const ramp = session?.load.ramp;
   const rampColors = LEVEL_COLORS[ramp?.verdict === "too_steep" ? "amber" : "green"];
@@ -148,17 +163,37 @@ export function SessionCard({
 }
 
 /** Today's planned session from the periodised week, adapted to check-in readiness and pain. */
-export function PlannedSessionCard({ reloadKey = 0 }: { reloadKey?: string | number }) {
+export function PlannedSessionCard({
+  reloadKey = 0,
+  hasWorkoutToday = null,
+  primarySport = null,
+  onLogged,
+}: {
+  reloadKey?: string | number;
+  hasWorkoutToday?: boolean | null;
+  primarySport?: string | null;
+  onLogged?: () => void;
+}) {
   const styles = useStyles();
   const { api } = useSession();
-  const { s } = useI18n();
+  const { t, s } = useI18n();
   const [week, setWeek] = useState<PlannedWeek | null>(null);
   const [loaded] = useState(dayMark);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [activity, setActivity] = useState<ActivityType | "">("");
+  const [minutes, setMinutes] = useState("");
+  const [rpe, setRpe] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let active = true;
-    if (loaded.past()) setWeek(null);
+    if (loaded.past()) {
+      setWeek(null);
+      setOpen(false);
+    }
     api.getPlannedWeek().then(
       (next) => {
         if (!active) return;
@@ -175,19 +210,110 @@ export function PlannedSessionCard({ reloadKey = 0 }: { reloadKey?: string | num
     };
   }, [api, reloadKey, loaded]);
 
+  const canLog =
+    week !== null &&
+    week.today_session.kind !== "rest" &&
+    week.today_session.duration_min > 0 &&
+    hasWorkoutToday === false;
+
+  function openConfirm() {
+    if (!week) return;
+    setActivity(suggestedPlannedActivity(week.today_session.kind, primarySport) as ActivityType | "");
+    setMinutes(String(Math.round(week.today_session.duration_min)));
+    setRpe(null);
+    setFormError(null);
+    setOpen(true);
+  }
+
+  async function save() {
+    if (!week || busyRef.current) return;
+    if (athleteDay(new Date()) !== week.today || loaded.past()) {
+      setOpen(false);
+      setError(s.plannedDayChanged);
+      onLogged?.();
+      return;
+    }
+    if (!activity) {
+      setFormError(s.plannedActivityRequired);
+      return;
+    }
+    const duration_min = parseWorkoutMinutes(minutes);
+    if (duration_min === null) {
+      setFormError(s.plannedMinutesError);
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setFormError(null);
+    try {
+      await api.logWorkout({
+        activity,
+        started_at: new Date().toISOString(),
+        duration_min,
+        ...(rpe !== null ? { rpe } : {}),
+      });
+      setOpen(false);
+      onLogged?.();
+    } catch (e) {
+      setFormError(errorMessage(e));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
   if (!week && !error) return null;
+  const activityOptions = (Object.keys(s.activityLabel) as ActivityType[]).map((key) => ({
+    value: key,
+    label: s.activityLabel[key],
+  }));
+  const rpeOptions: { value: string; label: string }[] = [
+    { value: "", label: "—" },
+    ...EFFORT_VALUES.map((val) => ({ value: String(val), label: String(val) })),
+  ];
   return (
     <Card>
       <Text accessibilityRole="header" style={styles.heading}>
         {s.plannedTitle}
       </Text>
-      {error && !week && <ErrorBanner message={error} />}
+      {error && <ErrorBanner message={error} />}
       {week && (
         <>
           <Text style={styles.body}>{s.plannedSessionText(week.today_session)}</Text>
           <Text style={styles.muted}>
             {s.plannedWeekNote(week.phase, week.target_load, week.pain_reported, week.adapted_for_readiness)}
           </Text>
+          {canLog && !open && (
+            <Button variant="secondary" label={s.doneAsPlanned} onPress={openConfirm} />
+          )}
+          {canLog && open && (
+            <View style={styles.form}>
+              <Choices
+                label={s.plannedActivityLabel}
+                options={activityOptions}
+                value={activity}
+                onChange={(val) => setActivity(val as ActivityType)}
+              />
+              <Field
+                label={s.plannedMinutesLabel}
+                keyboardType="decimal-pad"
+                value={minutes}
+                onChangeText={setMinutes}
+              />
+              <Choices
+                label={s.plannedRpeLabel}
+                options={rpeOptions}
+                value={rpe === null ? "" : String(rpe)}
+                onChange={(val) => setRpe(val ? Number(val) : null)}
+              />
+              {week.today_session.target_rpe !== null && (
+                <Text style={styles.muted}>{s.plannedRpeHint(week.today_session.target_rpe)}</Text>
+              )}
+              <ErrorBanner message={formError} />
+              <Button label={s.plannedSave} busy={busy} onPress={() => void save()} />
+              <Button variant="secondary" label={t.cancel} disabled={busy} onPress={() => setOpen(false)} />
+            </View>
+          )}
         </>
       )}
     </Card>
@@ -201,4 +327,5 @@ const useStyles = themed((colors) => StyleSheet.create({
   body: { fontSize: font.body, color: colors.text },
   muted: { fontSize: font.body, color: colors.muted },
   ramp: { borderRadius: radius.sm, padding: space.md },
+  form: { gap: space.sm },
 }));

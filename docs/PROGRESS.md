@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-27, 19:52
+Last update: 2026-12-30, 23:02
 
 ## How to run it
 
@@ -168,8 +168,9 @@ pull request numbers.
 | #128 | Coach `get_planned_week` tool (Roadmap `8.2.4` parity): adds `PlannedWeekReader` protocol and `planning` dependency on `ToolContext` (`coach/tools.py`, `coach/deps.py`), registers `get_planned_week` calling `PlanningService.current_week()` (no Withings or free-text fields, exact parity with `GET /api/v1/planning/week`, explicit description for `adapted_for_readiness: null`, `pain_reported: true`, rest days and sRPE units), grants it to `TRAINING` (`max_tool_calls=5`) and `RECOVERY` (`max_tool_calls=4`) so `DevLLMProvider` never drops `list_goals` or `get_training_load`, updates `docs/agents.md`, and logs the `"plan this week"` routing tie in `docs/backlog.md` | +3 API |
 | #129 | Metric / imperial display units in Settings (`#57 review`, Roadmap `12.5`): adds pure `@buddy/shared` `units.ts` (`KG_PER_LB`, `KM_PER_MI`, locale-aware `formatWeight` / `formatDistance` with Latin `lb`/`mi` symbols in MK), threads optional trailing `units` into `trendChangeText` and `reviewSummary` (keeping existing 1-arg signatures and tests backward-compatible), persists per-device `buddy-units` (`localStorage` on web, `SecureStore` + `useSyncExternalStore` mirroring `theme.ts` on mobile), adds `UnitsSwitcher` / `Choices` in Settings with `"Display units (entries stay metric)."`, and switches all display surfaces together (`WeightCard`, `ProgressPage`/`ProgressScreen` including `reviewSummary`, `TrainingPage`/`TrainingScreen`, and web `TodayCards`). Input/edit forms stay metric to prevent rounding drift on unchanged edits; follow-up noted in `docs/backlog.md` | +8 frontend (shared 4, web 3, mobile 1) |
 | #130 | Shared web/mobile wording (`#56 review`): moves duplicated `goalTypes` (8), `agents` (6), `tooManyAttempts`, and 34 shared `errors` (using web's more accurate `fit_unreadable` and `consent_text_outdated`, adding `goal_not_active` for mobile, and preserving exact key order) into `SHARED_TEXT` in `@buddy/shared/src/i18n.ts` with zero runtime dependencies. Re-references them in web and mobile `messages.ts` via `satisfies Record<...>` (zero call-site churn), keeping `unauthenticated` app-specific so web credential errors and mobile combined login/expiry messages both stay accurate. Removes `#56 review` from `docs/backlog.md` | +1 frontend (shared 1) |
+| #131 | "Done as planned" quick-log on `PlannedSessionCard` (Roadmap `8.3.1`, web & mobile, zero backend/migration/OpenAPI changes): lifts `hasWorkoutToday: boolean \| null` from `SessionCard` and shows a compact `"Done as planned"` button only when `kind !== "rest"`, `duration_min > 0`, and today's workout list loaded empty. Opens an inline prefilled confirm (`suggestedPlannedActivity` uses `"strength"` or a single-sport primary goal only — never guessing `"running"`; minutes prefilled; optional RPE left blank by default so watch heart rate keeps priority over `typical` load; double-tap `busy` guard; `athleteDay()` midnight guard; sends UTC `started_at: new Date().toISOString()`). No fake meal entries for "ate as planned" | +4 frontend (shared 1, web 2, mobile 1) |
 
-Totals: backend 2440 tests, frontend 1464 tests (shared 199, client 93, web 498, mobile 674), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2440 tests, frontend 1468 tests (shared 200, client 93, web 500, mobile 675), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

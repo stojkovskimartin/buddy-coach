@@ -12,6 +12,7 @@ import {
   parseWorkoutTime,
   readWorkoutForm,
   sameWorkoutForm,
+  suggestedPlannedActivity,
   workoutChanges,
   workoutForm,
 } from "./workouts";
@@ -197,5 +198,13 @@ describe("the workout form", () => {
     expect(shown).toMatchObject({ minutes: "40,25", distance: "8,125", avgHr: "" });
     const read = readWorkoutForm(shown, { correcting: true });
     expect("data" in read && workoutChanges(stored, read.data)).toEqual({});
+  });
+
+  it("suggests an activity only when safe without guessing running", () => {
+    expect(suggestedPlannedActivity("strength", "cycling")).toBe("strength");
+    expect(suggestedPlannedActivity("easy", "cycling")).toBe("cycling");
+    expect(suggestedPlannedActivity("easy", "triathlon")).toBe("");
+    expect(suggestedPlannedActivity("easy", null)).toBe("");
+    expect(suggestedPlannedActivity("tempo", undefined)).toBe("");
   });
 });

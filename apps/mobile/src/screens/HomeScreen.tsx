@@ -73,6 +73,7 @@ export function HomeScreen({
   const [checkin, setCheckin] = useState<Checkin | null | undefined>(undefined);
   const [weighedOn, setWeighedOn] = useState<string | null | undefined>(undefined);
   const [serverToday, setServerToday] = useState<string | null>(null);
+  const [hasWorkoutToday, setHasWorkoutToday] = useState<boolean | null>(null);
   const [training, setTraining] = useState(false);
   const [settings, setSettings] = useState(false);
   const [workoutChanges, setWorkoutChanges] = useState(0);
@@ -363,11 +364,15 @@ export function HomeScreen({
           </View>
           <PlannedSessionCard
             reloadKey={`${reloads}:${workoutChanges}:${targetChanges}:${checkin?.pain ?? ""}:${checkin?.readiness.level ?? ""}`}
+            hasWorkoutToday={hasWorkoutToday}
+            primarySport={primary?.sport ?? null}
+            onLogged={() => setWorkoutChanges((n) => n + 1)}
           />
           <SessionCard
             // A saved, rated or deleted workout refreshes the card as well, and the targets below.
             reloadKey={reloads + workoutChanges}
             onDay={setServerToday}
+            onHasWorkouts={setHasWorkoutToday}
             onLogWorkout={() => setTraining(true)}
             headingRef={sessionHeading}
           />

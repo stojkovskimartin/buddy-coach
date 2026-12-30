@@ -2,7 +2,7 @@
 import { parseAmount } from "./foods";
 import { editableNumber } from "./format";
 import type { Locale } from "./i18n";
-import { localToday } from "./progress";
+import { ACTIVITY_LABEL, localToday, type Activity } from "./progress";
 
 /** A workout lasts at most a day, as the API allows. */
 export const MAX_WORKOUT_MINUTES = 1440;
@@ -220,4 +220,15 @@ export function readWorkoutForm<Activity extends string>(
       ...(hr !== undefined ? { avg_hr: hr } : {}),
     },
   };
+}
+
+/**
+ * Prefill for "Done as planned": only uses "strength" for strength days or a single-sport
+ * primary goal that is itself an Activity (never guesses "running" for cyclists, multi-sport,
+ * or goals without a sport).
+ */
+export function suggestedPlannedActivity(kind: string, primarySport?: string | null): Activity | "" {
+  if (kind === "strength") return "strength";
+  if (primarySport && primarySport in ACTIVITY_LABEL) return primarySport as Activity;
+  return "";
 }
