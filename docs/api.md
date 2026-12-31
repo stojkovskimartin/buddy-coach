@@ -258,6 +258,7 @@ are in `packages/shared/src/refusals.ts`; English shows `detail`.
 | `goal_date_past`, `goal_date_far` | A target date not in the future, or more than 3 years ahead |
 | `checkin_in_future`, `checkin_too_late` | A check-in for a later day, or more than 7 days late |
 | `workout_in_future` | A workout that has not started yet |
+| `rest_day` | A rest day has no workout to export as `.zwo` |
 | `fit_too_many_sessions`, `fit_implausible` | A FIT file with more than 500 sessions, or with impossible values |
 | `photo_format`, `photo_too_many_pixels` | A photo that cannot be read (damaged, another format), or is too large |
 | `connection_expired` | The sign-in at a provider took too long or is not valid |
