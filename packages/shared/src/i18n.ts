@@ -56,9 +56,11 @@ import {
   ENERGY_GOAL_TEXT,
   NO_TARGETS_TEXT,
   TARGET_REASON_TEXT,
+  TRAINING_BEYOND_USUAL_TEXT,
   targetReasons,
   type DailyMovement,
   type EnergyGoal,
+  type ReasonText,
   type TargetReason,
   type TargetReasonTexts,
 } from "./targets";
@@ -327,7 +329,7 @@ const en: SharedText = {
   brokenTitle: "This page could not be shown",
   brokenText: "Something went wrong here. What you have saved is not affected.",
   noTargets: NO_TARGETS_TEXT,
-  targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en"),
+  targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en", TRAINING_BEYOND_USUAL_TEXT),
   dailyMovement: DAILY_MOVEMENT_TEXT,
   start: START_TEXT,
   importText,
@@ -651,6 +653,10 @@ const MK_START: typeof START_TEXT = {
 const mkMovementReason = (choice: DailyMovement) =>
   `Го вклучува твојот обичен ден без тренинзите: ${MK_DAILY_MOVEMENT[choice].label.toLowerCase()}.`;
 
+const MK_TRAINING_BEYOND_USUAL: ReasonText = (kcal, minutes) =>
+  `Денес се внесени ${minutes} мин тренинг. Целта вклучува околу ${kcal} ккал за делот над твојот вообичаен тренинг-ден, ` +
+  "бидејќи измерениот внес и тежината веќе го одразуваат вообичаениот тренинг.";
+
 const MK_TARGET_REASON: TargetReasonTexts = {
   training_planned: (kcal, minutes) =>
     `Денес сè уште нема внесен тренинг: целта вклучува околу ${kcal} ккал за тренинг, проценети според времето ` +
@@ -714,7 +720,7 @@ const mk: SharedText = {
   brokenTitle: "Оваа страница не може да се прикаже",
   brokenText: "Нешто тргна наопаку тука. Она што го имаш зачувано не е засегнато.",
   noTargets: "Пополни го профилот за да ги видиш денешните цели за калории и макронутриенти.",
-  targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk"),
+  targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk", MK_TRAINING_BEYOND_USUAL),
   dailyMovement: MK_DAILY_MOVEMENT,
   start: MK_START,
   importText: (result) => {
@@ -1169,6 +1175,10 @@ const DE_START: typeof START_TEXT = {
 const deMovementReason = (choice: DailyMovement) =>
   `Berücksichtigt deinen normalen Tag ohne Training: ${DE_DAILY_MOVEMENT[choice].label.toLowerCase()}.`;
 
+const DE_TRAINING_BEYOND_USUAL: ReasonText = (kcal, minutes) =>
+  `Heute sind ${minutes} min Training eingetragen. Das Ziel enthält etwa ${kcal} kcal für den Teil, der über deinen ` +
+  "üblichen Trainingstag hinausgeht, denn die gemessene Aufnahme und das Gewicht spiegeln das übliche Training schon wider.";
+
 const DE_TARGET_REASON: TargetReasonTexts = {
   training_planned: (kcal, minutes) =>
     `Heute noch kein Training eingetragen: Das Ziel enthält etwa ${kcal} kcal fürs Training, geschätzt anhand deiner ` +
@@ -1230,7 +1240,7 @@ const de: SharedText = {
   brokenTitle: "Diese Seite konnte nicht angezeigt werden",
   brokenText: "Hier ist etwas schiefgelaufen. Deine gespeicherten Daten sind nicht betroffen.",
   noTargets: "Vervollständige dein Profil, um deine heutigen Kalorien- und Makroziele zu sehen.",
-  targetReasons: (reasons) => targetReasons(reasons, DE_TARGET_REASON, "de"),
+  targetReasons: (reasons) => targetReasons(reasons, DE_TARGET_REASON, "de", DE_TRAINING_BEYOND_USUAL),
   dailyMovement: DE_DAILY_MOVEMENT,
   start: DE_START,
   importText: (result) => {

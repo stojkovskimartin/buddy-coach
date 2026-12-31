@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buddy_coach.core.clock import local_date, utcnow
 from buddy_coach.core.errors import ConflictError, NotFoundError
 from buddy_coach.core.events import EventBus
 from buddy_coach.profile.domain import (
@@ -16,6 +17,7 @@ from buddy_coach.profile.domain import (
     GoalSpec,
     GoalStatus,
     validate_adult,
+    validate_date_change,
     validate_goal,
 )
 from buddy_coach.profile.events import GoalChanged, ProfileUpdated
@@ -206,6 +208,12 @@ class ProfileService:
                 **(current | {k: v for k, v in edits.items() if k in current}),
             )
             profile = await self._repo.get_profile(user_id)
+            if edits.get("target_date", goal.target_date) != goal.target_date:
+                validate_date_change(
+                    goal.goal_type,
+                    goal.target_date,
+                    local_date(utcnow(), profile.timezone if profile else None),
+                )
             validate_goal(
                 spec,
                 self._today(),

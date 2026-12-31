@@ -24,6 +24,7 @@ from buddy_coach.science.nutrition import (
     adaptive_maintenance_kcal,
     daily_targets,
     maintenance_kcal,
+    safe_minimum_kcal,
 )
 from buddy_coach.workouts.domain import (
     ACTIVE_KCAL_SOURCES,
@@ -236,6 +237,26 @@ def _training(
     return max(planned, logged), estimated, reasons
 
 
+def _beyond_usual_kcal(
+    athlete: AthleteSnapshot,
+    today: date,
+    sessions: Sequence[TrainingSession],
+    weights: Sequence[WeightEntry],
+) -> float:
+    """Today's logged training energy above that of a usual training day in the measured days,
+    which the measured maintenance already contains (ADR-0023). Never negative."""
+    first, last = min(w.day for w in weights), max(w.day for w in weights)
+    logged = usual = 0.0
+    training_days: set[date] = set()
+    for s in count_once([s for s in sessions if s.activity not in DAILY_MOVEMENT]):
+        if s.day == today:
+            logged += workout_kcal(s, athlete.weight_kg)[0]
+        elif first <= s.day <= last:
+            usual += workout_kcal(s, athlete.weight_kg)[0]
+            training_days.add(s.day)
+    return max(min(logged, MAX_TRAINING_KCAL) - usual / max(len(training_days), 1), 0.0)
+
+
 def targets_for(
     athlete: AthleteSnapshot,
     today: date,
@@ -243,13 +264,15 @@ def targets_for(
     intakes: Sequence[DailyIntake] = (),
     weights: Sequence[WeightEntry] = (),
 ) -> TodayTargets:
-    """Today's targets. ``sessions`` are the workouts of today and the six days before.
+    """Today's targets. ``sessions`` are the workouts of today and the ``ADAPTIVE_WINDOW_DAYS``
+    before.
 
     When enough completed days of ``intakes`` and ``weights`` exist, measured (adaptive)
     maintenance replaces the formula estimate (clamped against the average planned maintenance,
-    never today's single workout). Otherwise training energy is the larger of the workouts logged
-    today and the planned estimate, which is nothing when the planned number of training days is
-    already done (ADR-0023)."""
+    never today's single workout), and of today's workouts only what goes beyond the usual
+    training is added. Days below the safe minimum are no complete days. Otherwise training
+    energy is the larger of the workouts logged today and the planned estimate, which is nothing
+    when the planned number of training days is already done (ADR-0023)."""
     goal = energy_goal(athlete.primary_goal)
     body = BodyData(
         weight_kg=athlete.weight_kg,
@@ -262,18 +285,31 @@ def targets_for(
         athlete.weight_kg, athlete.available_days_per_week, athlete.minutes_per_session
     )
     formula_avg = maintenance_kcal(body, lifestyle, avg_training)
-    adaptive = adaptive_maintenance_kcal(intakes, weights, formula_estimate_kcal=formula_avg)
-    if adaptive is not None:
-        targets = daily_targets(
-            body, lifestyle, goal, training_kcal=0.0, maintenance_override_kcal=adaptive
-        )
-        return TodayTargets(
-            goal=goal,
-            targets=targets,
-            training_estimated=False,
-            reasons=tuple(TargetReason(note) for note in targets.reasons),
-        )
+    adaptive = adaptive_maintenance_kcal(
+        intakes,
+        weights,
+        formula_estimate_kcal=formula_avg,
+        complete_day_kcal=round(safe_minimum_kcal(body)),  # as the target shows it
+    )
     training_kcal, estimated, (energy, *notes) = _training(athlete, today, sessions)
+    if adaptive is not None:
+        room = max(PLAUSIBLE_TDEE_RANGE[1] - adaptive, 0.0)
+        beyond = _beyond_usual_kcal(athlete, today, sessions, weights)
+        extra = min(beyond * WATCH_ENERGY_DISCOUNT, room)
+        targets = daily_targets(
+            body,
+            lifestyle,
+            goal,
+            maintenance_override_kcal=adaptive + extra,
+            formula_estimate_kcal=formula_avg,
+        )
+        reasons = [TargetReason(note) for note in targets.reasons]
+        if extra > 0:
+            logged = TargetReason(TrainingNote.LOGGED, round(extra), energy.minutes)
+            reasons = [logged, *notes, *reasons]
+        return TodayTargets(
+            goal=goal, targets=targets, training_estimated=False, reasons=tuple(reasons)
+        )
     # A very heavy athlete with physical work can reach the maximum without training.
     room = max(PLAUSIBLE_TDEE_RANGE[1] - maintenance_kcal(body, lifestyle, 0.0), 0.0)
     if energy.code is not TrainingNote.PLAN_DONE:

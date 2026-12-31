@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 03:29
+Last update: 2026-12-31, 03:21
 
 ## How to run it
 
@@ -184,8 +184,9 @@ pull request numbers.
 | #144 | Planned workout export to `.ics` & `.zwo` (Roadmap `6.3.3` / `T-06`, zero paid APIs/DB migrations/new personal data): adds pure stdlib `planning/export.py` (`export_week_ics` RFC 5545 with CRLF, UTF-8 75-octet folding, stable day-only UIDs, injected `dtstamp`; `export_session_zwo` exact `duration_min * 60` seconds for `[1, 180]` min, no guessed `sportType`, RPE-derived intensity proxy), omitting `user_id`/`goal`/`adapted_for_readiness`/`pain_reported`. Adds `GET /api/v1/planning/week/export.ics` and `GET /api/v1/planning/days/{day}/export.zwo` inheriting `HEALTH_DATA_CONSENT` (`404` missing profile/outside week, `422 rest_day` on rest days, `Cache-Control: no-store`), regenerates `@buddy/api-client` | +46 API |
 | #145 | Webhooks through the job queue and review follow-ups of `#139`–`#141` (ADR-0034): a webhook only checks the signature and queues `integrations.sync_account` (one waiting job per account, due when the 10-minute rule allows, none lost while a job runs), the worker syncs under the rules of ADR-0029 (`BUDDY_AUTO_SYNC_HOURS=0` is off for webhooks too), started every 5 minutes by `buddy-worker.timer`. Unconfigured webhooks answer 503 as problem+json, index on `(provider, provider_user_id)` (migration `0026`), job results are fenced by claim, the worker stops between jobs, stricter payload, `traceparent`, `BUDDY_METRICS_TOKEN` and `--poll-seconds` checks, `purge-jobs` runs nightly. Adds [ADR-0033](adr/0033-no-paid-aggregator.md) (proposed: no paid aggregator) | +23 API |
 | #148 | Ending sessions misses none, and a session keeps its id: `identity_refresh_tokens.session_id` (migration `0027`, existing tokens grouped by their parents) is copied on every rotation and is the access token's `sid`, the device list's `id` and what remote logout ends, so a second tab's refresh no longer hides "this device" or logs the browser out with "Log out others"; access tokens from before still work. Login, verify, second step, refresh, logout and every ending lock the account's row first, so a refresh or login in flight cannot slip past "Log out others", a password reset, two-step login or theft detection, and a login with the old password during a reset is refused (ADR-0031, tests with real parallel connections); a sign-up sent while the address is being confirmed no longer replaces the owner's password | +19 API |
+| #149 | The training plan moves on and the measured maintenance is safe. Plan: the phase follows the calendar (a race goal from the week it was set to the race, else a four-week cycle with a recovery week) and loads are compared by whole calendar weeks, so a week has the same plan on every day; peak and taper are reached, race day is rest, the 7 days after a race hold nothing hard, also when the goal is achieved or replaced. Targets: days logged below the safe minimum count as not logged, a value below the formula needs weigh-ins on 14 days and never plans a loss above 1% a week below the formula; of today's training only the part beyond a usual training day is added, and web and phone say so (ADR-0023). The date of an event goal stays once its day has come (`goal_date_reached`). Resting heart rate for the training load is averaged within one source only (ADR-0026). No migration | +46 API, +1 frontend (shared 1) |
 
-Totals: backend 2611 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2657 tests, frontend 1491 tests (shared 213, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

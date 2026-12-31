@@ -36,7 +36,7 @@ export const DAILY_MOVEMENT_TEXT: Record<DailyMovement, { label: string; example
   physical_work: { label: "Physical work", example: "For example on a building site, on a farm or in a forest" },
 };
 
-type ReasonText = (kcal: string, minutes: string) => string;
+export type ReasonText = (kcal: string, minutes: string) => string;
 
 const movementReason = (choice: DailyMovement) =>
   `Includes your ordinary day outside training: ${DAILY_MOVEMENT_TEXT[choice].label.toLowerCase()}.`;
@@ -74,6 +74,11 @@ export const TARGET_REASON_TEXT = {
 export type TargetReasonCode = keyof typeof TARGET_REASON_TEXT;
 export type TargetReasonTexts = Record<TargetReasonCode, ReasonText>;
 
+/** `training_logged` beside `measured_maintenance`, which already holds the usual training. */
+export const TRAINING_BEYOND_USUAL_TEXT: ReasonText = (kcal, minutes) =>
+  `${minutes} min of training logged today. The target includes about ${kcal} kcal for the part beyond your usual ` +
+  "training day, because your measured intake and weight already reflect your usual training.";
+
 /** What a reason's text needs of the API's `TargetReason`. */
 export interface TargetReason {
   code: TargetReasonCode;
@@ -86,9 +91,14 @@ export function targetReasons(
   reasons: readonly TargetReason[],
   texts: TargetReasonTexts,
   locale: FormatLocale,
+  beyondUsual: ReasonText,
 ): string[] {
+  const measured = reasons.some((reason) => reason.code === "measured_maintenance");
   const number = (value: number | null | undefined) => formatNumber(value ?? 0, locale);
   return reasons
     .filter((reason) => Object.hasOwn(texts, reason.code))
-    .map((reason) => texts[reason.code](number(reason.kcal), number(reason.minutes)));
+    .map((reason) => {
+      const text = measured && reason.code === "training_logged" ? beyondUsual : texts[reason.code];
+      return text(number(reason.kcal), number(reason.minutes));
+    });
 }

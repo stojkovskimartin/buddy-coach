@@ -45,6 +45,16 @@ describe("reasons of the targets", () => {
     expect(mk).not.toMatch(/[A-Za-z]/);
   });
 
+  it("say that beside a measured maintenance only training beyond the usual is added", () => {
+    const reasons: TargetReason[] = [
+      { code: "training_logged", kcal: 258, minutes: 90 },
+      { code: "measured_maintenance" },
+    ];
+    expect(SHARED_TEXT.en.targetReasons(reasons)[0]).toContain("about 258 kcal for the part beyond your usual training day");
+    expect(SHARED_TEXT.mk.targetReasons(reasons)[0]).toContain("околу 258 ккал за делот над твојот вообичаен тренинг-ден");
+    expect(SHARED_TEXT.de.targetReasons(reasons)[0]).toContain("etwa 258 kcal für den Teil, der über deinen üblichen Trainingstag");
+  });
+
   it("keeps the order and leaves out what this version does not know", () => {
     const reasons = [{ code: "safe_minimum" }, { code: "from_the_future" }, { code: "same_workout" }] as TargetReason[];
     expect(SHARED_TEXT.en.targetReasons(reasons)).toEqual([
