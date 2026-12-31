@@ -1062,6 +1062,25 @@ describe("BuddyClient", () => {
     expect(api.calls[0]?.headers.get("Authorization")).toBe("Bearer access-1");
   });
 
+  it("downloads the planned week and a planned workout as files", async () => {
+    const file = (text: string, type: string) => () =>
+      new Response(text, { status: 200, headers: { "Content-Type": type } });
+    const api = fakeApi({
+      "GET /api/v1/planning/week/export.ics": file("BEGIN:VCALENDAR", "text/calendar"),
+      "GET /api/v1/planning/days/2026-12-30/export.zwo": file("<workout_file/>", "application/xml"),
+      "GET /api/v1/planning/days/2026-12-31/export.zwo": () =>
+        json(422, { code: "validation_failed", detail: "Rest days have no workout.", reason: "rest_day" }),
+    });
+    const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+    expect(await (await client.exportPlannedWeek()).text()).toBe("BEGIN:VCALENDAR");
+    expect(await (await client.exportPlannedWorkout("2026-12-30")).text()).toBe("<workout_file/>");
+    await expect(client.exportPlannedWorkout("2026-12-31")).rejects.toMatchObject({
+      status: 422,
+      reason: "rest_day",
+    });
+  });
+
   it("refuses a fourth ZIP export in an hour with too_many_attempts", async () => {
     const api = fakeApi({
       "GET /api/v1/privacy/export.zip": () =>

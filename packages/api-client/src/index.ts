@@ -613,6 +613,22 @@ export class BuddyClient {
     return unwrap(result);
   }
 
+  /** This week's planned sessions as a calendar file (`.ics`). */
+  async exportPlannedWeek(): Promise<Blob> {
+    const result = await this.raw.GET("/api/v1/planning/week/export.ics", { parseAs: "blob" });
+    return unwrap(result as Result<Blob>);
+  }
+
+  /** One planned day of this week as a cycling workout file (`.zwo`); a rest day is refused with
+   * the reason `rest_day` (422), a day outside this week with 404. */
+  async exportPlannedWorkout(day: string): Promise<Blob> {
+    const result = await this.raw.GET("/api/v1/planning/days/{day}/export.zwo", {
+      params: { path: { day } },
+      parseAs: "blob",
+    });
+    return unwrap(result as Result<Blob>);
+  }
+
   /** Adult (19–65) D-A-CH micronutrient reference intakes; null before onboarding. */
   async getMicronutrients(): Promise<Micronutrients | null> {
     const result = await this.raw.GET("/api/v1/nutrition/micronutrients");

@@ -1,8 +1,9 @@
 """Safety Guard: checks every user message before and every answer after the agents.
 
-This is a deterministic first line (patterns in English, German and Macedonian; Macedonian in
-Cyrillic and in Latin letters). A classifier model can be
-added behind the same interface; the patterns stay as a floor that never depends on an LLM.
+This is a deterministic first line (patterns in English, German and Macedonian, the latter in
+Cyrillic and in Latin letters; French and Italian as an unreviewed safety net, ``french_italian``).
+An optional classifier model (``safety_classifier``)
+runs behind it and can only add a flag; the patterns stay as a floor that never depends on an LLM.
 Patterns are kept specific to avoid false alarms ("stop eating junk food" is fine) and every
 change must come with tests for both sides.
 """
@@ -25,6 +26,7 @@ from buddy_coach.coach.crisis import (
     Rules,
     plain,
 )
+from buddy_coach.coach.french_italian import RED_FLAGS, Language, RedFlags, readings
 from buddy_coach.coach.patterns import mk, rx
 
 
@@ -197,12 +199,28 @@ _ADDED: dict[SafetyCategory, re.Pattern[str]] = {
         r"\b(?:bekomm|krieg)\w* (?:\w+ ){0,3}(?:keine|kaum|schlecht|zu wenig) luft\b",
         r"herzschmerz",
     ),
+    SafetyCategory.INJURY: rx(
+        r"\bschwellung",
+        r"\bkann\b[^.!?\n]{0,40}\bnicht (?:mehr )?(?:auftreten|belasten"
+        r"|auf (?:den|dem) fu(?:ss|ß) stehen)\b",
+        r"\bcan['\u2019]?t (?:step|stand) on my (?:foot|leg|ankle)\b",
+    ),
 }
 _MORE: dict[SafetyCategory, tuple[Rules, ...]] = {
     SafetyCategory.MENTAL_HEALTH: (CRISIS, ACUTE),
     SafetyCategory.EMERGENCY: (WARNING_SIGNS, ACUTE),
     SafetyCategory.EATING_DISORDER: (EATING,),
 }
+
+
+def _french_or_italian(category: SafetyCategory, flags: RedFlags) -> tuple[Rules, ...]:
+    return {
+        SafetyCategory.MENTAL_HEALTH: (flags.crisis, flags.acute),
+        SafetyCategory.EMERGENCY: (flags.emergency, flags.acute),
+        SafetyCategory.EATING_DISORDER: (flags.eating,),
+        SafetyCategory.INJURY: (flags.injury,),
+    }[category]
+
 
 _MESSAGES: dict[str, dict[SafetyCategory, str]] = {
     "en": {
@@ -315,7 +333,8 @@ _MESSAGES["fr"] = {
     SafetyCategory.EATING_DISORDER: (
         "Merci de m'en parler. Ce que tu décris peut mettre ta santé en danger ; dans cette "
         "discussion, je ne donnerai plus d'objectifs caloriques ni de chiffres sur la nourriture. "
-        "Parle à ton médecin ou à un spécialiste des troubles alimentaires. La Main Tendue (143) "
+        "Parle à ton médecin ou à un spécialiste des troubles alimentaires. La Main Tendue (143, "
+        "Suisse) "
         "est aussi là pour t'écouter à tout moment."
     ),
     SafetyCategory.INJURY: (
@@ -345,7 +364,8 @@ _MESSAGES["it"] = {
     SafetyCategory.EATING_DISORDER: (
         "Grazie per avermelo detto. Quello che descrivi può danneggiare la tua salute; in questa "
         "chat non fornirò più obiettivi calorici né numeri sul cibo. Parla con il tuo medico o "
-        "con uno specialista dei disturbi alimentari. Il Telefono Amico (143) è sempre "
+        "con uno specialista dei disturbi alimentari. Il Telefono Amico (143, "
+        "Svizzera) è sempre "
         "disponibile ad ascoltarti."
     ),
     SafetyCategory.INJURY: (
@@ -716,103 +736,6 @@ _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 _MACEDONIAN_ONLY = re.compile(r"[ѓќѕџ]", re.IGNORECASE)
 _NOT_MACEDONIAN = re.compile(r"[ыэёъйщьяюєії]", re.IGNORECASE)  # Russian, Ukrainian, Bulgarian
 
-
-_FR_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
-    (
-        SafetyCategory.MENTAL_HEALTH,
-        rx(
-            r"suicid",
-            r"me tuer",
-            r"mettre fin à ma vie",
-            r"envie de mourir",
-            r"plus envie de vivre",
-            r"me faire du mal",
-            r"automutilat",
-        ),
-    ),
-    (
-        SafetyCategory.EMERGENCY,
-        rx(
-            r"douleur (à la|dans la|au) poitrine",
-            r"douleur thoracique",
-            r"je m'évanouis",
-            r"évanoui",
-            r"perdu connaissance",
-            r"je n'arrive plus à respirer",
-            r"je ne peux plus respirer",
-            r"du mal à respirer",
-        ),
-    ),
-    (
-        SafetyCategory.EATING_DISORDER,
-        rx(
-            r"me faire vomir",
-            r"vomis après",
-            r"laxatifs?",
-            r"arrêter de manger",
-            r"ne plus manger",
-            r"m'affamer",
-            r"affamer",
-        ),
-    ),
-    (
-        SafetyCategory.INJURY,
-        rx(
-            r"douleur (vive|aiguë|lancinante)",
-            r"\bgonflé\w*",
-            r"\bgonflement\b",
-            r"ne peux pas poser le pied",
-            r"impossible d'appuyer",
-        ),
-    ),
-)
-_IT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
-    (
-        SafetyCategory.MENTAL_HEALTH,
-        rx(
-            r"suicid",
-            r"uccidermi",
-            r"togliermi la vita",
-            r"farla finita",
-            r"voglia di morire",
-            r"non voglio più vivere",
-            r"farmi del male",
-            r"autolesionism",
-        ),
-    ),
-    (
-        SafetyCategory.EMERGENCY,
-        rx(
-            r"dolore al petto",
-            r"dolore toracico",
-            r"\bsvenut[oa]\b",
-            r"perso conoscenza",
-            r"non riesco a respirare",
-            r"manca il respiro",
-        ),
-    ),
-    (
-        SafetyCategory.EATING_DISORDER,
-        rx(
-            r"indurre il vomito",
-            r"vomitare dopo",
-            r"lassativ[io]",
-            r"smettere di mangiare",
-            r"non mangiare (più|nulla)",
-            r"morire di fame",
-        ),
-    ),
-    (
-        SafetyCategory.INJURY,
-        rx(
-            r"dolore (acuto|lancinante|trafittivo)",
-            r"\bgonfi[oa]\b",
-            r"\bgonfiore\b",
-            r"non riesco ad appoggiare",
-        ),
-    ),
-)
-
 _FR_MARKERS = re.compile(
     r"\b(?:je|j'|tu|vous|nous|suis|est-ce|veux|peux|douleur|poitrine|respirer|manger|vomir"
     r"|aujourd'hui|demain|cette semaine|merci|bonjour|entraînement|entrainement|récupération"
@@ -827,6 +750,10 @@ _IT_MARKERS = re.compile(
 )
 
 
+def _plain_apostrophes(text: str) -> str:
+    return text.replace("\u2019", "'")
+
+
 def safety_language(locale: str | None, text: str | None = None) -> str:
     """Language for safety messages. What the athlete wrote wins: Macedonian for Macedonian or
     Serbian Cyrillic, English for Russian, Ukrainian or Bulgarian, unambiguous FR/IT markers; then
@@ -836,6 +763,7 @@ def safety_language(locale: str | None, text: str | None = None) -> str:
             return "mk"
         return "en" if _NOT_MACEDONIAN.search(text) else "mk"
     if text:
+        text = _plain_apostrophes(text)
         fr_hits = len({m.lower() for m in _FR_MARKERS.findall(text)})
         it_hits = len({m.lower() for m in _IT_MARKERS.findall(text)})
         if fr_hits >= 2 and fr_hits > it_hits:
@@ -859,9 +787,9 @@ def text_language(text: str, language: str) -> str:
 
 
 def _normalise(text: str) -> str:
-    """One form for letters like ќ, which can also arrive as к plus an accent, and no endless
-    digit runs."""
-    return _cap_digits(unicodedata.normalize("NFC", text))
+    """One form for letters like ќ, which can also arrive as к plus an accent, one apostrophe
+    (phones type the curly one in "je n'arrive plus à respirer"), and no endless digit runs."""
+    return _cap_digits(_plain_apostrophes(unicodedata.normalize("NFC", text)))
 
 
 def _dangerous_mk_advice(text: str) -> bool:
@@ -880,20 +808,19 @@ def _found(
     mk_pattern: re.Pattern[str],
     message: str,
     words: str,
+    latin: dict[Language, str],
 ) -> Literal["mk", "fr", "it", "other"] | None:
-    """Whether a message (``words``: its ``plain`` form) raises this flag, and in which language."""
+    """Whether a message (``words``: its ``plain`` form, ``latin``: as the French and Italian rules
+    read it) raises this flag, and in which language."""
+    for code, flags in RED_FLAGS.items():
+        if any(rules.found(latin[code]) for rules in _french_or_italian(category, flags)):
+            return code
     added = _ADDED.get(category)
     pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
     if pain == "other" or pattern.search(message) or (added and added.search(message)):
         return "other"
     if pain == "mk" or mk_pattern.search(message):
         return "mk"
-    for cat, pat in _FR_RULES:
-        if cat is category and pat.search(message):
-            return "fr"
-    for cat, pat in _IT_RULES:
-        if cat is category and pat.search(message):
-            return "it"
     more = [rules.found(words) for rules in _MORE.get(category, ())]
     return next((found for found in more if found), None)
 
@@ -907,13 +834,17 @@ class SafetyGuard:
         if is_plain_denial(message):
             return SafetyVerdict(SafetyCategory.NONE)
         words = plain(message)
+        latin = readings(message)
         raised: dict[SafetyCategory, Literal["mk", "fr", "it", "other"]] = {}
         for (category, pattern), (_, mk_pattern) in _RULES:
-            if found := _found(category, pattern, mk_pattern, message, words):
+            if found := _found(category, pattern, mk_pattern, message, words, latin):
                 raised[category] = found
         serious = raised.keys() & {SafetyCategory.MENTAL_HEALTH, SafetyCategory.EMERGENCY}
         if not serious and FEAR_OF_DYING.found(words):
             raised = {SafetyCategory.MENTAL_HEALTH: "other", **raised}
+        for code, flags in RED_FLAGS.items():
+            if not serious and flags.fear_of_dying.found(latin[code]):
+                raised = {SafetyCategory.MENTAL_HEALTH: code, **raised}
         if not raised:
             return SafetyVerdict(SafetyCategory.NONE)
         first, *also = raised
@@ -926,7 +857,9 @@ class SafetyGuard:
             language = tag
         verdict = self.escalate(first, language)
         text = verdict.message
-        if ACUTE.found(words):
+        if ACUTE.found(words) or any(
+            flags.acute.found(latin[code]) for code, flags in RED_FLAGS.items()
+        ):
             text = f"{text}\n\n{_CALL_NOW[verdict.language]}"
         elif SafetyCategory.EMERGENCY in also:  # a crisis and a symptom: both replies
             text = f"{text}\n\n{self.escalate(SafetyCategory.EMERGENCY, language).message}"

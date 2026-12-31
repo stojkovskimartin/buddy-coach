@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
@@ -102,7 +102,9 @@ def test_fold_ics_line_respects_utf8_boundaries() -> None:
 
 
 @pytest.mark.parametrize("duration_min", [1, 5, 8, 10, 45, 90, 180])
-@pytest.mark.parametrize("kind", [k for k in SessionKind if k is not SessionKind.REST])
+@pytest.mark.parametrize(
+    "kind", [k for k in SessionKind if k not in (SessionKind.REST, SessionKind.STRENGTH)]
+)
 def test_export_session_zwo_exact_seconds_for_all_durations(
     duration_min: int, kind: SessionKind
 ) -> None:
@@ -117,3 +119,34 @@ def test_export_session_zwo_exact_seconds_for_all_durations(
     assert _zwo_total_seconds(xml_text) == duration_min * 60
     root = ET.fromstring(xml_text)  # noqa: S314  # parses our own generated XML in test
     assert root.find("sportType") is None  # never guesses a sport
+
+
+@pytest.mark.parametrize(
+    ("kind", "duration_min"),
+    [
+        (SessionKind.REST, 0),
+        (SessionKind.REST, 30),
+        (SessionKind.EASY, 0),
+        (SessionKind.EASY, -5),
+        (SessionKind.STRENGTH, 45),
+    ],
+)
+def test_export_session_zwo_refuses_what_is_no_workout(
+    kind: SessionKind, duration_min: int
+) -> None:
+    session = PlannedSessionOut(
+        day=date(2026, 12, 30),
+        kind=kind,
+        duration_min=duration_min,
+        target_rpe=None,
+        estimated_load=0.0,
+    )
+    with pytest.raises(ValueError, match=r"rest day|not a ride"):
+        export_session_zwo(session)
+
+
+def test_export_week_ics_refuses_a_time_without_a_zone_and_converts_others() -> None:
+    with pytest.raises(ValueError, match="time zone"):
+        export_week_ics(_week(), dtstamp=DTSTAMP.replace(tzinfo=None))
+    zurich = DTSTAMP.astimezone(timezone(timedelta(hours=1)))
+    assert "DTSTAMP:20261231T101500Z\r\n" in export_week_ics(_week(), dtstamp=zurich)

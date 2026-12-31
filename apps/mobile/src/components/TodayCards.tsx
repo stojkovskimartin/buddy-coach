@@ -2,19 +2,24 @@ import type { ActivityType, PlannedWeek, TrainingLoad, Workout } from "@buddy/ap
 import {
   EFFORT_VALUES,
   athleteDay,
+  calendarFileName,
   dayMark,
+  hasCyclingFile,
+  hasPlannedWorkout,
   parseWorkoutMinutes,
   rampKey,
   suggestedPlannedActivity,
+  workoutFileName,
 } from "@buddy/shared";
 import { useEffect, useRef, useState, type ComponentRef, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useI18n } from "../i18n";
+import { saveAndShareFile } from "../lib/exportFile";
 import { errorMessage, useSession } from "../lib/session";
 import { font, radius, space, themed, useColors } from "../theme";
 import { LEVEL_COLORS } from "./CheckinCard";
-import { Button, Card, Choices, ErrorBanner, Field } from "./ui";
+import { Button, Card, Choices, ErrorBanner, Field, InfoBanner } from "./ui";
 
 /** What the Food tab opens with from a quick action. */
 export type MealAction = "photo" | "search" | "scan";
@@ -223,10 +228,7 @@ export function PlannedSessionCard({
   }, [api, reloadKey, loaded, onWeek]);
 
   const canLog =
-    week !== null &&
-    week.today_session.kind !== "rest" &&
-    week.today_session.duration_min > 0 &&
-    hasWorkoutToday === false;
+    week !== null && hasPlannedWorkout(week.today_session) && hasWorkoutToday === false;
 
   function openConfirm() {
     if (!week) return;
@@ -326,9 +328,79 @@ export function PlannedSessionCard({
               <Button variant="secondary" label={t.cancel} disabled={busy} onPress={() => setOpen(false)} />
             </View>
           )}
+          <PlannedFiles week={week} />
         </>
       )}
     </Card>
+  );
+}
+
+/** Files for the share menu: the week for a calendar app, today's session for a cycling app (not for
+ * a rest day or strength training). */
+function PlannedFiles({ week }: { week: PlannedWeek }) {
+  const styles = useStyles();
+  const { api } = useSession();
+  const { t, s } = useI18n();
+  const [busy, setBusy] = useState<"week" | "today" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notShared, setNotShared] = useState(false);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const today = week.today_session;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  async function share(
+    which: "week" | "today",
+    load: () => Promise<Blob>,
+    name: Parameters<typeof saveAndShareFile>[1],
+  ) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(which);
+    setError(null);
+    setNotShared(false);
+    try {
+      const file = await load();
+      if (!mountedRef.current) return; // logged out or left the screen: no share menu any more
+      const shared = await saveAndShareFile(file, name).catch(() => false);
+      if (mountedRef.current) setNotShared(!shared);
+    } catch (e) {
+      if (mountedRef.current) setError(errorMessage(e));
+    } finally {
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(null);
+    }
+  }
+
+  if (!week.sessions.some(hasPlannedWorkout)) return null;
+  return (
+    <View style={styles.form}>
+      <Text style={styles.muted}>{s.plannedFiles}</Text>
+      <Button
+        variant="secondary"
+        label={s.plannedCalendarFile}
+        busy={busy === "week"}
+        disabled={busy !== null}
+        onPress={() => void share("week", () => api.exportPlannedWeek(), calendarFileName(week.week_start))}
+      />
+      {hasCyclingFile(today) && (
+        <Button
+          variant="secondary"
+          label={s.plannedWorkoutFile}
+          busy={busy === "today"}
+          disabled={busy !== null}
+          onPress={() => void share("today", () => api.exportPlannedWorkout(today.day), workoutFileName(today))}
+        />
+      )}
+      <ErrorBanner message={error} />
+      <InfoBanner message={notShared ? t.today.fileNotShared : null} />
+    </View>
   );
 }
 

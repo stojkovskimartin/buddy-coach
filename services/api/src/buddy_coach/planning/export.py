@@ -61,7 +61,13 @@ def _kind_label(kind: SessionKind) -> str:
 
 
 def export_week_ics(week: PlannedWeekOut, *, dtstamp: datetime) -> str:
-    """Render all active sessions of ``week`` as an RFC 5545 calendar (all-day VEVENTs)."""
+    """Render all active sessions of ``week`` as an RFC 5545 calendar (all-day VEVENTs).
+
+    Raises ``ValueError`` for a ``dtstamp`` without a time zone: it would be read as the server's
+    local time.
+    """
+    if dtstamp.utcoffset() is None:
+        raise ValueError("dtstamp needs a time zone")
     stamp_utc = dtstamp.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR",
@@ -105,7 +111,6 @@ def _power_proxy(kind: SessionKind, rpe: float | None) -> float:
         SessionKind.RECOVERY: 0.50,
         SessionKind.EASY: 0.65,
         SessionKind.LONG: 0.70,
-        SessionKind.STRENGTH: 0.60,
         SessionKind.TEMPO: 0.85,
         SessionKind.INTERVALS: 1.00,
     }
@@ -119,7 +124,13 @@ def export_session_zwo(session: PlannedSessionOut) -> str:
 
     Omits ``sportType`` because ``PlannedSessionOut`` carries no sport. Intensity values are
     relative threshold proxies derived from ``target_rpe`` (not calibrated power targets).
+    Raises ``ValueError`` for a rest day, a session without minutes (there is no workout) and for
+    strength (``.zwo`` is a ride).
     """
+    if session.kind is SessionKind.REST or session.duration_min <= 0:
+        raise ValueError("a rest day has no workout to export")
+    if session.kind is SessionKind.STRENGTH:
+        raise ValueError("a strength session is not a ride")
     total_s = session.duration_min * 60
     root = ET.Element("workout_file")
     ET.SubElement(root, "author").text = "Buddy Coach"

@@ -1,12 +1,15 @@
-import type { PlannedWeek } from "@buddy/api-client";
+import { ApiError, type PlannedWeek } from "@buddy/api-client";
 import { setAthleteZone } from "@buddy/shared";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { I18nProvider } from "../i18n";
+import { saveFile } from "../lib/saveFile";
 import { SessionProvider, type CoachApi } from "../lib/session";
 import { PlannedSessionCard } from "./TodayCards";
+
+vi.mock("../lib/saveFile", () => ({ saveFile: vi.fn() }));
 
 const WEEK: PlannedWeek = {
   week_start: "2026-11-16",
@@ -33,9 +36,13 @@ function renderCard(
   props: { hasWorkoutToday?: boolean | null; primarySport?: string | null; onLogged?: () => void } = {},
 ) {
   const logWorkout = vi.fn(async () => ({}) as never);
+  const exportPlannedWeek = vi.fn(async () => new Blob(["BEGIN:VCALENDAR"]));
+  const exportPlannedWorkout = vi.fn(async () => new Blob(["<workout_file/>"]));
   const api = {
     getPlannedWeek: vi.fn(async () => week),
     logWorkout,
+    exportPlannedWeek,
+    exportPlannedWorkout,
   } as unknown as CoachApi;
   const view = render(
     <SessionProvider api={api} initiallyLoggedIn>
@@ -44,12 +51,13 @@ function renderCard(
       </I18nProvider>
     </SessionProvider>,
   );
-  return { logWorkout, unmount: view.unmount };
+  return { logWorkout, exportPlannedWeek, exportPlannedWorkout, unmount: view.unmount };
 }
 
 afterEach(() => {
   vi.useRealTimers();
   setAthleteZone(null);
+  vi.mocked(saveFile).mockClear();
 });
 
 describe("PlannedSessionCard quick log", () => {
@@ -88,5 +96,65 @@ describe("PlannedSessionCard quick log", () => {
       duration_min: 45,
     });
     expect(onLogged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PlannedSessionCard downloads", () => {
+  const TRAINING = { ...WEEK, sessions: [WEEK.today_session] };
+  const REST = { ...WEEK.today_session, kind: "rest" as const, duration_min: 0, target_rpe: null, estimated_load: 0 };
+  const calendar = { name: "Week as calendar (.ics)" };
+  const workout = { name: "Today as cycling workout (.zwo)" };
+
+  it("saves the week and today's session under the server's names", async () => {
+    const { exportPlannedWorkout } = renderCard(TRAINING);
+    expect(await screen.findByRole("group", { name: "Download the plan" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", calendar));
+    expect(saveFile).toHaveBeenLastCalledWith(expect.any(Blob), "buddy-coach-week-2026-11-16.ics");
+    await userEvent.click(screen.getByRole("button", workout));
+    expect(exportPlannedWorkout).toHaveBeenCalledWith("2026-11-19");
+    expect(saveFile).toHaveBeenLastCalledWith(expect.any(Blob), "buddy-coach-2026-11-19-easy.zwo");
+  });
+
+  it("offers the calendar but no cycling file for strength", async () => {
+    const strength = { ...WEEK.today_session, kind: "strength" as const };
+    renderCard({ ...WEEK, today_session: strength, sessions: [strength] });
+    expect(await screen.findByRole("button", calendar)).toBeEnabled();
+    expect(screen.queryByRole("button", workout)).not.toBeInTheDocument();
+  });
+
+  it("offers no workout file on a rest day, and nothing in a week without training", async () => {
+    const first = renderCard({ ...WEEK, today_session: REST, sessions: [REST, WEEK.today_session] });
+    expect(await screen.findByRole("button", calendar)).toBeEnabled();
+    expect(screen.queryByRole("button", workout)).not.toBeInTheDocument();
+    first.unmount();
+
+    renderCard({ ...WEEK, today_session: REST, sessions: [REST] });
+    expect(await screen.findByText(/Rest day/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", calendar)).not.toBeInTheDocument();
+  });
+
+  it("saves nothing when the download ends after a logout", async () => {
+    const { exportPlannedWeek, unmount } = renderCard(TRAINING);
+    let finish: (file: Blob) => void = () => undefined;
+    exportPlannedWeek.mockReturnValue(new Promise<Blob>((resolve) => (finish = resolve)));
+    await userEvent.click(await screen.findByRole("button", calendar));
+
+    unmount();
+    finish(new Blob(["BEGIN:VCALENDAR"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(saveFile).not.toHaveBeenCalled();
+  });
+
+  it("says why a download was refused and saves nothing", async () => {
+    const { exportPlannedWorkout } = renderCard(TRAINING);
+    exportPlannedWorkout.mockRejectedValue(new ApiError(422, "validation_failed", "Rest days have no workout to export."));
+
+    await userEvent.click(await screen.findByRole("button", workout));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Rest days have no workout to export.");
+    expect(saveFile).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", workout)).toBeEnabled();
   });
 });

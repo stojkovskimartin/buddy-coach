@@ -2,15 +2,20 @@ import type { ActivityType, PlannedWeek, TrainingLoad, Workout } from "@buddy/ap
 import {
   EFFORT_VALUES,
   athleteDay,
+  calendarFileName,
   dayMark,
+  hasCyclingFile,
+  hasPlannedWorkout,
   parseWorkoutMinutes,
   suggestedPlannedActivity,
+  workoutFileName,
 } from "@buddy/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { CheckIcon, CoachIcon, FoodIcon, ProgressIcon, TrainingIcon } from "../lib/icons";
+import { saveFile } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { useUnits } from "../lib/units";
 import { RampText, distanceText } from "./TrainingPage";
@@ -221,10 +226,7 @@ export function PlannedSessionCard({
   }, [api, version, loaded, onWeek, setError]);
 
   const canLog =
-    week !== null &&
-    week.today_session.kind !== "rest" &&
-    week.today_session.duration_min > 0 &&
-    hasWorkoutToday === false;
+    week !== null && hasPlannedWorkout(week.today_session) && hasWorkoutToday === false;
 
   function openConfirm() {
     if (!week) return;
@@ -344,8 +346,71 @@ export function PlannedSessionCard({
               </div>
             </form>
           )}
+          <PlannedFiles week={week} />
         </>
       )}
     </section>
+  );
+}
+
+/** Downloads: the week for a calendar app, today's session for a cycling app (not for a rest day
+ * or strength training). */
+function PlannedFiles({ week }: { week: PlannedWeek }) {
+  const { api } = useSession();
+  const { s } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useMessage();
+  const mountedRef = useRef(true);
+  const today = week.today_session;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  async function download(load: () => Promise<Blob>, name: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const file = await load();
+      if (mountedRef.current) saveFile(file, name); // not after a logout
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!week.sessions.some(hasPlannedWorkout)) return null;
+  return (
+    <>
+      <div className="actions" role="group" aria-label={s.plannedFiles}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => void download(() => api.exportPlannedWeek(), calendarFileName(week.week_start))}
+        >
+          {s.plannedCalendarFile}
+        </button>
+        {hasCyclingFile(today) && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => void download(() => api.exportPlannedWorkout(today.day), workoutFileName(today))}
+          >
+            {s.plannedWorkoutFile}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

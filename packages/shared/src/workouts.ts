@@ -222,6 +222,26 @@ export function readWorkoutForm<Activity extends string>(
   };
 }
 
+/** Whether a planned day has a workout to log or to export (a rest day has none). */
+export function hasPlannedWorkout(session: { kind: string; duration_min: number }): boolean {
+  return session.kind !== "rest" && session.duration_min > 0;
+}
+
+/** Whether a planned day can be ridden from a cycling workout file (strength cannot). */
+export function hasCyclingFile(session: { kind: string; duration_min: number }): boolean {
+  return hasPlannedWorkout(session) && session.kind !== "strength";
+}
+
+/** Name of the calendar file with the planned week that starts on `weekStart` (as the server's). */
+export function calendarFileName(weekStart: string): `${string}.ics` {
+  return `buddy-coach-week-${weekStart}.ics`;
+}
+
+/** Name of the cycling workout file of a planned day (as the server's). */
+export function workoutFileName(session: { day: string; kind: string }): `${string}.zwo` {
+  return `buddy-coach-${session.day}-${session.kind}.zwo`;
+}
+
 /**
  * Prefill for "Done as planned": only uses "strength" for strength days or a single-sport
  * primary goal that is itself an Activity (never guesses "running" for cyclists, multi-sport,

@@ -189,6 +189,8 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     })),
     getTodayTargets: vi.fn(async () => null),
     getPlannedWeek: vi.fn(async () => null),
+    exportPlannedWeek: vi.fn(async () => new Blob()),
+    exportPlannedWorkout: vi.fn(async () => new Blob()),
     getMicronutrients: vi.fn(async () => null),
     logWeight: vi.fn(async (w: WeightIn) => weightOf(w.weight_kg)),
     listWeights: vi.fn(async (): Promise<WeightHistory> => ({ weights: [], trend: [] })),

@@ -263,6 +263,8 @@ are in `packages/shared/src/refusals.ts`; English shows `detail`.
 | `goal_date_reached` | A new date for an event goal (endurance event, mountain sport) whose day has come in the profile's time zone; the next event is a new goal |
 | `checkin_in_future`, `checkin_too_late` | A check-in for a later day, or more than 7 days late |
 | `workout_in_future` | A workout that has not started yet |
+| `rest_day` | A rest day has no workout to export as `.zwo` |
+| `strength_session` | A strength session is not a cycling workout (`.zwo`) |
 | `fit_too_many_sessions`, `fit_implausible` | A FIT file with more than 500 sessions, or with impossible values |
 | `photo_format`, `photo_too_many_pixels` | A photo that cannot be read (damaged, another format), or is too large |
 | `connection_expired` | The sign-in at a provider took too long or is not valid |

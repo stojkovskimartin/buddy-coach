@@ -330,6 +330,7 @@ const en = {
   },
   today: {
     quickActions: "Quick actions",
+    fileNotShared: "The file could not be shared from this phone. Download it on the overview of the web app.",
     checkIn: "Check in",
     mealPhoto: "Meal photo",
     searchFood: "Search food",
@@ -1083,6 +1084,7 @@ const mk: Messages = {
   },
   today: {
     quickActions: "Брзи акции",
+    fileNotShared: "Датотеката не можеше да се сподели од овој телефон. Преземи ја од прегледот на веб-апликацијата.",
     checkIn: "Пополни проверка",
     mealPhoto: "Фото од оброк",
     searchFood: "Пребарај храна",

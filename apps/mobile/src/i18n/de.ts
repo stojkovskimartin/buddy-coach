@@ -331,6 +331,7 @@ export const de: Messages = {
   },
   today: {
     quickActions: "Schnellaktionen",
+    fileNotShared: "Die Datei konnte von diesem Smartphone nicht geteilt werden. Lade sie in der Übersicht der Web-App herunter.",
     checkIn: "Check-in",
     mealPhoto: "Mahlzeitenfoto",
     searchFood: "Lebensmittel suchen",
