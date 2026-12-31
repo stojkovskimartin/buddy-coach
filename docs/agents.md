@@ -91,6 +91,10 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
 | `anthropic` | Real answers via the Anthropic Messages API, with retries on overload and graceful degradation. |
 | `openai_compatible` | Real answers from any OpenAI-compatible Chat Completions server with tools: free local models (Ollama, LM Studio) or hosted free tiers (Groq, Gemini, OpenRouter). Same retries and degradation. |
 
+### Optional additive AI safety classifier
+
+Setting `BUDDY_COACH_SAFETY_CLASSIFIER=true` enables `LLMSafetyClassifier` (`coach/safety_classifier.py`) behind the deterministic Safety Guard floor (skipped when `BUDDY_LLM_PROVIDER=dev`). It runs only after `HEALTH_DATA` and `AI_COACH` consents pass, ends any DB transaction first, sends only the current message text (`max_tokens=32`, 5 s timeout, zero IDs/history/health records), can only escalate to the existing reviewed deterministic safety replies (`SafetyGuard.escalate`), and fails safe to `none` on errors or malformed output.
+
 ## Adding an agent or tool
 
 1. Implement the engine function (pure, tested) in `science/` if numbers are involved.

@@ -163,6 +163,8 @@ class Settings(BaseSettings):
     meal_photo_retention_days: int = Field(default=90, ge=1, le=3650)
     coach_retention_days: int = Field(default=90, ge=1, le=3650)
     """The conversation with the coach is deleted after this many days (ADR-0021)."""
+    coach_safety_classifier: bool = False
+    """Optional additive LLM safety classifier behind the deterministic Safety Guard floor."""
     # Direct account connections: tokens are encrypted with this Fernet key; a provider is
     # offered only when its client id and secret are set too.
     integrations_key: SecretStr | None = None

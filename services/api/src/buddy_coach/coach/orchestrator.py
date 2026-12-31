@@ -25,6 +25,7 @@ from buddy_coach.coach.safety import (
     safety_language,
     text_language,
 )
+from buddy_coach.coach.safety_classifier import SafetyClassifier
 from buddy_coach.coach.tools import ToolContext, ToolRegistry
 from buddy_coach.consent.domain import ConsentPurpose
 from buddy_coach.core.errors import ConsentRequiredError
@@ -93,11 +94,13 @@ class HeadCoach:
         registry: ToolRegistry,
         guard: SafetyGuard | None = None,
         router: IntentRouter | None = None,
+        classifier: SafetyClassifier | None = None,
     ) -> None:
         self._llm = llm
         self._registry = registry
         self._guard = guard or SafetyGuard()
         self._router = router or IntentRouter()
+        self._classifier = classifier
 
     async def language_of(self, message: str, ctx: ToolContext) -> str:
         """The language of the Safety Guard's replies to a message (en, de or mk)."""
@@ -159,6 +162,24 @@ class HeadCoach:
         for purpose in COACH_PURPOSES:
             if not await consents.has_consent(ctx.user_id, purpose):
                 raise ConsentRequiredError(purpose.value)
+        if self._classifier is not None:
+            await ctx.end_transaction()
+            category = await self._classifier.classify(message)
+            if category is not SafetyCategory.NONE:
+                verdict = self._guard.escalate(category, language)
+                raised = stays_in_force(message, category)
+                logger.info(
+                    "coach_escalated_classifier",
+                    extra={"category": category, "raised_flag": raised},
+                )
+                return CoachReply(
+                    text=verdict.message or "",
+                    agent=AgentName.HEAD_COACH,
+                    safety_category=verdict.category,
+                    raised_flag=raised,
+                    also=(),
+                    language=verdict.language,
+                )
 
         context = self._replayable(earlier, language)
         last = context[-1].reply if context else None

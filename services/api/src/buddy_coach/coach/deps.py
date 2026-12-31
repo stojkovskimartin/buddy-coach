@@ -17,6 +17,7 @@ from buddy_coach.coach.llm import (
     OpenAICompatibleProvider,
 )
 from buddy_coach.coach.orchestrator import ConsentCheck, HeadCoach
+from buddy_coach.coach.safety_classifier import LLMSafetyClassifier
 from buddy_coach.coach.service import CoachChat, ConversationService
 from buddy_coach.coach.tools import ToolContext
 from buddy_coach.consent.deps import ConsentServiceDep
@@ -47,8 +48,14 @@ def build_llm_provider(settings: Settings) -> LLMProvider:
 
 def install_coach(app: FastAPI, settings: Settings, llm: LLMProvider | None = None) -> None:
     """Create the shared, stateless coach objects once per app."""
-    app.state.llm_provider = llm or build_llm_provider(settings)
-    app.state.head_coach = HeadCoach(app.state.llm_provider, build_default_registry())
+    provider = llm or build_llm_provider(settings)
+    app.state.llm_provider = provider
+    classifier = (
+        LLMSafetyClassifier(provider)
+        if settings.coach_safety_classifier and not isinstance(provider, DevLLMProvider)
+        else None
+    )
+    app.state.head_coach = HeadCoach(provider, build_default_registry(), classifier=classifier)
 
 
 async def close_coach(app: FastAPI) -> None:
