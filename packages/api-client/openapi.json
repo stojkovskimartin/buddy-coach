@@ -9046,6 +9046,54 @@
         ]
       }
     },
+    "/api/v1/planning/days/{day}/export.zwo": {
+      "get": {
+        "description": "Download one active planned day of this week as a structured ``.zwo`` workout file.",
+        "operationId": "export_day_zwo_api_v1_planning_days__day__export_zwo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Structured .zwo workout XML for the chosen active day"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "No profile yet, or the date is outside this week's plan"
+          },
+          "422": {
+            "description": "The chosen day is a rest day"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Day Zwo",
+        "tags": [
+          "planning"
+        ]
+      }
+    },
     "/api/v1/planning/week": {
       "get": {
         "description": "This week's periodised training plan adapted to check-in readiness, pain and missed days.",
@@ -9074,6 +9122,39 @@
           }
         ],
         "summary": "Current Week",
+        "tags": [
+          "planning"
+        ]
+      }
+    },
+    "/api/v1/planning/week/export.ics": {
+      "get": {
+        "description": "Download this week's active planned sessions as an RFC 5545 ``.ics`` calendar file.",
+        "operationId": "export_week_calendar_api_v1_planning_week_export_ics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "RFC 5545 calendar file of this week's active planned sessions"
+          },
+          "403": {
+            "description": "No current health-data consent (consent_required, purpose health_data)"
+          },
+          "404": {
+            "description": "No profile yet (complete onboarding first)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Week Calendar",
         "tags": [
           "planning"
         ]

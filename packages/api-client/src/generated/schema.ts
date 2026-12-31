@@ -1094,6 +1094,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/planning/days/{day}/export.zwo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Day Zwo
+         * @description Download one active planned day of this week as a structured ``.zwo`` workout file.
+         */
+        get: operations["export_day_zwo_api_v1_planning_days__day__export_zwo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/planning/week": {
         parameters: {
             query?: never;
@@ -1106,6 +1126,26 @@ export interface paths {
          * @description This week's periodised training plan adapted to check-in readiness, pain and missed days.
          */
         get: operations["current_week_api_v1_planning_week_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/planning/week/export.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Week Calendar
+         * @description Download this week's active planned sessions as an RFC 5545 ``.ics`` calendar file.
+         */
+        get: operations["export_week_calendar_api_v1_planning_week_export_ics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6776,6 +6816,49 @@ export interface operations {
             };
         };
     };
+    export_day_zwo_api_v1_planning_days__day__export_zwo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Structured .zwo workout XML for the chosen active day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No profile yet, or the date is outside this week's plan */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The chosen day is a rest day */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     current_week_api_v1_planning_week_get: {
         parameters: {
             query?: never;
@@ -6792,6 +6875,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlannedWeekOut"];
+                };
+            };
+            /** @description No current health-data consent (consent_required, purpose health_data) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No profile yet (complete onboarding first) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_week_calendar_api_v1_planning_week_export_ics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description RFC 5545 calendar file of this week's active planned sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
                 };
             };
             /** @description No current health-data consent (consent_required, purpose health_data) */
