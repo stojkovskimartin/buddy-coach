@@ -6,6 +6,11 @@
   flex-direction: column;
   gap: var(--space-5);
 }
+ul.stack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -385,6 +390,10 @@ progress::-moz-progress-bar {
 .same-meal {
   overflow-wrap: anywhere;
 }
+/* Long names break anywhere, "Löschen" and "Feedback" beside them do not. */
+.entries :is(button.link, button.small-button) {
+  overflow-wrap: normal;
+}
 .entry-values {
   display: block;
 }
@@ -690,6 +699,7 @@ label.upload:focus-within {
 }
 .badge {
   flex: none;
+  max-width: 100%;
   padding: 2px var(--space-2);
   border-radius: 999px;
   background: var(--surface-2);
