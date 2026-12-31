@@ -1,7 +1,4 @@
 import type { MailLocale, MfaRequired } from "@buddy/api-client";
-
-/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
-const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 import { useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -16,6 +13,9 @@ import {
   useCountdown,
 } from "./AuthParts";
 import { SecondFactor } from "./SecondFactor";
+
+/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
+const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 
 /**
  * A forgotten password: the e-mail address, then the e-mailed code with a new password. The first

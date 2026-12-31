@@ -20,7 +20,7 @@ export async function saveInProfile(api: CoachApi, locale: Locale): Promise<Prof
   }
 }
 
-/** English or Macedonian, each read out in its own name; the choice is remembered on the phone
+/** English, German or Macedonian, each read out in its own name; the choice is remembered on the phone
  * and, when logged in, in the profile. `onProfileSaved` gets the profile with the new language. */
 export function LanguageSwitch({ onProfileSaved }: { onProfileSaved?: (profile: Profile) => void }) {
   const styles = useStyles();

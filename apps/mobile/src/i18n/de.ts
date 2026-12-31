@@ -138,7 +138,7 @@ export const de: Messages = {
     renew: "Neue Wiederherstellungscodes",
     renewText: "Erstellt zehn neue Codes; die alten werden ungültig.",
     renewButton: "Neue Codes erstellen",
-    fileTitle: "Buddy Coach Wiederherstellungscodes",
+    fileTitle: "Buddy-Coach-Wiederherstellungscodes",
     fileText: "Jeder Code funktioniert einmal, falls du deine Authenticator-App nicht nutzen kannst.",
     loggedOut: "Die zweistufige Anmeldung wurde geändert und alle Geräte wurden abgemeldet. Melde dich erneut an.",
     enabledWindow:

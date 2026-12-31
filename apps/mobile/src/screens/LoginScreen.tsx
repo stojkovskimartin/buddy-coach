@@ -1,7 +1,4 @@
 import { ApiError, type MailLocale, type MfaRequired } from "@buddy/api-client";
-
-/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
-const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 import { useState } from "react";
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -22,6 +19,9 @@ import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, space, themed } from "../theme";
+
+/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
+const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 
 export function LoginScreen() {
   const styles = useStyles();

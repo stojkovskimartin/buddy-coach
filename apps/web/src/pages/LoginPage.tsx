@@ -1,7 +1,4 @@
 import { ApiError, type MailLocale, type MfaRequired } from "@buddy/api-client";
-
-/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
-const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -21,6 +18,9 @@ import {
 } from "./AuthParts";
 import { ForgotPassword } from "./ForgotPassword";
 import { SecondFactor } from "./SecondFactor";
+
+/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
+const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 
 type Mode = "login" | "register";
 

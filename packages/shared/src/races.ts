@@ -973,6 +973,7 @@ export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): Ra
       race.city,
       race.country,
       race.notes.en,
+      race.notes.de,
       race.notes.mk,
     ]
       .join(" ")

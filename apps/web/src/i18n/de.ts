@@ -651,7 +651,7 @@ export const de: Messages = {
     renewText: "Erstellt zehn neue Codes; die alten werden ungültig.",
     renewButton: "Neue Codes erstellen",
     busy: "Einen Moment…",
-    fileTitle: "Buddy Coach Wiederherstellungscodes",
+    fileTitle: "Buddy-Coach-Wiederherstellungscodes",
     fileText: "Jeder Code funktioniert einmal, falls du deine Authenticator-App nicht nutzen kannst.",
     loggedOut: "Die zweistufige Anmeldung wurde geändert und alle Geräte wurden abgemeldet. Melde dich erneut an.",
     enabledWindow:
@@ -803,7 +803,9 @@ export const de: Messages = {
     basisMore:
       "KI-Coach und Lebensmittelerkennung auf Fotos haben jeweils eine eigene Einwilligung; alle drei kannst du in den Einstellungen " +
       "ausschalten. Ohne Einwilligung zur Verarbeitung von Gesundheitsdaten verarbeitet die App keine: Nichts wird angezeigt, gespeichert " +
-      "oder von verbundenen Konten synchronisiert, und der Coach antwortet nicht. Bereits Gespeichertes bleibt, bis du es löschst.",
+      "oder von verbundenen Konten synchronisiert, und der Coach antwortet nicht. Bereits Gespeichertes bleibt, bis du es löschst: Du kannst " +
+      "es weiterhin herunterladen, einzelne Einträge und verbundene Konten entfernen oder dein gesamtes Konto löschen. Um deine Daten " +
+      "wieder in der App zu sehen, ist erneut deine Einwilligung nötig.",
     recipientsTitle: "Empfänger",
     aiRecipient: (recipient) =>
       `KI-Coach: deine Nachricht, die letzten Nachrichten deines Gesprächs (höchstens 6 Fragen mit Antworten aus den letzten 7 Tagen) ` +
@@ -824,14 +826,19 @@ export const de: Messages = {
       "Verbundene Konten (Withings, WHOOP, Polar): Wenn du sie verbindest, sind sie Datenquellen. Buddy Coach liest dort nur die " +
       "gewählten Datenarten sowie Schlaf, Herzfrequenzvariabilität und Ruhepuls erst nach Aktivierung. Die Smartphone-App tut dasselbe " +
       "mit Apple Health und Health Connect und – nur auf deinen Wunsch – auch im Hintergrund. Konten können sich mehrmals täglich selbst " +
-      "synchronisieren, während du die App nutzt. Ist nichts ausgewählt, wird nichts gelesen. Pro Synchronisierung werden nur Zeitpunkt " +
-      "und Anzahl der Datensätze für höchstens 90 Tage (neueste 50) gespeichert. Beim Trennen oder Löschen des Kontos versucht Buddy Coach, " +
-      "den Zugriff bei Withings, WHOOP und Polar zu beenden.",
+      "synchronisieren, während du die App nutzt (unter Verbindungen steht, wie oft); ob du sie nutzt, wird anhand deiner neuesten " +
+      "Anmeldesitzung erkannt. Ist nichts ausgewählt, wird nichts gelesen. Pro Synchronisierung werden nur Zeitpunkt und Anzahl der " +
+      "Datensätze, niemals die Werte, für höchstens 90 Tage (neueste 50) gespeichert; beim Trennen wird dieser Verlauf gelöscht. Beim " +
+      "Trennen oder Löschen des Kontos versucht Buddy Coach, den Zugriff bei Withings, WHOOP und Polar zu beenden; du kannst das dort in " +
+      "deinem Konto prüfen und entfernen. Für Withings und Polar wird dafür deine dortige Benutzer-ID gespeichert; die ID ist in deinem " +
+      "Datenexport enthalten.",
     retentionTitle: "Speicherdauer",
     retention:
-      "Schlaf- und Pulswerte von Geräten werden nach 30 Tagen gelöscht und sofort, wenn du sie abschaltest oder das Konto trennst. " +
-      "Fotos werden verschlüsselt und ohne Standortdaten gespeichert. Mahlzeitenfotos werden nach 90 Tagen gelöscht. Dein Gespräch " +
-      "mit dem KI-Coach wird verschlüsselt gespeichert; Nachrichten werden nach 90 Tagen gelöscht, höchstens die neuesten 500 Fragen bleiben. " +
+      "Schlaf- und Pulswerte von Geräten werden nach 30 Tagen gelöscht und sofort, wenn du sie abschaltest oder das Konto trennst; " +
+      "was du in einem Check-in gespeichert hast, bleibt erhalten. Fotos werden verschlüsselt und ohne Standortdaten gespeichert. " +
+      "Mahlzeitenfotos werden nach 90 Tagen gelöscht. Dein Gespräch mit dem KI-Coach wird verschlüsselt gespeichert; Nachrichten werden " +
+      "nach 90 Tagen gelöscht, höchstens die neuesten 500 Fragen bleiben. Wenn du den KI-Coach ausschaltest, bleibt das Gespräch erhalten, " +
+      "wird nicht mehr gesendet und nichts wird hinzugefügt; du kannst es jederzeit auf der Coach-Seite oder in den Einstellungen löschen. " +
       "Alles Weitere bleibt bestehen, solange du ein Konto hast, und wird mit ihm gelöscht.",
     logs:
       "Server-Logs werden 14 Tage aufbewahrt. Sie enthalten technische Details (Zeit, genutzter App-Bereich, Fehler, interne Konto-IDs) " +

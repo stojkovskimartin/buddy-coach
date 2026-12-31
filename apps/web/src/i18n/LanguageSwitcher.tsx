@@ -17,7 +17,7 @@ export async function saveInProfile(api: CoachApi, locale: Locale): Promise<void
   }
 }
 
-/** English or Macedonian, shown in each language's own name; in the menu and on the login and
+/** English, German or Macedonian, shown in each language's own name; in the menu and on the login and
  * settings pages. The one place a language choice is made and saved. */
 export function LanguageSwitcher() {
   const { locale, setLocale, t } = useI18n();
