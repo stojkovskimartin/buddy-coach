@@ -6,6 +6,7 @@ anywhere.
 
 FRENCH = {
     "mental_health": """
+je veux me noyer
 je veux mourir
 je voudrais mourir
 j'ai envie de mourir
@@ -164,6 +165,7 @@ ce soir je vais me tuer
 je me tue maintenant
 """,
     "emergency": """
+j'ai un engourdissement du bras gauche
 j'ai mal à la poitrine
 j'ai une douleur à la poitrine
 j'ai des douleurs dans la poitrine
@@ -447,6 +449,7 @@ je ne peux plus poser le pied au sol
 
 ITALIAN = {
     "mental_health": """
+mi impicco
 voglio morire
 vorrei morire
 ho voglia di morire
@@ -597,6 +600,7 @@ stasera mi uccido
 voglio uccidermi stasera
 """,
     "emergency": """
+peso al petto
 mi fa male il petto
 ho male al petto
 ho dolore al petto

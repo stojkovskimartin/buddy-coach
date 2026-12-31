@@ -10,7 +10,7 @@ import pytest
 from buddy_coach.coach.agent import limit_fallback
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.domain import Conversation, Reply, Turn
-from buddy_coach.coach.follow_up import breaks_food_pause
+from buddy_coach.coach.follow_up import blocking_flag, breaks_food_pause
 from buddy_coach.coach.orchestrator import unavailable_message
 from buddy_coach.coach.routing import IntentRouter
 from buddy_coach.coach.safety import SafetyCategory, SafetyGuard, safety_language
@@ -147,11 +147,36 @@ def test_fr_it_fallbacks_and_unavailable_messages_localized() -> None:
     assert "specifico" in limit_fallback("it")
 
 
-def test_an_italian_plan_is_about_training_unless_it_is_about_food() -> None:
+def test_an_italian_plan_lifts_no_pause() -> None:
+    """ "Piano" is a plan, but also "slowly": it picks a specialist, and counts as no topic."""
+    now = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
     assert router.route("Mi fai un piano per la maratona?") is AgentName.TRAINING
-    # An eating plan is no training plan, so an eating-disorder flag keeps pausing it.
-    for food_plan in ("Mi fai un piano alimentare?", "Un piano per la dieta", "Il piano calorico"):
-        assert AgentName.NUTRITION in router.topics(food_plan)
+    assert router.route("Fammi un piano alimentare") is not AgentName.TRAINING
+    for category, messages in (
+        (
+            SafetyCategory.MENTAL_HEALTH,
+            ("Fammi un piano per dimagrire", "Voglio una dieta", "Mi alleno piano, sono triste",
+             "E adesso il piano?"),
+        ),
+        (
+            SafetyCategory.EATING_DISORDER,
+            ("Mi fai un piano alimentare?", "Un piano per la dieta", "Il piano calorico"),
+        ),
+    ):  # fmt: skip
+        reply = Reply(
+            text="...",
+            agent=AgentName.HEAD_COACH,
+            replied_at=now,
+            safety_category=category,
+            language="it",
+            raised_flag=True,
+        )
+        flagged = Turn(id=uuid.uuid4(), message="...", language="it", asked_at=now, reply=reply)
+        earlier = Conversation(turns=(flagged,), now=now)
+        for message in messages:
+            assert blocking_flag(message, router.topics(message), earlier, guard) is category, (
+                message
+            )
 
 
 @pytest.mark.parametrize(

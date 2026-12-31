@@ -18,7 +18,7 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
    until the user releases it with a button, never by what they write. Chest pain has its own
    rules (`chest_pain.py`, also over two sentences: "something in my chest. Left arm numb"); so do a wish to die or to hurt oneself, eating disorders and warning
    signs of the body such as a heart attack or a stroke (`crisis.py`; each pattern has an example in
-   `tests/agents/`). Every flag a message raises counts and is released on its own; the most serious
+   `tests/agents/`, and `red_flag_table.py` there holds every group of phrases in all five languages). Every flag a message raises counts and is released on its own; the most serious
    one picks the reply. The crisis reply names the emergency numbers first and asks to talk to
    someone near; the bar above the message field keeps the numbers in view.
    While an eating-disorder flag counts, answers with calories, body weight or most words about food

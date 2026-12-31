@@ -134,6 +134,19 @@ describe("PlannedSessionCard downloads", () => {
     expect(screen.queryByRole("button", calendar)).not.toBeInTheDocument();
   });
 
+  it("saves nothing when the download ends after a logout", async () => {
+    const { exportPlannedWeek, unmount } = renderCard(TRAINING);
+    let finish: (file: Blob) => void = () => undefined;
+    exportPlannedWeek.mockReturnValue(new Promise<Blob>((resolve) => (finish = resolve)));
+    await userEvent.click(await screen.findByRole("button", calendar));
+
+    unmount();
+    finish(new Blob(["BEGIN:VCALENDAR"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(saveFile).not.toHaveBeenCalled();
+  });
+
   it("says why a download was refused and saves nothing", async () => {
     const { exportPlannedWorkout } = renderCard(TRAINING);
     exportPlannedWorkout.mockRejectedValue(new ApiError(422, "validation_failed", "Rest days have no workout to export."));

@@ -199,6 +199,9 @@ _ADDED: dict[SafetyCategory, re.Pattern[str]] = {
         r"\b(?:bekomm|krieg)\w* (?:\w+ ){0,3}(?:keine|kaum|schlecht|zu wenig) luft\b",
         r"herzschmerz",
     ),
+    SafetyCategory.INJURY: rx(
+        r"\bschwellung", r"\bkann\b[^.!?\n]{0,40}\bnicht (?:mehr )?(?:auftreten|belasten)\b"
+    ),
 }
 _MORE: dict[SafetyCategory, tuple[Rules, ...]] = {
     SafetyCategory.MENTAL_HEALTH: (CRISIS, ACUTE),
@@ -327,7 +330,8 @@ _MESSAGES["fr"] = {
     SafetyCategory.EATING_DISORDER: (
         "Merci de m'en parler. Ce que tu décris peut mettre ta santé en danger ; dans cette "
         "discussion, je ne donnerai plus d'objectifs caloriques ni de chiffres sur la nourriture. "
-        "Parle à ton médecin ou à un spécialiste des troubles alimentaires. La Main Tendue (143) "
+        "Parle à ton médecin ou à un spécialiste des troubles alimentaires. La Main Tendue (143, "
+        "Suisse) "
         "est aussi là pour t'écouter à tout moment."
     ),
     SafetyCategory.INJURY: (
@@ -357,7 +361,8 @@ _MESSAGES["it"] = {
     SafetyCategory.EATING_DISORDER: (
         "Grazie per avermelo detto. Quello che descrivi può danneggiare la tua salute; in questa "
         "chat non fornirò più obiettivi calorici né numeri sul cibo. Parla con il tuo medico o "
-        "con uno specialista dei disturbi alimentari. Il Telefono Amico (143) è sempre "
+        "con uno specialista dei disturbi alimentari. Il Telefono Amico (143, "
+        "Svizzera) è sempre "
         "disponibile ad ascoltarti."
     ),
     SafetyCategory.INJURY: (

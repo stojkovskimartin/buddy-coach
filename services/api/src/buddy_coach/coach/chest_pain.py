@@ -42,6 +42,10 @@ _SPOT = (
 _WORDS = r"(?:(?!(?:my|your|his|her|the)\b)[\w'\u2019]+\s+){0,4}"
 _FEELS = r"(?:is|are|was|feels?|felt|feeling|gets?|got|getting|becomes?|became|has been|been)"
 _GAP = r"[^.!?;\n]{0,40}?"
+_EXERCISE = (
+    r"(?:curls?|bench|press(?:es)?|push[- ]?ups?|pull[- ]?ups?|dips|rows|rowing|deadlifts?|lifting"
+    r"|fl(?:ys|ies)|planks?|workout|training)"
+)
 
 _CHEST_PAIN = rx(
     # "a pain on the left side of my chest", "it hurts in my chest"
@@ -62,10 +66,10 @@ _CHEST_PAIN = rx(
     r"\b(?:something|somebody|someone|elephant|weight|brick|stone|rock|car)\s+(?:\w+\s+){0,2}"
     r"on\s+(?:my\s+)?chest\b",
     # "my chest feels ... and my left arm is numb", also as two sentences; across a sentence end not
-    # when the arm hurts "from" something ("I trained chest. My arm hurts from curls")
+    # when the arm hurts from an exercise ("I trained chest. My arm hurts from curls")
     r"\bchest\b[^.!?;\n]{0,60}\b(?:arm|jaw|hand)s?\b[^.!?;\n]{0,20}\b(?:numb|tingl\w+|pains?|hurts?)\b",
     r"\bchest\b[^!?\n]{0,60}[!?\n]?[^!?\n]{0,60}\b(?:arm|jaw|hand)s?\b[^!?\n]{0,20}"
-    r"\b(?:numb|tingl\w+|pains?|hurts?)\b(?! from\b)",
+    rf"\b(?:numb|tingl\w+|pains?|hurts?)\b(?!\s+from\s+(?:(?:the|my|all|doing)\s+)?{_EXERCISE}\b)",
     # "My chest. It hurts when I run"
     rf"\bchest[\s,.:\u2026-]+(?:and\s+)?(?:it|this|that)\s+(?:\w+\s+){{0,2}}{_SYMPTOM}\b",
     # German

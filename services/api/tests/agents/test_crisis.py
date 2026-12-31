@@ -27,6 +27,7 @@ from buddy_coach.coach.safety import (
 )
 from tests.agents.crisis_phrases import EXAMPLES
 from tests.agents.fakes import ALLOWED, answer, tool_context
+from tests.agents.red_flag_table import TABLE
 from tests.agents.test_conversation import NOW, flagged, said, screen, turn
 
 guard = SafetyGuard()
@@ -412,6 +413,13 @@ def test_every_pattern_has_an_example() -> None:
         test_blood_and_heartbeat_are_an_emergency,
     ):
         sentences += test.pytestmark[0].args[1]  # type: ignore[attr-defined]
+    sentences += [
+        phrase
+        for groups in TABLE.values()
+        for phrases in groups.values()
+        for language in ("en", "de", "mk")
+        for phrase in phrases[language]
+    ]
     words = [plain(sentence) for sentence in sentences]
     unused = [
         alternative

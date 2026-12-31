@@ -133,9 +133,6 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "carboidrat*",
         "proteine",
         "nutrizione",
-        "alimenta*",
-        "caloric*",
-        "dieta",
         *_FR_IT_EATING,
         *_FR_IT_SUPPLEMENTS,
         *_MK_SUPPLEMENTS,
@@ -200,7 +197,6 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "musculation",
         "fractionné",
         "correre",
-        r"re:\bpiano\b",
         "allenament*",
         "allenarsi",
         "seduta",
@@ -410,7 +406,13 @@ def _latin(keywords: tuple[str, ...]) -> list[str]:
 
 
 _FALLBACK_WORDS: dict[AgentName, list[str]] = {
-    AgentName.TRAINING: [_pattern(k) for k in _TRAIN_OR_READY] + _latin(_TRAIN_OR_READY),
+    AgentName.TRAINING: [
+        *(_pattern(k) for k in _TRAIN_OR_READY),
+        *_latin(_TRAIN_OR_READY),
+        # "piano" alone is also "slowly"; an eating plan is no training plan
+        r"\b(?:un|il|mio|nuovo|questo) piano\b"
+        r"(?! (?:alimentar|nutrizional|caloric|dietetic|per (?:la dieta|dimagrire|perdere))\w*)",
+    ],
     AgentName.RECOVERY: ["geschlafen"],
 }
 _FALLBACK = {

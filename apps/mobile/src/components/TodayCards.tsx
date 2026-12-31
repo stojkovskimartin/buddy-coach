@@ -335,8 +335,8 @@ export function PlannedSessionCard({
   );
 }
 
-/** Files for the share menu: the week for a calendar app, today's session for a cycling app (not on
- * a rest day). */
+/** Files for the share menu: the week for a calendar app, today's session for a cycling app (not for
+ * a rest day or strength training). */
 function PlannedFiles({ week }: { week: PlannedWeek }) {
   const styles = useStyles();
   const { api } = useSession();
@@ -380,7 +380,8 @@ function PlannedFiles({ week }: { week: PlannedWeek }) {
 
   if (!week.sessions.some(hasPlannedWorkout)) return null;
   return (
-    <View accessibilityLabel={s.plannedFiles} style={styles.form}>
+    <View style={styles.form}>
+      <Text style={styles.muted}>{s.plannedFiles}</Text>
       <Button
         variant="secondary"
         label={s.plannedCalendarFile}

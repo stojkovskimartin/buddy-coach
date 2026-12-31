@@ -353,19 +353,29 @@ export function PlannedSessionCard({
   );
 }
 
-/** Downloads: the week for a calendar app, today's session for a cycling app (not on a rest day). */
+/** Downloads: the week for a calendar app, today's session for a cycling app (not for a rest day
+ * or strength training). */
 function PlannedFiles({ week }: { week: PlannedWeek }) {
   const { api } = useSession();
   const { s } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
+  const mountedRef = useRef(true);
   const today = week.today_session;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function download(load: () => Promise<Blob>, name: string) {
     setBusy(true);
     setError(null);
     try {
-      saveFile(await load(), name);
+      const file = await load();
+      if (mountedRef.current) saveFile(file, name); // not after a logout
     } catch (e) {
       setError(failure(e));
     } finally {

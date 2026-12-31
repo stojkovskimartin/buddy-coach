@@ -347,6 +347,7 @@ describe("Planned workout files on the phone", () => {
     const api = planned(EASY, [EASY]);
     await render(<App {...appProps(api, true)} />);
 
+    expect(await screen.findByText("Download the plan")).toBeTruthy(); // text, so it is read aloud
     await fireEvent.press(await screen.findByRole("button", calendar));
     expect(share).toHaveBeenLastCalledWith(expect.any(Blob), "buddy-coach-week-2026-11-16.ics");
     await fireEvent.press(screen.getByRole("button", workout));

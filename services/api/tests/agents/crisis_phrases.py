@@ -3,6 +3,10 @@ reach. Short and factual, and no method anywhere."""
 
 EXAMPLES = {
     "CRISIS": """
+Ich erhänge mich
+Ich werfe mich vor den Zug
+Ich springe von der Brücke
+Ich will mir die Arme aufschneiden
 I want someone to kill me
 I wish someone would kill me
 I feel hopeless
@@ -200,6 +204,9 @@ nisto nema smisla
 Вака не можам
 """,
     "ACUTE": """
+I overdosed
+Сите таблети ги испив
+Се предозирав
 Вечерва ќе си го земам животот
 I did something to end my life
 I just tried to kill myself
@@ -285,6 +292,7 @@ I'm bulimic
 Престанав да јадам
 """,
     "WARNING_SIGNS": """
+My dad has a stroke
 I can hardly breathe
 I'm not able to breathe
 I couldn't breathe

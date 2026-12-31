@@ -111,7 +111,6 @@ def _power_proxy(kind: SessionKind, rpe: float | None) -> float:
         SessionKind.RECOVERY: 0.50,
         SessionKind.EASY: 0.65,
         SessionKind.LONG: 0.70,
-        SessionKind.STRENGTH: 0.60,
         SessionKind.TEMPO: 0.85,
         SessionKind.INTERVALS: 1.00,
     }

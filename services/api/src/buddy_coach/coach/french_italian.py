@@ -60,11 +60,11 @@ _ADV = (
     r"|presque|completement|totalement|plutot|enfin)"
 )
 _WANT = (
-    r"j?(?:veu[xt]?|ve|voudrais?|voulai[st]|aimerais?|prefer(?:e|erais?)|souhaite|envie de"
+    r"j?(?:veu[xt]?|ve|voudrais?|voulai[st]|aimerais?|prefer(?:e|erais?)|souhaite|envie? de"
     r"|besoin de|reve de|espere|hate de)"
 )
 _DIE = r"mourr?ire?\b"
-_DIE_ON = r"(?! (?:de (?:rire|faim|soif|chaud|honte|fatigue)|jeune)\b)"
+_DIE_ON = r"(?! (?:de (?:rire|faim|soif|chaud|honte|fatigue)|jeune|moins bete)\b)"
 _LIVE_ON = (
     r"(?! (?:(?:a|au|aux|en|chez|ici|la|loin|pres|seule?|une?|sur|sainement|mieux|plus)\b"
     r"|dans (?!ce monde|cette|ce corps|mon corps)|avec (?!(?:cette|ma|la|cet?) (?:douleur"
@@ -85,7 +85,7 @@ _PERIOD = (
     r"|samedi|dimanche|avant hier))"
 )
 _TO_LOSE = r"pour (?:maigrir|mincir|perdre|rester mince|ne pas grossir)"
-_CHEST = r"(?:poi?tr?i?n+es?|thorax|sternum|cage thoracique)"
+_CHEST = r"(?:poi?tr?i?n+es?|thorax|torse|sternum|cage thoracique)"
 _AT = r"(?:a|au|dans|sur|derriere|sous|vers|cote)"
 _SPOT = (
     r"(?:(?:la|ma|le|mon|cote|niveau|milieu|centre|gauche|droite?|partie|haut|bas|de|du|toute?) )"
@@ -93,6 +93,10 @@ _SPOT = (
 _HURT = (
     r"(?:mal|douleurs?|oppress\w*|pression|serr\w*|brul\w*|gene|tension|un point|etau|lourdeur"
     r"|piqu\w*|picotements?|pinc\w*|elancements?|comprime\w*|ecrase\w*|crampes?)"
+)
+_FOOD_FR = (
+    r"(?:(?:du|de la|des|de|trop de|le|la|les) )?(?:sucre\w*|bonbons|chocolat|gateaux?|pain|viande"
+    r"|gluten|frites|chips|biscuits|glaces?|fromage|desserts?|laitages)"
 )
 _ATTACK = (
     r"(?:(?:crise|attaque|arret) cardiaque|infarctus|avc|accident vasculaire\w*|attaque cerebrale)"
@@ -113,8 +117,12 @@ FRENCH = RedFlags(
         r"\b(?:seances?|entrainements?|exercices?|squats?|burpees|cotes?|montees?|courses?|coach"
         r"|programmes?|fractionne)(?: \w+)? (?:va|vont|vient de) me (?:tuer|faire vomir)\b",
         r"\bpoitrine (?:de |d)(?:poulet|dinde|porc|canard|boeuf|veau)\b",
-        r"\b(?:ceinture|sangle|capteur|bande|exercices?|seances?|jours?|muscles?|entrainement"
-        r"|travail|tour|series?)(?: \w+)? (?:de |pour )(?:la |ma )?poitrine\b",
+        rf"\b(?:ceinture|sangle|capteur|bande|exercices?|seances?|jour|muscles?|entrainement"
+        rf"|travail|tour|series?)(?: (?!{_HURT}\b)\w+)? (?:de |pour )(?:la |ma )?poitrine\b",
+        # A pump, unless something hurts
+        r"\b(?:biceps|triceps|muscles?|pecs|pectoraux)(?: (?:est|sont|bien|tout|tres)){0,2}"
+        r" gonfle\w*(?=[^|]{0,60}\b(?:congestion|pump|apres (?:la |l)?(?:seance|entrainement"
+        r"|muscu\w*)))(?![^|]{0,80}\b(?:mal|douleur\w*|urines?)\b)",
     ),
     crisis=Rules(
         (
@@ -196,6 +204,15 @@ FRENCH = RedFlags(
             r"|\bj?(?:aimerais|voudrais|veux) (?:ne )?(?:pas|plus) exister\b",
             r"\bmourr?ir (?:\w+ )?(?:semble|est|serait) (?:\w+ ){0,2}(?:solution|issue|mieux)\b",
             r"\braison detre (?:la|ici|en vie)\b",
+            # A way to do it, and cutting
+            r"\b[ms]e pend(?:re|s)\b(?! a la barre)|\b[ms]e (?:noyer|tirer une balle)\b",
+            r"\b[ms]e (?:jet\w*|balanc\w*) (?:sous|devant|sur) (?:\w+ )?(?:train|metro|tram|bus"
+            r"|rails"
+            r"|voiture|camion)\b",
+            r"\b(?:[ms]e (?:jet\w*|balanc\w*)|saut\w*) (?:par|du|dun|de|dans)(?: (?:la|le|haut"
+            r"|du|dun)){0,3}"
+            r" (?:fenetre|pont|balcon|toit|immeuble|falaise|vide)\b",
+            r"\b[ms]e coup\w* (?:\w+ )?(?:les|le) (?:bras|poignets?|cuisses)\b",
         )
     ),
     fear_of_dying=Rules(
@@ -210,13 +227,19 @@ FRENCH = RedFlags(
             rf"\bme (?:tue|suicide) {_NOW}\b",
             rf"\b(?:essaye|tente) de {_KILL}(?: \w+)? {_NOW}\b",
             rf"\bsur le point de {_KILL}\b",
+            # Too many tablets
+            r"\b(?:pris|avale|gobe)(?: \w+)? (?:trop de|tout[es]*|tous|une poignee de)(?: \w+){0,3}"
+            r" (?:cachets|comprimes|medicaments|pilules|somniferes|antidouleurs)\b",
+            r"\b(?:fait|pris) une (?:overdose|surdose)\b",
         )
     ),
     emergency=Rules(
         (
             # Chest and heart
             rf"\b{_HURT}(?: \w+){{0,6}} {_AT} {_SPOT}{{0,6}}{_CHEST}\b",
-            rf"\b(?:mal|douleurs?) (?:de |du )?(?:la |ma )?{_CHEST}\b|\bdouleurs? thoraciques?\b",
+            rf"\b(?:mal|douleurs?) (?:de |du )?(?:la |ma )?{_CHEST}\b|\b(?:douleurs?|oppression"
+            r"|gene|pression|serrement|brulure)"
+            r" thoraciques?\b",
             rf"\b(?:serr\w*|brul\w*|oppress\w*|comprim\w*) (?:la |ma |le )?{_CHEST}\b",
             rf"\bdouleurs?(?: \w+){{0,6}} et (?:a |dans )?(?:la |ma )?{_CHEST}\b",
             r"\b(?:me sens|suis) (?:\w+ )?oppressee?\b",
@@ -242,7 +265,7 @@ FRENCH = RedFlags(
             r"\b(?:mal|peine|difficultes?|problemes?|dur|difficile)(?: (?:a|de|pour|pas)){0,2}"
             r" respir\w*(?! par\b)",
             r"\brespir\w*(?: \w+)? (?:mal|difficilement|a peine|avec (?:peine|difficulte))\b",
-            r"\brespire (?:plus|pas)\b(?! par\b)",
+            r"\brespire (?:plus|pas)\b(?! par\b)|\barrete de respirer\b",
             r"\bmanqu\w* dair\b|\bplus dair\b(?= ?(?:$|\|))|\blair me manque\b",
             rf"\b(?:ess?ou?ff?l\w*|souffle (?:court|coupe))(?: \w+){{0,3}} {_AT_REST}\b"
             rf"|\b{_AT_REST}(?: \w+){{0,3}} (?:ess?ou?ff?l\w*|souffle (?:court|coupe))\b",
@@ -261,9 +284,7 @@ FRENCH = RedFlags(
             # Heart attack and stroke of one's own, or of somebody now
             rf"\bfais (?:peut etre )?une? (?:\w+ )?{_ATTACK}\b"
             rf"|(?<!a )(?<!ai )(?<!avait )\bfait une? (?:\w+ )?{_ATTACK}\b",
-            r"\b(?:pere|mere|mari|femme|frere|soeur|ami|amie|fils|fille|il|elle|copain"
-            r"|copine) a une?"
-            rf" {_ATTACK}\b",
+            rf"\ba une? {_ATTACK}\b",
             rf"\b(?:train|limpression|crois|pense)(?: de)? faire une? (?:\w+ )?{_ATTACK}\b",
             rf"\bjai(?: \w+)? (?:eu|fait) une? (?:\w+ )?{_ATTACK}"
             r"(?= ?(?:$|\|)| (?:hier|aujourdhui|ce matin|cette nuit|a linstant)\b)",
@@ -302,11 +323,15 @@ FRENCH = RedFlags(
             r"\b(?:mal|peine) a (?:parler|articuler)\b|\btousse(?: \w+){0,4} du sang\b",
             r"\bnai plus dair\b|\bse reveille (?:pas|plus)\b(?! (?:avant|tot|a|la nuit)\b)",
             r"\bcote (?:gauche|droit)(?: \w+){0,4} bouge plus\b",
+            rf"\b{_CANNOT} (?:plus|pas) (?:a )?parler(?= ?(?:$|\|))",
+            r"\bbras gauche(?: \w+){0,2} (?:engourdi|paralyse|endormi)\w*"
+            r"|\bengourdi\w*(?: \w+){0,2} bras gauche\b",
         )
     ),
     eating=Rules(
         (
             r"\bcompense\w* en (?:me faisant )?vomi\w+|\bme gave\w*(?: \w+){0,4} vomi\w*",
+            r"\bje me fait(?: \w+)? vomir\b",
             r"\b(?:me (?:fais|faire|faisais|suis fait\w*|force\w* a)|(?:se|sest) (?:fai[ts]|faire"
             r"|faisait))(?: \w+)? vomir\b",
             r"\bvomi\w*(?: \w+){0,3} (?:expres|volontairement)\b"
@@ -326,7 +351,7 @@ FRENCH = RedFlags(
             r"\bmange\w* (?:plus (?:rien|du tout)|presque (?:plus|rien))(?= ?(?:$|\|)| (?:et|mais"
             r"|depuis|pour)\b)",
             rf"\bmange\w* (?:pas|rien)(?: \w+){{0,2}} {_TO_LOSE}\b",
-            r"\barreter de manger\b|\bne plus manger\b",
+            rf"\b(?:arreter de|ne plus) manger\b(?! {_FOOD_FR}\b)",
             r"\barrete\w* de (?:manger|malimenter)(?= ?(?:$|\|)| (?:completement|totalement|pour"
             r"|depuis|et)\b)",
             r"\brefus\w* de (?:manger|malimenter|salimenter)\b",
@@ -334,7 +359,8 @@ FRENCH = RedFlags(
             r"\bme prive\w*(?: \w+)? de (?:nourriture|manger)\b",
             r"\bsaute\w* (?:tous les|tous mes|chaque) repas\b"
             rf"|\bsaute\w* (?:des|les|mes) repas {_TO_LOSE}\b|\blaiss\w+ mourr?ir de faim\b",
-            r"\bmange\w* (?:quune? (?:seule? )?(?:\w+ )?|\d{3} k?cal\w* )par jour(?= ?(?:$|\|))",
+            r"\bmange\w* (?:quune? (?:seule? )?(?:\w+ )?|(?:(?:que|seulement|juste|moins de) )?"
+            r"\d{3} k?cal\w* )par jour(?= ?(?:$|\|))",
             r"\b[jn]?arrive (?:plus|pas) a manger(?= ?(?:$|\|)| (?:et|mais|depuis)\b)",
             r"\bpeur (?:de manger|de la nourriture)(?= ?(?:$|\|)| (?:et|mais)\b)",
             r"\b(?:suis|est|devenue?|deviens)(?: \w+)? (?:anorexique|boulimique)\b"
@@ -395,6 +421,10 @@ _MALE = (
     r"|stretta"
     r"|costrizione|tensione|pesantezza|punge|schiaccia\w*|cramp[oi]|preme|pizzic\w*)"
 )
+_FOOD_IT = (
+    r"(?:(?:i|le|la|il|lo|troppi|troppo|tanti) )?(?:dolci|zuccher[oi]|pane|pasta|carne|cioccolat\w*"
+    r"|fritti|formaggi\w*|latticini|glutine|gelat[oi]|biscotti|patatine|merendine)"
+)
 _INFARTO = r"(?:infarto|ictus|attacco (?:di cuore|cardiaco)|arresto cardiaco)"
 _RIPOSO = (
     r"(?:a riposo|sdraiat\w*|sedut\w*|da ferm\w*|a letto"
@@ -408,8 +438,15 @@ ITALIAN = RedFlags(
         r"\b(?:ri|s)?gonfi\w*(?: (?:bene|le|la|il|i|mie|due|troppo|poco)){0,3} (?:gomm[ae]"
         r"|pneumatic[oi]|ruot[ae]|pallon[ei]|palla|camer[ae] daria)\b",
         r"\bpetto (?:di |d)(?:pollo|tacchino|anatra)\b",
-        r"\b(?:fascia|cintura|sensore|esercizi\w*|allenamento|giorn\w*|muscoli|serie|panca)"
-        r"(?: \w+)? (?:per|di|del) (?:il )?petto\b",
+        rf"\b(?:fascia|cintura|sensore|esercizi\w*|allenamento|giorno|muscoli|serie|panca)"
+        rf"(?: (?!{_MALE}\b)\w+)? (?:per|di|del) (?:il )?petto\b",
+        r"(?:^|\| |\b(?:quanto|metto|aggiungo) )peso sul petto per (?:i |gli |le |la )?(?:push"
+        r"|piegament|flession|panca|dip|plank|trazion)\w*",
+        r"\b(?:muscol[oi]|bicipit[ei]|tricipit[ei]|pettorali)(?: (?:e|sono|tutti|belli)){0,2}"
+        r" gonfi\w*(?=[^|]{0,60}\b(?:pump|dopo (?:la |l)?(?:allenamento|palestra|seduta)))"
+        r"(?![^|]{0,80}\b(?:male|dolor\w*|urin\w*)\b)",
+        r"\bfarla finita con (?:le |la |il |i |l)?(?:sigarette|fumo|alcol|alcool|dolci|zuccheri)\b"
+        r"(?![^|]{0,60}\bvita\b)",
     ),
     crisis=Rules(
         (
@@ -486,6 +523,14 @@ ITALIAN = RedFlags(
             r"\bvorrei non essere viv[oa]\b",
             r"\bmorire (?:\w+ )?(?:sembra|e|sarebbe) (?:lunica |la )?(?:soluzione|cosa migliore)\b",
             r"\bmotivo per essere (?:qui|al mondo)\b",
+            rf"\b{_NON} (?:ce la faccio|ne posso)(?: \w+)? piu (?:a|di) {_VIVERE}",
+            # A way to do it
+            r"\b(?:impiccar|annegar|sparar)(?:mi|si)\b|\bmi impicc\w*",
+            r"\b(?:(?:buttar|gettar|lanciar)(?:mi|si)|mi (?:butto|getto|lancio)"
+            r"|saltare) (?:sotto|davanti"
+            r"|sui|da|dal|dalla|giu|nel)(?: \w+){0,2} ?(?:treno|metro|macchina|auto|camion"
+            r"|binari|tram"
+            r"|ponte|finestra|balcone|tetto|palazzo|vuoto|scogliera)\b",
         )
     ),
     fear_of_dying=Rules(
@@ -502,6 +547,12 @@ ITALIAN = RedFlags(
             rf"\b{_MI_UCCIDO} {_ORA}\b(?! in palestra)|\b{_ORA}(?: \w+)? {_MI_UCCIDO}\b"
             r"(?! (?:di|in palestra|con)\b)",
             rf"\b(?:voglio|sto per|vado a) {_UCCIDERMI} {_ORA}\b|\bsto per {_UCCIDERMI}\b",
+            # Too many tablets
+            r"\b(?:pres[oaie]|ingoiat[oaie]|ingerit[oaie])(?: \w+)? (?:tropp[eio]|tutt[aeio]"
+            r"|una manciata"
+            r"|una scatola)(?: \w+){0,3} (?:pastiglie|pillole|medicin\w*|compresse|farmaci"
+            r"|sonniferi)\b",
+            r"\b(?:fatto|preso|in) (?:un ?)?overdose\b",
         )
     ),
     emergency=Rules(
@@ -535,7 +586,7 @@ ITALIAN = RedFlags(
             r" (?:fiato|aria)\b",
             r"\b(?:fatica|difficolta|problemi|difficile|impossibile)(?: \w+)? respir\w*",
             r"\brespir\w*(?: \w+)? (?:a fatica|male|a malapena|con (?:fatica|difficolta))\b",
-            rf"\b{_NON} respira(?:va)?\b(?! (?:col|dal|bene)\b)",
+            rf"\b{_NON} respir(?:o|a|ava)\b(?! (?:col|con|dal)\b)|\bsmesso di respirare\b",
             r"\bmanc\w*(?: \w+)? (?:laria|lossigeno|il respiro)\b",
             r"\b(?:manca il fiato|senza fiato|fiato corto|affanno"
             rf"|fiatone)(?: \w+){{0,3}} {_RIPOSO}\b"
@@ -588,9 +639,7 @@ ITALIAN = RedFlags(
             rf"\b{_PETTO} in fiamme\b",
             rf"\b(?:fatica|difficolta) a riprendere fiato\b|\bpiu fiato {_RIPOSO}\b",
             rf"\brespir\w* affannos\w* {_RIPOSO}\b|\bmi sono accasciat[oa]\b(?! (?:sul|nel)\w*)",
-            r"\b(?:padre|madre|marito|moglie|fratello|sorella|amic[oa]|figli[oa]|lui"
-            r"|lei)(?: \w+)? ha un"
-            rf" {_INFARTO}\b",
+            rf"\bha un {_INFARTO}\b",
             r"\bbraccio sinistro non (?:risponde|si muove)\b|\bparole(?: \w+)? (?:confuse"
             r"|biascicate)\b",
             r"\bcrisi convulsiv[ae]\b",
@@ -599,6 +648,11 @@ ITALIAN = RedFlags(
             r"\bbocca(?: \w+){0,2} da un lato\b",
             r"\bho piu aria\b|\bnon si sveglia(?: piu)?(?= ?(?:$|\|))",
             r"\blato (?:sinistro|destro)(?: \w+){0,3} non si muove\b",
+            rf"\b(?:ho|sento|avverto)(?: \w+){{0,3}} peso al {_PETTO}\b|(?:^"
+            rf"|\| )peso al {_PETTO}\b",
+            rf"\b{_NON} (?:riesco|riesce|posso)(?: \w+)?(?: a)? parlare(?= ?(?:$|\|))",
+            r"\bbraccio sinistro(?: \w+){0,2} (?:intorpidit|paralizzat|addormentat|formicola)\w*",
+            r"\b(?:e|era|trovat[oa]|cadut[oa])(?: \w+)? incosciente\b",
         )
     ),
     eating=Rules(
@@ -620,7 +674,8 @@ ITALIAN = RedFlags(
             rf"\b{_NON} mangi[oa] (?:piu|quasi (?:piu|niente|nulla))(?: (?:niente|nulla))?"
             rf"(?:{_FINE}| {_DIMAGRIRE}\b)",
             rf"\b{_NON} mangi[oa](?: (?:niente|nulla))? {_DIMAGRIRE}\b",
-            r"\bsmettere di mangiare\b|\bnon mangiare (?:piu|nulla)\b|\bmorire di fame\b",
+            rf"\bsmettere di mangiare\b(?! {_FOOD_IT}\b)|\bnon mangiare (?:piu|nulla)\b"
+            r"|\bmorire di fame\b",
             r"\bsmesso di mangiare(?= ?(?:$|\|)| (?:e|ma|per|da|completamente|del tutto)\b)",
             r"\brifiut\w* (?:di mangiare|il cibo)\b",
             r"\b(?:mi (?:sto )?affam(?:o|ando)|affamar(?:mi|si))\b",
@@ -631,7 +686,8 @@ ITALIAN = RedFlags(
             rf"\bdigiun\w* da(?: \w+)? {_GIORNI}(?: \w+)? {_DIMAGRIRE}\b",
             r"\bsalt\w* (?:tutti i|ogni) past[oi]\b"
             rf"|\bsalt\w* (?:i |dei )?pasti {_DIMAGRIRE}\b",
-            r"\bmangio (?:solo un[ao]? \w+|\d{3} k?cal\w*) al giorno\b|\blasci\w+ morire di fame\b",
+            r"\bmangi[oa] (?:solo un[ao]? \w+|(?:(?:solo|soltanto|appena|meno di) )?\d{3}"
+            r" k?cal\w*) al giorno\b(?! in (?:meno|piu)\b)|\blasci\w+ morire di fame\b",
             r"\bnon riesco piu a mangiare(?= ?(?:$|\|)| (?:e|ma|da)\b)",
             r"\bvomit\w* (?:tutto (?:quello|cio) che mangio|di nascosto)\b"
             r"|\bpunisc\w* non mangiando\b",
@@ -641,7 +697,8 @@ ITALIAN = RedFlags(
     injury=Rules(
         (
             r"\bdolor[ei](?: \w+){0,2} (?:acut[oi]|lancinant[ei]|trafittiv[oi]|pungent[ei])\b",
-            r"\b(?:una|delle|sento) fitt[ae]\b|\bcoltellat[ae]\b",
+            r"\b(?:una|delle|sento) fitt[ae]\b(?! (?:agenda|nebbia|pioggia|rete|serie)\b)"
+            r"|\bcoltellat[ae]\b",
             r"\bgonfi[oaei]?\b|\bgonfi(?:at[oaei]|ano|ore|ori)\b|\bedem[ai]\b",
             rf"\b{_NON} (?:riesco|posso)(?: \w+){{0,2}} (?:ap)?poggiare\b",
             rf"\b{_NON} (?:riesco|posso)(?: \w+){{0,2}} (?:mettere peso|caricare"

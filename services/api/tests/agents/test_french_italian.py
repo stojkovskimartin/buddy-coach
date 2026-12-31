@@ -12,6 +12,7 @@ import pytest
 from buddy_coach.coach.french_italian import RED_FLAGS, Language, bare, readings
 from buddy_coach.coach.safety import SafetyCategory, SafetyGuard
 from tests.agents.french_italian_phrases import FRENCH, GYM_TALK, ITALIAN
+from tests.agents.red_flag_table import TABLE
 from tests.agents.test_crisis import _alternatives
 
 guard = SafetyGuard()
@@ -88,6 +89,12 @@ def test_every_pattern_has_an_example(language: Language) -> None:
         readings(sentence)[language]
         for sentences in PHRASES[language].values()
         for sentence in _sentences(sentences)
+    ]
+    texts += [
+        readings(phrase)[language]
+        for groups in TABLE.values()
+        for phrases in groups.values()
+        for phrase in phrases[language]
     ]
     flags = RED_FLAGS[language]
     unused = [

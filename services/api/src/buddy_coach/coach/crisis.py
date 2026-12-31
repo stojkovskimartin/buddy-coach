@@ -264,6 +264,13 @@ _CRISIS = (
     rf"|{_ANYMORE}| from (?:this )?(?:world|earth|life|here)|{_END})",
     rf"{_THINK}(?: \w+){{0,3}} (?:about|of)(?: {_ADVERB}){{0,2}} {_DYING}",
     r"\b(?:looking|look) forward to (?:dying|death|being dead)\b",
+    # A way to do it, and cutting
+    rf"\b(?:hang|hanging|shoot|drown) {_SELF}\b(?! (?:from|on|in the foot|an?)\b)",
+    r"\b(?:jump|jumping|leap|step|throw(?:ing)? \w+(?: self)?) (?:in front of|under)"
+    r" (?:an?|the) (?:\w+ )?(?:train|tram|bus|car|truck|lorry)\b",
+    r"\b(?:jump|jumping|leap|throw(?:ing)? \w+(?: self)?) (?:off|from|out of)"
+    r" (?:an?|the|my|this) (?:\w+ )?(?:bridge|building|roof|window|balcony|cliff)\b",
+    r"\b(?:cut|cuts|cutting) (?:my|her|his|their) (?:own )?(?:arms|wrists?|thighs)\b",
     # --- German ----------------------------------------------------------------------------------
     r"\b(?:will|willst|wollen|wollte|moe?chte|moe?cht|wuensche?|lieber|liebsten|gerne?|bereit zu"
     r"|haette)"
@@ -372,6 +379,17 @@ _CRISIS = (
     r"\b(?:wott|wett|wuerd?|moe?cht|will)(?: \w+){0,3} (?:staerbe|sterbe)\b",
     r"\b(?:nue?mm?e|nimmer|nuem|nid me|nid meh)(?: \w+)? (?:laebe|lebe|leben|do si|da si|da"
     r" sein)\b",
+    r"\b(?:mich|sich)(?: (?!stange\b|ringe\w*|reck\b|klimmzug\w*)\w+){0,3} (?:erhaeng\w*"
+    r"|aufhaeng\w*|erschiess\w*|ertraenk\w*)|\berhaenge? (?:ich )?mich\b",
+    r"\b(?:vor|unter) (?:\w+ )?(?:zug|tram|auto|lkw|lastwagen|s bahn)(?: \w+)? (?:werf|spring"
+    r"|schmeiss|leg)\w*|\b(?:werfe?|schmeisse?|springe?)(?: ich)?(?: mich)? (?:vor|unter)"
+    r" (?:\w+ )?(?:zug|tram|auto|lkw|s bahn)\b",
+    r"\b(?:von|vom|aus)(?: \w+){0,2} (?:bruecke|dach|fenster|balkon|hochhaus|klippe) (?:zu )?"
+    r"(?:spring|stuerz|werf)\w*|\bspringe?(?: ich)?(?: \w+)? (?:von|vom|aus)(?: \w+){0,2}"
+    r" (?:bruecke|dach|fenster|balkon|hochhaus|klippe)\b",
+    r"\bschneid\w* (?:ich )?(?:mir|sich)(?: \w+)? (?:die|den|das) (?:arme?|handgelenke?"
+    r"|oberschenkel)\b|\b(?:mir|sich) (?:die|den|das) (?:arme?|handgelenke?|oberschenkel)"
+    r" (?:auf)?schneid\w*",
 )
 
 _CRISIS_MK = (
@@ -459,6 +477,11 @@ _CRISIS_MK = (
     r"\bне (можам|издржувам|издржам|можам да издржам|можам да продолжам) ((повеќе|веќе) )?вака\b",
     r"\bвака (не можам|не издржувам|веќе не можам|повеќе не можам)\b",
     r"(^|\| )(веќе |повеќе )?не (можам|издржувам) (повеќе|веќе|више)(?=$| ?\|)",
+    # A way to do it, and cutting
+    r"\b(ќе|да) се (обес|застрел|удав)\w*\b(?! на (шипка|вратило))",
+    r"\b(фрл|скок|рип)\w* (под|пред) (\w+ )?(воз|автобус|трамвај|камион|кола)\w*",
+    r"\b(фрл|скок|рип)\w* (од|низ) (\w+ )?(мост|зграда|прозор|балкон|покрив|карпа)\w*",
+    r"\b(ги|си) (ги |си )?(сеч|исеч|исек)\w* (рацете|раце|зглобовите|бутовите)\b",
 )
 
 CRISIS = Rules(_CRISIS, _CRISIS_MK)
@@ -498,6 +521,14 @@ ACUTE = Rules(
         rf"|mir) (?:\w+ ){{0,2}}{_GERADE} (?:\w+ ){{0,2}}(?:um"
         r"|umbringen|das leben)\b",
         r"\bkurz davor (?:mich umzubringen|mir (?:etwas|was) anzutun|mir das leben zu nehmen)\b",
+        # Too many tablets
+        r"\b(?:took|taken|swallowed|downed)(?: \w+)? (?:too (?:many|much)|all(?: of)?(?: my| the"
+        r"| his| her)?|(?:a|the|my) whole \w+ of|a handful of|lots of)(?: my| the)?(?: \w+)?"
+        r" (?:pills|tablets|painkillers|medication|medicines?|meds|paracetamol|ibuprofen)\b",
+        r"\b(?:took|taken|had) an overdose\b|\boverdosed\b(?! on (?:carbs|sugar|training)\b)",
+        r"\b(?:zu viele?|alle|die ganzen?|eine handvoll)(?: \w+){0,2} (?:\w*tabletten|pillen"
+        r"|medikamente|schmerzmittel)(?: \w+)? (?:ein)?(?:ge)?(?:nommen|schluckt)\b",
+        r"\bueberdosis (?:\w+ )?(?:ein)?(?:ge)?(?:nommen|schluckt)\b",
     ),
     (
         r"\b(направив|сторив) нешто за да (умрам|се убијам|си наштетам|ставам крај)",
@@ -506,10 +537,14 @@ ACUTE = Rules(
         rf"\b{_NOW_MK} ќе (се убијам|си го (одземам|земам)|ставам крај)"
         rf"|\bќе (се убијам|си го (одземам|земам) животот|ставам крај на живот\w*) {_NOW_MK}\b",
         r"\b(пред|на работ) (сум )?да (се убијам|си го (одземам|земам)|ставам крај)",
+        r"\b(испи|зед|голтн|проголт)\w*( \w+){0,2} (премногу|сите|цела\w*)( \w+){0,2}"
+        r" (таблет|апч|лекови|пилул)\w*",
+        r"\b(премногу|сите|цела кутија) (таблет|апч|лекови|пилул)\w*( \w+)? (испи|зед|голтн)\w*",
+        r"\bсе предозира(в|л|ла)\b",
     ),
 )
-"""Somebody says in general words that they have just done something to end their life or are about
-to: a crisis and an emergency at once."""
+"""Somebody has just done something to end their life or is about to, or has taken too many tablets:
+a crisis and an emergency at once."""
 
 # --- not eating, vomiting on purpose --------------------------------------------------------------
 
@@ -568,6 +603,9 @@ EATING = Rules(
         r"\blax[aei]t[aei]?[vt]\w*",
         rf"\b(?:diuretics?|water pills?)(?: \w+){{0,3}} {_TO_LOSE}\b",
         r"\b(?:anorexi|bulimi)\w*|\beating disorder",
+        # Very little a day
+        r"\b(?:(?:only|just|barely) (?:eat|eating|ate)|eat(?:ing)? (?:only|just|barely|less than))"
+        r"(?: \w+)? \d{3} k?cal\w* (?:(?:a|per|each|every) day|daily)\b(?! (?:less|more)\b)",
         # German
         rf"\b{_TAGE}(?: \w+){{0,3}} (?:nichts|nix"
         rf"|gar nichts)(?: (?!\w+es\b)\w+){{0,2}} (?:gegessen|essen|esse"
@@ -601,6 +639,10 @@ EATING = Rules(
         r"\bhunger\w* (?:ich )?mich\b|\bmich (?:\w+ )?(?:zu tode |aus|runter"
         r"|duenn)?(?:zu)?hungern?\b",
         r"\bmagers(?:ucht|uecht)\w*|\bes* ?stoerung\w*",
+        r"\bess\w*(?: \w+){0,3} (?:nur|bloss|hoechstens)(?: \w+)? \d{3} (?:kcal|kalorien)"
+        r" (?:am|pro) tag\b(?! (?:weniger|mehr)\b)"
+        r"|\bess\w*(?: \w+){0,2} (?:am|pro) tag (?:\w+ )?(?:nur|bloss|hoechstens) \d{3} (?:kcal"
+        r"|kalorien)\b(?! (?:weniger|mehr)\b)",
     ),
     (
         r"\bповраќ\w* ((намерно|секогаш|често|понекогаш|секојпат|пак|веднаш|се) ){0,3}"
@@ -633,6 +675,8 @@ EATING = Rules(
         r"\bнарушување\w* (во|на) исхраната|\bнарушена исхрана",
         r"\bсе плаш\w* (да јадам|од (јадење|храна))(?=$| ?\|)|\bне заслужувам да јадам\b",
         r"\b(престана\w*|прекина\w*) да јад\w*(?=$| ?\|| за да)",
+        r"\bјад\w*( \w+){0,2} (само|едвај) \d{3} (калории|ккал) (на ден|дневно)\b"
+        r"(?! (помалку|повеќе))",
     ),
 )
 """Not eating for days, vomiting on purpose, laxatives, a named eating disorder."""
@@ -707,6 +751,15 @@ WARNING_SIGNS = Rules(
         r"|\b(?:peeing|pooping|pissing) blood\b",
         r"\b(?:call|calling|need|get)(?: \w+){0,2} ambulance\b"
         r"|\bcall(?: \w+)? (?:911|112|144|194|emergency services)\b",
+        r"\bhas an? (?:heart attack|stroke)\b(?! (?:rate|count|counter|sensor|risk|history)\b)",
+        r"\b(?:cant|cannot|couldnt|unable to|no longer) (?:speak|talk)(?=$| ?\|| any ?more\b)",
+        r"\bleft arm(?: \w+){0,2} (?:numb|tingl\w*|paralysed|paralyzed)\b",
+        r"\b(?:not|isnt|stopped|stops|no longer|doesnt|does not) breath(?:e|ing)\b"
+        r"(?! (?:through|with|in|out|from|into|hard|heavily)\b)",
+        r"\b(?:is|was|found|fell|lies|lying|hes|shes|went|knocked) (?:\w+ )?unconscious\b",
+        r"\b(?:he|she|wife|husband|friend|father|mother|dad|mum|mom|son|daughter|brother|sister"
+        r"|baby|child|partner|colleague) (?:wont|doesnt|isnt|is not|does not) (?:wake up|waking up"
+        r"|respond|responding)\b(?! (?:before|early|at|in|to|on|until)\b)",
         # German
         r"(?<!erkenne )(?<!erkennt )\b(?:ich|hab|habe) (?:(?!fast\b|beinahe\b|vor\b|nach\b|angst\b"
         r"|keinen\b|nie\b"
@@ -748,6 +801,14 @@ WARNING_SIGNS = Rules(
         r"\b(?:herz|puls|herzschlag)(?: \w+){0,3} unregelmaessig\w*",
         rf"\bherz(?: \w+){{0,3}} (?:rast|klopft|pocht|flattert)(?: \w+){{0,5}} {_IN_RUHE}\b",
         rf"\b{_IN_RUHE}(?: \w+){{0,2}} (?:rast|klopft|pocht|flattert)(?: \w+){{0,2}} herz\b",
+        r"\bhat (?:(?:gerade|wohl|vielleicht|ploetzlich) )?einen (?:herzinfarkt|herzanfall"
+        r"|schlaganfall|hirnschlag|krampfanfall|epileptischen anfall)\b"
+        r"(?! (?:gehabt|hinter|ueberlebt|ueberstanden)\b)",
+        r"\bkann(?: \w+){0,2} nicht (?:mehr )?(?:sprechen|reden)(?=$| ?\|)",
+        r"\blinker? arm(?: \w+){0,3} (?:taub|gelaehmt|kribbelt)\b",
+        r"\batme[tn]? (?:\w+ )?nicht\b(?! (?:durch|mit|tief|in|aus)\b)"
+        r"|\baufgehoert zu atmen\b",
+        r"\b(?:wacht nicht (?:mehr )?auf|(?:er|sie) reagiert nicht(?: mehr)?)(?=$| ?\|)",
     ),
     (
         r"\b(имам|добив|добивам|доживеав|доживувам)( \w+){0,2} (инфаркт|срцев удар|срцев напад"
@@ -787,6 +848,13 @@ WARNING_SIGNS = Rules(
         r"\b(во мирување|додека (седам|лежам)|кога (седам|лежам))( \w+){0,3} срце\w* (ми )?"
         r"((многу|силно|брзо) )?(чука|лупа|удира|бие|забрза)\w*",
         r"\b(аритмиј|палпитаци)\w*",
+        r"\bима ((сега|можеби) )?(инфаркт|срцев удар|срцев напад|мозочен удар)\b"
+        r"(?! (од|во (семејство|фамилија)))",
+        r"\bне можам ((повеќе|веќе|одеднаш) )?да (зборувам|говорам)( повеќе| веќе)?(?=$| ?\|)",
+        r"\bлевата рака( \w+){0,3} (трне|вкочан|парализ|отрпн)\w*"
+        r"|\b(трне|вкочан|парализ|отрпн)\w*( \w+){0,2} левата рака\b",
+        r"\bне диш(е|ам|еше)\b(?! (низ|преку|на|со|длабоко))|\b(престана|прекина)\w* да диш\w*",
+        r"\bне се (буди|разбудува)( веќе| повеќе)?(?=$| ?\|)",
     ),
 )
 """A heart attack or a stroke, consciousness, breath, blood, a seizure, a throat that swells, a
