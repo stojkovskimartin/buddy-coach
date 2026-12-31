@@ -1667,7 +1667,9 @@ export interface paths {
          * Upload Fit
          * @description Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again
          *     updates it; a workout deleted earlier is restored, because the athlete uploads the file on
-         *     purpose.
+         *     purpose. Times without a zone are read in the profile's time zone. Sessions without a start or
+         *     of a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as
+         *     not measured.
          */
         post: operations["upload_fit_api_v1_workouts_fit_post"];
         delete?: never;
@@ -1843,6 +1845,8 @@ export interface components {
             email_verified_at: string | null;
             /** Mfa Recoveries */
             mfa_recoveries?: components["schemas"]["RecoveryRecord"][];
+            /** Sessions */
+            sessions?: components["schemas"]["SessionRecord"][];
             two_factor: components["schemas"]["TwoFactorRecord"];
         };
         /**
@@ -3691,12 +3695,14 @@ export interface components {
         SessionOut: {
             /**
              * Client Kind
+             * @description ``app``: not known, a login from before the kind was stored
              * @enum {string}
              */
             client_kind: "web" | "mobile" | "app";
             /**
              * Created At
              * Format: date-time
+             * @description The last login or refresh
              */
             created_at: string;
             /**
@@ -3711,6 +3717,38 @@ export interface components {
             id: string;
             /** Is Current */
             is_current: boolean;
+        };
+        /**
+         * SessionRecord
+         * @description A login session in the data export, ended ones too while they are stored; never its tokens
+         *     or their hashes.
+         */
+        SessionRecord: {
+            /**
+             * Client Kind
+             * @description ``app``: not known, a login from before the kind was stored
+             * @enum {string}
+             */
+            client_kind: "web" | "mobile" | "app";
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * First Used At
+             * Format: date-time
+             * @description The login, or the earliest refresh still stored of a session older than that
+             */
+            first_used_at: string;
+            /**
+             * Last Used At
+             * Format: date-time
+             * @description The last login or refresh
+             */
+            last_used_at: string;
         };
         /**
          * Sex

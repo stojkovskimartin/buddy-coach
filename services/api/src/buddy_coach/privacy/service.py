@@ -32,6 +32,7 @@ from buddy_coach.checkin.schemas import CheckinRecord
 from buddy_coach.coach.domain import Turn
 from buddy_coach.coach.schemas import CoachTurnOut
 from buddy_coach.consent.schemas import ConsentRecordOut
+from buddy_coach.core.jobs import delete_user_jobs
 from buddy_coach.identity.schemas import AccountRecord
 from buddy_coach.integrations.schemas import ConnectionRecord
 from buddy_coach.meals.schemas import MealEntryOut
@@ -260,6 +261,8 @@ class PrivacyService:
                 await self._session.rollback()
             for module in modules:
                 await module.erase_user(user_id)
+            # After the connections: nothing can queue a sync for them any more.
+            await delete_user_jobs(self._session, user_id)
             await self._session.commit()
         except BaseException:
             # Never leave a blocked account with its data: unblock it so the user can log in again

@@ -413,7 +413,9 @@ async def test_the_export_has_every_section_and_no_secrets(
                 "completed_at": None,
             }
         ],
+        "sessions": data["account"]["sessions"],
     }
+    assert data["account"]["sessions"]
     assert data["account"]["backup_email"]["verified_at"] is not None
     assert data["account"]["email_verified_at"] is not None
     assert data["profile"]["locale"] == "en"

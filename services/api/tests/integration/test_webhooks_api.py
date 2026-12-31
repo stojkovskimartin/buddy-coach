@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from buddy_coach.core.deps import get_clock
+from buddy_coach.core.jobs import enqueue
 from buddy_coach.integrations.deps import get_provider_clients
 from buddy_coach.integrations.domain import SYNC_ACCOUNT_JOB, Provider
 from buddy_coach.integrations.webhooks import MAX_WEBHOOK_BYTES
@@ -32,7 +33,7 @@ from buddy_coach.integrations.withings import (
     WithingsClient,
 )
 from buddy_coach.worker import WorkerContext, default_handlers, run_once
-from tests.support import VALID_PROFILE, make_settings, register_and_login
+from tests.support import DEFAULT_PASSWORD, VALID_PROFILE, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
 
@@ -394,6 +395,80 @@ async def test_webhook_during_the_running_job_queues_another(
 
     assert await run_once(worker, {SYNC_ACCOUNT_JOB: interrupted}) == {"done": 1}
     assert await _waiting(app) == [START + timedelta(minutes=25)]
+
+
+async def _delete_account(client: httpx.AsyncClient, headers: dict[str, str]) -> None:
+    gone = await client.post(
+        "/api/v1/account/delete", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    assert gone.status_code == 204, gone.text
+
+
+async def _job_users(app: FastAPI) -> list[str]:
+    async with app.state.db.session_factory() as session:
+        rows = await session.execute(text("SELECT payload->>'user_id' FROM background_jobs"))
+        return list(rows.scalars())
+
+
+async def test_deleting_the_account_deletes_its_jobs_in_every_state(
+    app: FastAPI, client: httpx.AsyncClient, clock: Clock, worker: WorkerContext
+) -> None:
+    headers = await _connect_withings(client)
+    me = (await client.get("/api/v1/users/me", headers=headers)).json()["id"]
+    clock.now = START + timedelta(minutes=15)
+    await _notify(client)
+    assert await _work(worker) == {"done": 1}
+    clock.now = START + timedelta(minutes=30)
+    await _notify(client)
+    async with app.state.db.session_factory() as session:
+        await enqueue(session, SYNC_ACCOUNT_JOB, {"user_id": "someone-else"}, now=clock.now)
+        await session.commit()
+    assert sorted(await _job_users(app)) == sorted([me, me, "someone-else"])
+
+    await _delete_account(client, headers)
+    assert await _job_users(app) == ["someone-else"]
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["done", "retried"])
+async def test_deleting_the_account_deletes_the_job_being_run(
+    app: FastAPI, client: httpx.AsyncClient, clock: Clock, worker: WorkerContext, fails: bool
+) -> None:
+    headers = await _connect_withings(client)
+    clock.now = START + timedelta(minutes=15)
+    await _notify(client)
+    sync = default_handlers()[SYNC_ACCOUNT_JOB]
+
+    async def interrupted(context: WorkerContext, payload: dict[str, Any]) -> None:
+        await _delete_account(client, headers)
+        await sync(context, payload)
+        if fails:
+            raise RuntimeError("network")
+
+    assert await run_once(worker, {SYNC_ACCOUNT_JOB: interrupted}) == {"lost": 1}
+    assert await _job_users(app) == []
+
+
+async def test_a_webhook_in_flight_leaves_no_job_of_a_deleted_account(
+    app: FastAPI, client: httpx.AsyncClient, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _connect_withings(client)
+    clock.now = START + timedelta(minutes=15)
+    written, go = asyncio.Event(), asyncio.Event()
+
+    async def held(*args: Any, **kwargs: Any) -> Any:
+        job = await enqueue(*args, **kwargs)
+        written.set()
+        await go.wait()
+        return job
+
+    monkeypatch.setattr("buddy_coach.integrations.service.enqueue", held)
+    webhook = asyncio.create_task(_notify(client))
+    await asyncio.wait_for(written.wait(), 20)
+    deletion = asyncio.create_task(_delete_account(client, headers))
+    await asyncio.wait({deletion}, timeout=2)  # waits for the webhook, or is done without it
+    go.set()
+    await asyncio.wait_for(asyncio.gather(webhook, deletion), 20)
+    assert await _job_users(app) == []
 
 
 @pytest.mark.parametrize(
