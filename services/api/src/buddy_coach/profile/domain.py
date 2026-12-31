@@ -90,6 +90,8 @@ class Sport(StrEnum):
 ENDURANCE_SPORTS = frozenset({Sport.RUNNING, Sport.CYCLING, Sport.SWIMMING, Sport.TRIATHLON})
 MOUNTAIN_SPORTS = frozenset({Sport.HIKING, Sport.SKI_TOURING, Sport.ALPINE_SKIING, Sport.CLIMBING})
 WEIGHT_GOALS = frozenset({GoalType.LOSE_WEIGHT, GoalType.GAIN_WEIGHT})
+EVENT_GOALS = frozenset({GoalType.ENDURANCE_EVENT, GoalType.MOUNTAIN_SPORT})
+"""Goals whose target date is the day of an event (the training plan's races)."""
 
 
 class GoalPriority(StrEnum):
@@ -172,6 +174,16 @@ def validate_goal(
     if spec.goal_type is GoalType.MOUNTAIN_SPORT and spec.sport not in MOUNTAIN_SPORTS:
         raise ValidationFailedError(
             "A mountain goal needs a sport: hiking, ski touring, alpine skiing or climbing."
+        )
+
+
+def validate_date_change(goal_type: GoalType, stored: date | None, today: date) -> None:
+    """The date of a race stays once it has come: the training plan keeps the days after it quiet,
+    which it could not after the date was moved to the next race."""
+    if goal_type in EVENT_GOALS and stored is not None and stored <= today:
+        raise ValidationFailedError(
+            "The day of this event has come, so its date stays. Add a new goal for the next one.",
+            reason="goal_date_reached",
         )
 
 

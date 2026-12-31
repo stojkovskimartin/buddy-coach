@@ -292,20 +292,33 @@ def test_only_the_heart_values_with_another_source_are_named() -> None:
 
 
 def test_resting_hr_baseline_on_uses_recent_window_and_minimum() -> None:
-    assert resting_hr_baseline_on(TODAY, [(TODAY, 48.0), (TODAY - timedelta(days=1), 50.0)]) is None
+    assert (
+        resting_hr_baseline_on(
+            TODAY, [(TODAY, 48.0, None), (TODAY - timedelta(days=1), 50.0, None)]
+        )
+        is None
+    )
     # Too old values (> BASELINE_DAYS) are ignored.
-    old = [(TODAY - timedelta(days=BASELINE_DAYS + 1), 40.0)] * 5
+    old = [(TODAY - timedelta(days=BASELINE_DAYS + 1), 40.0, None)] * 5
     assert resting_hr_baseline_on(TODAY, old) is None
     # Includes ``on`` day, averages up to 7 newest non-null readings.
-    entries: list[tuple[date, float | None]] = [
-        (TODAY, 46.0),
-        (TODAY - timedelta(days=1), None),
-        (TODAY - timedelta(days=2), 48.0),
-        (TODAY - timedelta(days=3), 50.0),
-        (TODAY - timedelta(days=4), 52.0),
-        (TODAY - timedelta(days=5), 54.0),
-        (TODAY - timedelta(days=6), 56.0),
-        (TODAY - timedelta(days=7), 58.0),
-        (TODAY - timedelta(days=8), 80.0),  # 8th non-null value: excluded
+    entries: list[tuple[date, float | None, ValueSource | None]] = [
+        (TODAY, 46.0, None),
+        (TODAY - timedelta(days=1), None, None),
+        (TODAY - timedelta(days=2), 48.0, None),
+        (TODAY - timedelta(days=3), 50.0, None),
+        (TODAY - timedelta(days=4), 52.0, None),
+        (TODAY - timedelta(days=5), 54.0, None),
+        (TODAY - timedelta(days=6), 56.0, None),
+        (TODAY - timedelta(days=7), 58.0, None),
+        (TODAY - timedelta(days=8), 80.0, None),  # 8th non-null value: excluded
     ]
     assert resting_hr_baseline_on(TODAY, entries) == pytest.approx(52.0)
+
+
+def test_resting_hr_baseline_on_never_mixes_sources() -> None:
+    old = [(TODAY - timedelta(days=n), 70.0, ValueSource.POLAR) for n in (5, 6, 7)]
+    new = [(TODAY - timedelta(days=n), 45.0, ValueSource.WHOOP) for n in (0, 1, 2)]
+    assert resting_hr_baseline_on(TODAY, old + new) == 45.0
+    assert resting_hr_baseline_on(TODAY, old + new[:2]) == 70.0  # too few of the new one
+    assert resting_hr_baseline_on(TODAY, old[:2] + new[:2]) is None  # four, but of two devices

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -370,6 +370,136 @@ async def test_coach_targets_tool_excludes_withings_weights_from_adaptive_mainte
     assert "get_today_targets" in body["tools_used"]
     assert "training_planned" in body["reply"]
     assert "measured_maintenance" not in body["reply"]
+
+
+async def _diary(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    kcal_on: Callable[[int], int],
+    *,
+    weight_on: Callable[[int], float] = lambda _: 79,
+    weighed: Collection[int] = range(1, 29),
+) -> None:
+    """28 completed days before 2026-11-19 with one entry and one morning weight each; the
+    functions get the number of days before today."""
+    for offset in range(1, 29):
+        day = (date(2026, 11, 19) - timedelta(days=offset)).isoformat()
+        entry = {
+            "day": day,
+            "meal": "lunch",
+            "name": "Food",
+            "grams": 800,
+            "kcal": kcal_on(offset),
+            "protein_g": 10,
+            "carbs_g": 20,
+            "fat_g": 5,
+        }
+        meal = await client.post("/api/v1/meals/entries", json=entry, headers=headers)
+        assert meal.status_code == 201, meal.text
+        if offset not in weighed:
+            continue
+        weight = await client.post(
+            "/api/v1/body/weights",
+            json={"measured_at": f"{day}T07:00:00+01:00", "weight_kg": weight_on(offset)},
+            headers=headers,
+        )
+        assert weight.status_code == 201, weight.text
+
+
+MEASURED = {"code": "measured_maintenance", "kcal": None, "minutes": None}
+
+
+async def test_days_with_only_a_snack_logged_do_not_lower_the_target(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    await _goal(client, headers)
+    formula = await _targets(client, headers)
+    await _diary(client, headers, lambda n: 300 if n % 2 else 2900)
+    assert await _targets(client, headers) == formula
+
+
+async def test_a_few_incomplete_days_are_left_out_of_the_measured_maintenance(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    await _diary(client, headers, lambda n: 300 if n % 7 == 0 else 2900)
+    targets = await _targets(client, headers)
+    assert targets["maintenance_kcal"] == 2900
+    assert targets["reasons"] == [MEASURED]
+
+
+@pytest.mark.parametrize("loss_per_day", [0.0, 0.1])
+async def test_eating_below_resting_energy_is_never_a_reason_to_eat_less(
+    client: httpx.AsyncClient, loss_per_day: float
+) -> None:
+    headers = await _athlete(client)
+    await _goal(client, headers)
+    formula = await _targets(client, headers)
+    await _diary(client, headers, lambda _: 1500, weight_on=lambda n: 79 + loss_per_day * n)
+    assert (await _targets(client, headers))["kcal"] >= formula["kcal"]
+
+
+@pytest.mark.parametrize(
+    "weighed",
+    [
+        (28, 1),
+        (28, 21, 14, 1),
+        (28, *range(13, 0, -1)),
+        (20, *range(13, 0, -1)),
+        range(14, 0, -1),
+    ],
+)
+async def test_a_dehydrated_first_weigh_in_does_not_lower_the_target(
+    client: httpx.AsyncClient, weighed: Sequence[int]
+) -> None:
+    """Few weigh-ins, less than three weeks of them or a gap after the first: water would decide."""
+    headers = await _athlete(client)
+    await _goal(client, headers)
+    formula = await _targets(client, headers)
+    await _diary(
+        client,
+        headers,
+        lambda _: 2550,
+        weight_on=lambda n: 77.5 if n == weighed[0] else 79,
+        weighed=weighed,
+    )
+    assert await _targets(client, headers) == formula
+
+
+async def test_measured_maintenance_adds_only_training_beyond_the_usual(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    await _diary(client, headers, lambda _: 2900)
+    without = await _targets(client, headers)
+    run = (await client.post("/api/v1/workouts", json=RUN, headers=headers)).json()
+    # Nothing trained in the measured weeks: the whole run comes on top (516 kcal, ADR-0023).
+    first = await _targets(client, headers)
+    assert first["maintenance_kcal"] == 2900 + 516
+    assert first["training_kcal_estimated"] is False
+    assert first["reasons"] == [{"code": "training_logged", "kcal": 516, "minutes": 60}, MEASURED]
+    # The same run on every second day is the usual training: nothing is left to add.
+    for offset in range(2, 29, 2):
+        day = date(2026, 11, 19) - timedelta(days=offset)
+        usual = {**RUN, "started_at": f"{day.isoformat()}T18:00:00+01:00"}
+        assert (
+            await client.post("/api/v1/workouts", json=usual, headers=headers)
+        ).status_code == 201
+    assert await _targets(client, headers) == without
+    longer = await client.patch(
+        f"/api/v1/workouts/{run['id']}", json={"duration_min": 90}, headers=headers
+    )
+    assert longer.status_code == 200
+    second = await _targets(client, headers)
+    assert second["kcal"] - without["kcal"] == 258
+    assert second["reasons"] == [{"code": "training_logged", "kcal": 258, "minutes": 90}, MEASURED]
+    # Less than the usual never lowers the target.
+    short = await client.patch(
+        f"/api/v1/workouts/{run['id']}", json={"duration_min": 20}, headers=headers
+    )
+    assert short.status_code == 200
+    assert await _targets(client, headers) == without
 
 
 async def test_micronutrients_reference_returns_sex_specific_codes(

@@ -27,6 +27,32 @@ A training day in rule 2 is a day with at least 75% of a planned session's minut
 workout's day are in the profile's time zone; a workout belongs to the day it starts. An edit or
 deletion counts at once, up or down.
 
+**With measured maintenance** (from the intake and weight of the last 28 days, `measured_maintenance`)
+the usual training is already in the number, so rules 1 and 2 add nothing, and rule 3 adds only what
+today's logged workouts hold beyond a usual training day: the logged training energy of the measured
+days divided by their training days, again at 75% and up to 6,000 kcal. Less than the usual never
+lowers the target. The usual comes from logged workouts, not from the plan: with training that was
+done but not logged the target is too high rather than too low.
+
+Added in a week, on top of the measured maintenance (man of 79 kg, runs of equal length):
+
+| Usual week | One run (75%) | Usual week done | One run half as long again |
+| --- | --- | --- | --- |
+| 5 × 60 min | 516 | 0 | 207 |
+| 3 × 60 min | 516 | 0 | 172 |
+| 3 × 90 min | 775 | 0 | 258 |
+| 2 × 120 min | 1,033 | 0 | 258 |
+
+Comparing each run with the average over all days instead would add 738, 885, 1,328 and 1,475 kcal to
+the usual week. The price: a usual session on an extra day adds nothing that day; it reaches the
+target through the next measured days.
+
+The measured maintenance replaces the formula only with enough data. A day with less energy logged
+than the safe minimum of the targets counts as not logged. A value below the formula also needs
+weigh-ins on 14 days, at most 7 days apart and over at least 21 days, because water moves a single
+one by 1–2 kg and decides the trend of two weeks; otherwise the formula stays. It never takes the target further below the formula than the energy of
+losing 1% of body weight a week. The nutritionist checks these rules (`docs/backlog.md`).
+
 Examples (man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, keeping his weight; 2,330 kcal without
 training):
 

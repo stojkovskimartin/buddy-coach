@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from buddy_coach.core.clock import local_date, utcnow
 from buddy_coach.core.db import get_session
 from buddy_coach.core.deps import get_event_bus
 from buddy_coach.core.events import EventBus
@@ -527,6 +528,49 @@ async def test_an_unchanged_weight_target_is_not_checked_again(
         f"/api/v1/goals/{goal['id']}", json={"target_weight_kg": 77}, headers=headers
     )
     assert moved.status_code == 422
+
+
+@pytest.mark.parametrize("days_ago", [0, 1, 40])
+async def test_the_date_of_a_race_stays_once_its_day_has_come(
+    client: httpx.AsyncClient, app: FastAPI, days_ago: int
+) -> None:
+    """Moving it to the next race would make the plan forget the one just run."""
+    headers = await _with_profile(client)
+    created = await _create_goal(
+        client,
+        headers,
+        goal_type="endurance_event",
+        sport="running",
+        target_weight_kg=None,
+        target_date=FUTURE,
+    )
+    goal = created.json()
+    today = local_date(utcnow(), VALID_PROFILE["timezone"])
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE profile_goals SET target_date = :day"),
+            {"day": today - timedelta(days=days_ago)},
+        )
+    url = f"/api/v1/goals/{goal['id']}"
+    moved = await client.patch(url, json={"target_date": FUTURE}, headers=headers)
+    assert moved.status_code == 422
+    assert moved.json()["reason"] == "goal_date_reached"
+    assert "new goal" in moved.json()["detail"]
+    renamed = await client.patch(url, json={"title": "Bern Marathon"}, headers=headers)
+    assert renamed.status_code == 200
+
+
+async def test_the_date_of_a_weight_goal_can_move_after_it_has_passed(
+    client: httpx.AsyncClient, app: FastAPI
+) -> None:
+    headers = await _with_profile(client)
+    goal = (await _create_goal(client, headers, target_date=FUTURE)).json()
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(text("UPDATE profile_goals SET target_date = '2026-01-01'"))
+    moved = await client.patch(
+        f"/api/v1/goals/{goal['id']}", json={"target_date": FUTURE}, headers=headers
+    )
+    assert moved.status_code == 200, moved.text
 
 
 async def test_an_unchanged_past_target_date_is_not_checked_again(

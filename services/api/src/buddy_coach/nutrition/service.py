@@ -13,7 +13,7 @@ from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.schemas import DailyTotalsOut
-from buddy_coach.nutrition.domain import ADAPTIVE_WINDOW_DAYS, PLAN_WINDOW_DAYS, targets_for
+from buddy_coach.nutrition.domain import ADAPTIVE_WINDOW_DAYS, targets_for
 from buddy_coach.nutrition.schemas import (
     MicronutrientReferenceOut,
     MicronutrientsOut,
@@ -96,7 +96,7 @@ class NutritionService:
             raise NotFoundError(ONBOARDING_NEEDED)
         today = local_date(self._now(), athlete.timezone)
         sessions = await self._training.sessions(
-            user_id, today - timedelta(days=PLAN_WINDOW_DAYS - 1), today
+            user_id, today - timedelta(days=ADAPTIVE_WINDOW_DAYS), today
         )
         intakes: list[DailyIntake] = []
         weights: list[WeightEntry] = []
