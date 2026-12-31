@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from garmin_fit_sdk import Decoder, Stream
+from garmin_fit_sdk import Decoder, Profile, Stream
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.workouts.domain import MAX_IMPORT_BATCH, ActivityType, WorkoutSource
@@ -18,6 +19,9 @@ from buddy_coach.workouts.schemas import ImportedWorkout, RejectedWorkout
 MAX_FIT_BYTES = 10 * 1024 * 1024
 EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 """A start before this is an unset watch clock (FIT time 0 is 1989)."""
+MAX_DECODE_SECONDS = 8.0
+"""Processor time for one file, because the others wait for it. A real file of 10 MB takes one or
+two seconds as XML; as FIT, this is enough for days of recording every second."""
 AVG_HR_LIMIT = 230
 MAX_HR_LIMIT = 240
 """The highest average and maximum heart rate a workout can have (``WorkoutData``)."""
@@ -42,6 +46,12 @@ class FitNoActivityError(ValidationFailedError):
 
     code = "fit_no_activity"
 
+
+_KEPT_MESSAGES = {
+    Profile["mesg_num"][name]
+    for name in ("FILE_ID", "SESSION", "DEVELOPER_DATA_ID", "FIELD_DESCRIPTION")
+}
+"""What is read from a FIT file, and what its decoder needs to read on."""
 
 _SPORTS = {
     "running": ActivityType.RUNNING,
@@ -80,6 +90,12 @@ def _number(value: Any) -> float | None:
     return float(value) if isinstance(value, int | float) and value > 0 else None
 
 
+def check_decode_time(started: float) -> None:
+    """Give up on a file that took too long since ``started`` (``time.thread_time()``)."""
+    if time.thread_time() - started > MAX_DECODE_SECONDS:
+        raise FitUnreadableError(UNREADABLE)
+
+
 def measured_hr(value: float | None, limit: int) -> float | None:
     """The heart rate, or None (not measured) for a value no heart has: a loose strap."""
     return value if value is not None and 30 <= value <= limit else None
@@ -114,8 +130,20 @@ def workouts_from_fit(
     decoder = Decoder(stream)
     if not decoder.is_fit():
         raise FitUnreadableError(UNREADABLE)
-    # Only sessions are used: skip the work that expands per-second records.
-    messages, errors = decoder.read(expand_components=False, merge_heart_rates=False)
+    started = time.thread_time()
+
+    def on_message(number: int, message: dict[Any, Any]) -> None:
+        check_decode_time(started)  # an error here ends up in ``errors``
+        if number not in _KEPT_MESSAGES:
+            message.clear()
+
+    # Only sessions are used: skip the work that expands per-second records, and free them.
+    messages, errors = decoder.read(
+        expand_components=False,
+        merge_heart_rates=False,
+        mesg_listener=on_message,
+        mesg_definition_listener=lambda _: check_decode_time(started),
+    )
     if errors:
         raise FitUnreadableError(UNREADABLE)
     sessions = messages.get("session_mesgs", [])

@@ -1,22 +1,22 @@
 """Workouts from GPX and TCX activity files exported by sports watches and apps.
 
-Uses Python's streaming ``xml.etree.ElementTree.iterparse`` with zero extra dependencies.
+Uses Python's streaming ``xml.parsers.expat`` with zero extra dependencies.
 Null bytes and encodings that are no superset of ASCII (both bypass raw DTD scans) and DTD/entity
-declarations are rejected before parsing. Elements are freed as soon as they are read, and what the
-parser keeps or reads at once (attributes of a tag, names, depth) is capped, so a 10 MB upload stays
-within a few MB of memory.
+declarations are rejected before parsing. No tree is built and namespaces are not resolved; the
+number of elements, the attributes of a tag, the different names, the depth and the text kept are
+capped, so a 10 MB upload needs a few times its own size at most, and the processor time is limited.
 """
 
 from __future__ import annotations
 
 import hashlib
-import io
 import math
 import re
-import xml.etree.ElementTree as ET
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Literal, NamedTuple
+from xml.parsers import expat
 from zoneinfo import ZoneInfo
 
 from buddy_coach.core.errors import ValidationFailedError
@@ -30,6 +30,7 @@ from buddy_coach.workouts.fit import (
     UNREADABLE,
     FitNoActivityError,
     FitUnreadableError,
+    check_decode_time,
     heart_rates,
     measured_hr,
 )
@@ -40,10 +41,14 @@ MAX_XML_ELEMENTS = 500_000
 MAX_TAG_ATTRIBUTES = 1000
 """The parser holds all attributes of a tag at once. Real files have fewer than 20."""
 MAX_XML_NAMES = 1000
-"""Different tags, attributes and prefixes: the parser keeps every one until the end."""
+"""Different tags and attributes: the parser keeps every one until the end."""
 MAX_XML_DEPTH = 100
+MAX_TEXT = 200
+"""Characters kept of an element's text; times, numbers and sports are shorter."""
+XML_CHUNK = 64 * 1024
 
 _XML_ENCODING = re.compile(rb"""\s*<\?xml[^>]*?\sencoding\s*=\s*["']([^"'>]*)["']""")
+_ATTRIBUTE = re.compile(rb"""=\s*["']""")
 _ASCII = bytes(range(128))
 
 ELEVATION_THRESHOLD_M = 3.0
@@ -90,7 +95,7 @@ _ACTIVITY_KEYWORDS: tuple[tuple[str, ActivityType], ...] = (
 
 
 def _local(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]
+    return tag.rsplit(":", 1)[-1]
 
 
 def _finite_float(text: str | None) -> float | None:
@@ -189,12 +194,16 @@ def _check_safe_xml(data: bytes) -> None:
     lowered = data.lower()
     if b"<!doctype" in lowered or b"<!entity" in lowered:
         raise FitUnreadableError(UNREADABLE)
+    if data.count(b"<") > 3 * MAX_XML_ELEMENTS:  # tags, end tags and comments; keeps the loop short
+        raise FitUnreadableError(UNREADABLE)
     # A tag ends before the next "<", which no attribute value may contain.
     start = 0
     while (end := data.find(b"<", start)) >= 0 or start < len(data):
         end = end if end >= 0 else len(data)
-        if data.count(b"=", start, end) > MAX_TAG_ATTRIBUTES:
-            raise FitUnreadableError(UNREADABLE)
+        if data.count(b"=", start, end) > MAX_TAG_ATTRIBUTES:  # or just signs in a long text
+            attributes = sum(1 for _ in _ATTRIBUTE.finditer(data, start, end))
+            if attributes > MAX_TAG_ATTRIBUTES:
+                raise FitUnreadableError(UNREADABLE)
         start = end + 1
 
 
@@ -227,7 +236,7 @@ def _build_workout(
             source=WorkoutSource.FIT_FILE,
             external_id=f"{kind}-{key[:32]}-{index}",
             former_id_like=f"{kind}-{'_' * 40}-{index}",
-            former_starts=(start.at, written if written.tzinfo else written.replace(tzinfo=UTC)),
+            former_start=start.at if written.tzinfo else written.replace(tzinfo=UTC),
             activity=_activity_for(sport),
             started_at=start.at,
             duration_min=duration_min,
@@ -252,30 +261,60 @@ def _check_batch_limit(count: int) -> None:
         )
 
 
-def _elements(data: bytes) -> Iterator[tuple[str, ET.Element]]:
-    """The start and end of every element. ``_check_safe_xml`` must have passed. An element is
-    emptied and taken out of its parent once its end was read, so no tree builds up."""
+class _Element:
+    """A tag as written (``ns3:TPX``), its attributes and the text before its first child."""
+
+    __slots__ = ("attrib", "tag", "text")
+
+    def __init__(self, tag: str, attrib: dict[str, str]) -> None:
+        self.tag = tag
+        self.attrib = attrib
+        self.text = ""
+
+
+def _elements(data: bytes) -> Iterator[tuple[Literal["start", "end"], _Element]]:
+    """The start and end of every element. ``_check_safe_xml`` must have passed.
+
+    Reads with Expat itself: no tree is built, a long text is not kept, and namespaces are not
+    resolved, so a long namespace address is not copied into every tag."""
+    started = time.thread_time()
     names: set[str] = set()
-    path: list[ET.Element] = []
+    path: list[_Element] = []
+    found: list[tuple[Literal["start", "end"], _Element]] = []
     count = 0
-    events = ET.iterparse(io.BytesIO(data), events=("start", "end", "start-ns"))  # noqa: S314
-    for event, item in events:
-        if event == "start-ns":
-            names.add(item[0])
-        elif event == "start":
-            count += 1
-            path.append(item)
-            names.add(item.tag)
-            names.update(item.keys())
-            yield event, item
-        else:
-            yield event, item
-            path.pop()
-            item.clear()
-            if path:
-                del path[-1][:]
+    reading: _Element | None = None  # whose text comes next
+
+    def start(tag: str, attrib: dict[str, str]) -> None:
+        nonlocal count, reading
+        count += 1
+        names.add(tag)
+        names.update(attrib)
+        reading = _Element(tag, attrib)
+        path.append(reading)
         if count > MAX_XML_ELEMENTS or len(names) > MAX_XML_NAMES or len(path) > MAX_XML_DEPTH:
             raise FitUnreadableError(UNREADABLE)
+        found.append(("start", reading))
+
+    def end(_: str) -> None:
+        nonlocal reading
+        reading = None
+        found.append(("end", path.pop()))
+
+    def text(piece: str) -> None:
+        if reading is not None and len(reading.text) < MAX_TEXT:
+            reading.text += piece[:MAX_TEXT]
+
+    parser = expat.ParserCreate()
+    parser.buffer_text = True  # one call per text, not one per line
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = text
+    for position in range(0, len(data) + 1, XML_CHUNK):
+        chunk = data[position : position + XML_CHUNK]
+        parser.Parse(chunk, position + XML_CHUNK > len(data))
+        yield from found
+        found.clear()
+        check_decode_time(started)
 
 
 def _parse_gpx(data: bytes, local: ZoneInfo) -> list[ImportedWorkout | RejectedWorkout]:
@@ -541,7 +580,7 @@ def workouts_from_gpx_tcx(
             sessions = _parse_tcx(data, local)
         else:
             raise FitUnreadableError(UNREADABLE)
-    except ET.ParseError as exc:
+    except expat.ExpatError as exc:
         raise FitUnreadableError(UNREADABLE) from exc
     workouts = [s for s in sessions if isinstance(s, ImportedWorkout)]
     if rejected is not None:

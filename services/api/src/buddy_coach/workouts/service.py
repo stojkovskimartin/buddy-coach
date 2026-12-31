@@ -119,9 +119,7 @@ class WorkoutService:
         existing = await self._repo.by_source_ids(user_id, list(latest))
         for key, data in latest.items():
             if key not in existing and isinstance(data, ActivityFileWorkout):
-                former = await self._repo.by_former_id(
-                    user_id, data.source, data.former_id_like, data.former_starts
-                )
+                former = await self._repo.by_former_id(user_id, data)
                 if former is not None:
                     former.external_id = data.external_id
                     existing[key] = former

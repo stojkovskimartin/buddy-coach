@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.core.db import stream_rows
 from buddy_coach.workouts.domain import WorkoutSource
 from buddy_coach.workouts.models import Workout
+from buddy_coach.workouts.schemas import ActivityFileWorkout
 
 
 class WorkoutRepository:
@@ -49,18 +50,17 @@ class WorkoutRepository:
         )
         return {(w.source, w.external_id): w for w in result.scalars()}
 
-    async def by_former_id(
-        self, user_id: uuid.UUID, source: WorkoutSource, id_like: str, starts: Sequence[datetime]
-    ) -> Workout | None:
-        """The workout whose id matches the LIKE pattern and that starts at one of the times,
-        locked for update; of several the oldest one that is not deleted."""
+    async def by_former_id(self, user_id: uuid.UUID, data: ActivityFileWorkout) -> Workout | None:
+        """The stored workout of a file's activity (same place in the file, start and activity)
+        under its former id, locked for update; of several the oldest that is not deleted."""
         result = await self._session.execute(
             select(Workout)
             .where(
                 Workout.user_id == user_id,
-                Workout.source == source,
-                Workout.external_id.like(id_like),
-                Workout.started_at.in_(starts),
+                Workout.source == data.source,
+                Workout.external_id.like(data.former_id_like),
+                Workout.started_at == data.former_start,
+                Workout.activity == data.activity,
             )
             .order_by(Workout.deleted_at.is_not(None), Workout.created_at, Workout.id)
             .limit(1)

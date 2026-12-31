@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import tracemalloc
 from datetime import UTC, datetime
 
@@ -18,6 +19,7 @@ from buddy_coach.workouts.domain import (
 from buddy_coach.workouts.fit import FitNoActivityError, FitUnreadableError, workouts_from_file
 from buddy_coach.workouts.gpx_tcx import workouts_from_gpx_tcx
 from buddy_coach.workouts.schemas import RejectedWorkout
+from tests.support import FIT_RUN, fit_file
 
 GPX_SAMPLE = b"""<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"
@@ -318,3 +320,67 @@ def test_read_elements_are_freed() -> None:
     finally:
         tracemalloc.stop()
     assert peak < 6 * len(data)  # the elements alone would take 6 MB and more
+
+
+_LONG = 1_000_000
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        _gpx(*RUN, extra="<b/>" * 30_000).replace(b"<gpx>", b'<gpx xmlns="' + b"u" * _LONG + b'">'),
+        _gpx(*RUN, extra='<p:b p:a="" p:c=""/>' * 30_000).replace(
+            b"<gpx>", b'<gpx xmlns:p="' + b"u" * _LONG + b'">'
+        ),
+        _gpx(*RUN, extra="<desc>" + "ab\n" * _LONG + "</desc>"),
+        _gpx(*RUN, extra="<desc>" + "ab<!---->" * 300_000 + "</desc>"),
+        _gpx(*RUN, extra="<desc>" + "&amp;ab" * 400_000 + "</desc>"),
+    ],
+    ids=["namespace", "namespace of attributes", "lines", "comments", "entities"],
+)
+def test_long_texts_and_namespaces_cost_little(data: bytes) -> None:
+    started = time.thread_time()
+    tracemalloc.start()
+    try:
+        assert len(workouts_from_file(data)) == 1
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert time.thread_time() - started < 5
+    assert peak < 10 * _LONG
+
+
+def test_a_real_file_with_a_long_description_and_extensions_is_read() -> None:
+    names = 'xmlns="http://www.topografix.com/GPX/1/1" xmlns:ns3="http://www.garmin.com/x/v1"'
+    point = (
+        '<trkpt lat="47.{0}" lon="8.5"><time>2026-11-18T07:{0:02}:00Z</time><extensions>'
+        '<ns3:TrackPointExtension xmlns:ns3="http://www.garmin.com/x/v1"><ns3:hr>150</ns3:hr>'
+        "<ns3:cad>85</ns3:cad></ns3:TrackPointExtension></extensions></trkpt>"
+    )
+    points = "".join(point.format(i) for i in range(60))
+    text = "A long run = a good day &amp; more.\n" * 5_000
+    data = (
+        f"<gpx {names}><metadata><desc><![CDATA[{text}]]></desc></metadata>"
+        f"<trk><desc>{text}</desc><type> <!-- sport -->trail_running</type>"
+        f"<trkseg>{points}</trkseg></trk></gpx>"
+    )
+    [workout] = workouts_from_file(data.encode())
+    assert workout.activity is ActivityType.TRAIL_RUNNING
+    assert (workout.duration_min, workout.avg_hr) == (59, 150)
+
+
+def test_a_file_full_of_opening_brackets_is_refused_at_once() -> None:
+    started = time.thread_time()
+    with pytest.raises(FitUnreadableError):
+        workouts_from_file(b"<gpx>" + b"<" * 10_000_000)
+    assert time.thread_time() - started < 0.5
+
+
+@pytest.mark.parametrize("data", [_gpx(*RUN), fit_file(FIT_RUN)], ids=["gpx", "fit"])
+def test_a_decode_that_takes_too_long_is_given_up(
+    data: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert len(workouts_from_file(data)) == 1
+    monkeypatch.setattr("buddy_coach.workouts.fit.MAX_DECODE_SECONDS", 0.0)
+    with pytest.raises(FitUnreadableError):
+        workouts_from_file(data)

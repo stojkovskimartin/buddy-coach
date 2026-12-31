@@ -88,7 +88,7 @@ class ActivityFileWorkout(ImportedWorkout):
     ids were a hash of the whole file (times without a zone were then read as UTC)."""
 
     former_id_like: str
-    former_starts: tuple[AwareDatetime, ...]
+    former_start: AwareDatetime
 
 
 class RejectedWorkout(BaseModel):

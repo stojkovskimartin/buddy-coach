@@ -558,9 +558,9 @@ async def test_uploading_a_deleted_workouts_fit_file_again_restores_it(
     assert (restored["id"], restored["rpe"]) == (run["id"], 6)  # the same row, rating kept
 
 
-def _track(start: str, end: str, extra: str = "") -> bytes:
+def _track(start: str, end: str, extra: str = "", sport: str = "running") -> bytes:
     points = "".join(f'<trkpt lat="47" lon="8"><time>{t}</time></trkpt>' for t in (start, end))
-    return f"<gpx>{extra}<trk><type>running</type><trkseg>{points}</trkseg></trk></gpx>".encode()
+    return f"<gpx>{extra}<trk><type>{sport}</type><trkseg>{points}</trkseg></trk></gpx>".encode()
 
 
 async def test_a_track_exported_again_updates_the_stored_one(client: httpx.AsyncClient) -> None:
@@ -611,6 +611,32 @@ async def test_a_track_stored_under_the_old_file_hash_is_recognised(
     assert len(runs) == 2
     [same] = [r for r in runs if r["id"] == run["id"]]
     assert same["rpe"] == 6
+
+
+@pytest.mark.parametrize(
+    ("times", "sport"),
+    [
+        # Another activity in the same second.
+        (("2026-11-18T07:00:00Z", "2026-11-18T07:30:00Z"), "cycling"),
+        # 08:00 in Zurich is that second too, but was stored as 08:00 UTC.
+        (("2026-11-18T08:00:00", "2026-11-18T08:30:00"), "running"),
+    ],
+)
+async def test_another_activity_does_not_take_over_an_old_track(
+    client: httpx.AsyncClient, app: FastAPI, times: tuple[str, str], sport: str
+) -> None:
+    headers = await _athlete(client)
+    run = _track("2026-11-18T07:00:00Z", "2026-11-18T07:30:00Z")
+    await client.post("/api/v1/workouts/fit", content=run, headers=headers)
+    async with app.state.db.session_factory() as session:
+        await session.execute(
+            text("UPDATE workouts_sessions SET external_id = :old"), {"old": f"gpx-{'a' * 40}-0"}
+        )
+        await session.commit()
+    other = await client.post(
+        "/api/v1/workouts/fit", content=_track(*times, sport=sport), headers=headers
+    )
+    assert (other.json()["created"], other.json()["updated"]) == (1, 0)
 
 
 async def test_a_file_with_a_bad_pulse_and_a_transition_is_imported(
