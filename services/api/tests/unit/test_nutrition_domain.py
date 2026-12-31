@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -536,3 +537,42 @@ def test_adaptive_maintenance_falls_back_when_coverage_or_days_are_insufficient(
     assert result.training_estimated
     assert result.reasons[0].code is TrainingNote.PLANNED
     assert TargetReason(TargetNote.MEASURED_MAINTENANCE) not in result.reasons
+
+
+def test_a_measured_maintenance_below_the_formula_never_plans_a_loss_above_the_cap() -> None:
+    """110 kg, standing work: the least maintenance the engine accepts (-25%) with the default
+    loss would be 1.4% a week below the formula; the target stops at 1%."""
+    athlete = _athlete(
+        GoalType.LOSE_WEIGHT, weight_kg=110, daily_movement=DailyMovement.MOSTLY_ON_FEET
+    )
+    days = [TODAY - timedelta(days=n) for n in range(1, 29)]
+    intakes = [DailyIntake(day=d, kcal=2900.0) for d in days]
+    weights = [WeightEntry(day=d, weight_kg=110.0) for d in days]
+    keep = targets_for(replace(athlete, primary_goal=None), TODAY).targets.kcal
+    result = targets_for(athlete, TODAY, intakes=intakes, weights=weights)
+    assert keep - result.targets.kcal == pytest.approx(110 * 0.01 * 7700 / 7, abs=1)
+    assert TargetReason(TargetNote.RATE_CAPPED) in result.reasons
+
+
+def test_days_eaten_exactly_as_the_shown_safe_minimum_count_as_complete() -> None:
+    small = _athlete(None)
+    days = [TODAY - timedelta(days=n) for n in range(1, 29)]
+    shown = 1792  # resting energy is 1,792.5
+    intakes = [DailyIntake(day=d, kcal=shown) for d in days]
+    weights = [WeightEntry(day=d, weight_kg=81 - 0.07 * (28 - n)) for n, d in enumerate(days)]
+    result = targets_for(small, TODAY, intakes=intakes, weights=weights)
+    assert TargetReason(TargetNote.MEASURED_MAINTENANCE) in result.reasons
+
+
+@pytest.mark.parametrize(("days_a_week", "minutes"), [(5, 60), (3, 60), (3, 90), (2, 120)])
+def test_a_usual_week_adds_nothing_to_the_measured_maintenance(
+    days_a_week: int, minutes: int
+) -> None:
+    athlete = _athlete(None, available_days_per_week=days_a_week, minutes_per_session=minutes)
+    days = [TODAY - timedelta(days=n) for n in range(1, 29)]
+    intakes = [DailyIntake(day=d, kcal=2600.0) for d in days]
+    weights = [WeightEntry(day=d, weight_kg=79.0) for d in days]
+    usual = [_session(minutes, days_ago=n) for n in range(1, 29) if n % 7 < days_a_week]
+    today = [*usual, _session(minutes)]
+    result = targets_for(athlete, TODAY, today, intakes=intakes, weights=weights)
+    assert result.targets.maintenance_kcal == 2600

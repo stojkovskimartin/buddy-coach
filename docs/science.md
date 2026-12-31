@@ -18,7 +18,7 @@ coach before launch**. Each module names the source family of its values.
 | Protein | 2.0 (lose) / 1.6 (maintain) / 1.8 (gain) g per kg reference weight, max 35% of energy |
 | Fat | at least 25% of energy and 0.6 g per kg reference weight |
 | Reference weight | actual weight, capped at the weight for BMI 25 |
-| Adaptive maintenance | intake minus weight trend × 7,700; needs 14 days, 80% logged, within ±25% of the formula. A day below the floor above counts as not logged (own rule, **for expert review**). Of today's training only what exceeds the average logged training of the measured days is added ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
+| Adaptive maintenance | intake minus weight trend × 7,700; needs 14 days, 80% logged, within ±25% of the formula. A day below the floor above counts as not logged (own rule, **for expert review**). Below the formula only with weigh-ins on 14 days, at most 7 days apart (own rule, **for expert review**), and the target at most the energy of 1% a week below the formula. Of today's training only what exceeds a usual training day of the measured days is added ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
 | In-session carbs | < 60 min: 0; 60–150 min: 45 g/h; longer: 75 g/h |
 
 ## Training (`training.py`)

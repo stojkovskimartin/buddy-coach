@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import StrEnum
+from itertools import pairwise
 
 KCAL_PER_KG_BODY_MASS = 7700.0  # common approximation for adipose tissue
 KCAL_PER_G_PROTEIN = 4.0
@@ -27,6 +28,10 @@ DEFAULT_GAIN_RATE_PCT_PER_WEEK = 0.25
 
 MIN_DAYS_FOR_ADAPTIVE_TDEE = 14
 MIN_INTAKE_COVERAGE = 0.8
+MAX_WEIGH_IN_GAP_DAYS = 7
+"""A measured maintenance below the formula needs a weigh-in on ``MIN_DAYS_FOR_ADAPTIVE_TDEE`` days
+and no longer gap than this between them, because water moves a single one by 1-2 kg. Our own
+assumption, for the nutritionist's review."""
 MAX_ADAPTIVE_DEVIATION = 0.25
 PLAUSIBLE_TDEE_RANGE = (1200.0, 6000.0)
 
@@ -170,6 +175,7 @@ def daily_targets(
     training_kcal: float = 0.0,
     rate_pct_per_week: float | None = None,
     maintenance_override_kcal: float | None = None,
+    formula_estimate_kcal: float | None = None,
 ) -> NutritionTargets:
     """Daily energy and macro targets.
 
@@ -177,7 +183,8 @@ def daily_targets(
     it is capped at safe maxima and not allowed for maintenance. Maintenance never exceeds the
     plausible range, whatever the training energy. ``maintenance_override_kcal``
     lets a measured (adaptive) expenditure replace the formula estimate; it is clamped to the
-    same range.
+    same range. With ``formula_estimate_kcal`` a measured maintenance below the formula never
+    takes the target further below the formula than the fastest safe loss.
     """
     reasons: list[TargetNote] = []
     low, high = PLAUSIBLE_TDEE_RANGE
@@ -192,6 +199,12 @@ def daily_targets(
             reasons.append(TargetNote.MAINTENANCE_CAPPED)
 
     kcal = maintenance + _daily_energy_change(body, goal, rate_pct_per_week, reasons)
+
+    if formula_estimate_kcal is not None:
+        least = formula_estimate_kcal - _daily_kcal(body, MAX_LOSS_RATE_PCT_PER_WEEK)
+        if kcal < least:
+            kcal = least
+            reasons.append(TargetNote.RATE_CAPPED)
 
     floor = safe_minimum_kcal(body)
     floor_applied = kcal < floor
@@ -252,8 +265,12 @@ def _daily_energy_change(
     if rate > cap:
         reasons.append(TargetNote.RATE_CAPPED)
         rate = cap
-    kg_per_week = body.weight_kg * rate / 100.0
-    return sign * kg_per_week * KCAL_PER_KG_BODY_MASS / 7.0
+    return sign * _daily_kcal(body, rate)
+
+
+def _daily_kcal(body: BodyData, rate_pct_per_week: float) -> float:
+    """The energy a day behind a change in body mass of this percentage a week."""
+    return body.weight_kg * rate_pct_per_week / 100.0 * KCAL_PER_KG_BODY_MASS / 7.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +330,12 @@ def weight_trend(
     return trend
 
 
+def _weighed_regularly(weights: Sequence[WeightEntry]) -> bool:
+    days = sorted({w.day for w in weights})
+    gaps = ((later - day).days for day, later in pairwise(days))
+    return len(days) >= MIN_DAYS_FOR_ADAPTIVE_TDEE and max(gaps) <= MAX_WEIGH_IN_GAP_DAYS
+
+
 def adaptive_maintenance_kcal(
     intakes: Sequence[DailyIntake],
     weights: Sequence[WeightEntry],
@@ -324,7 +347,8 @@ def adaptive_maintenance_kcal(
 
     Only intake inside the weight window counts, and at least 80% of those days must be logged.
     Returns None when data is insufficient or the result is implausible (usually incomplete
-    logging). With ``formula_estimate_kcal`` the result moves at most 25% away from it. Days with
+    logging). With ``formula_estimate_kcal`` the result moves at most 25% away from it, and below
+    it only with regular weigh-ins: too low a maintenance is the dangerous side. Days with
     less than ``complete_day_kcal`` count as not logged: too low an intake for a whole day is an
     incomplete diary or real under-eating, and neither shows what the body needs.
     """
@@ -350,6 +374,8 @@ def adaptive_maintenance_kcal(
         return None
     if formula_estimate_kcal is not None:
         _require_finite("formula_estimate_kcal", formula_estimate_kcal)
+        if estimate < formula_estimate_kcal and not _weighed_regularly(weights):
+            return None
         lower = formula_estimate_kcal * (1 - MAX_ADAPTIVE_DEVIATION)
         upper = formula_estimate_kcal * (1 + MAX_ADAPTIVE_DEVIATION)
         estimate = min(max(estimate, lower), upper)

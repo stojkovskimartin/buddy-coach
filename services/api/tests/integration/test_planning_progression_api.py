@@ -239,6 +239,7 @@ async def test_every_weekday_of_a_race_has_a_taper_before_and_quiet_days_after(
 
 
 async def test_quiet_days_stay_when_the_race_is_marked_achieved_or_a_new_goal_is_set(
+    app: FastAPI,
     client: httpx.AsyncClient,
     headers: dict[str, str],
     clock: Clock,
@@ -249,26 +250,84 @@ async def test_quiet_days_stay_when_the_race_is_marked_achieved_or_a_new_goal_is
     clock.open_on(race + timedelta(days=1))
     before = await _week(client, headers)
     assert before["phase"] == "recovery"
-    done = await client.patch(f"/api/v1/goals/{goal}", json={"status": "achieved"}, headers=headers)
-    assert done.status_code == 200
-    achieved = await _week(client, headers)
+    achieved = await _close(app, client, headers, goal, "achieved", race)
     assert (achieved["phase"], achieved["sessions"]) == ("recovery", before["sessions"])
     await add_race(race + timedelta(days=120), created=race + timedelta(days=1))
     after = await _week(client, headers)
     assert (after["phase"], after["sessions"]) == ("recovery", before["sessions"])
 
 
+async def _close(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    goal: str,
+    status: str,
+    day: date,
+) -> Json:
+    """Closes a goal on ``day`` (the database stamps the real time) and opens the plan."""
+    closed = await client.patch(f"/api/v1/goals/{goal}", json={"status": status}, headers=headers)
+    assert closed.status_code == 200, closed.text
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE profile_goals SET updated_at = :at WHERE id = :id"),
+            {"at": datetime.combine(day, time(18), UTC), "id": goal},
+        )
+    return await _week(client, headers)
+
+
 async def test_an_abandoned_race_does_not_stop_the_training(
+    app: FastAPI,
     client: httpx.AsyncClient,
     headers: dict[str, str],
     clock: Clock,
     add_race: Callable[..., Awaitable[str]],
 ) -> None:
+    """Neither before its date nor on the day it would have been."""
     race = MONDAY + timedelta(days=2)
     goal = await add_race(race)
-    await client.patch(f"/api/v1/goals/{goal}", json={"status": "abandoned"}, headers=headers)
-    week = await _week(client, headers)
-    assert week["phase"] == "base"
+    without = await _close(app, client, headers, goal, "abandoned", MONDAY)
+    assert without["phase"] == "base"
+    clock.open_on(race)
+    on_the_day = await _week(client, headers)
+    assert on_the_day["phase"] == "base"
+    kinds = {s["day"]: s["kind"] for s in on_the_day["sessions"]}
+    assert kinds[(race + timedelta(days=1)).isoformat()] in HARD
+
+
+async def test_a_race_achieved_before_its_date_keeps_no_race_days(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    clock: Clock,
+    add_race: Callable[..., Awaitable[str]],
+) -> None:
+    usual = await _week(client, headers)
+    goal = await add_race(MONDAY + timedelta(days=3))
+    assert await _close(app, client, headers, goal, "achieved", MONDAY) == usual
+
+
+@pytest.mark.parametrize("status", ["achieved", "abandoned"])
+async def test_closing_a_race_goal_after_the_race_keeps_the_quiet_days_and_the_ramp(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    clock: Clock,
+    add_race: Callable[..., Awaitable[str]],
+    status: str,
+) -> None:
+    race = MONDAY + timedelta(days=27)
+    goal = await add_race(race)
+    await _train(client, headers, clock, 28, race)
+    monday = race + timedelta(days=1)
+    clock.open_on(monday)
+    before = await _week(client, headers)
+    after = await _close(app, client, headers, goal, status, race)
+    assert after["phase"] == "recovery"
+    assert after["sessions"] == before["sessions"]
+    assert after["max_allowed_load"] == before["max_allowed_load"]
+    clock.open_on(monday + timedelta(days=7))
+    assert (await _week(client, headers))["max_allowed_load"] < 700  # the race adds nothing
 
 
 async def test_a_skipped_recovery_week_does_not_bring_back_the_old_load_at_once(

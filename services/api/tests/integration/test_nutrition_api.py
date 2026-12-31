@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -378,6 +378,7 @@ async def _diary(
     kcal_on: Callable[[int], int],
     *,
     weight_on: Callable[[int], float] = lambda _: 79,
+    weighed: Collection[int] = range(1, 29),
 ) -> None:
     """28 completed days before 2026-11-19 with one entry and one morning weight each; the
     functions get the number of days before today."""
@@ -395,6 +396,8 @@ async def _diary(
         }
         meal = await client.post("/api/v1/meals/entries", json=entry, headers=headers)
         assert meal.status_code == 201, meal.text
+        if offset not in weighed:
+            continue
         weight = await client.post(
             "/api/v1/body/weights",
             json={"measured_at": f"{day}T07:00:00+01:00", "weight_kg": weight_on(offset)},
@@ -437,6 +440,24 @@ async def test_eating_below_resting_energy_is_never_a_reason_to_eat_less(
     assert (await _targets(client, headers))["kcal"] >= formula["kcal"]
 
 
+@pytest.mark.parametrize("weighed", [(28, 1), (28, 21, 14, 1), (28, *range(13, 0, -1))])
+async def test_a_dehydrated_first_weigh_in_does_not_lower_the_target(
+    client: httpx.AsyncClient, weighed: tuple[int, ...]
+) -> None:
+    """Few weigh-ins, or a gap after the first: one litre of water would decide the target."""
+    headers = await _athlete(client)
+    await _goal(client, headers)
+    formula = await _targets(client, headers)
+    await _diary(
+        client,
+        headers,
+        lambda _: 2550,
+        weight_on=lambda n: 77.5 if n == weighed[0] else 79,
+        weighed=weighed,
+    )
+    assert await _targets(client, headers) == formula
+
+
 async def test_measured_maintenance_adds_only_training_beyond_the_usual(
     client: httpx.AsyncClient,
 ) -> None:
@@ -449,17 +470,22 @@ async def test_measured_maintenance_adds_only_training_beyond_the_usual(
     assert first["maintenance_kcal"] == 2900 + 516
     assert first["training_kcal_estimated"] is False
     assert first["reasons"] == [{"code": "training_logged", "kcal": 516, "minutes": 60}, MEASURED]
-    # The same run on every second day is the usual training: half of it is in the average.
+    # The same run on every second day is the usual training: nothing is left to add.
     for offset in range(2, 29, 2):
         day = date(2026, 11, 19) - timedelta(days=offset)
         usual = {**RUN, "started_at": f"{day.isoformat()}T18:00:00+01:00"}
         assert (
             await client.post("/api/v1/workouts", json=usual, headers=headers)
         ).status_code == 201
+    assert await _targets(client, headers) == without
+    longer = await client.patch(
+        f"/api/v1/workouts/{run['id']}", json={"duration_min": 90}, headers=headers
+    )
+    assert longer.status_code == 200
     second = await _targets(client, headers)
-    assert second["maintenance_kcal"] == 2900 + 258
     assert second["kcal"] - without["kcal"] == 258
-    # Less than the usual adds nothing and never lowers the target.
+    assert second["reasons"] == [{"code": "training_logged", "kcal": 258, "minutes": 90}, MEASURED]
+    # Less than the usual never lowers the target.
     short = await client.patch(
         f"/api/v1/workouts/{run['id']}", json={"duration_min": 20}, headers=headers
     )

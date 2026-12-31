@@ -9,7 +9,7 @@ than the lower deload load so multi-block beginner plans neither decline nor spi
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
@@ -24,9 +24,8 @@ from buddy_coach.science.training import (
     srpe_load,
 )
 
-MIN_PLAN_WEEKS = 1
+WEEK = timedelta(days=7)
 MAX_PLAN_WEEKS = 52
-ROLLING_BLOCK_WEEKS = 4
 MIN_DAYS_PER_WEEK = 1
 MAX_DAYS_PER_WEEK = 7
 MIN_MINUTES_PER_SESSION = 10
@@ -88,15 +87,17 @@ class SessionKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class PlanInput:
-    """Inputs for ``generate_plan``."""
+    """Inputs for ``week_plan``."""
 
     goal_type: PlanGoal
     experience: str
     available_days_per_week: int
     minutes_per_session: int
-    start_day: date
-    weeks_to_event: int | None = None
-    last_week_load: float = 0.0
+    goal_since: date
+    """The day the goal was set; the block of a race goal starts in this week."""
+    target_day: date | None = None
+    races: frozenset[date] = frozenset()
+    """Every race day known, also of achieved and replaced goals."""
     restart_floor: float = DEFAULT_RESTART_FLOOR_SRPE
 
 
@@ -139,33 +140,17 @@ def _validate(inp: PlanInput) -> None:
             f"{MIN_MINUTES_PER_SESSION} and {MAX_MINUTES_PER_SESSION}"
         )
         raise ValueError(msg)
-    if (
-        inp.weeks_to_event is not None
-        and not MIN_PLAN_WEEKS <= inp.weeks_to_event <= MAX_PLAN_WEEKS
-    ):
-        msg = f"weeks_to_event must be between {MIN_PLAN_WEEKS} and {MAX_PLAN_WEEKS}"
-        raise ValueError(msg)
-    if not math.isfinite(inp.last_week_load) or inp.last_week_load < 0:
-        msg = "last_week_load must be a finite non-negative number"
-        raise ValueError(msg)
     if not math.isfinite(inp.restart_floor) or inp.restart_floor < 0:
         msg = "restart_floor must be a finite non-negative number"
         raise ValueError(msg)
 
 
-def _phases_for(goal_type: PlanGoal, weeks_to_event: int | None) -> list[Phase]:
-    """Allocate weekly phases across the horizon."""
-    if weeks_to_event is None:
-        return [Phase.BASE, Phase.BUILD, Phase.BUILD, Phase.RECOVERY]
-    if goal_type not in EVENT_GOALS:
-        phases: list[Phase] = []
-        for idx in range(weeks_to_event):
-            if (idx + 1) % ROLLING_BLOCK_WEEKS == 0 and idx != weeks_to_event - 1:
-                phases.append(Phase.RECOVERY)
-            else:
-                phases.append(Phase.BUILD if idx % ROLLING_BLOCK_WEEKS in (1, 2) else Phase.BASE)
-        return phases
+CYCLE: tuple[Phase, ...] = (Phase.BASE, Phase.BUILD, Phase.BUILD, Phase.RECOVERY)
+"""The four weeks repeated while there is no race to prepare for."""
 
+
+def _race_phases(weeks_to_event: int) -> list[Phase]:
+    """The phases of a block of ``weeks_to_event`` weeks that ends with a race."""
     if weeks_to_event == 1:
         return [Phase.TAPER]
     if weeks_to_event == 2:
@@ -193,14 +178,7 @@ def _monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def phases_on(
-    week_start: date,
-    goal_type: PlanGoal,
-    *,
-    goal_since: date,
-    target_day: date | None = None,
-    races: Collection[date] = (),
-) -> tuple[tuple[Phase, ...], int]:
+def phases_on(inp: PlanInput, week_start: date) -> tuple[tuple[Phase, ...], int]:
     """The block of phases that ``week_start`` (a Monday) belongs to, and its index in the block.
 
     Depends on the calendar only, so a week has the same phase whatever day it is looked at. A
@@ -210,20 +188,21 @@ def phases_on(
     Thursday gets its own short taper week after it. The week after any of the ``races`` is a
     recovery week, unless the taper for the next race has begun.
     """
-    phases = tuple(_phases_for(goal_type, None))
+    phases = CYCLE
     index = (week_start - CYCLE_ANCHOR).days // 7 % len(phases)
-    if goal_type in EVENT_GOALS and target_day is not None:
+    target_day = inp.target_day
+    if inp.goal_type in EVENT_GOALS and target_day is not None:
         race_week = _monday(target_day)
         last_taper = _monday(target_day - timedelta(days=4))
         earliest = last_taper - timedelta(weeks=MAX_PLAN_WEEKS - 1)
-        start = min(max(_monday(goal_since), earliest), last_taper)
+        start = min(max(_monday(inp.goal_since), earliest), last_taper)
         if start <= week_start <= race_week:
             weeks = (last_taper - start).days // 7 + 1
-            phases = tuple(_phases_for(goal_type, weeks))
+            phases = tuple(_race_phases(weeks))
             if race_week > last_taper:
                 phases += (Phase.TAPER,)
             index = (week_start - start).days // 7
-    after_race = any(0 < (week_start - r).days <= RACE_RECOVERY_DAYS for r in races)
+    after_race = any(0 < (week_start - r).days <= RACE_RECOVERY_DAYS for r in inp.races)
     if after_race and phases[index] is not Phase.TAPER:
         return (Phase.RECOVERY,), 0
     return phases, index
@@ -394,17 +373,15 @@ def _taper_factor(phases: Sequence[Phase], index: int) -> float:
     return TAPER_FACTOR_FIRST if first else TAPER_FACTOR_SECOND
 
 
-def plan_week(
-    inp: PlanInput,
-    phases: Sequence[Phase],
-    index: int,
-    *,
-    ref_load: float,
-    after_recovery: bool,
-) -> PlannedWeek:
-    """The week from ``inp.start_day`` with the phase ``phases[index]``, bounded by
-    ``check_weekly_ramp`` against ``ref_load`` (see ``reference_load``)."""
+def _build_week(inp: PlanInput, week_start: date, ref_load: float) -> PlannedWeek:
+    """The week with the phase of ``week_start``, bounded by ``check_weekly_ramp`` against
+    ``ref_load`` (see ``week_plan``) and quiet around races."""
     _validate(inp)
+    if not math.isfinite(ref_load) or ref_load < 0:
+        msg = "the load compared with must be a finite non-negative number"
+        raise ValueError(msg)
+    phases, index = phases_on(inp, week_start)
+    after_recovery = _phase_on(inp, week_start - WEEK) is Phase.RECOVERY
     phase = phases[index]
     slots = _DAY_SLOTS[inp.available_days_per_week]
     increase = MAX_WEEKLY_INCREASE[inp.experience]
@@ -420,7 +397,7 @@ def plan_week(
         step = 1.05 if after_recovery else (1.0 + increase)
         target_cap = min(math.floor(ramp_base * step * 10) / 10, safe_cap)
     sessions = _build_week_sessions(
-        inp.start_day,
+        week_start,
         _session_template(inp.goal_type, phase, inp.experience, len(slots)),
         slots,
         min(inp.minutes_per_session, MAX_SESSION_MINUTES),
@@ -430,9 +407,9 @@ def plan_week(
         inp.restart_floor,
     )
     week_load = round(sum(s.estimated_load for s in sessions), 1)
-    return PlannedWeek(
+    week = PlannedWeek(
         week_index=index,
-        start_day=inp.start_day,
+        start_day=week_start,
         phase=phase,
         target_load=week_load,
         sessions=sessions,
@@ -440,34 +417,38 @@ def plan_week(
             ref_load, week_load, inp.experience, restart_floor=inp.restart_floor
         ),
     )
+    return quiet_around_races(week, inp.races)
 
 
-def generate_plan(inp: PlanInput) -> tuple[PlannedWeek, ...]:
-    """Generate a periodised multi-week training plan bounded by ``check_weekly_ramp``."""
-    _validate(inp)
-    phases = _phases_for(inp.goal_type, inp.weeks_to_event)
-    weeks: list[PlannedWeek] = []
-    # Across a scheduled recovery week, compare against the load before it, so multi-block plans
-    # neither decline (beginner 1.10^3 * 0.75 < 1.0) nor spike dangerously.
-    pre_deload_peak = inp.last_week_load
-    for idx, phase in enumerate(phases):
-        week = plan_week(
-            replace(inp, start_day=inp.start_day + timedelta(days=7 * idx)),
-            phases,
-            idx,
-            ref_load=pre_deload_peak,
-            after_recovery=idx > 0 and phases[idx - 1] is Phase.RECOVERY,
-        )
-        weeks.append(week)
-        if phase not in (Phase.RECOVERY, Phase.TAPER):
-            pre_deload_peak = max(week.target_load, 0.0)
-    return tuple(weeks)
+def _phase_on(inp: PlanInput, week_start: date) -> Phase:
+    phases, index = phases_on(inp, week_start)
+    return phases[index]
+
+
+def week_plan(
+    inp: PlanInput, week_start: date, trained_load: Callable[[date], float]
+) -> PlannedWeek:
+    """The plan of the week from ``week_start`` (a Monday).
+
+    ``trained_load`` gives the load trained in the calendar week from a Monday, without races.
+    The plan is compared with last week's. After a scheduled lighter week it is compared with the
+    week before that one (``reference_load``), so multi-block plans neither decline (beginner
+    1.10^3 * 0.75 < 1.0) nor spike dangerously.
+    """
+    last_week = week_start - WEEK
+    ref_load = trained_load(last_week)
+    lighter = _phase_on(inp, last_week)
+    if lighter is Phase.RECOVERY or lighter is _phase_on(inp, week_start) is Phase.TAPER:
+        before = trained_load(last_week - WEEK)
+        planned = _build_week(inp, last_week, before).target_load
+        ref_load = reference_load(ref_load, before, planned)
+    return _build_week(inp, week_start, ref_load)
 
 
 def reference_load(last_week_load: float, load_before: float, planned_last_week: float) -> float:
     """The load a week after a planned lighter one (recovery, first taper) is compared with.
 
-    It is the load before the lighter week, as in ``generate_plan``, but only as far as the
+    It is the load before the lighter week, but only as far as the
     lighter week was really trained: after an illness or a break the plan restarts from there.
     """
     done = min(last_week_load / planned_last_week, 1.0) if planned_last_week > 0 else 1.0

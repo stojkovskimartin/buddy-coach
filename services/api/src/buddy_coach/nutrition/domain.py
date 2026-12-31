@@ -243,16 +243,18 @@ def _beyond_usual_kcal(
     sessions: Sequence[TrainingSession],
     weights: Sequence[WeightEntry],
 ) -> float:
-    """Today's logged training energy above the daily average of the measured days, which the
-    measured maintenance already contains (ADR-0023). Never negative."""
+    """Today's logged training energy above that of a usual training day in the measured days,
+    which the measured maintenance already contains (ADR-0023). Never negative."""
     first, last = min(w.day for w in weights), max(w.day for w in weights)
     logged = usual = 0.0
+    training_days: set[date] = set()
     for s in count_once([s for s in sessions if s.activity not in DAILY_MOVEMENT]):
         if s.day == today:
             logged += workout_kcal(s, athlete.weight_kg)[0]
         elif first <= s.day <= last:
             usual += workout_kcal(s, athlete.weight_kg)[0]
-    return max(min(logged, MAX_TRAINING_KCAL) - usual / ((last - first).days + 1), 0.0)
+            training_days.add(s.day)
+    return max(min(logged, MAX_TRAINING_KCAL) - usual / max(len(training_days), 1), 0.0)
 
 
 def targets_for(
@@ -287,14 +289,20 @@ def targets_for(
         intakes,
         weights,
         formula_estimate_kcal=formula_avg,
-        complete_day_kcal=safe_minimum_kcal(body),
+        complete_day_kcal=round(safe_minimum_kcal(body)),  # as the target shows it
     )
     training_kcal, estimated, (energy, *notes) = _training(athlete, today, sessions)
     if adaptive is not None:
         room = max(PLAUSIBLE_TDEE_RANGE[1] - adaptive, 0.0)
         beyond = _beyond_usual_kcal(athlete, today, sessions, weights)
         extra = min(beyond * WATCH_ENERGY_DISCOUNT, room)
-        targets = daily_targets(body, lifestyle, goal, maintenance_override_kcal=adaptive + extra)
+        targets = daily_targets(
+            body,
+            lifestyle,
+            goal,
+            maintenance_override_kcal=adaptive + extra,
+            formula_estimate_kcal=formula_avg,
+        )
         reasons = [TargetReason(note) for note in targets.reasons]
         if extra > 0:
             logged = TargetReason(TrainingNote.LOGGED, round(extra), energy.minutes)
