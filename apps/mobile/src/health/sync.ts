@@ -45,7 +45,7 @@ export interface SyncState {
 export interface SyncOutcome {
   created: number;
   updated: number;
-  /** Not sent: incomplete data in the phone's store. */
+  /** Incomplete data in the phone's store (not sent), or rejected by the server. */
   skipped: number;
   /** Sent but skipped by the server: the athlete deleted them earlier (e.g. on the web). */
   deleted: number;
@@ -299,12 +299,14 @@ export class HealthSync {
     let created = 0;
     let updated = 0;
     let deleted = 0;
+    let rejected = 0;
     for (const batch of chunk(ready)) {
       await ensureAllowed();
       const result = await this.api.importWorkouts(batch);
       created += result.created;
       updated += result.updated;
       deleted += result.skipped ?? 0; // an older server does not send it
+      rejected += result.rejected?.length ?? 0;
     }
     await ensureAllowed();
     if (nextCursor) await this.state.set(key(platform, "cursor"), nextCursor);
@@ -324,7 +326,7 @@ export class HealthSync {
     await ensureAllowed();
     const syncedAt = this.now().toISOString();
     await this.state.set(key(platform, "last_sync"), syncedAt);
-    return { created, updated, skipped: workouts.length - ready.length, deleted, weights, nights: this.nightsChanged, nightsFailed, syncedAt };
+    return { created, updated, skipped: workouts.length - ready.length + rejected, deleted, weights, nights: this.nightsChanged, nightsFailed, syncedAt };
   }
 
   /** Sends the last days' nights when chosen; returns how many days changed. */

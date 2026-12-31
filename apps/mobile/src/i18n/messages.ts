@@ -169,7 +169,7 @@ const en = {
     sessionsNone: "No active devices found.",
     sessionWeb: "Web browser",
     sessionMobile: "Phone app",
-    sessionApp: "App",
+    sessionApp: "Unknown device (older login)",
     sessionCurrent: "This device",
     sessionSignedIn: (date: string) => `Signed in ${date}`,
     sessionLogout: "Log out",
@@ -287,7 +287,7 @@ const en = {
   health: {
     title: "Watch and scale",
     yourApp: "your health app",
-    skipped: (n: number) => `${n} skipped (incomplete data)`,
+    skipped: (n: number) => `${n} skipped (incomplete or invalid data)`,
     deleted: (n: number) => `${n} not brought back (deleted earlier)`,
     newWeights: (n: number) => (n === 1 ? "1 new weight" : `${n} new weights`),
     unavailable: (store: string) => `Syncing needs the installed Buddy Coach app (not Expo Go) on a phone with ${store}.`,
@@ -387,7 +387,7 @@ const en = {
     confirmDelete: "Delete this workout? A sync from your watch or phone will not bring it back.",
     sources: {
       manual: "Typed in",
-      fit_file: "Watch file (FIT)",
+      fit_file: "Watch file",
       apple_health: "Apple Health",
       health_connect: "Health Connect",
       garmin: "Garmin",
@@ -713,7 +713,7 @@ const en = {
     reauthText: "The service refused the connection. Sign in again in the web app (Connections); your choices and history are kept.",
     permissionText: (name: string) =>
       `${name} has to allow sleep and recovery too: sign in there once more in the web app (Connections).`,
-    importKind: (kind: string, name: string) => `Import ${kind} from ${name}`,
+    importKind: (kind: string, name: string) => `Import ${kind.toLowerCase()} from ${name}`,
     paused: "Nothing chosen: syncing is paused.",
     importsSaved: "Saved. The next sync brings in what is chosen.",
     showHistory: (name: string) => `Sync history of ${name}`,
@@ -912,7 +912,7 @@ const mk: Messages = {
     sessionsNone: "Нема активни уреди.",
     sessionWeb: "Веб-прелистувач",
     sessionMobile: "Мобилна апликација",
-    sessionApp: "Апликација",
+    sessionApp: "Непознат уред (постара најава)",
     sessionCurrent: "Овој уред",
     sessionSignedIn: (date) => `Најавено ${date}`,
     sessionLogout: "Одјави",
@@ -1036,7 +1036,7 @@ const mk: Messages = {
   health: {
     title: "Часовник и вага",
     yourApp: "твојата здравствена апликација",
-    skipped: (n) => `${mkCount(n, "прескокнат", "прескокнати")} (нецелосни податоци)`,
+    skipped: (n) => `${mkCount(n, "прескокнат", "прескокнати")} (нецелосни или неважечки податоци)`,
     deleted: (n) =>
       mkPlural(n) === "one" ? `${n} не е вратен (претходно избришан)` : `${n} не се вратени (претходно избришани)`,
     newWeights: (n) => mkCount(n, "ново мерење", "нови мерења"),
@@ -1142,7 +1142,7 @@ const mk: Messages = {
       "Да се избрише овој тренинг? Синхронизацијата од часовникот или телефонот нема да го врати.",
     sources: {
       manual: "Рачно внесено",
-      fit_file: "Датотека од часовник (FIT)",
+      fit_file: "Датотека од часовник",
       apple_health: "Apple Health",
       health_connect: "Health Connect",
       garmin: "Garmin",
@@ -1477,7 +1477,7 @@ const mk: Messages = {
     permissionText: (name) =>
       `И ${name} треба да ги дозволи сонот и закрепнувањето: најави се таму уште еднаш во веб-апликацијата ` +
       `(Поврзувања).`,
-    importKind: (kind, name) => `Внесувај ${kind} од ${name}`,
+    importKind: (kind, name) => `Внесувај ${kind.toLowerCase()} од ${name}`,
     paused: "Ништо не е избрано: синхронизацијата е паузирана.",
     importsSaved: "Зачувано. Следната синхронизација го внесува избраното.",
     showHistory: (name) => `Историја на синхронизации на ${name}`,

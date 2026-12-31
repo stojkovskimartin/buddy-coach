@@ -4,7 +4,7 @@
  * shape, so a missing Macedonian text fails the typecheck.
  */
 import type { Goal, GoalIn, IntegrationProvider, WorkoutSource } from "@buddy/api-client";
-import { SHARED_TEXT, formatNumber, mkCount, rounded, waitText } from "@buddy/shared";
+import { SHARED_TEXT, formatNumber, mkCount, mkPlural, rounded, waitText } from "@buddy/shared";
 
 type GoalType = Goal["goal_type"];
 type Sport = NonNullable<GoalIn["sport"]>;
@@ -209,7 +209,7 @@ const en = {
     confirmDelete: "Delete this workout? A sync from your watch or phone will not bring it back.",
     sources: {
       manual: "Typed in",
-      fit_file: "Watch file (FIT)",
+      fit_file: "Watch file",
       apple_health: "Apple Health",
       health_connect: "Health Connect",
       garmin: "Garmin",
@@ -408,6 +408,10 @@ const en = {
       "and Fitbit, Xiaomi, Garmin and many more on Android. Connect it once in the Buddy Coach phone app " +
       "(Today → Watch and scale); it syncs when you open the app.",
     fitTitle: "Watch files (FIT, GPX, TCX)",
+    leftOut: (n: number) =>
+      n === 1
+        ? "1 activity was left out: it has no start time or lasts only a few seconds."
+        : `${n} activities were left out: they have no start time or last only a few seconds.`,
     fitText:
       "Sports watches save activities as .fit, .gpx or .tcx files. On the Garmin Connect website: open the " +
       "activity → ⚙ → Export original (a zip with the .fit file inside) or Export to GPX/TCX; other brands " +
@@ -690,7 +694,7 @@ const en = {
     sessionsNone: "No active devices found.",
     sessionWeb: "Web browser",
     sessionMobile: "Phone app",
-    sessionApp: "App",
+    sessionApp: "Unknown device (older login)",
     sessionCurrent: "This device",
     sessionSignedIn: (date: string) => `Signed in ${date}`,
     sessionLogout: "Log out",
@@ -1068,7 +1072,7 @@ const mk: Messages = {
       "Да се избрише овој тренинг? Синхронизацијата од часовникот или телефонот нема да го врати.",
     sources: {
       manual: "Рачно внесено",
-      fit_file: "Датотека од часовник (FIT)",
+      fit_file: "Датотека од часовник",
       apple_health: "Apple Health",
       health_connect: "Health Connect",
       garmin: "Garmin",
@@ -1271,6 +1275,10 @@ const mk: Messages = {
       "iPhone; Samsung, Google и Fitbit, Xiaomi, Garmin и многу други на Android. Поврзи еднаш во " +
       "апликацијата Buddy Coach на телефонот (Денес → Часовник и вага); се синхронизира кога ќе ја отвориш.",
     fitTitle: "Датотеки од часовник (FIT, GPX, TCX)",
+    leftOut: (n) =>
+      mkPlural(n) === "one"
+        ? `${n} активност е изоставена: нема време на почеток или трае само неколку секунди.`
+        : `${n} активности се изоставени: немаат време на почеток или траат само неколку секунди.`,
     fitText:
       "Спортските часовници ги зачувуваат активностите како .fit, .gpx или .tcx датотеки. На веб-страницата " +
       "Garmin Connect: отвори ја активноста → ⚙ → Export original (zip со .fit датотеката внатре) или Export " +
@@ -1568,7 +1576,7 @@ const mk: Messages = {
     sessionsNone: "Нема активни уреди.",
     sessionWeb: "Веб-прелистувач",
     sessionMobile: "Мобилна апликација",
-    sessionApp: "Апликација",
+    sessionApp: "Непознат уред (постара најава)",
     sessionCurrent: "Овој уред",
     sessionSignedIn: (date) => `Најавено ${date}`,
     sessionLogout: "Одјави",
