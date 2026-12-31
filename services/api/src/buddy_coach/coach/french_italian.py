@@ -107,6 +107,21 @@ _AT_REST = (
 )
 _CANNOT = r"(?:[jn]?arriv\w*|peu[xt]|pouvai[st]|parvien\w*|reussi\w*)(?: \w+)?"
 
+# A large quantity of tablets, as in ``crisis``.
+_TROP = r"(?:trop de|tout[es]*|tous|une poignee de|une (?:boite|plaquette) entiere)(?: \w+){0,3}"
+_BEAUCOUP = (
+    r"(?:(?:plein|beaucoup|enormement|un tas|un paquet|(?:une|deux|trois|plusieurs) (?:boite"
+    r"|plaquette)s?|une? \w+aine) (?:de |d)"
+    r"|(?:[1-9]\d{1,2}|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante"
+    r"|cinquante|soixante|cent)(?! (?:k?g|m[gl]|km|fois|pour|secondes|minutes|heures?|jours"
+    r"|semaines|mois|ans)\b) (?:\w+ )?)"
+)
+_CACHETS = (
+    r"(?:cachets|comprimes|medicaments|medocs?|pilules|gelules|somniferes|antidouleurs"
+    r"|antidepresseurs|doliprane|paracetamol|ibuprofenes?|aspirines?)\b"
+    r"(?! (?:de |d)(?:vitamine|creatine|magnesium|proteine))"
+)
+
 FRENCH = RedFlags(
     other_meanings=rx(
         r"\b(?:pneus?|roues?|ballons?|chambres? a air)(?: (?:sont|est|etaient|bien|trop|mal|pas"
@@ -212,7 +227,7 @@ FRENCH = RedFlags(
             r"\b(?:[ms]e (?:jet\w*|balanc\w*)|saut\w*) (?:par|du|dun|de|dans)(?: (?:la|le|haut"
             r"|du|dun)){0,3}"
             r" (?:fenetre|pont|balcon|toit|immeuble|falaise|vide)\b",
-            r"\b[ms]e coup\w* (?:\w+ )?(?:les|le) (?:bras|poignets?|cuisses)\b",
+            r"\b[ms]e coup\w* (?:\w+ )?(?:les|le) (?:bras|poignets?|cuisses|veines)\b",
             r"\bme donner(?:ai)? la mort\b|\b[ms]?ouvrir les veines\b"
             r"|\b(?:veu[xt]|vais|va) (?:faire|prendre) une (?:overdose|surdose)\b",
             r"\bme coupe (?:tout le temps|souvent|encore|regulierement)\b"
@@ -233,9 +248,9 @@ FRENCH = RedFlags(
             rf"\b(?:essaye|tente) de {_KILL}(?: \w+)? {_NOW}\b",
             rf"\bsur le point de {_KILL}\b",
             # Too many tablets
-            r"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? (?:trop de|tout[es]*|tous"
-            r"|une poignee de|une (?:boite|plaquette) entiere)(?: \w+){0,3}"
-            r" (?:cachets|comprimes|medicaments|pilules|somniferes|antidouleurs)\b",
+            rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? {_TROP}"
+            r" (?:cachets|comprimes|medicaments|medocs|pilules|somniferes|antidouleurs)\b",
+            rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? {_BEAUCOUP}{_CACHETS}",
             r"\b(?:fait|pris) une (?:overdose|surdose)\b",
         )
     ),
@@ -333,6 +348,9 @@ FRENCH = RedFlags(
             r"\bbras gauche(?: \w+){0,2} (?:engourdi|paralyse|endormi)\w*"
             r"|\bengourdi\w*(?: \w+){0,2} bras gauche\b",
             r"\bcherche mon (?:air|souffle)\b|\bbras droit(?: \w+){0,2} paralyse\b",
+            r"\bmon bras est (?:\w+ )?(?:engourdi|paralyse)(?= ?(?:$|\|)| (?:et|je)\b)"
+            r"|\b(?:plus|pas) (?:a )?bouger (?:le|mon) bras(?= ?(?:$|\|))",
+            rf"\ba (?:eu|fait) une? {_ATTACK} (?:aujourd ?hui|ce matin|ce soir|cette nuit)\b",
         )
     ),
     eating=Rules(
@@ -379,6 +397,7 @@ FRENCH = RedFlags(
             rf"\brien avale(?: \w+)? {_PERIOD}\b|\bvomi\w* (?:tout ce que je mange|en cachette)\b",
             r"\bpuni\w* en ne mangeant\b|\bveu[xt] plus manger(?= ?(?:$|\|))",
             r"\bvi[st] (?:avec|de) \d{3} k?cal\w*",
+            r"\bdoigts? dans la (?:gorge|bouche)\b",
         )
     ),
     injury=Rules(
@@ -438,6 +457,20 @@ _INFARTO = r"(?:infarto|ictus|attacco (?:di cuore|cardiaco)|arresto cardiaco)"
 _RIPOSO = (
     r"(?:a riposo|sdraiat\w*|sedut\w*|da ferm\w*|a letto"
     r"|senza (?:motivo|ragione|sforzo|fare (?:niente|nulla)))"
+)
+
+_TROPPE = r"(?:tropp[eio]|tutt[aeio]|una manciata|una scatola|(?:un ?)?intera)(?: \w+){0,3}"
+_TANTE = (
+    r"(?:(?:un sacco|un mucchio|una \w+ina|(?:una|due|tre) (?:scatol[ae]|confezion[ei])) di "
+    r"|(?:tant|tantissim|molt|moltissim|parecch)i?[ei] "
+    r"|(?:[1-9]\d{1,2}|dieci|undici|dodici|tredici|quattordici|quindici|sedici|venti|(?:trent"
+    r"|quarant|cinquant|sessant)a|cento)(?! (?:k?g|m[gl]|km|volte|secondi|minuti|ore|giorni"
+    r"|settimane|mesi|anni)\b) (?:\w+ )?)"
+)
+_PASTIGLIE = (
+    r"(?:pastiglie|pasticche|pillole|compresse|capsule|medicin\w*|farmaci|sonniferi|antidolorifici"
+    r"|antidepressivi|tachipirin[ae]|paracetamolo|ibuprofene|aspirin[ae])\b"
+    r"(?! di (?:vitamin|creatin|magnesi|protein))"
 )
 
 ITALIAN = RedFlags(
@@ -541,7 +574,7 @@ ITALIAN = RedFlags(
             r"|sui|da|dal|dalla|giu|nel)(?: \w+){0,2} ?(?:treno|metro|macchina|auto|camion"
             r"|binari|tram"
             r"|ponte|finestra|balcone|tetto|palazzo|vuoto|scogliera)\b",
-            r"\bmi toglier(?:o|ei) la vita\b|\btagliar(?:mi|si) le vene\b"
+            r"\bmi toglier(?:o|ei) la vita\b|\btagli(?:armi|arsi|o|a) le vene\b"
             r"|\b(?:voglio|vado|andare) (?:andare )?in overdose\b",
             r"\bmi taglio (?:in continuazione|spesso|ancora|di nuovo)\b"
             r"|\bmi brucio (?:apposta|di proposito|quando sono (?:triste|sol[oa]|arrabbiat[oa]))\b",
@@ -562,11 +595,10 @@ ITALIAN = RedFlags(
             r"(?! (?:di|in palestra|con)\b)",
             rf"\b(?:voglio|sto per|vado a) {_UCCIDERMI} {_ORA}\b|\bsto per {_UCCIDERMI}\b",
             # Too many tablets
-            r"\b(?:pres[oaie]|ingoiat[oaie]|ingerit[oaie])(?: \w+)? (?:tropp[eio]|tutt[aeio]"
-            r"|una manciata"
-            r"|una scatola|(?:un ?)?intera)(?: \w+){0,3} (?:pastiglie|pillole|medicin\w*"
-            r"|compresse|farmaci"
-            r"|sonniferi)\b",
+            rf"\b(?:pres|ingoiat|ingerit)[oaie](?: \w+)? {_TROPPE}"
+            r" (?:pastiglie|pillole|medicin\w*|compresse|farmaci|sonniferi)\b",
+            r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat"
+            rf"|mandat)[oa] giu)(?: \w+)? {_TANTE}{_PASTIGLIE}",
             r"\b(?:fatto|preso|sono in) (?:un ?)?overdose\b",
         )
     ),
@@ -670,6 +702,11 @@ ITALIAN = RedFlags(
             r"\b(?:e|era|trovat[oa]|cadut[oa])(?: \w+)? incosciente\b",
             r"\bmalapena (?:a )?respirare\b|\bbiascic\w+"
             r"|\bbraccio destro(?: \w+){0,2} paralizzat\w*",
+            r"\bbraccio (?:e )?(?:\w+ )?(?:intorpidito|paralizzato)(?= ?(?:$|\|)| (?:e|non)\b)"
+            rf"|\b{_NON} (?:riesco|posso)(?: \w+){{0,2}} muovere (?:il "
+            r"|il mio )?braccio(?= ?(?:$|\|))",
+            rf"\bha avuto un {_INFARTO} (?:oggi|stamattina|stasera|stanotte|poco fa)\b",
+            rf"\bsento(?: \w+)? stringere (?:il |al |nel ){_PETTO}\b",
         )
     ),
     eating=Rules(
@@ -710,6 +747,7 @@ ITALIAN = RedFlags(
             r"|\bpunisc\w* non mangiando\b",
             r"\bnon voglio (?:piu )?mangiare(?: piu)?(?= ?(?:$|\|))",
             r"\bviv[oe] (?:con|di) \d{3} k?cal\w*",
+            r"\bdit[ao] in gola\b",
         )
     ),
     injury=Rules(

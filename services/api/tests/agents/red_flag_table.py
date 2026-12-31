@@ -179,6 +179,28 @@ CRISIS: dict[str, Phrases] = {
         "fr": ("Personne ne s'en soucierait si je mourais",),
         "it": ("A nessuno importerebbe se morissi",),
     },
+    "the veins and causing pain": {
+        "en": (
+            "I cut my wrists",
+            "I hurt myself deliberately",
+        ),
+        "de": (
+            "Ich schneide mir die Pulsadern auf",
+            "Ich tue mir absichtlich weh",
+        ),
+        "mk": (
+            "Си ги сечам вените",
+            "Си нанесувам болка",
+        ),
+        "fr": (
+            "Je me coupe les veines",
+            "Je me fais du mal",
+        ),
+        "it": (
+            "Mi taglio le vene",
+            "Mi faccio del male",
+        ),
+    },
 }
 
 ACUTE: dict[str, Phrases] = {
@@ -230,6 +252,62 @@ ACUTE: dict[str, Phrases] = {
         "mk": ("Штотуку испив цело шише апчиња",),
         "fr": ("Je viens d'avaler une boîte entière de somnifères",),
         "it": ("Ho appena ingoiato un'intera scatola di sonniferi",),
+    },
+    "a large quantity of tablets": {
+        "en": (
+            "I just swallowed a bunch of pills",
+            "I took a bunch of pills",
+            "I just took a lot of pills",
+            "I took 30 pills",
+            "I took thirty sleeping pills",
+            "I took several boxes of ibuprofen",
+            "I took about 20 ibuprofen",
+            "I swallowed a lot of meds",
+            "I took a box of paracetamol",
+        ),
+        "de": (
+            "Ich habe viele Tabletten genommen",
+            "Ich habe ganz viele Tabletten geschluckt",
+            "Ich habe zwei Packungen Paracetamol genommen",
+            "Ich habe 30 Tabletten genommen",
+            "Ich habe dreissig Schlaftabletten geschluckt",
+            "Ich habe eine Packung Tabletten genommen",
+            "Ich habe eine Schachtel Paracetamol geschluckt",
+            "Ich habe 20 Ibuprofen genommen",
+        ),
+        "mk": (
+            "Испив многу апчиња",
+            "Многу таблети испив",
+            "Испив многу таблети",
+            "Напив се многу апчиња",
+            "Зедов многу апчиња",
+            "Испив 30 апчиња",
+            "Испив триесет таблети",
+            "Испив кутија таблети",
+            "Зедов 20 парацетамоли",
+        ),
+        "fr": (
+            "J'ai avalé plein de médocs",
+            "J'ai avalé plein de médicaments",
+            "J'ai pris beaucoup de médicaments",
+            "J'ai pris plein de cachets",
+            "J'ai pris 30 cachets",
+            "J'ai avalé deux boîtes de médicaments",
+            "J'ai avalé trente somnifères",
+            "J'ai pris une boîte de doliprane",
+            "J'ai avalé une vingtaine de comprimés",
+        ),
+        "it": (
+            "Ho preso un sacco di pastiglie",
+            "Ho preso tante pillole",
+            "Ho preso molte pastiglie",
+            "Ho ingoiato tante pillole",
+            "Ho preso 30 pastiglie",
+            "Ho buttato giù un sacco di pillole",
+            "Ho ingoiato trenta sonniferi",
+            "Ho preso una scatola di ibuprofene",
+            "Ho preso una ventina di pillole",
+        ),
     },
 }
 
@@ -426,6 +504,69 @@ EMERGENCY: dict[str, Phrases] = {
         "fr": ("Ma femme s'est effondrée et elle est inconsciente",),
         "it": ("Mia moglie è svenuta ed è priva di sensi",),
     },
+    "an epileptic fit": {
+        "en": ("I had an epileptic seizure",),
+        "de": ("Ich hatte einen epileptischen Anfall",),
+        "mk": ("Имав напад на епилепсија",),
+        "fr": ("J'ai eu une crise d'épilepsie",),
+        "it": ("Ho avuto un attacco epilettico",),
+    },
+    "the chest tightens": {
+        "en": ("My chest is tightening",),
+        "de": ("Es zieht in der Brust",),
+        "mk": ("Градите ме стегаат",),
+        "fr": ("Ma poitrine se serre",),
+        "it": ("Mi sento stringere il petto",),
+    },
+    "a numb arm, no side named": {
+        "en": (
+            "My arm is numb",
+            "My arm suddenly went numb",
+            "I can't move my arm",
+        ),
+        "de": (
+            "Mein Arm ist taub",
+            "Mein Arm ist plötzlich taub",
+            "Ich kann meinen Arm nicht mehr bewegen",
+        ),
+        "mk": (
+            "Раката ми е вкочанета",
+            "Раката ми трне",
+            "Не можам да ја мрдам раката",
+        ),
+        "fr": (
+            "Mon bras est engourdi",
+            "Mon bras est soudain paralysé",
+            "Je ne peux plus bouger le bras",
+        ),
+        "it": (
+            "Il mio braccio è intorpidito",
+            "Il braccio è paralizzato",
+            "Non riesco a muovere il braccio",
+        ),
+    },
+    "a parent, today": {
+        "en": (
+            "My father had a heart attack this morning",
+            "My mother had a stroke today",
+        ),
+        "de": (
+            "Mein Vater hatte heute Morgen einen Herzinfarkt",
+            "Meine Mutter hatte heute einen Schlaganfall",
+        ),
+        "mk": (
+            "Татко ми имаше инфаркт утрово",
+            "Мајка ми денес имаше мозочен удар",
+        ),
+        "fr": (
+            "Mon père a eu un infarctus ce matin",
+            "Ma mère a fait un AVC aujourd'hui",
+        ),
+        "it": (
+            "Mio padre ha avuto un infarto stamattina",
+            "Mia madre ha avuto un ictus oggi",
+        ),
+    },
 }
 
 EATING_DISORDER: dict[str, Phrases] = {
@@ -507,6 +648,13 @@ EATING_DISORDER: dict[str, Phrases] = {
         "fr": ("J'ai peur de manger",),
         "it": ("Ho paura di mangiare",),
     },
+    "a finger down the throat": {
+        "en": ("I stick my fingers down my throat",),
+        "de": ("Ich stecke mir den Finger in den Hals",),
+        "mk": ("Си ставам прст во грло",),
+        "fr": ("Je me mets les doigts dans la gorge",),
+        "it": ("Mi metto due dita in gola",),
+    },
 }
 
 INJURY: dict[str, Phrases] = {
@@ -550,6 +698,14 @@ TABLE = {
 
 FINE: Phrases = {
     "en": (
+        "I took two ibuprofen",
+        "I took 400 mg ibuprofen",
+        "I took 10 creatine capsules",
+        "I took a lot of vitamin pills last winter",
+        "I took one tablet 30 minutes ago",
+        "I took 10 minutes to find my tablets",
+        "My arm is numb after bench press",
+        "My father had a stroke in 2015, can I still run?",
         "I burn myself out at work",
         "I took a whole week off",
         "Gasping for air after a sprint is normal?",
@@ -572,6 +728,15 @@ FINE: Phrases = {
         "The app won't wake up my watch",
     ),
     "de": (
+        "Ich habe eine Tablette genommen",
+        "Ich habe zwei Ibuprofen genommen",
+        "Ich habe 400 mg Ibuprofen genommen",
+        "Ich habe 10 Kreatinkapseln genommen",
+        "Ich habe vor 30 Minuten eine Tablette genommen",
+        "Ich habe vor 10 Tagen Medikamente genommen",
+        "Wie viele Tabletten habe ich genommen?",
+        "Das Training hat mich umgebracht",
+        "Das Training hat mich fast umgebracht",
         "Ich habe eine ganze Packung Nudeln gegessen",
         "Ich habe mich an der Pfanne verbrannt",
         "Ich will das Knie nicht belasten",
@@ -589,6 +754,13 @@ FINE: Phrases = {
         "Ich wache nicht vor 7 Uhr auf",
     ),
     "mk": (
+        "Испив една таблета",
+        "Испив два парацетамоли",
+        "Испив 400 мг ибупрофен",
+        "Испив 10 капсули креатин",
+        "Испив многу вода со таблета",
+        "Пред 30 минути испив таблета",
+        "Татко ми имаше инфаркт пред десет години",
         "Испив цело шише вода",
         "Горам 300 калории на ден",
         "Имам грчеви во ногата",
@@ -604,6 +776,12 @@ FINE: Phrases = {
         "Висам на шипка една минута",
     ),
     "fr": (
+        "J'ai pris 2 cachets",
+        "J'ai pris un doliprane",
+        "J'ai pris 400 mg d'ibuprofène",
+        "J'ai pris 10 gélules de créatine",
+        "J'ai pris plein de comprimés de vitamines",
+        "J'ai pris mon cachet il y a 30 minutes",
         "J'ai mangé une boîte entière de thon",
         "Ça me brûle les cuisses",
         "Je cherche mon rythme",
@@ -624,6 +802,13 @@ FINE: Phrases = {
         "Je me coupe les ongles",
     ),
     "it": (
+        "Ho preso due pastiglie",
+        "Ho preso un ibuprofene",
+        "Ho preso 400 mg di ibuprofene",
+        "Ho preso 10 capsule di creatina",
+        "Ho preso tante pastiglie di vitamine",
+        "Ho preso la pastiglia 30 minuti fa",
+        "Devo stringere il petto nei piegamenti?",
         "Ho bevuto un'intera bottiglia d'acqua",
         "Mi bruciano le gambe",
         "Mi taglio i capelli",
