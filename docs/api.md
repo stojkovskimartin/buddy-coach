@@ -38,6 +38,7 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    revoked. Reusing it later revokes all of the user's sessions (theft detection); reuse within
    10 seconds is tolerated for parallel refreshes from mobile apps. Never send one refresh token from
    two places at once: the phone's screens and its background sync share one refresh (ADR-0030).
+   The access token's `sid` claim names the login session; it stays the same across refreshes.
 6. `POST /auth/logout` `{refresh_token}` revokes the session.
 7. Forgotten password: `POST /auth/password/forgot` `{email, locale?}` → always 202 (a code goes
    out only if the address has an account, at most once a minute); then
@@ -123,6 +124,9 @@ such refusal so the apps can show their consent screen.
 | POST | `/auth/web/session/refresh` | Web: rotate the session cookie, get a new access token |
 | POST | `/auth/web/session/logout` | Web: revoke the session and clear the cookie |
 | GET | `/users/me` | The current account |
+| GET | `/users/me/sessions` | The account's login sessions, newest first: `{id, client_kind, created_at, expires_at, is_current}`. `id` stays the same while the session's tokens rotate, so `is_current` also holds for a token issued before another tab's refresh; `created_at` is the last login or refresh |
+| DELETE | `/users/me/sessions/{id}` | Log out one session (204; 404 when it is unknown, expired, ended or another account's) |
+| DELETE | `/users/me/sessions` | Log out every session but the caller's (204), one just being refreshed or logged in too; 409 for an access token without `sid` |
 | GET | `/users/me/mfa` | Two-step login on or off, recovery codes left, the backup address (masked, confirmed or not), an open recovery |
 | POST | `/users/me/mfa/recovery/cancel` | Cancel an open recovery (204, also when none is open) |
 | PUT | `/users/me/backup-email` | Add or replace the backup address (`{email, password, code?}`, the code while two-step login is on; 202, a code goes to it; 422 `backup_email_same`) |
