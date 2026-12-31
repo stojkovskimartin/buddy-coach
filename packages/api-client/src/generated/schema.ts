@@ -822,6 +822,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/{provider}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Webhook
+         * @description Receive a signed notification from a connected provider and trigger a best-effort sync.
+         *
+         *     Mounted outside the ``HEALTH_DATA_CONSENT`` router so providers can call it without a user
+         *     session; authenticity is enforced by provider signature (WHOOP/Polar) or shared callback
+         *     token (Withings). Never logs raw bodies or health data, and always returns ``{received: true}``
+         *     for valid signatures so callers cannot probe account existence.
+         */
+        post: operations["receive_webhook_api_v1_integrations__provider__webhook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meals/copies": {
         parameters: {
             query?: never;
@@ -3935,6 +3960,17 @@ export interface components {
             token_type?: string;
         };
         /**
+         * WebhookAckOut
+         * @description Acknowledgement returned to valid provider webhooks (never leaks user existence).
+         */
+        WebhookAckOut: {
+            /**
+             * Received
+             * @default true
+             */
+            received?: boolean;
+        };
+        /**
          * WeightHistoryOut
          * @description Measurements in a range (newest first) and the trend (oldest first).
          */
@@ -6048,6 +6084,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_webhook_api_v1_integrations__provider__webhook_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAckOut"];
+                };
             };
             /** @description Validation Error */
             422: {

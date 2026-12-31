@@ -173,6 +173,11 @@ class Settings(BaseSettings):
     whoop_client_secret: SecretStr | None = None
     polar_client_id: str | None = None
     polar_client_secret: SecretStr | None = None
+    polar_webhook_secret: SecretStr | None = None
+    """HMAC-SHA256 secret for Polar AccessLink webhook signatures; unset disables the endpoint."""
+    withings_webhook_secret: SecretStr | None = None
+    """Shared token appended as ``?token=...`` on Withings notification callbacks; unset
+    disables the endpoint."""
     auto_sync_hours: int = Field(default=0, ge=0, le=24)
     """Connected accounts sync by themselves about this often (``sync-accounts``, run hourly by a
     timer, ADR-0029); 0 is off. The hub tells athletes, so set it only where the timer runs."""

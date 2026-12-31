@@ -107,3 +107,9 @@ class ConnectionRecord(BaseModel):
     """The account's id at the provider (Polar), kept to end the access on disconnect."""
     imports: list[DataKind]
     runs: list[SyncRunOut]
+
+
+class WebhookAckOut(BaseModel):
+    """Acknowledgement returned to valid provider webhooks (never leaks user existence)."""
+
+    received: bool = True

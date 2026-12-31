@@ -393,6 +393,26 @@ class IntegrationsService:
         providers = [p for p in Provider if self._auto_sync(p)]
         return await self._repo.with_tokens(providers)
 
+    async def users_for_webhook(
+        self, provider: Provider, provider_user_id: str
+    ) -> Sequence[uuid.UUID]:
+        """Users holding an active connection matching ``(provider, provider_user_id)``."""
+        return await self._repo.users_by_provider_id(provider, provider_user_id)
+
+    async def sync_from_webhook(self, user_id: uuid.UUID, provider: Provider) -> bool:
+        """Sync one account triggered by a verified provider webhook. Skips paused connections,
+        accounts needing re-auth, or missing health-data consent without calling the provider or
+        writing an empty run. Relies on ``sync()``'s 10-minute interval for replay protection."""
+        connection = await self._repo.get(user_id, provider)
+        if (
+            connection is None
+            or connection.needs_reauth
+            or not _readable(connection)
+            or not await self._consents.has_consent(user_id, ConsentPurpose.HEALTH_DATA)
+        ):
+            return False
+        return (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced
+
     async def sync_if_due(
         self, user_id: uuid.UUID, provider: Provider, last_seen: datetime | None
     ) -> bool:

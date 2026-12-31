@@ -37,6 +37,17 @@ class ConnectionRepository:
         query = select(Connection).where(Connection.user_id == user_id)
         return (await self._session.execute(query)).scalars().all()
 
+    async def users_by_provider_id(
+        self, provider: Provider, provider_user_id: str
+    ) -> Sequence[uuid.UUID]:
+        """Users with an active (not needing re-auth) connection for this provider user id."""
+        query = select(Connection.user_id).where(
+            Connection.provider == provider,
+            Connection.provider_user_id == provider_user_id,
+            Connection.needs_reauth.is_(False),
+        )
+        return (await self._session.execute(query)).scalars().all()
+
     async def with_tokens(
         self, providers: Sequence[Provider]
     ) -> Sequence[tuple[uuid.UUID, Provider]]:
