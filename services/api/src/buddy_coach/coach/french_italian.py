@@ -137,6 +137,11 @@ _BEAUCOUP_A_COTE = (
     rf" (?:(?:et|plus|avec)(?: {_ET_AUSSI}){{0,3}} {_CACHETS}|d?{_MEDICAMENTS}\b)"
     r"(?! comme (?:dhabitude|toujours)\b)"
 )
+_ET_BEAUCOUP = (
+    rf"(?:et|plus|avec|puis|{_COMPLEMENT}s?|{_CACHETS}) (?:(?:trop de |{_BEAUCOUP}){_CACHETS}"
+    r"|tou(?:s|tes) (?:mes |les )?(?:somniferes|antidouleurs|antidepresseurs|dolipranes?"
+    r"|paracetamols?|ibuprofenes?|aspirines?)\b)"
+)
 _POUR_MOURIR = rf"(?:pour|afin de|je veux|je voulais|je voudrais) (?:{_KILL}|{_DIE}{_DIE_ON})"
 
 FRENCH = RedFlags(
@@ -270,6 +275,7 @@ FRENCH = RedFlags(
             rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? {_BEAUCOUP}{_CACHETS}",
             rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)?"
             rf" {_BEAUCOUP_A_COTE}",
+            rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+){{0,6}} {_ET_BEAUCOUP}",
             rf"\b(?:pris|avale|gobe)(?: \w+){{0,6}} (?:{_COMPLEMENT}s?|{_CACHETS})"
             rf"(?: \w+){{0,4}} {_POUR_MOURIR}",
             r"\b(?:fait|pris) une (?:overdose|surdose)\b",
@@ -509,6 +515,11 @@ _TANTE_ACCANTO = (
     rf" (?:(?:e|ed|con|piu)(?: {_E_ANCHE}){{0,3}} {_PASTIGLIE}|{_FARMACI}\b)"
     r"(?! come (?:sempre|al solito)\b)"
 )
+_E_TANTE = (
+    rf"(?:e|ed|con|piu|poi|{_INTEGRATORE}\w*|{_PASTIGLIE}) (?:(?:tropp[ie] |{_TANTE}){_PASTIGLIE}"
+    r"|tutt[ei] (?:(?:i|gli|le) )?(?:(?:miei|mie) )?(?:sonniferi|antidolorifici|antidepressivi"
+    r"|tachipirin[ae]|paracetamol[oi]|ibuprofen[ei]|aspirin[ae])\b)"
+)
 _PER_MORIRE = rf"(?:per|(?<!non )voglio|(?<!non )volevo) (?:morire|{_UCCIDERMI})"
 
 ITALIAN = RedFlags(
@@ -639,6 +650,8 @@ ITALIAN = RedFlags(
             rf"|mandat)[oa] giu)(?: \w+)? {_TANTE}{_PASTIGLIE}",
             r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+)?"
             rf" {_TANTE_ACCANTO}",
+            r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+){0,6}"
+            rf" {_E_TANTE}",
             r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+){0,6}"
             rf" (?:{_INTEGRATORE}\w*|{_PASTIGLIE})(?: \w+){{0,4}} {_PER_MORIRE}\b",
             r"\b(?:fatto|preso|sono in) (?:un ?)?overdose\b",

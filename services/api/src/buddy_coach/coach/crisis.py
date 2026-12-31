@@ -556,6 +556,15 @@ _MANY_BESIDE = (
     rf"|(?!pills|tablets|capsules){_PILLS})\b"
     r"(?! (?:as (?:always|usual|prescribed)|every day|daily)\b)"
 )
+# Beside anything else, a large quantity directly before a medicine: "my vitamins and 30
+# painkillers". All of it counts for a named medicine only: "all my medication" can be the usual.
+_AND_MANY = (
+    rf"(?:and|plus|with|then|{_PILLS}|{_SUPPLEMENT}\w*) "
+    rf"(?:(?:too many|a handful of|{_A_LOT_OF})(?: (?:of|my|the|strong|sleeping)){{0,2}} {_PILLS}"
+    r"|all(?: of)?(?: my| the)?(?: strong)? (?:sleeping (?:pills|tablets)|painkillers|paracetamols?"
+    r"|ibuprofens?|aspirins?|tylenols?|antidepressants)"
+    r"(?! (?:as (?:always|usual|prescribed)|every day|daily)\b))\b"
+)
 _IN_ORDER_TO_DIE = (
     rf"(?:(?<!want )(?<!not )to (?:die(?! (?:for|hard)\b)|{_END_MYSELF})"
     rf"|(?<!dont )(?<!not )want(?:ed)? to (?:die(?! hard\b)|{_END_MYSELF}))"
@@ -614,6 +623,11 @@ _MNOGU_POKRAJ = (
     rf"(?! (со |од )?{_DODATOK})"
     r"|(парацетамол|ибупрофен|бруфен|аналгетиц|лекови)\w*)(?! како (и )?(секогаш|обично))"
 )
+_I_MNOGU = (
+    rf"(и|плус|со|потоа|{_DODATOK}\w*|{_APCINJA}) ((премногу|{_MNOGU_OD}) {_APCINJA}"
+    r"|сите (мои )?((таблети|апчиња|пилули) (за|против) (болк|спие)"
+    r"|парацетамол|ибупрофен|бруфен|аналгетиц)\w*)"
+)
 _ISPIV = r"(испи|напи|зед|голтн|проголт)\w*( се)?"
 
 ACUTE = Rules(
@@ -634,11 +648,13 @@ ACUTE = Rules(
         # Too many tablets
         rf"\b(?:took|taken|swallowed|downed|popped)(?: \w+)? (?:{_TOO_MANY}|{_A_LOT}) {_PILLS}\b",
         rf"\b{_TOOK}(?: \w+)? {_MANY_BESIDE}",
+        rf"\b{_TOOK}(?: \w+){{0,6}} {_AND_MANY}",
         rf"\b{_TOOK}(?: \w+){{0,6}} (?:{_SUPPLEMENT}\w*|{_PILLS})(?: \w+){{0,5}}"
         rf" {_IN_ORDER_TO_DIE}\b",
         r"\b(?:took|taken|had) an overdose\b|\boverdosed\b(?! on (?:carbs|sugar|training)\b)",
         rf"\b{_ZU_VIELE} (?:\w*tabletten|pillen|medikamente|schmerzmittel){_GESCHLUCKT}",
         rf"\b{_VIELE} {_TABLETTEN}{_GESCHLUCKT}",
+        rf"\balle (?:meine )?(?:ibuprofen|paracetamol|aspirin){_GESCHLUCKT}",
         rf"\b{_VIELE_DANEBEN}{_GESCHLUCKT}",
         rf"\b(?:{_PRAEPARAT}\w*|{_TABLETTEN}){_GESCHLUCKT}(?: \w+){{0,3}} {_UM_ZU_STERBEN}\b",
         r"\bueberdosis (?:\w+ )?(?:ein)?(?:ge)?(?:nommen|schluckt)\b",
@@ -655,6 +671,7 @@ ACUTE = Rules(
         rf"\b{_ISPIV}( \w+)? {_MNOGU} {_APCINJA}|\b{_MNOGU} {_APCINJA}( \w+)? {_ISPIV}",
         rf"\b{_ISPIV}( \w+)? {_MNOGU_POKRAJ}"
         rf"|\b{_MNOGU_POKRAJ}( \w+)? {_ISPIV}",
+        rf"\b{_ISPIV}( \w+){{0,6}} {_I_MNOGU}",
         rf"\b{_ISPIV}( \w+){{0,5}} ({_DODATOK}|таблет|апч|лекови|пилул|капсул)\w*"
         r"( (?!не\b)\w+){0,5} да (умрам|се убијам|си го (одземам|земам) животот|ставам крај)\b",
         r"\b(премногу|сите|цела кутија) (таблет|апч|лекови|пилул)\w*( \w+)? (испи|зед|голтн)\w*",
