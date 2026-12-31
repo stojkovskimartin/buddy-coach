@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 12:23
+Last update: 2026-12-31, 12:40
 
 ## How to run it
 
@@ -190,7 +190,7 @@ pull request numbers.
 | #151 | Findings of an audit of the website. Races: the months of all 49 were checked on 31 Dec 2026, 33 at the organiser, 16 only elsewhere, and the distances where a page gives one (not Comrades and the open race in Hamburg); the source stands above each in `races.ts` (Cape Town in May and a World Marathon Major from 2027, Ohrid 105 km, IRONMAN South Africa in Mossel Bay in April, IRONMAN Brazil in June, World Triathlon Hamburg in September, Noosa in October, Šamorín 100 km); "Set as goal" leaves the date empty and required, with the month as a hint; places are named and found in English, German and Macedonian. The review averages the diary of completed days only. "Done as planned" starts its length before now, not before the athlete's midnight. The phone counts workouts the server rejects as skipped; the web says how many activities of a file were left out and why; GPX and TCX files are no longer called FIT files; a login from before the device list is an unknown device. German: sore muscles, "Streng", nouns with a capital inside a sentence, "von 28 Tagen". 320 px: no broken button words, no sideways scrolling on the privacy and connections pages, the device list and the units switch fit | +16 frontend (shared 12, web 2, mobile 2) |
 | #152 | Limits for activity files and a gap in the red flags. FIT: at most 500 files in a chain, 500,000 messages and 1,000 messages about the file itself, and only the values that are used are kept, so a hostile 10 MB file adds at most some 45 MB of memory. A file is given up after 20 s of processor time instead of 8 s, so a recording of 2.3 days (8 MB, about 7 s) fits; meanwhile the event loop answers within about 25 ms. Too large is a reason of its own (`fit_too_large`: export the activity alone) in English, German and Macedonian, no longer "damaged". Red flags, five languages: a large quantity directly before a medicine counts beside anything else ("my vitamins and 30 painkillers"). No migration | +7 API, +1 frontend (shared 1) |
 
-Totals: backend 3222 tests, frontend 1520 tests (shared 227, client 95, web 511, mobile 687), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3229 tests, frontend 1521 tests (shared 228, client 95, web 511, mobile 687), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
