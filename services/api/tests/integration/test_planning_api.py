@@ -239,8 +239,12 @@ async def test_export_week_ics_and_day_zwo(app: FastAPI, client: httpx.AsyncClie
         assert rest_res.status_code == 422
         assert rest_res.json()["reason"] == "rest_day"
 
-        # Active day -> 200 application/xml.
-        active = next(s for s in week["sessions"] if s["kind"] != "rest" and s["duration_min"] > 0)
+        # Ride or run -> 200 application/xml.
+        active = next(
+            s
+            for s in week["sessions"]
+            if s["kind"] not in ("rest", "strength") and s["duration_min"] > 0
+        )
         zwo_res = await client.get(
             f"/api/v1/planning/days/{active['day']}/export.zwo", headers=headers
         )
@@ -248,5 +252,14 @@ async def test_export_week_ics_and_day_zwo(app: FastAPI, client: httpx.AsyncClie
         assert zwo_res.headers["content-type"].startswith("application/xml")
         assert zwo_res.headers["cache-control"] == "no-store"
         assert "<workout_file>" in zwo_res.text
+
+        # Strength -> 422 strength_session: the file is a ride.
+        goal = {"goal_type": "strength", "title": "Strong", "priority": "primary"}
+        assert (await client.post("/api/v1/goals", json=goal, headers=headers)).status_code == 201
+        week = (await client.get(URL, headers=headers)).json()
+        strength = next(s["day"] for s in week["sessions"] if s["kind"] == "strength")
+        refused = await client.get(f"/api/v1/planning/days/{strength}/export.zwo", headers=headers)
+        assert refused.status_code == 422
+        assert refused.json()["reason"] == "strength_session"
     finally:
         app.dependency_overrides.pop(get_clock, None)

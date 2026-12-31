@@ -227,6 +227,11 @@ export function hasPlannedWorkout(session: { kind: string; duration_min: number 
   return session.kind !== "rest" && session.duration_min > 0;
 }
 
+/** Whether a planned day can be ridden from a cycling workout file (strength cannot). */
+export function hasCyclingFile(session: { kind: string; duration_min: number }): boolean {
+  return hasPlannedWorkout(session) && session.kind !== "strength";
+}
+
 /** Name of the calendar file with the planned week that starts on `weekStart` (as the server's). */
 export function calendarFileName(weekStart: string): `${string}.ics` {
   return `buddy-coach-week-${weekStart}.ics`;

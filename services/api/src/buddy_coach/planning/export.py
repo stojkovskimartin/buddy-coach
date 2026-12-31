@@ -125,10 +125,13 @@ def export_session_zwo(session: PlannedSessionOut) -> str:
 
     Omits ``sportType`` because ``PlannedSessionOut`` carries no sport. Intensity values are
     relative threshold proxies derived from ``target_rpe`` (not calibrated power targets).
-    Raises ``ValueError`` for a rest day or a session without minutes: there is no workout.
+    Raises ``ValueError`` for a rest day, a session without minutes (there is no workout) and for
+    strength (``.zwo`` is a ride).
     """
     if session.kind is SessionKind.REST or session.duration_min <= 0:
         raise ValueError("a rest day has no workout to export")
+    if session.kind is SessionKind.STRENGTH:
+        raise ValueError("a strength session is not a ride")
     total_s = session.duration_min * 60
     root = ET.Element("workout_file")
     ET.SubElement(root, "author").text = "Buddy Coach"

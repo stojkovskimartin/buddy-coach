@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-25
 - Extends: ADR-0008, ADR-0015 (connected accounts), ADR-0010 (hosting), ADR-0026 (sleep and recovery)
+- Amended by: ADR-0034 (webhooks queue a sync under the same rules)
 
 ## Context
 
@@ -49,7 +50,7 @@ polling without a purpose.
 - *A task inside the API process:* it would compete with requests, and restarts and later a second
   worker would need the same lock anyway.
 - *Webhooks:* the better way at Withings and WHOOP, but a public endpoint, signatures and
-  subscriptions per account; a later step.
+  subscriptions per account. They come on top of this job (ADR-0034), which stays for what they miss.
 - *A column for the last use and one for the next sync:* the login sessions and the history already say
   both.
 

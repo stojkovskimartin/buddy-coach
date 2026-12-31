@@ -4,6 +4,7 @@ import {
   athleteDay,
   calendarFileName,
   dayMark,
+  hasCyclingFile,
   hasPlannedWorkout,
   parseWorkoutMinutes,
   suggestedPlannedActivity,
@@ -384,7 +385,7 @@ function PlannedFiles({ week }: { week: PlannedWeek }) {
         >
           {s.plannedCalendarFile}
         </button>
-        {hasPlannedWorkout(today) && (
+        {hasCyclingFile(today) && (
           <button
             type="button"
             className="secondary"

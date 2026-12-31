@@ -6,6 +6,7 @@ import {
   MAX_WORKOUT_MINUTES,
   calendarFileName,
   feedbackChanges,
+  hasCyclingFile,
   hasPlannedWorkout,
   localStartedAt,
   parseOptionalNumber,
@@ -218,6 +219,10 @@ describe("planned workout files", () => {
     expect(hasPlannedWorkout({ kind: "rest", duration_min: 0 })).toBe(false);
     expect(hasPlannedWorkout({ kind: "rest", duration_min: 30 })).toBe(false);
     expect(hasPlannedWorkout({ kind: "easy", duration_min: 0 })).toBe(false);
+    expect(hasPlannedWorkout({ kind: "strength", duration_min: 45 })).toBe(true);
+    expect(hasCyclingFile({ kind: "tempo", duration_min: 45 })).toBe(true);
+    expect(hasCyclingFile({ kind: "strength", duration_min: 45 })).toBe(false);
+    expect(hasCyclingFile({ kind: "rest", duration_min: 0 })).toBe(false);
   });
 
   it("names the files as the server does", () => {

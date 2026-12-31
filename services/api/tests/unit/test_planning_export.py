@@ -102,7 +102,9 @@ def test_fold_ics_line_respects_utf8_boundaries() -> None:
 
 
 @pytest.mark.parametrize("duration_min", [1, 5, 8, 10, 45, 90, 180])
-@pytest.mark.parametrize("kind", [k for k in SessionKind if k is not SessionKind.REST])
+@pytest.mark.parametrize(
+    "kind", [k for k in SessionKind if k not in (SessionKind.REST, SessionKind.STRENGTH)]
+)
 def test_export_session_zwo_exact_seconds_for_all_durations(
     duration_min: int, kind: SessionKind
 ) -> None:
@@ -121,7 +123,13 @@ def test_export_session_zwo_exact_seconds_for_all_durations(
 
 @pytest.mark.parametrize(
     ("kind", "duration_min"),
-    [(SessionKind.REST, 0), (SessionKind.REST, 30), (SessionKind.EASY, 0), (SessionKind.EASY, -5)],
+    [
+        (SessionKind.REST, 0),
+        (SessionKind.REST, 30),
+        (SessionKind.EASY, 0),
+        (SessionKind.EASY, -5),
+        (SessionKind.STRENGTH, 45),
+    ],
 )
 def test_export_session_zwo_refuses_what_is_no_workout(
     kind: SessionKind, duration_min: int
@@ -133,7 +141,7 @@ def test_export_session_zwo_refuses_what_is_no_workout(
         target_rpe=None,
         estimated_load=0.0,
     )
-    with pytest.raises(ValueError, match="rest day"):
+    with pytest.raises(ValueError, match=r"rest day|not a ride"):
         export_session_zwo(session)
 
 

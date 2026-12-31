@@ -116,6 +116,13 @@ describe("PlannedSessionCard downloads", () => {
     expect(saveFile).toHaveBeenLastCalledWith(expect.any(Blob), "buddy-coach-2026-11-19-easy.zwo");
   });
 
+  it("offers the calendar but no cycling file for strength", async () => {
+    const strength = { ...WEEK.today_session, kind: "strength" as const };
+    renderCard({ ...WEEK, today_session: strength, sessions: [strength] });
+    expect(await screen.findByRole("button", calendar)).toBeEnabled();
+    expect(screen.queryByRole("button", workout)).not.toBeInTheDocument();
+  });
+
   it("offers no workout file on a rest day, and nothing in a week without training", async () => {
     const first = renderCard({ ...WEEK, today_session: REST, sessions: [REST, WEEK.today_session] });
     expect(await screen.findByRole("button", calendar)).toBeEnabled();

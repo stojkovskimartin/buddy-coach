@@ -37,14 +37,19 @@ class ConnectionRepository:
         query = select(Connection).where(Connection.user_id == user_id)
         return (await self._session.execute(query)).scalars().all()
 
-    async def users_by_provider_id(
+    async def by_provider_id(
         self, provider: Provider, provider_user_id: str
-    ) -> Sequence[uuid.UUID]:
-        """Users with an active (not needing re-auth) connection for this provider user id."""
-        query = select(Connection.user_id).where(
-            Connection.provider == provider,
-            Connection.provider_user_id == provider_user_id,
-            Connection.needs_reauth.is_(False),
+    ) -> Sequence[Connection]:
+        """The usable (not needing re-auth) connections of this account at the provider, always in
+        the same order, so that requests queueing for all of them never wait for each other."""
+        query = (
+            select(Connection)
+            .where(
+                Connection.provider == provider,
+                Connection.provider_user_id == provider_user_id,
+                Connection.needs_reauth.is_(False),
+            )
+            .order_by(Connection.user_id)
         )
         return (await self._session.execute(query)).scalars().all()
 

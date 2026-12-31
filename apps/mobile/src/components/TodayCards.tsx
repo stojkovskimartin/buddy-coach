@@ -4,6 +4,7 @@ import {
   athleteDay,
   calendarFileName,
   dayMark,
+  hasCyclingFile,
   hasPlannedWorkout,
   parseWorkoutMinutes,
   rampKey,
@@ -387,7 +388,7 @@ function PlannedFiles({ week }: { week: PlannedWeek }) {
         disabled={busy !== null}
         onPress={() => void share("week", () => api.exportPlannedWeek(), calendarFileName(week.week_start))}
       />
-      {hasPlannedWorkout(today) && (
+      {hasCyclingFile(today) && (
         <Button
           variant="secondary"
           label={s.plannedWorkoutFile}

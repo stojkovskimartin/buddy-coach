@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-19
-- Amended by: ADR-0029 (accounts also sync by themselves), ADR-0032 (single-use OAuth state)
+- Amended by: ADR-0029 (accounts also sync by themselves), ADR-0032 (single-use OAuth state),
+  ADR-0034 (webhooks and the job queue)
 
 ## Context
 
@@ -44,7 +45,7 @@ Google Health are gated.
 
 ## Consequences
 
-- Webhooks, background sync, revoking at the provider on disconnect and cross-source duplicate
-  detection are left for later (`docs/backlog.md`).
+- This decision left webhooks, background sync, revoking at the provider on disconnect and
+  cross-source duplicates for later; the ADRs above and ADR-0015 say what came since.
 - Each provider is a small client next to the module's service; the module grows per provider
   without a plugin framework.

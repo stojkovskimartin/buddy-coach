@@ -83,6 +83,10 @@ async def export_day_zwo(
         raise NotFoundError("This day is outside the current training week.")
     if session.kind is SessionKind.REST or session.duration_min <= 0:
         raise ValidationFailedError("Rest days have no workout to export.", reason="rest_day")
+    if session.kind is SessionKind.STRENGTH:
+        raise ValidationFailedError(
+            "A strength session is not a cycling workout.", reason="strength_session"
+        )
     body = export_session_zwo(session)
     filename = f"buddy-coach-{session.day.isoformat()}-{session.kind.value}.zwo"
     return Response(

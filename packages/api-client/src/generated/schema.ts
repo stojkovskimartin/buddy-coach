@@ -833,7 +833,8 @@ export interface paths {
         put?: never;
         /**
          * Receive Webhook
-         * @description Receive a signed notification from a connected provider and trigger a best-effort sync.
+         * @description Receive a signed notification from a connected provider and queue a sync of the account
+         *     for the background worker, where automatic sync is on for this provider (ADR-0034).
          *
          *     Mounted outside the ``HEALTH_DATA_CONSENT`` router so providers can call it without a user
          *     session; authenticity is enforced by provider signature (WHOOP/Polar) or shared callback
