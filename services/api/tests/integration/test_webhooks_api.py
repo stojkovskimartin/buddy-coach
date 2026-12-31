@@ -27,6 +27,7 @@ from buddy_coach.integrations.webhooks import MAX_WEBHOOK_BYTES
 from buddy_coach.integrations.withings import (
     MEASURE_URL,
     SIGNATURE_URL,
+    SLEEP_URL,
     TOKEN_URL,
     WithingsClient,
 )
@@ -84,11 +85,14 @@ class FakeWithings:
                         "access_token": f"access-{self.issued}",
                         "refresh_token": f"refresh-{self.issued}",
                         "expires_in": 10800,
-                        "scope": "user.metrics",
+                        "scope": "user.metrics,user.activity",
                         "token_type": "Bearer",
                     },
                 },
             )
+        if url == SLEEP_URL:
+            body = {"series": [], "more": False, "offset": 0}
+            return httpx.Response(200, json={"status": 0, "body": body})
         assert url == MEASURE_URL
         return httpx.Response(
             200,
@@ -165,12 +169,19 @@ def _polar_headers(body: bytes, secret: str = POLAR_SECRET) -> dict[str, str]:
     return {"Content-Type": "application/json", "Polar-Webhook-Signature": sig}
 
 
-async def _connect_withings(client: httpx.AsyncClient) -> dict[str, str]:
+async def _import(client: httpx.AsyncClient, headers: dict[str, str], *kinds: str) -> None:
+    chosen = await client.put(f"{URL}/withings/imports", json={"imports": kinds}, headers=headers)
+    assert chosen.status_code == 200
+
+
+async def _connect_withings(client: httpx.AsyncClient, *, recovery: bool = False) -> dict[str, str]:
     headers = await register_and_login(client, "athlete@example.com")
     assert (
         await client.put("/api/v1/profile", json=VALID_PROFILE, headers=headers)
     ).status_code == 200
-    connect = await client.post(f"{URL}/withings/connect", headers=headers)
+    connect = await client.post(
+        f"{URL}/withings/connect", json={"recovery": recovery}, headers=headers
+    )
     assert connect.status_code == 200
     state = parse_qs(urlsplit(connect.json()["authorize_url"]).query)["state"][0]
     callback = await client.post(
@@ -350,15 +361,14 @@ async def test_webhook_job_waits_again_when_another_sync_came_first(
     worker: WorkerContext,
     chosen_since: bool,
 ) -> None:
-    headers = await _connect_withings(client)
+    headers = await _connect_withings(client, recovery=True)
+    await _import(client, headers, "weights")
     clock.now = START + timedelta(minutes=11)
     await _notify(client)
     synced = await client.post(f"{URL}/withings/sync", headers=headers)
     assert synced.json()["synced"] is True
     if chosen_since:  # a kind that may be read at once does not stand for the others
-        imports = {"imports": ["weights", "recovery"]}
-        chosen = await client.put(f"{URL}/withings/imports", json=imports, headers=headers)
-        assert chosen.status_code == 200
+        await _import(client, headers, "weights", "recovery")
     fake.groups = [_group(1, clock.now, 78_400)]
     clock.now = START + timedelta(minutes=12)
     assert await _work(worker) == {"done": 1}
