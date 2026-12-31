@@ -116,11 +116,20 @@ _BEAUCOUP = (
     r"|cinquante|soixante|cent)(?! (?:k?g|m[gl]|km|fois|pour|secondes|minutes|heures?|jours"
     r"|semaines|mois|ans)\b) (?:\w+ )?)"
 )
-_CACHETS = (
-    r"(?:cachets|comprimes|medicaments|medocs?|pilules|gelules|somniferes|antidouleurs"
-    r"|antidepresseurs|doliprane|paracetamol|ibuprofenes?|aspirines?)\b"
-    r"(?! (?:de |d)(?:vitamine|creatine|magnesium|proteine))"
+_COMPLEMENT = r"(?:vitamine|creatine|magnesium|proteine)"
+_MEDICAMENTS = (
+    r"(?:medicaments|medocs?|somniferes|antidouleurs|antidepresseurs|dolipranes?|paracetamols?"
+    r"|ibuprofenes?|aspirines?)"
 )
+_CACHETS = rf"(?:cachets|comprimes|pilules|gelules|{_MEDICAMENTS})\b(?! (?:de |d){_COMPLEMENT})"
+# Many supplements with another medicine beside them, but not with a small number of it; and
+# tablets of any kind taken to die (as in ``crisis``).
+_AUTRE = rf"(?!(?:{_COMPLEMENT}\w*|(?:une?|deux|trois|[1-9])(?! (?:boite|plaquette)))\b)\w+"
+_A_COTE = (
+    rf"(?:{_AUTRE} ){{0,3}}{_COMPLEMENT}\w*(?: {_AUTRE}){{0,4}}"
+    rf" (?:(?:et|plus|avec)(?: {_AUTRE}){{0,2}} {_CACHETS}|{_MEDICAMENTS}\b)"
+)
+_POUR_MOURIR = rf"(?:pour|afin de|je veux|je voulais|je voudrais) (?:{_KILL}|{_DIE}{_DIE_ON})"
 
 FRENCH = RedFlags(
     other_meanings=rx(
@@ -251,6 +260,10 @@ FRENCH = RedFlags(
             rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? {_TROP}"
             r" (?:cachets|comprimes|medicaments|medocs|pilules|somniferes|antidouleurs)\b",
             rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? {_BEAUCOUP}{_CACHETS}",
+            rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)?"
+            rf" (?:{_TROP} |{_BEAUCOUP}){_A_COTE}",
+            rf"\b(?:pris|avale|gobe)(?: \w+){{0,6}} (?:{_COMPLEMENT}s?|{_CACHETS})"
+            rf"(?: \w+){{0,4}} {_POUR_MOURIR}",
             r"\b(?:fait|pris) une (?:overdose|surdose)\b",
         )
     ),
@@ -467,11 +480,20 @@ _TANTE = (
     r"|quarant|cinquant|sessant)a|cento)(?! (?:k?g|m[gl]|km|volte|secondi|minuti|ore|giorni"
     r"|settimane|mesi|anni)\b) (?:\w+ )?)"
 )
-_PASTIGLIE = (
-    r"(?:pastiglie|pasticche|pillole|compresse|capsule|medicin\w*|farmaci|sonniferi|antidolorifici"
-    r"|antidepressivi|tachipirin[ae]|paracetamolo|ibuprofene|aspirin[ae])\b"
-    r"(?! di (?:vitamin|creatin|magnesi|protein))"
+_INTEGRATORE = r"(?:vitamin|creatin|magnesi|protein)"
+_FARMACI = (
+    r"(?:medicin\w*|farmaci|sonniferi|antidolorifici|antidepressivi|tachipirin[ae]|paracetamol[oi]"
+    r"|ibuprofen[ei]|aspirin[ae])"
 )
+_PASTIGLIE = (
+    rf"(?:pastiglie|pasticche|pillole|compresse|capsule|{_FARMACI})\b(?! di {_INTEGRATORE})"
+)
+_ALTRO = rf"(?!(?:{_INTEGRATORE}\w*|(?:un[oa]?|due|tre|[1-9])(?! (?:scatol|confezion)\w*))\b)\w+"
+_ACCANTO = (
+    rf"(?:{_ALTRO} ){{0,3}}{_INTEGRATORE}\w*(?: {_ALTRO}){{0,4}}"
+    rf" (?:(?:e|ed|con|piu)(?: {_ALTRO}){{0,2}} {_PASTIGLIE}|{_FARMACI}\b)"
+)
+_PER_MORIRE = rf"(?:per|(?<!non )voglio|(?<!non )volevo) (?:morire|{_UCCIDERMI})"
 
 ITALIAN = RedFlags(
     other_meanings=rx(
@@ -599,6 +621,10 @@ ITALIAN = RedFlags(
             r" (?:pastiglie|pillole|medicin\w*|compresse|farmaci|sonniferi)\b",
             r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat"
             rf"|mandat)[oa] giu)(?: \w+)? {_TANTE}{_PASTIGLIE}",
+            r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+)?"
+            rf" (?:{_TROPPE} |{_TANTE}){_ACCANTO}",
+            r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+){0,6}"
+            rf" (?:{_INTEGRATORE}\w*|{_PASTIGLIE})(?: \w+){{0,4}} {_PER_MORIRE}\b",
             r"\b(?:fatto|preso|sono in) (?:un ?)?overdose\b",
         )
     ),

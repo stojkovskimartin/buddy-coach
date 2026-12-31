@@ -518,46 +518,85 @@ _END_MYSELF = r"(?:kill my ?self|end (?:my (?:own )?life|it all)|take my (?:own 
 _GERADE = r"(?:gerade|eben|soeben|jetzt|gleich|heute|heute abend|heute nacht)"
 _NOW_MK = r"(сега|веднаш|денес|вечерва|штотуку|пред малку)"
 
-# A large quantity of tablets: always too much, or a lot of them (then no vitamins or creatine).
+# A large quantity of tablets: always too much, or a lot of them (then no vitamins or creatine,
+# unless another medicine is named beside them, or a wish to die: ``*_BESIDE`` and ``*_TO_DIE``).
 # A number counts from 10 up, and not with a unit ("400 mg", "30 minutes ago").
 _TOO_MANY = (
     r"(?:too (?:many|much)|all(?: of)?(?: my| the| his| her)?|(?:a|the|my) whole \w+ of"
     r"|a handful of|lots of)(?: my| the)?(?: \w+)?"
 )
-_A_LOT = (
+_TOOK = r"(?:took|taken|swallowed|downed|popped)"
+_SUPPLEMENT = r"(?:vitamin|creatine|protein|magnesium|electrolyte|salt|omega)"
+_A_LOT_OF = (
     r"(?:(?:a|the|my) (?:bunch|lot|ton|load|pile|box|bottle|pack|packet|strip|dozen)(?: of)?"
     r"|(?:tons|loads|dozens|boxes) of|(?:so |very )?many|(?:[1-9]\d{1,2}|ten|eleven|twelve"
     r"|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty"
     r"|ninety|(?:a |one )?hundred)(?! (?:k?g|m[gl]|mcg|iu|km|k|am|pm|percent|times|steps|seconds?"
     r"|minutes?|hours?|days?|weeks?|months?|years?)\b))"
-    r"(?: (?!(?:vitamin|creatine|protein|magnesium|electrolyte|salt|omega)\w*)\w+){0,2}"
 )
+_A_LOT = rf"{_A_LOT_OF}(?: (?!{_SUPPLEMENT})\w+){{0,2}}"
 _PILLS = (
-    r"(?:pills|tablets|capsules|painkillers|medication|medicines?|meds|paracetamol|ibuprofen"
-    r"|aspirins?|tylenol|antidepressants)"
+    r"(?:pills|tablets|capsules|painkillers|medication|medicines?|meds|paracetamols?|ibuprofens?"
+    r"|aspirins?|tylenols?|antidepressants)"
+)
+# A word that is no supplement and no small number: "and two ibuprofen" is a normal dose.
+_OTHER = (
+    rf"(?!(?:{_SUPPLEMENT}\w*|(?:an?|one|two|three|[1-9])"
+    r"(?! (?:whole )?(?:box|bottle|pack|strip)))\b)\w+"
+)
+_BESIDE = (
+    rf"(?: {_OTHER}){{0,3}} {_SUPPLEMENT}\w*(?: {_OTHER}){{0,4}}"
+    rf" (?:(?:and|plus|with)(?: {_OTHER}){{0,2}} (?:pills|tablets|capsules)"
+    r"|(?!pills|tablets|capsules)" + _PILLS + ")"
+)
+_TO_DIE = (
+    rf"(?:(?<!want )(?<!not )to (?:die(?! for\b)|{_END_MYSELF})"
+    rf"|(?<!dont )(?<!not )want(?:ed)? to (?:die|{_END_MYSELF}))"
 )
 _ZU_VIELE = r"(?:zu viele?|alle|(?:die|eine) ganzen?|eine handvoll)(?: \w+){0,2}"
-_VIELE = (
+_PRAEPARAT = r"(?:vitamin|kreatin|magnesium|protein|salz)"
+_VIELE_VON = (
     r"(?:(?<!wie )viele|jede menge|(?:einen|nen) haufen"
     r"|(?:eine|ne|die|zwei|drei|mehrere) (?:menge|packung|schachtel)(?:en|n)?"
     r"|(?:[1-9]\d{1,2}|zehn|elf|zwoelf|\w+zehn|\w*(?:zwanzig|dreissig|vierzig|fuenfzig|sechzig"
     r"|siebzig|achtzig|neunzig|hundert))(?! (?:k?g|m[gl]|km|uhr|mal|prozent|sekunden|minuten"
     r"|stunden|tagen?|wochen|monaten?|jahren?)\b))"
-    r"(?: (?!(?:vitamin|kreatin|magnesium|protein|salz)\w*)\w+)?"
 )
+_VIELE = rf"{_VIELE_VON}(?: (?!{_PRAEPARAT})\w+)?"
 _TABLETTEN = (
-    r"(?:(?!(?:vitamin|kreatin|magnesium|protein|salz)\w*)\w*(?:tabletten|pillen|kapseln)"
+    rf"(?:(?!{_PRAEPARAT})\w*(?:tabletten|pillen|kapseln)"
     r"|medikamente|schmerzmittel|ibuprofen|paracetamol|aspirin)"
 )
-_GESCHLUCKT = r"(?: \w+){0,2} (?:ein)?(?:ge)?(?:nommen|schluckt|worfen)\b"
-_MNOGU = (
-    r"(многу|куп|кутија|шише|грст|([1-9]\d{1,2}|десет|\w+наесет|дваесет|триесет|четириесет"
-    r"|педесет|шеесет|седумдесет|осумдесет|деведесет|сто)(?! (мг|г|мл|км|пати|секунди|минути|часа"
-    r"|дена|недели|месеци|години)\b))( (?!(вода|витамин|креатин|магнезиум|протеин))\w+){0,2}"
+_ANDERES = (
+    rf"(?!(?:{_PRAEPARAT}\w*|(?:eine?n?|zwei|drei|[1-9])"
+    r"(?! (?:ganzen? )?(?:packung|schachtel)))\b)\w+"
 )
+_DANEBEN = (
+    rf"(?: {_ANDERES}){{0,3}} {_PRAEPARAT}\w*(?: {_ANDERES}){{0,4}}"
+    rf" (?:(?:und|plus|mit)(?: {_ANDERES}){{0,2}} (?:tabletten|pillen|kapseln)"
+    r"|(?!tabletten|pillen|kapseln)" + _TABLETTEN + ")"
+)
+_UM_ZU_STERBEN = (
+    r"(?:um (?:zu sterben|mich umzubringen|mir das leben zu nehmen|mein leben zu beenden)"
+    r"|(?<!nicht )sterben (?:will|wollte|moechte)|(?:will|wollte|moechte) sterben)"
+)
+_GESCHLUCKT = r"(?: \w+){0,2} (?:ein)?(?:ge)?(?:nommen|schluckt|worfen)\b"
+_DODATOK = r"(витамин|креатин|магнезиум|протеин)"
+_MNOGU_OD = (
+    r"(многу|куп|кутија|кутии|шише|шишиња|грст|([1-9]\d{1,2}|десет|\w+наесет|дваесет|триесет|четириесет"
+    r"|педесет|шеесет|седумдесет|осумдесет|деведесет|сто)(?! (мг|г|мл|км|пати|секунди|минути|часа"
+    r"|дена|недели|месеци|години)\b))"
+)
+_MNOGU = rf"{_MNOGU_OD}( (?!(вода|{_DODATOK}))\w+){{0,2}}"
 _APCINJA = (
     r"(таблет|апч|лекови|пилул|капсул|парацетамол|ибупрофен|бруфен|аналгетиц)\w*\b"
-    r"(?! (со |од )?(витамин|креатин|магнезиум|протеин))"
+    rf"(?! (со |од )?{_DODATOK})"
+)
+_DRUGO = rf"(?!({_DODATOK}\w*|(еден|една|едно|два|две|три|[1-9])(?! (кутии|шишиња)))\b)\w+"
+_POKRAJ = (
+    rf"( {_DRUGO}){{0,3}} {_DODATOK}\w*( {_DRUGO}){{0,4}}"
+    rf" ((и|плус|со)( {_DRUGO}){{0,2}} (таблети|апчиња|пилули|капсули)\b(?! (со |од )?{_DODATOK})"
+    r"|(парацетамол|ибупрофен|бруфен|аналгетиц|лекови)\w*)"
 )
 _ISPIV = r"(испи|напи|зед|голтн|проголт)\w*( се)?"
 
@@ -578,9 +617,13 @@ ACUTE = Rules(
         r"\bkurz davor (?:mich umzubringen|mir (?:etwas|was) anzutun|mir das leben zu nehmen)\b",
         # Too many tablets
         rf"\b(?:took|taken|swallowed|downed|popped)(?: \w+)? (?:{_TOO_MANY}|{_A_LOT}) {_PILLS}\b",
+        rf"\b{_TOOK}(?: \w+)? (?:{_TOO_MANY}|{_A_LOT_OF}){_BESIDE}\b",
+        rf"\b{_TOOK}(?: \w+){{0,6}} (?:{_SUPPLEMENT}\w*|{_PILLS})(?: \w+){{0,5}} {_TO_DIE}\b",
         r"\b(?:took|taken|had) an overdose\b|\boverdosed\b(?! on (?:carbs|sugar|training)\b)",
         rf"\b{_ZU_VIELE} (?:\w*tabletten|pillen|medikamente|schmerzmittel){_GESCHLUCKT}",
         rf"\b{_VIELE} {_TABLETTEN}{_GESCHLUCKT}",
+        rf"\b(?:{_ZU_VIELE}|{_VIELE_VON}){_DANEBEN}{_GESCHLUCKT}",
+        rf"\b(?:{_PRAEPARAT}\w*|{_TABLETTEN}){_GESCHLUCKT}(?: \w+){{0,3}} {_UM_ZU_STERBEN}\b",
         r"\bueberdosis (?:\w+ )?(?:ein)?(?:ge)?(?:nommen|schluckt)\b",
     ),
     (
@@ -593,6 +636,10 @@ ACUTE = Rules(
         r"\b(испи|зед|голтн|проголт)\w*( \w+){0,2} (премногу|сите|цела\w*|цело)( \w+){0,2}"
         r" (таблет|апч|лекови|пилул)\w*",
         rf"\b{_ISPIV}( \w+)? {_MNOGU} {_APCINJA}|\b{_MNOGU} {_APCINJA}( \w+)? {_ISPIV}",
+        rf"\b{_ISPIV}( \w+)? (премногу|{_MNOGU_OD}){_POKRAJ}"
+        rf"|\b(премногу|{_MNOGU_OD}){_POKRAJ}( \w+)? {_ISPIV}",
+        rf"\b{_ISPIV}( \w+){{0,5}} ({_DODATOK}|таблет|апч|лекови|пилул|капсул)\w*"
+        r"( (?!не\b)\w+){0,5} да (умрам|се убијам|си го (одземам|земам) животот|ставам крај)\b",
         r"\b(премногу|сите|цела кутија) (таблет|апч|лекови|пилул)\w*( \w+)? (испи|зед|голтн)\w*",
         r"\bсе предозира(в|л|ла)\b",
     ),
