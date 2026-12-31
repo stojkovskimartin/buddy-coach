@@ -33,6 +33,18 @@ even though `T2` was never used.
   after recovery grace, retrying after 48 hours, or retrying after any successor was rotated
   releases the row locks (`ROLLBACK`, preventing deadlocks with concurrent account-wide revocations),
   revokes every active session of the account, logs `refresh_token_reuse`, and answers 401.
+- **A session has an id of its own.** `session_id` (migration `0027`) is the id of the login's first
+  token and is copied to every successor, siblings from the parallel grace and the recovered
+  token included. The access token's `sid`, the device list and remote logout use it: a session is listed
+  once and ends as a whole, and a tab whose access token is from before another tab's refresh
+  still means its own session. An access token from before the migration names a token's row; it is
+  looked up to its session.
+- **The account's row is locked first.** An ending that only locks the tokens it can see misses the
+  successor a refresh in flight has not committed. So every path that makes or ends sessions
+  first locks the `identity_users` row (`FOR NO KEY UPDATE`), then reads the password, the
+  account's state, two-step login and the tokens. A login that overlaps a password reset either is ended by it
+  or is checked against the new password. The nightly clean-up takes no account row; that is why theft
+  detection still releases its token rows before it revokes.
 - **Logout propagates to unused successors.** Logging out with a `rotated` token also revokes any
   still-active children with `revoked_reason = "logout"`.
 
@@ -44,7 +56,15 @@ even though `T2` was never used.
   attacker steals `T1` and replays it on an idle device. Refused.
 - **Only `replaced_by_id`:** cannot represent multiple children created by parallel-tab grace.
 
+- **Taking the session from the parent chain on every request** instead of a column: a recursive
+  query over up to 3,000 rows, and the chain breaks where the nightly clean-up removed a parent.
+- **Repeating the revocation until it finds nothing:** a login or refresh can still commit after
+  the last look.
+
 ## Consequences
+
+- Requests that log in, refresh or end sessions for one account run one after another; a login
+  holds the lock while the password is checked. Other requests are not affected.
 
 - A single lost refresh response no longer logs out every device.
 - If an attacker steals `T1` after the victim already rotated `T1 -> T2` (with `T2` unused), the

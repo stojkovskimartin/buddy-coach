@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 
 from buddy_coach.core.errors import ConflictError
 from buddy_coach.core.mail import CapturingMailer
-from buddy_coach.core.security import TokenType, create_token
+from buddy_coach.core.security import TokenType, create_token, sha256_hex
 from buddy_coach.identity.events import UserRegistered
 from buddy_coach.identity.service import IdentityService
 from tests.support import (
@@ -36,6 +36,31 @@ async def _login(client: httpx.AsyncClient, email: str = "athlete@example.com") 
     assert response.status_code == 200, response.text
     tokens: dict[str, str] = response.json()
     return tokens
+
+
+async def _sid_and_row(app: FastAPI, tokens: dict[str, str]) -> tuple[str, uuid.UUID]:
+    """The session a token pair names, and the row of its refresh token."""
+    unverified = {"verify_signature": False}
+    jti = jwt.decode(tokens["refresh_token"], options=unverified)["jti"]
+    async with app.state.db.engine.connect() as conn:
+        row = await conn.scalar(
+            text("SELECT id FROM identity_refresh_tokens WHERE jti_hash = :jti"),
+            {"jti": sha256_hex(jti)},
+        )
+    assert isinstance(row, uuid.UUID)
+    return str(jwt.decode(tokens["access_token"], options=unverified)["sid"]), row
+
+
+async def _end_row(app: FastAPI, row: uuid.UUID, reason: str) -> None:
+    """End one refresh token directly in the database."""
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET revoked_at = now(), revoked_reason = :reason "
+                "WHERE id = :id"
+            ),
+            {"id": row, "reason": reason},
+        )
 
 
 async def test_register_answers_check_email_and_mails_a_code(
@@ -443,7 +468,7 @@ async def test_active_sessions_list_marks_current_across_rotation_and_client_kin
     assert current_before["client_kind"] == "mobile"
     assert sum(1 for row in rows if row["is_current"]) == 1
 
-    # Rotating the mobile session keeps is_current pointing to the active rotated row.
+    # Rotating the mobile session keeps its id and is_current.
     rotated = (
         await client.post("/api/v1/auth/refresh", json={"refresh_token": mobile["refresh_token"]})
     ).json()
@@ -456,7 +481,7 @@ async def test_active_sessions_list_marks_current_across_rotation_and_client_kin
     assert len(after_rotate) == 3
     current_row = next(row for row in after_rotate if row["is_current"])
     assert current_row["client_kind"] == "mobile"
-    assert current_row["id"] != current_before["id"]
+    assert current_row["id"] == current_before["id"]
 
     # Web token sees itself as current.
     web_listed = (
@@ -611,30 +636,15 @@ async def test_remote_revoke_mixed_children_never_triggers_family_revocation(
     child_two = (
         await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
     ).json()
-    headers_keeper = {"Authorization": f"Bearer {keeper['access_token']}"}
-    child_one_id = str(
-        jwt.decode(child_one["access_token"], options={"verify_signature": False})["sid"]
-    )
-    child_two_id = str(
-        jwt.decode(child_two["access_token"], options={"verify_signature": False})["sid"]
-    )
-    assert child_one_id != child_two_id
+    assert (await _sid_and_row(app, child_one))[0] == (await _sid_and_row(app, child_two))[0]
 
-    # Remotely revoke one sibling.
-    assert (
-        await client.delete(f"/api/v1/users/me/sessions/{child_one_id}", headers=headers_keeper)
-    ).status_code == 204
+    # One sibling revoked on its own (a session is ended as a whole; this is the state an ending
+    # from before session ids left behind), the other one logged out, superseded or active.
+    await _end_row(app, (await _sid_and_row(app, child_one))[1], "revoked")
     if sibling_reason == "logout":
         await client.post("/api/v1/auth/logout", json={"refresh_token": child_two["refresh_token"]})
     elif sibling_reason == "superseded":
-        async with app.state.db.engine.begin() as conn:
-            await conn.execute(
-                text(
-                    "UPDATE identity_refresh_tokens SET revoked_at = now(), "
-                    "revoked_reason = 'superseded' WHERE id = CAST(:id AS uuid)"
-                ),
-                {"id": child_two_id},
-            )
+        await _end_row(app, (await _sid_and_row(app, child_two))[1], "superseded")
 
     # Replaying the rotated parent must return 401 WITHOUT wiping the keeper session.
     assert (
@@ -784,25 +794,10 @@ async def test_rotated_parent_with_ended_revoked_and_active_sibling_revokes_fami
     child_three = (
         await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
     ).json()
-    id_one = str(jwt.decode(child_one["access_token"], options={"verify_signature": False})["sid"])
-    id_two = str(jwt.decode(child_two["access_token"], options={"verify_signature": False})["sid"])
 
     # Simulate [reset, revoked, active] siblings on the same rotated parent.
-    async with app.state.db.engine.begin() as conn:
-        await conn.execute(
-            text(
-                "UPDATE identity_refresh_tokens SET revoked_at = now(), "
-                "revoked_reason = 'reset' WHERE id = CAST(:id AS uuid)"
-            ),
-            {"id": id_one},
-        )
-        await conn.execute(
-            text(
-                "UPDATE identity_refresh_tokens SET revoked_at = now(), "
-                "revoked_reason = 'revoked' WHERE id = CAST(:id AS uuid)"
-            ),
-            {"id": id_two},
-        )
+    await _end_row(app, (await _sid_and_row(app, child_one))[1], "reset")
+    await _end_row(app, (await _sid_and_row(app, child_two))[1], "revoked")
 
     with caplog.at_level("INFO", logger="buddy_coach.identity.service"):
         replay = await client.post(

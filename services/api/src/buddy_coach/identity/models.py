@@ -49,6 +49,10 @@ class RefreshToken(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    # The login session: the id of the login's first token, copied to every token that replaces it.
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, server_default=text("gen_random_uuid()"), nullable=False
+    )
     jti_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(

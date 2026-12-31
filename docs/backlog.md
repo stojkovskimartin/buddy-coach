@@ -87,3 +87,4 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Sync: when two syncs of one account overlap and the second refreshes the token, the first one's cursor and run are not saved, so the next sync reads those entries again (nothing is stored twice) | #100 review (read in the code, not reproduced) | When it is seen |
 | Coach: more English and German words that equal Macedonian ones in Latin letters, checked against a word list | #100 review | With the native check of the Macedonian texts |
 | German UI: a native German speaker reviews the German UI texts, food names, race notes, auth/security e-mails, and safety/consent/privacy wording | #136, #137, #138 | Before beta |
+| Accounts: removing the backup address while a reset with the code sent to it runs takes the two rows in opposite orders; the database ends one of them (500, nothing changed) | #148 (read in the code, not reproduced) | Next identity change |
