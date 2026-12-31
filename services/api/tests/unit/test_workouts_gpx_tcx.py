@@ -382,5 +382,6 @@ def test_a_decode_that_takes_too_long_is_given_up(
 ) -> None:
     assert len(workouts_from_file(data)) == 1
     monkeypatch.setattr("buddy_coach.workouts.fit.MAX_DECODE_SECONDS", 0.0)
-    with pytest.raises(FitUnreadableError):
+    with pytest.raises(ValidationFailedError, match="too large") as refused:
         workouts_from_file(data)
+    assert (refused.value.code, refused.value.reason) == ("validation_failed", "fit_too_large")

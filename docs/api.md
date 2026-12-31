@@ -153,7 +153,7 @@ such refusal so the apps can show their consent screen.
 | GET | `/planning/week/export.ics` | Download this week's active planned sessions as an RFC 5545 `.ics` calendar (`text/calendar`, `Cache-Control: no-store`, stable day-only UIDs; omits `goal`, `adapted_for_readiness`, `pain_reported`, and rest days). Inherits `HEALTH_DATA_CONSENT`; 404 before onboarding |
 | GET | `/planning/days/{day}/export.zwo` | Download one active planned day of this week as structured `.zwo` workout XML (`application/xml`, `Cache-Control: no-store`, exact `duration_min * 60` seconds; relative threshold proxy derived from RPE, no guessed `sportType`). Inherits `HEALTH_DATA_CONSENT`; 404 before onboarding or outside this week; 422 `rest_day` on rest days |
 | POST | `/workouts/import` | Sync up to 500 workouts from a device or app; idempotent by (source, external_id); a workout the athlete deleted is skipped, never brought back; returns created / updated / skipped |
-| POST | `/workouts/fit` | Import a FIT, GPX or TCX activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, track or activity. Uploading the activity again, also as a new export, updates it (GPX and TCX: the same start, sport and place in the file); a workout deleted earlier is restored (an upload is on purpose, unlike a background sync) and counted as created. GPX and TCX times without a zone are read in the profile's time zone. An impossible heart rate counts as not measured. Sessions without a start (`started_at: missing`) or that round to 0 minutes (`duration_min: too_short`) are left out and listed in `rejected` with their `index` in the file |
+| POST | `/workouts/fit` | Import a FIT, GPX or TCX activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, track or activity. One upload at a time per account (429 `upload_running`) and four on the server (503 `uploads_busy`), refused before the body is read; the file has 180 s to arrive (408 `upload_too_slow`). Uploading the activity again, also as a new export, updates it (GPX and TCX: the same start, sport and place in the file); a workout deleted earlier is restored (an upload is on purpose, unlike a background sync) and counted as created. GPX and TCX times without a zone are read in the profile's time zone. An impossible heart rate counts as not measured. Sessions without a start (`started_at: missing`) or that round to 0 minutes (`duration_min: too_short`) are left out and listed in `rejected` with their `index` in the file |
 | GET | `/workouts/sources` | Where workouts come from: per source the count and the latest start |
 | POST | `/workouts` | Log a workout by hand (201) |
 | GET | `/workouts?from=&to=` | Workouts, newest first (default 28 days, max 366) |
@@ -244,6 +244,9 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `provider_error` | 502 | A connected service or the vision model failed or answered unusably; trying again later may work |
 | `conflict` | 409 | Duplicate |
 | `too_many_attempts` | 429 | Too many attempts; wait `Retry-After` seconds (also `retry_after` in the body) |
+| `upload_running` | 429 | Your previous activity file is still being read (`Retry-After`; the `reason` is the same) |
+| `uploads_busy` | 503 | Other activity files take every place; try again in a minute (`Retry-After`, `reason`) |
+| `upload_too_slow` | 408 | The activity file did not arrive within 180 seconds (`reason`) |
 | `export_running` | 429 | Your previous ZIP export is still being sent |
 | `export_unavailable` | 503 | Two ZIP exports run already; try again in a few minutes |
 | `export_ticket_expired` | 410 | The download's ticket is missing, used or older than 30 seconds: ask for a new one |
@@ -265,7 +268,8 @@ are in `packages/shared/src/refusals.ts`; English shows `detail`.
 | `workout_in_future` | A workout that has not started yet |
 | `rest_day` | A rest day has no workout to export as `.zwo` |
 | `strength_session` | A strength session is not a cycling workout (`.zwo`) |
-| `fit_too_many_sessions`, `fit_implausible` | A FIT file with more than 500 sessions, or with impossible values |
+| `fit_too_many_sessions`, `fit_implausible` | An activity file with more than 500 sessions, or with impossible values |
+| `fit_too_large` | An activity file that takes more than 20 s of processor time to read, or a FIT file with more than 500,000 messages, 500 files in a chain or 1,000 messages about itself: export the activity alone |
 | `photo_format`, `photo_too_many_pixels` | A photo that cannot be read (damaged, another format), or is too large |
 | `connection_expired` | The sign-in at a provider took too long or is not valid |
 

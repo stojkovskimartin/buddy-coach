@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import time
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -19,9 +20,15 @@ from buddy_coach.workouts.schemas import ImportedWorkout, RejectedWorkout
 MAX_FIT_BYTES = 10 * 1024 * 1024
 EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 """A start before this is an unset watch clock (FIT time 0 is 1989)."""
-MAX_DECODE_SECONDS = 8.0
-"""Processor time for one file, because the others wait for it. A real file of 10 MB takes one or
-two seconds as XML; as FIT, this is enough for days of recording every second."""
+MAX_DECODE_SECONDS = 20.0
+"""Processor time for one file: other uploads wait for it, other requests do not. A recording of
+2.3 days at one record a second (FIT, 8 MB) takes about 7 s on a laptop."""
+MAX_FIT_FILES = 500
+"""FIT files can be chained in one."""
+MAX_FIT_MESSAGES = 500_000
+"""The decoder keeps an entry for every message; at one a second this is almost six days."""
+MAX_FIT_SETUP_MESSAGES = 1000
+"""Messages about the file and its own fields. Real files have fewer than 100."""
 AVG_HR_LIMIT = 230
 MAX_HR_LIMIT = 240
 """The highest average and maximum heart rate a workout can have (``WorkoutData``)."""
@@ -33,6 +40,7 @@ UNREADABLE = (
     "This file cannot be read: it is not a FIT, GPX or TCX file or it is damaged. "
     "Export it again from your watch or its app."
 )
+TOO_LARGE = "This file is too large to read. Export the activity alone and upload that file."
 
 
 class FitUnreadableError(ValidationFailedError):
@@ -47,11 +55,26 @@ class FitNoActivityError(ValidationFailedError):
     code = "fit_no_activity"
 
 
-_KEPT_MESSAGES = {
-    Profile["mesg_num"][name]
-    for name in ("FILE_ID", "SESSION", "DEVELOPER_DATA_ID", "FIELD_DESCRIPTION")
+_SESSION = Profile["mesg_num"]["SESSION"]
+_SETUP = {
+    Profile["mesg_num"][name] for name in ("FILE_ID", "DEVELOPER_DATA_ID", "FIELD_DESCRIPTION")
 }
-"""What is read from a FIT file, and what its decoder needs to read on."""
+_KEPT_FIELDS = {
+    Profile["mesg_num"]["FILE_ID"]: {"serial_number", "time_created"},
+    _SESSION: {
+        "start_time",
+        "total_timer_time",
+        "total_elapsed_time",
+        "total_distance",
+        "total_ascent",
+        "total_calories",
+        "avg_heart_rate",
+        "max_heart_rate",
+        "sport",
+        "sub_sport",
+    },
+}
+"""All that is read from a FIT file, by message."""
 
 _SPORTS = {
     "running": ActivityType.RUNNING,
@@ -93,7 +116,7 @@ def _number(value: Any) -> float | None:
 def check_decode_time(started: float) -> None:
     """Give up on a file that took too long since ``started`` (``time.thread_time()``)."""
     if time.thread_time() - started > MAX_DECODE_SECONDS:
-        raise FitUnreadableError(UNREADABLE)
+        raise ValidationFailedError(TOO_LARGE, reason="fit_too_large")
 
 
 def measured_hr(value: float | None, limit: int) -> float | None:
@@ -130,28 +153,41 @@ def workouts_from_fit(
     decoder = Decoder(stream)
     if not decoder.is_fit():
         raise FitUnreadableError(UNREADABLE)
+    too_large = ValidationFailedError(TOO_LARGE, reason="fit_too_large")
+    if data.count(b".FIT") > MAX_FIT_FILES:  # in every header; an empty file calls no listener
+        raise too_large
     started = time.thread_time()
+    seen: Counter[str] = Counter()
 
     def on_message(number: int, message: dict[Any, Any]) -> None:
-        check_decode_time(started)  # an error here ends up in ``errors``
-        if number not in _KEPT_MESSAGES:
-            message.clear()
+        """Checks the limits and frees what is not used; the decoder returns what this raises."""
+        check_decode_time(started)
+        seen["all"] += 1
+        seen["sessions"] += number == _SESSION
+        seen["setup"] += number in _SETUP
+        if seen["sessions"] > MAX_IMPORT_BATCH:
+            raise ValidationFailedError(
+                f"A FIT file can hold at most {MAX_IMPORT_BATCH} sessions.",
+                reason="fit_too_many_sessions",
+            )
+        if seen["all"] > MAX_FIT_MESSAGES or seen["setup"] > MAX_FIT_SETUP_MESSAGES:
+            raise too_large
+        used = {k: v for k, v in message.items() if k in _KEPT_FIELDS.get(number, ())}
+        message.clear()
+        message.update(used)
 
-    # Only sessions are used: skip the work that expands per-second records, and free them.
+    # Only sessions are used: skip the work that expands per-second records.
     messages, errors = decoder.read(
         expand_components=False,
         merge_heart_rates=False,
         mesg_listener=on_message,
         mesg_definition_listener=lambda _: check_decode_time(started),
     )
+    if errors and isinstance(errors[0], ValidationFailedError):
+        raise errors[0]
     if errors:
         raise FitUnreadableError(UNREADABLE)
     sessions = messages.get("session_mesgs", [])
-    if len(sessions) > MAX_IMPORT_BATCH:
-        raise ValidationFailedError(
-            f"A FIT file can hold at most {MAX_IMPORT_BATCH} sessions.",
-            reason="fit_too_many_sessions",
-        )
     file_key = _file_key(messages.get("file_id_mesgs", []), data)
     workouts: list[ImportedWorkout] = []
     for index, session in enumerate(sessions):

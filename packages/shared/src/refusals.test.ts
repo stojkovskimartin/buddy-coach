@@ -11,9 +11,14 @@ describe("refusal translations", () => {
     }
   });
 
+  it("says what to do with a file that is too large to read", () => {
+    expect(REFUSAL_DE.fit_too_large).toContain("zu groß");
+    expect(REFUSAL_MK.fit_too_large).toContain("преголема");
+  });
+
   it("does not call an uploaded GPX or TCX file a FIT file", () => {
     for (const texts of [REFUSAL_DE, REFUSAL_MK]) {
-      expect(`${texts.fit_too_many_sessions} ${texts.fit_implausible}`).not.toContain("FIT");
+      expect(`${texts.fit_too_many_sessions} ${texts.fit_implausible} ${texts.fit_too_large}`).not.toContain("FIT");
     }
     for (const { errors } of [SHARED_TEXT.de, SHARED_TEXT.mk]) expect(errors.fit_no_activity).not.toContain("FIT");
   });

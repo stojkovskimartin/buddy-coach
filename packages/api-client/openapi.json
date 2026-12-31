@@ -10515,7 +10515,7 @@
     },
     "/api/v1/workouts/fit": {
       "post": {
-        "description": "Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again\nupdates it; a workout deleted earlier is restored, because the athlete uploads the file on\npurpose. Times without a zone are read in the profile's time zone. Sessions without a start or\nof a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as\nnot measured.",
+        "description": "Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again\nupdates it; a workout deleted earlier is restored, because the athlete uploads the file on\npurpose. Times without a zone are read in the profile's time zone. Sessions without a start or\nof a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as\nnot measured. One upload at a time per account.",
         "operationId": "upload_fit_api_v1_workouts_fit_post",
         "requestBody": {
           "content": {
@@ -10542,8 +10542,17 @@
           "403": {
             "description": "No current health-data consent (consent_required, purpose health_data)"
           },
+          "408": {
+            "description": "The file did not arrive in time (upload_too_slow)"
+          },
           "413": {
             "description": "Larger than 10 MB"
+          },
+          "429": {
+            "description": "Your previous file is still being read (upload_running, Retry-After)"
+          },
+          "503": {
+            "description": "Other files take every place (uploads_busy, Retry-After)"
           }
         },
         "security": [
