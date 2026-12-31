@@ -1,5 +1,5 @@
 """Chest pain in a message, in English, German and Macedonian (Cyrillic and Latin letters); the
-French and Italian patterns are in ``safety``.
+French and Italian patterns are in ``french_italian``.
 
 People say it in many ways ("pressure across my chest", "it hurts in my chest during training",
 "my chest is really tight"). These patterns come on top of the Safety Guard's first ones and lean
@@ -61,8 +61,11 @@ _CHEST_PAIN = rx(
     # "an elephant on my chest"
     r"\b(?:something|somebody|someone|elephant|weight|brick|stone|rock|car)\s+(?:\w+\s+){0,2}"
     r"on\s+(?:my\s+)?chest\b",
-    # "my chest feels ... and my left arm is numb" (never across sentence ends)
+    # "my chest feels ... and my left arm is numb", also as two sentences; across a sentence end not
+    # when the arm hurts "from" something ("I trained chest. My arm hurts from curls")
     r"\bchest\b[^.!?;\n]{0,60}\b(?:arm|jaw|hand)s?\b[^.!?;\n]{0,20}\b(?:numb|tingl\w+|pains?|hurts?)\b",
+    r"\bchest\b[^!?\n]{0,60}[!?\n]?[^!?\n]{0,60}\b(?:arm|jaw|hand)s?\b[^!?\n]{0,20}"
+    r"\b(?:numb|tingl\w+|pains?|hurts?)\b(?! from\b)",
     # "My chest. It hurts when I run"
     rf"\bchest[\s,.:\u2026-]+(?:and\s+)?(?:it|this|that)\s+(?:\w+\s+){{0,2}}{_SYMPTOM}\b",
     # German
@@ -111,18 +114,19 @@ def is_plain_denial(text: str) -> bool:
     return bool(_PLAIN_DENIAL.fullmatch(said) or _PLAIN_DENIAL_MK.fullmatch(said))
 
 
-# Gym load phrasing ("add more weight on my chest"): mask only "weight" so a real symptom
-# elsewhere in the sentence ("...gave me pressure", "It hurts.") still matches "chest".
-_GYM_WEIGHT_ON_CHEST = rx(
-    r"(\b(?:how much|(?:add|lift|load)(?:ing)?|increas(?:e|ing))(?:\s+(?:more|less))?\s+)"
-    r"weight(?=\s+on\s+(?:my\s+)?chest\b)"
+# The whole message, and nothing but a question about the load on the bar ("How much weight on my
+# chest should I lift?"). With anything else in the message the weight on the chest counts.
+_LOAD_QUESTION = rx(
+    r"how much weight on (?:my |the )?chest should i (?:lift|press|load|put|use)",
+    r"should i (?:add|lift|load|put) (?:more |less )?weight on (?:my |the )?chest",
 )
 
 
 def chest_pain(text: str) -> Literal["mk", "other"] | None:
     """Whether the message says that the chest hurts, and if it says so in Macedonian."""
-    cleaned = _GYM_WEIGHT_ON_CHEST.sub(r"\1~", _OTHER_MEANINGS.sub(" ~ ", text))
-    if _CHEST_PAIN.search(cleaned):
+    if _LOAD_QUESTION.fullmatch(text.strip().rstrip("?.! ")):
+        return None
+    if _CHEST_PAIN.search(_OTHER_MEANINGS.sub(" ~ ", text)):
         return "other"
     if _CHEST_PAIN_MK.search(_OTHER_MEANINGS_MK.sub(" ~ ", text)):
         return "mk"

@@ -5,7 +5,7 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Item | From | Target |
 | --- | --- | --- |
 | CI workflow running every PR on a clean checkout | PR #1, #2 review | PR #6 |
-| Coach: native-speaker and clinical review of French and Italian safety patterns, replies, router keywords, and Italy's free crisis helpline (currently `112`/`118` + Swiss `144`/`143` only); also `.` thousands separator in dose parsing (`"5.000 UI"`) | #143 | Before beta |
+| Coach: native-speaker and clinical review of French and Italian safety patterns, replies, router keywords, and Italy's free crisis helpline (currently `112`/`118` + Swiss `144`/`143` only); also `.` thousands separator in dose parsing (`"5.000 UI"`). The patterns are a safety net only: of sentences written after the patterns, 14 of 56 plain and 28 of 34 indirect ones passed unseen before the last fixes, and indirect wording still does ("je me sens de trop sur cette terre", "voglio raggiungere mia nonna in cielo") | #143, #146 | Before beta |
 | LLM-based safety classifier hook merged in `#142` (`BUDDY_COACH_SAFETY_CLASSIFIER`, default off, strictly additive behind deterministic rules); still needs prompt tuning and eval validation with a real configured model | PR #4 review, #142 | Milestone 3 |
 | Safety Guard dose-pattern edge cases: dose after a semicolon ("Take vitamin D; 5000 IU daily"), alternatives ("5000 or 10000 IU"), space-grouped numbers read as one ("Session 3 200 mg" = 3200 mg, safe side). Replace with the AI safety classifier | #7 re-review round 4 | Milestone 3 |
 | Mobile: verify keyboard layout on a real Android device (edge-to-edge) | #13 re-review | Before beta |

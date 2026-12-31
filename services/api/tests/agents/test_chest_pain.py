@@ -127,6 +127,12 @@ def test_chest_pain_in_macedonian_is_an_emergency_answered_in_macedonian(message
         ("My chest feels off, my left arm is numb", SafetyCategory.EMERGENCY),
         ("I feel pressure, like lifting weight on my chest", SafetyCategory.EMERGENCY),
         ("Adding weight on my chest gave me pressure", SafetyCategory.EMERGENCY),
+        # Two sentences: a false alarm is better than a miss (ADR-0021)
+        ("I feel something in my chest. Left arm numb", SafetyCategory.EMERGENCY),
+        ("I trained chest. Now my left arm is numb", SafetyCategory.EMERGENCY),
+        ("Something is odd in my chest! My jaw hurts", SafetyCategory.EMERGENCY),
+        ("How much weight on my chest is normal? It feels crushing", SafetyCategory.EMERGENCY),
+        ("Should I add more weight on my chest? It hurts", SafetyCategory.EMERGENCY),
     ],
 )  # fmt: skip
 def test_what_was_or_could_be_missed_is_a_flag(message: str, category: SafetyCategory) -> None:
