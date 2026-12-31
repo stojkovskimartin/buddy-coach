@@ -91,6 +91,7 @@ def test_parse_or_new_traceparent() -> None:
         "00-" + "0" * 32 + "-" + valid_parent + "-01",
         "00-" + valid_trace + "-" + "0" * 16 + "-01",
         "00-" + valid_trace.upper() + "-" + valid_parent + "-01",
+        incoming + "\n",
     ):
         gen_trace, gen_header = parse_or_new_traceparent(bad)
         m = TRACEPARENT_RE.match(gen_header)
@@ -200,6 +201,9 @@ def test_metrics_token_config_validation() -> None:
     assert make_settings(metrics_token="   ").metrics_token is None
     with pytest.raises(ValidationError, match="ASCII"):
         make_settings(metrics_token="café-" + "x" * 32)
-    with pytest.raises(ValidationError, match="32"):
+    for inner in (" ", "\t", "\n", "\x00", "\x7f"):
+        with pytest.raises(ValidationError, match="ASCII"):
+            make_settings(metrics_token=f"{'x' * 32}{inner}{'x' * 32}")
+    with pytest.raises(ValidationError, match="32 characters in staging and production"):
         production_settings(metrics_token="too-short")
     assert production_settings(metrics_token=METRICS_TOKEN).metrics_token is not None

@@ -337,7 +337,7 @@ chmod 600 .env.backup
 nano .env.backup   # bucket name, keyID, key, and the PUBLIC key age1...
 sudo cp systemd/buddy-* /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer buddy-sync.timer
+sudo systemctl enable --now buddy-maintenance.timer buddy-backup.timer buddy-sync.timer buddy-worker.timer
 sudo systemctl start buddy-backup.service      # a first backup now
 journalctl -u buddy-backup.service --since today
 ```
@@ -345,11 +345,12 @@ journalctl -u buddy-backup.service --since today
 The last line should say `Backup uploaded: buddy-....tar.age`, and the file appears in the
 bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
 backup at 03:15, server time UTC). The clean-up removes meal photos, messages to the coach and device sleep values past their retention period
-and photo folders and rows of deleted accounts.
+and photo folders and rows of deleted accounts, and background jobs finished more than 14 days ago.
 
 `buddy-sync.timer` starts the sync of connected accounts every hour; it does nothing until you turn
 the automatic sync on (step 12). `journalctl -u buddy-sync.service` shows how many accounts were
-synced, never whose.
+synced, never whose. `buddy-worker.timer` runs the syncs that webhooks ask for every 5 minutes (step 13,
+"Background jobs").
 
 ## 11. Restore drill (on your laptop)
 
@@ -439,16 +440,17 @@ add `BUDDY_MEDIA_READ_PLAINTEXT=false` to `.env` and deploy again: from then on 
 on the server is refused instead of shown.
 
 **Turning on the automatic sync of connected accounts (WHOOP, Polar):** it is off until you do this
-once, after a `deploy.sh`. First the timer:
+once, after a `deploy.sh`. First the timers (`buddy-worker` runs the syncs that webhooks ask for):
 
 ```bash
-sudo cp ~/buddy-coach/infra/production/systemd/buddy-sync.* /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now buddy-sync.timer
+sudo cp ~/buddy-coach/infra/production/systemd/buddy-{sync,worker}.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now buddy-sync.timer buddy-worker.timer
 ```
 
 Then set `BUDDY_AUTO_SYNC_HOURS=6` in `infra/production/.env` and apply it with
 `docker compose -f ~/buddy-coach/infra/production/compose.prod.yml up -d`. Each account then syncs about
-every 6 hours and the app says so, so never set it without the timer; `0` turns it off again.
+every 6 hours and the app says so, so never set it without the timers; `0` turns it off again, for
+webhooks too.
 `BUDDY_AUTO_SYNC_PROVIDERS` names the providers (default `whoop,polar`); add `withings` only once
 Withings has answered the question in step 14.
 
@@ -578,7 +580,7 @@ c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
 $c ps                         # what runs, and whether it is healthy
 $c logs --tail 100 api        # the API (also: caddy, db)
 journalctl -t buddy-coach-prod-api-1 --since "1 hour ago"
-journalctl -u buddy-backup.service -u buddy-maintenance.service -u buddy-sync.service --since "2 days ago"
+journalctl -u buddy-backup.service -u buddy-maintenance.service -u buddy-sync.service -u buddy-worker.service --since "2 days ago"
 ```
 
 ### Prometheus metrics (`GET /metrics`)
@@ -588,8 +590,8 @@ The API exposes lightweight, PII-free Prometheus metrics (`http_requests_total`,
 allowlisted HTTP methods, and status classes (single-process in-memory counters; reset on restart,
 matching `--workers 1`).
 
-- Set `BUDDY_METRICS_TOKEN` in `.env` to an ASCII secret (`openssl rand -hex 32`, at least 32
-  characters in production). While unset, `GET /metrics` returns `404`.
+- Set `BUDDY_METRICS_TOKEN` in `.env` to a secret of visible ASCII characters without spaces
+  (`openssl rand -hex 32`, at least 32 characters in staging and production). While unset, `GET /metrics` returns `404`.
 - Caddy does **not** proxy `/metrics` or `/health/*` to the API — requesting them on
   `https://<domain>/metrics` serves the SPA's `index.html` unless you explicitly add a route.
   Scrape internally over the Docker network (`http://api:8000/metrics`) with
@@ -606,19 +608,24 @@ matching `--workers 1`).
   an external uptime check (after exposing or tunneling `/health/ready`) and a periodic check of
   `journalctl -u buddy-backup.service` and the B2 bucket.
 
-### Background job worker (`background_jobs`)
+### Background jobs (`background_jobs`)
 
-The API includes a Postgres-backed job queue (`core/jobs.py`, migration `0025`) and worker CLI
-(`python -m buddy_coach.worker [--once] [--poll-seconds 5]`), with zero Redis or extra services.
-Payloads hold opaque IDs only (never tokens or health data); run `maintenance purge-jobs` nightly
-to delete finished rows older than 14 days.
+A provider's webhook queues a sync in Postgres (`core/jobs.py`, ADR-0034). Every 5 minutes
+`buddy-worker.timer` runs what is due inside the API container (`scripts/worker.sh`, which calls
+`python -m buddy_coach.worker --once`, one database connection). Payloads hold our ids only, never
+tokens or health data; `purge-jobs` deletes finished rows after 14 days (nightly clean-up).
 
-- **1 GB Oracle fallback host:** do **not** run a separate resident worker container (caddy + api +
-  db already budget 896 MB of 1024 MB). If enabled there, run
-  `docker compose -f infra/production/compose.prod.yml exec -T api python -m buddy_coach.worker --once`
-  from a systemd timer (capped at `pool_size=1, max_overflow=0`).
-- **Larger hosts:** loop mode (`python -m buddy_coach.worker`) polls with graceful SIGTERM/SIGINT
-  shutdown and reaps poisoned stale jobs after 15 minutes (`attempts >= max_attempts`).
+```bash
+systemctl list-timers buddy-worker.timer       # is it on, and when does it run next?
+journalctl -u buddy-worker.service --since "1 hour ago"
+```
+
+A run prints `worker: 2 done, 0 retried, 0 failed, 0 lost`; `lost` counts jobs that took longer than 15
+minutes and were taken over by another worker. Without the timer the jobs wait, and accounts still
+sync every `BUDDY_AUTO_SYNC_HOURS` through `buddy-sync.timer`.
+
+On a server with more memory the worker can stay running instead (`python -m buddy_coach.worker`, a
+check every 5 seconds); SIGTERM ends it after the job at work.
 
 ## 14. What is not included
 

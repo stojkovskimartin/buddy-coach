@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -88,7 +87,6 @@ def create_app(
     install_coach(app, settings, llm_provider)
     install_recognition(app, settings, vision_provider)
     app.state.export_gate = ExportGate()
-    app.state.webhook_semaphore = asyncio.Semaphore(4)
     metrics = MetricsRegistry()
     app.state.metrics = metrics
 

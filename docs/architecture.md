@@ -146,6 +146,13 @@ Postgres advisory lock and calls `IntegrationsService.sync_if_due`, which checks
 choice, the last use of the app (`IdentityService.last_seen`) and the interval or the wait after
 errors, then runs the same sync as "Sync now".
 
+A provider's webhook (ADR-0034) only checks the signature and queues `integrations.sync_account` in
+`background_jobs` (`core/jobs.py`), one waiting job per account, due when the 10-minute rule allows it.
+`worker.py`, started every 5 minutes, claims due jobs with `FOR UPDATE SKIP LOCKED` and runs
+`IntegrationsService.sync_from_webhook` under the rules of the automatic sync. The number of `attempts`
+names a claim: a result is saved only while the job is running under the same claim, so a worker that
+took too long and lost its job changes nothing.
+
 Imports are idempotent by (source, external_id); the athlete's own rating is never overwritten
 by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) bring data in.
 
@@ -229,6 +236,7 @@ Accounts v2 (ADR-0011) lives in `identity`:
   `purge-attempts` deletes expired codes, second-factor challenges, ended windows and refresh
   tokens expired for a day. A revoked token's row stays until then: it is what recognises a stolen
   token (ADR-0024).
+  `purge-jobs` deletes background jobs finished more than 14 days ago.
   `sweep-orphans` deletes rows whose account no longer exists (see Data export and account
   deletion).
 

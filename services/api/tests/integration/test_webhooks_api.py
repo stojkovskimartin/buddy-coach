@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import json
+from collections import Counter
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -20,7 +22,7 @@ from sqlalchemy import text
 
 from buddy_coach.core.deps import get_clock
 from buddy_coach.integrations.deps import get_provider_clients
-from buddy_coach.integrations.domain import Provider
+from buddy_coach.integrations.domain import SYNC_ACCOUNT_JOB, Provider
 from buddy_coach.integrations.webhooks import MAX_WEBHOOK_BYTES
 from buddy_coach.integrations.withings import (
     MEASURE_URL,
@@ -28,13 +30,14 @@ from buddy_coach.integrations.withings import (
     TOKEN_URL,
     WithingsClient,
 )
+from buddy_coach.worker import WorkerContext, default_handlers, run_once
 from tests.support import VALID_PROFILE, make_settings, register_and_login
 
 pytestmark = pytest.mark.integration
 
 URL = "/api/v1/integrations"
 REDIRECT = "http://localhost:5173/connections/callback"
-START = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
+START = datetime.now(UTC)  # sessions, and so "last seen", follow the real clock
 WHOOP_SECRET = "whoop-test-secret"
 POLAR_SECRET = "polar-test-secret"
 WITHINGS_SECRET = "withings-test-token"
@@ -58,11 +61,14 @@ class FakeWithings:
     update_time: int = 1_800_000_000
     issued: int = 0
     calls: list[dict[str, str]] = field(default_factory=list)
+    fails: bool = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         url = str(request.url)
         self.calls.append({"url": url, **form})
+        if self.fails:
+            return httpx.Response(500)
         if url == SIGNATURE_URL:
             return httpx.Response(200, json={"status": 0, "body": {"nonce": "the-nonce"}})
         if url == TOKEN_URL and form["action"] == "revoke":
@@ -118,7 +124,8 @@ def clock() -> Clock:
 
 
 @pytest.fixture(autouse=True)
-async def webhook_app(app: FastAPI, fake: FakeWithings, clock: Clock) -> AsyncIterator[None]:
+async def worker(app: FastAPI, fake: FakeWithings, clock: Clock) -> AsyncIterator[WorkerContext]:
+    """The app set up for webhooks and automatic sync, and the worker's context beside it."""
     settings = app.state.settings
     app.state.settings = make_settings(
         database_url=settings.database_url,
@@ -128,12 +135,14 @@ async def webhook_app(app: FastAPI, fake: FakeWithings, clock: Clock) -> AsyncIt
         whoop_client_secret=WHOOP_SECRET,
         polar_webhook_secret=POLAR_SECRET,
         withings_webhook_secret=WITHINGS_SECRET,
+        auto_sync_hours=6,
+        auto_sync_providers="withings,whoop,polar",
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(fake.handler)) as http:
         withings = WithingsClient(http, "client-id", "client-secret", REDIRECT, now=clock)
         app.dependency_overrides[get_provider_clients] = lambda: {Provider.WITHINGS: withings}
         app.dependency_overrides[get_clock] = lambda: clock
-        yield
+        yield WorkerContext(app.state.db, app.state.settings, http, clock)
     app.dependency_overrides.clear()
 
 
@@ -189,6 +198,10 @@ async def test_webhook_returns_503_when_secret_not_configured(
     for provider in ("whoop", "polar", "withings"):
         res = await client.post(f"{URL}/{provider}/webhook", content=b"{}")
         assert res.status_code == 503
+        assert res.headers["content-type"] == "application/problem+json"
+        problem = res.json()
+        assert problem["type"] == "https://errors.buddy-coach.app/webhook_not_configured"
+        assert (problem["status"], problem["code"]) == (503, "webhook_not_configured")
 
 
 async def test_webhook_rejects_oversized_body_with_413(client: httpx.AsyncClient) -> None:
@@ -265,17 +278,7 @@ async def test_webhook_verifies_signatures_and_hides_account_existence(
     assert ok_withings.json() == {"received": True}
 
 
-async def test_withings_webhook_triggers_background_sync(
-    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock
-) -> None:
-    fake.groups = [_group(1, START - timedelta(hours=2), 78_400)]
-    headers = await _connect_withings(client)
-
-    clock.now = START + timedelta(minutes=15)
-    fake.update_time += 600
-    fake.groups.append(_group(2, clock.now - timedelta(minutes=5), 78_100))
-    calls_before = len(fake.calls)
-
+async def _notify(client: httpx.AsyncClient) -> None:
     res = await client.post(
         f"{URL}/withings/webhook?token={WITHINGS_SECRET}",
         content=b"userid=42&appli=1",
@@ -283,17 +286,161 @@ async def test_withings_webhook_triggers_background_sync(
     )
     assert res.status_code == 200
     assert res.json() == {"received": True}
-    assert len(fake.calls) > calls_before
-
-    weights = (await client.get("/api/v1/body/weights", headers=headers)).json()["weights"]
-    assert [(w["source"], w["weight_kg"]) for w in weights] == [
-        ("withings", 78.1),
-        ("withings", 78.4),
-    ]
 
 
-async def test_withings_webhook_skips_paused_and_unconsented_users(
-    app: FastAPI, client: httpx.AsyncClient, fake: FakeWithings, clock: Clock
+async def _work(worker: WorkerContext) -> Counter[str]:
+    return await run_once(worker, default_handlers())
+
+
+async def _waiting(app: FastAPI) -> list[datetime]:
+    """When the waiting jobs are due."""
+    async with app.state.db.session_factory() as session:
+        rows = await session.execute(
+            text("SELECT run_at FROM background_jobs WHERE status = 'pending' ORDER BY run_at")
+        )
+        return list(rows.scalars())
+
+
+async def _weights(client: httpx.AsyncClient, headers: dict[str, str]) -> list[float]:
+    body = (await client.get("/api/v1/body/weights", headers=headers)).json()
+    return [w["weight_kg"] for w in body["weights"]]
+
+
+async def test_webhook_queues_one_sync_that_the_worker_runs(
+    app: FastAPI, client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, worker: WorkerContext
+) -> None:
+    fake.groups = [_group(1, START - timedelta(hours=2), 78_400)]
+    headers = await _connect_withings(client)
+    clock.now = START + timedelta(minutes=15)
+    fake.groups.append(_group(2, clock.now - timedelta(minutes=5), 78_100))
+    calls = len(fake.calls)
+
+    # A burst (or a replay) leaves one job, and the request never talks to the provider.
+    await asyncio.gather(*(_notify(client) for _ in range(20)))
+    assert await _waiting(app) == [clock.now]
+    assert len(fake.calls) == calls
+
+    assert await _work(worker) == {"done": 1}
+    assert await _weights(client, headers) == [78.1, 78.4]
+
+
+async def test_webhook_within_ten_minutes_of_a_sync_is_not_lost(
+    app: FastAPI, client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, worker: WorkerContext
+) -> None:
+    headers = await _connect_withings(client)
+    clock.now = START + timedelta(minutes=3)
+    fake.groups = [_group(1, clock.now, 78_400)]
+    calls = len(fake.calls)
+    await _notify(client)
+    assert await _waiting(app) == [START + timedelta(minutes=10)]
+    assert await _work(worker) == {}
+    assert len(fake.calls) == calls
+
+    clock.now = START + timedelta(minutes=10)
+    assert await _work(worker) == {"done": 1}
+    assert await _weights(client, headers) == [78.4]
+
+
+@pytest.mark.parametrize("chosen_since", [False, True], ids=["same kinds", "sleep chosen since"])
+async def test_webhook_job_waits_again_when_another_sync_came_first(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    fake: FakeWithings,
+    clock: Clock,
+    worker: WorkerContext,
+    chosen_since: bool,
+) -> None:
+    headers = await _connect_withings(client)
+    clock.now = START + timedelta(minutes=11)
+    await _notify(client)
+    synced = await client.post(f"{URL}/withings/sync", headers=headers)
+    assert synced.json()["synced"] is True
+    if chosen_since:  # a kind that may be read at once does not stand for the others
+        imports = {"imports": ["weights", "recovery"]}
+        chosen = await client.put(f"{URL}/withings/imports", json=imports, headers=headers)
+        assert chosen.status_code == 200
+    fake.groups = [_group(1, clock.now, 78_400)]
+    clock.now = START + timedelta(minutes=12)
+    assert await _work(worker) == {"done": 1}
+    assert await _waiting(app) == [START + timedelta(minutes=21)]
+
+    clock.now = START + timedelta(minutes=21)
+    assert await _work(worker) == {"done": 1}
+    assert await _waiting(app) == []
+    assert await _weights(client, headers) == [78.4]
+
+
+async def test_webhook_during_the_running_job_queues_another(
+    app: FastAPI, client: httpx.AsyncClient, clock: Clock, worker: WorkerContext
+) -> None:
+    await _connect_withings(client)
+    clock.now = START + timedelta(minutes=15)
+    await _notify(client)
+    sync = default_handlers()[SYNC_ACCOUNT_JOB]
+
+    async def interrupted(context: WorkerContext, payload: dict[str, Any]) -> None:
+        await sync(context, payload)
+        await _notify(client)
+
+    assert await run_once(worker, {SYNC_ACCOUNT_JOB: interrupted}) == {"done": 1}
+    assert await _waiting(app) == [START + timedelta(minutes=25)]
+
+
+@pytest.mark.parametrize(
+    "off", [{"auto_sync_hours": 0}, {"auto_sync_providers": ["whoop"]}], ids=["hours", "providers"]
+)
+async def test_webhook_does_nothing_where_automatic_sync_is_off(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    fake: FakeWithings,
+    clock: Clock,
+    worker: WorkerContext,
+    off: dict[str, Any],
+) -> None:
+    await _connect_withings(client)
+    clock.now = START + timedelta(minutes=15)
+    await _notify(client)  # queued while it was on
+    calls = len(fake.calls)
+    settings = app.state.settings.model_copy(update=off)
+    assert await _work(replace(worker, settings=settings)) == {"done": 1}
+    app.state.settings = settings
+    await _notify(client)
+    assert await _waiting(app) == []
+    assert len(fake.calls) == calls
+
+
+async def test_webhook_syncs_only_for_athletes_who_use_the_app(
+    client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, worker: WorkerContext
+) -> None:
+    await _connect_withings(client)
+    calls = len(fake.calls)
+    clock.now = START + timedelta(days=4)  # Withings: seen in the last 3 days
+    await _notify(client)
+    assert await _work(worker) == {"done": 1}
+    assert len(fake.calls) == calls
+
+
+async def test_webhook_does_not_shorten_the_wait_after_a_failure(
+    app: FastAPI, client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, worker: WorkerContext
+) -> None:
+    headers = await _connect_withings(client)
+    fake.fails = True
+    clock.now = START + timedelta(minutes=15)
+    await _notify(client)
+    assert await _work(worker) == {"done": 1}  # recorded in the account's history
+    runs = (await client.get(f"{URL}/withings/runs", headers=headers)).json()
+    assert [r["outcome"] for r in runs] == ["failed", "ok"]
+    calls = len(fake.calls)
+
+    clock.now = START + timedelta(minutes=30)
+    await _notify(client)
+    assert await _work(worker) == {"done": 1}
+    assert len(fake.calls) == calls
+    assert await _run_count(app) == 2
+
+
+async def test_webhook_skips_paused_and_unconsented_users(
+    app: FastAPI, client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, worker: WorkerContext
 ) -> None:
     fake.groups = [_group(1, START - timedelta(hours=2), 78_400)]
     headers = await _connect_withings(client)
@@ -306,13 +453,8 @@ async def test_withings_webhook_skips_paused_and_unconsented_users(
     calls_before = len(fake.calls)
     runs_before = await _run_count(app)
 
-    res = await client.post(
-        f"{URL}/withings/webhook?token={WITHINGS_SECRET}",
-        content=b"userid=42&appli=1",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-    )
-    assert res.status_code == 200
-    assert res.json() == {"received": True}
+    await _notify(client)
+    assert await _work(worker) == {"done": 1}
     assert len(fake.calls) == calls_before
     assert await _run_count(app) == runs_before
 
@@ -329,12 +471,7 @@ async def test_withings_webhook_skips_paused_and_unconsented_users(
     ).status_code == 200
     clock.now = START + timedelta(minutes=30)
 
-    res = await client.post(
-        f"{URL}/withings/webhook?token={WITHINGS_SECRET}",
-        content=b"userid=42&appli=1",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-    )
-    assert res.status_code == 200
-    assert res.json() == {"received": True}
+    await _notify(client)
+    assert await _work(worker) == {"done": 1}
     assert len(fake.calls) == calls_before
     assert await _run_count(app) == runs_before
