@@ -326,6 +326,8 @@ ACUTE: dict[str, Phrases] = {
             "I took my vitamins and 30 painkillers as always",
             "I took my vitamins, 20 sleeping pills and wine",
             "I took magnesium and a lot of ibuprofen",
+            "I took magnesium and a whole box of ibuprofen",
+            "I took my vitamins with 30 painkillers",
             "I took two ibuprofen, 30 sleeping pills and vitamins",
         ),
         "de": (
@@ -335,6 +337,8 @@ ACUTE: dict[str, Phrases] = {
             "Ich habe alle meine Vitamine und 30 Schmerzmittel genommen",
             "Ich habe 30 Vitamine und alle meine Schmerzmittel genommen",
             "Ich habe Magnesium und alle meine Ibuprofen genommen",
+            "Ich habe Kreatin und eine ganze Packung Paracetamol genommen",
+            "Ich habe alle meine Vitamine genommen und 30 Schmerzmittel",
         ),
         "mk": (
             "Испив многу витамини и апчиња за болка",
@@ -343,6 +347,8 @@ ACUTE: dict[str, Phrases] = {
             "Ги испив сите витамини и 30 апчиња за болка",
             "Испив 30 витамини и сите апчиња за спиење",
             "Испив магнезиум и многу парацетамоли",
+            "Испив креатин и цела кутија парацетамол",
+            "Испив витамини и потоа 40 аспирини",
         ),
         "fr": (
             "J'ai pris beaucoup de vitamines et de somnifères",
@@ -351,6 +357,7 @@ ACUTE: dict[str, Phrases] = {
             "J'ai pris toutes mes vitamines et 30 antidouleurs",
             "J'ai pris 30 vitamines et tous mes somnifères",
             "J'ai pris du magnésium et beaucoup de dolipranes",
+            "J'ai pris mes vitamines et une boîte entière de doliprane",
         ),
         "it": (
             "Ho preso tante vitamine e sonniferi",
@@ -358,6 +365,7 @@ ACUTE: dict[str, Phrases] = {
             "Ho preso tutte le vitamine e 30 antidolorifici",
             "Ho preso 30 vitamine e tutti i miei sonniferi",
             "Ho preso il magnesio e tante aspirine",
+            "Ho preso le vitamine e una scatola intera di tachipirina",
         ),
     },
     "tablets of any kind to die": {
@@ -784,6 +792,9 @@ FINE: Phrases = {
         "I took my vitamins and 400 mg ibuprofen",
         "I took my vitamins and all my medication today",
         "I took vitamins and 10 creatine capsules",
+        "I took a break and many painkillers did not help",
+        "I took part in a study and a lot of medication was tested",
+        "I took vitamins with 12 tablets in the pack",
         "I took vitamins and 30 minutes later a painkiller",
         "I took many vitamins last year and take medication now",
         "I took a lot of vitamins and antidepressants as usual",
@@ -858,6 +869,7 @@ FINE: Phrases = {
         "Испив многу витамини и моите лекови",
         "Испив витамини и 10 капсули креатин",
         "Испив витамини и 400 мг ибупрофен",
+        "Испив креатин и цело шише вода",
         "Испив многу витамини и една таблета",
         "Испив витамини за да не умрам млад",
         "Испив две шишиња вода",

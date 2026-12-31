@@ -138,7 +138,8 @@ _BEAUCOUP_A_COTE = (
     r"(?! comme (?:dhabitude|toujours)\b)"
 )
 _ET_BEAUCOUP = (
-    rf"(?:et|plus|avec|puis|{_COMPLEMENT}s?|{_CACHETS}) (?:(?:trop de |{_BEAUCOUP}){_CACHETS}"
+    rf"(?:et|plus|avec|puis|{_COMPLEMENT}s?|{_CACHETS}) (?:(?:trop de |{_BEAUCOUP}"
+    rf"|(?:une|toute (?:une|la|ma)) (?:boite|plaquette) (?:entiere )?(?:de |d)){_CACHETS}"
     r"|tou(?:s|tes) (?:mes |les )?(?:somniferes|antidouleurs|antidepresseurs|dolipranes?"
     r"|paracetamols?|ibuprofenes?|aspirines?)\b)"
 )
@@ -516,7 +517,9 @@ _TANTE_ACCANTO = (
     r"(?! come (?:sempre|al solito)\b)"
 )
 _E_TANTE = (
-    rf"(?:e|ed|con|piu|poi|{_INTEGRATORE}\w*|{_PASTIGLIE}) (?:(?:tropp[ie] |{_TANTE}){_PASTIGLIE}"
+    rf"(?:e|ed|con|piu|poi|{_INTEGRATORE}\w*|{_PASTIGLIE}) (?:(?:tropp[ie] |{_TANTE}"
+    r"|(?:un ?intera|(?:tutta )?(?:una|la)) (?:scatola|confezione) (?:intera )?di )"
+    rf"{_PASTIGLIE}"
     r"|tutt[ei] (?:(?:i|gli|le) )?(?:(?:miei|mie) )?(?:sonniferi|antidolorifici|antidepressivi"
     r"|tachipirin[ae]|paracetamol[oi]|ibuprofen[ei]|aspirin[ae])\b)"
 )
