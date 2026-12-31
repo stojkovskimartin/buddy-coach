@@ -1,4 +1,4 @@
-import { ApiError, type MailLocale, type MfaRequired } from "@buddy/api-client";
+import { ApiError, type MfaRequired } from "@buddy/api-client";
 import { useState } from "react";
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -19,9 +19,6 @@ import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, space, themed } from "../theme";
-
-/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
-const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 
 export function LoginScreen() {
   const styles = useStyles();
@@ -52,7 +49,7 @@ export function LoginScreen() {
     setBusy(true);
     try {
       if (registering) {
-        await register(email.trim(), password, consent, mailLocale(locale));
+        await register(email.trim(), password, consent, locale);
         setVerifying("sent");
       } else {
         const step = await login(email.trim(), password);
@@ -259,7 +256,7 @@ function VerifyEmail({
     setError(null);
     setInfo(null);
     try {
-      await api.resendVerification(email, mailLocale(locale));
+      await api.resendVerification(email, locale);
       setInfo(t.verify.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
@@ -318,7 +315,7 @@ export function ForgotPassword({
     setError(null);
     setBusy(true);
     try {
-      await api.forgotPassword(address, mailLocale(locale));
+      await api.forgotPassword(address, locale);
       setSent(true);
     } catch (e) {
       const seconds = retryAfter(e);
@@ -398,7 +395,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
     setError(null);
     setInfo(null);
     try {
-      await api.forgotPassword(email, mailLocale(locale));
+      await api.forgotPassword(email, locale);
       setInfo(t.reset.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {

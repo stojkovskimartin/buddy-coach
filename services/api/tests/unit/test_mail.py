@@ -28,10 +28,13 @@ MESSAGE = MailMessage(to="a@example.com", subject="Subject", body="Body 123456")
     ("explicit", "header", "expected"),
     [
         ("mk", "en-GB", "mk"),
+        ("de", "en-GB", "de"),
+        ("en", "de-CH", "en"),
         ("en", "mk", "en"),
         (None, "mk-MK,mk;q=0.9,en;q=0.8", "mk"),
-        (None, "de-CH,en;q=0.8,mk;q=0.5", "en"),
-        (None, "de-CH", "en"),
+        (None, "de-CH,en;q=0.8,mk;q=0.5", "de"),
+        (None, "de-CH", "de"),
+        (None, "fr-FR,en;q=0.8", "en"),
         (None, None, "en"),
     ],
 )
@@ -40,7 +43,7 @@ def test_mail_language(explicit: str | None, header: str | None, expected: str) 
 
 
 @pytest.mark.parametrize("make", [verify_mail, reset_mail])
-@pytest.mark.parametrize("locale", ["en", "mk"])
+@pytest.mark.parametrize("locale", ["en", "de", "mk"])
 def test_code_mails_carry_the_code(make: Any, locale: Any) -> None:
     message = make("a@example.com", "042317", locale)
     assert not any(c.isdigit() for c in message.subject)  # the code only in the body
@@ -49,7 +52,7 @@ def test_code_mails_carry_the_code(make: Any, locale: Any) -> None:
 
 
 def test_account_exists_mail_has_no_code() -> None:
-    for locale in ("en", "mk"):
+    for locale in ("en", "de", "mk"):
         assert not any(c.isdigit() for c in account_exists_mail("a@b.ch", locale).subject)
 
 

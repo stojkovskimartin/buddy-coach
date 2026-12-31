@@ -50,7 +50,7 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    the reset removes two-step login instead. A confirmed backup address gets a code of its own;
    with two-step login on, that code always answers `mfa_required`.
 
-Mails are plain text in English or Macedonian: the `locale` field (`en` or `mk`), else the
+Mails are plain text in English, German or Macedonian: the `locale` field (`en`, `de` or `mk`), else the
 request's `Accept-Language`, else English.
 
 **Attempt limits** (per IP address and per account, in fixed windows): login 30 / 10 per 15 min,

@@ -1,4 +1,4 @@
-"""The identity module's e-mails, in English and Macedonian (plain text)."""
+"""The identity module's e-mails, in English, German and Macedonian (plain text)."""
 
 from __future__ import annotations
 
@@ -115,6 +115,125 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Turn two-step login on again in the settings with your new phone.\n\n"
             'If this was not you, choose "Forgot password" in the app at once and check that '
             "your e-mail accounts are safe.\n",
+        ),
+    },
+    "de": {
+        "verify": (
+            "Dein Buddy-Coach-Code",
+            "Willkommen bei Buddy Coach!\n\n"
+            "Gib diesen Code in der App ein, um deine E-Mail-Adresse zu bestätigen:\n\n"
+            "    {code}\n\n"
+            "Der Code ist {minutes} Minuten gültig.\n\n"
+            "Falls du kein Konto erstellt hast, ignoriere diese E-Mail; das Konto wird nach "
+            "7 Tagen gelöscht.\n",
+        ),
+        "reset": (
+            "Dein Code zum Zurücksetzen des Passworts",
+            "Gib diesen Code in der App ein, um ein neues Passwort festzulegen:\n\n"
+            "    {code}\n\n"
+            "Der Code ist {minutes} Minuten gültig. Mit einem neuen Passwort wirst du auf "
+            "allen Geräten abgemeldet.\n\n"
+            "Falls du dies nicht angefordert hast, ignoriere diese E-Mail; dein Passwort "
+            "bleibt unverändert.\n",
+        ),
+        "exists": (
+            "Du hast bereits ein Buddy-Coach-Konto",
+            "Jemand (wahrscheinlich du) hat versucht, ein Buddy-Coach-Konto mit dieser "
+            "E-Mail-Adresse zu erstellen, aber sie hat bereits eines.\n\n"
+            "Melde dich mit deinem Passwort an. Falls du es vergessen hast, wähle "
+            "„Passwort vergessen“ in der App, um einen Code für ein neues zu erhalten.\n\n"
+            "Falls du das nicht warst, ignoriere diese E-Mail; nichts wurde geändert.\n",
+        ),
+        "mfa_on": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die zweistufige Anmeldung ist jetzt für dein Buddy-Coach-Konto aktiviert: Nach "
+            "dem Passwort fragt die Anmeldung nach einem Code aus deiner Authenticator-App.\n\n"
+            "Bewahre deine Wiederherstellungscodes sicher auf; jeder gilt einmal, falls du "
+            "dein Smartphone verlierst. Alle Geräte wurden abgemeldet; melde dich erneut mit "
+            "einem Code aus der App an.\n\n"
+            "Falls du das nicht warst, wähle innerhalb von 7 Tagen „Passwort vergessen“ in der "
+            "App: Das entfernt die zweistufige Anmeldung und meldet alle Geräte ab.\n\n"
+            "{backup}\n",
+        ),
+        "mfa_off": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die zweistufige Anmeldung ist jetzt für dein Buddy-Coach-Konto ausgeschaltet: Die "
+            "Anmeldung fragt nur noch nach dem Passwort. Alle Geräte wurden abgemeldet.\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App, lege ein "
+            "neues Passwort fest und aktiviere die zweistufige Anmeldung wieder in den "
+            "Einstellungen.\n",
+        ),
+        "recovery_used": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Ein Wiederherstellungscode wurde gerade genutzt, um dich in deinem "
+            "Buddy-Coach-Konto anzumelden oder ein neues Passwort festzulegen. Verbleibende "
+            "Wiederherstellungscodes: {left}.\n\n"
+            "Wenn nur noch wenige übrig sind, erstelle neue in den Einstellungen (die alten "
+            "werden dann ungültig).\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App, um ein "
+            "neues Passwort festzulegen.\n",
+        ),
+        "backup_verify": (
+            "Dein Buddy-Coach-Code",
+            "Jemand (wahrscheinlich du) möchte diese Adresse als Backup-E-Mail-Adresse für "
+            "ein Buddy-Coach-Konto nutzen. Gib diesen Code in der App ein, um sie zu "
+            "bestätigen:\n\n"
+            "    {code}\n\n"
+            "Der Code ist {minutes} Minuten gültig. Eine Backup-E-Mail-Adresse erhält "
+            "Sicherheitshinweise und Codes für „Passwort vergessen“; sie wird nie zur "
+            "Anmeldung genutzt.\n\n"
+            "Falls du das nicht warst, ignoriere diese E-Mail; diese Adresse erhält keine "
+            "weiteren E-Mails.\n",
+        ),
+        "backup_set": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Deinem Buddy-Coach-Konto wurde eine Backup-E-Mail-Adresse hinzugefügt. Sobald "
+            "sie bestätigt ist, erhält sie dieselben Sicherheitshinweise und Passwort-Reset-Codes "
+            "wie diese Adresse.\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App, lege ein "
+            "neues Passwort fest und entferne die Backup-E-Mail-Adresse in den Einstellungen.\n",
+        ),
+        "backup_removed": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die Backup-E-Mail-Adresse deines Buddy-Coach-Kontos wurde entfernt; "
+            "Sicherheitshinweise und Reset-Codes gehen nun nur noch an die Kontoadresse.\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App, um ein "
+            "neues Passwort festzulegen.\n",
+        ),
+        "password_reset": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Das Passwort deines Buddy-Coach-Kontos wurde gerade mit einem per E-Mail "
+            "gesendeten Code geändert. Alle Geräte wurden abgemeldet.\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App, lege ein "
+            "neues Passwort fest und prüfe, ob deine E-Mail-Konten sicher sind.\n\n"
+            "{backup}\n",
+        ),
+        "recovery_started": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Jemand hat angegeben, das Smartphone mit der Authenticator-App und die "
+            "Wiederherstellungscodes deines Buddy-Coach-Kontos verloren zu haben, und hat "
+            "beantragt, die zweistufige Anmeldung zu entfernen.\n\n"
+            "Ab {when} entfernt ein Passwort-Reset mit dem per E-Mail gesendeten Code die "
+            "zweistufige Anmeldung. Bis dahin ändert sich nichts.\n\n"
+            "Falls du das nicht warst: Melde dich mit deiner Authenticator-App oder einem "
+            "Wiederherstellungscode an oder brich die Anfrage in den Einstellungen unter "
+            "Sicherheit ab. Beides stoppt den Vorgang. Lege danach ein neues Passwort fest: "
+            "Wer die Anfrage gestellt hat, kannte dein Passwort oder hatte einen Reset-Code.\n",
+        ),
+        "recovery_cancelled": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die Anfrage zum Entfernen der zweistufigen Anmeldung von deinem "
+            "Buddy-Coach-Konto wurde abgebrochen. Die zweistufige Anmeldung bleibt aktiv.\n",
+        ),
+        "recovery_completed": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Nach der 7-tägigen Wartezeit wurde die zweistufige Anmeldung von deinem "
+            "Buddy-Coach-Konto entfernt und ein neues Passwort festgelegt. Alle Geräte wurden "
+            "abgemeldet.\n\n"
+            "Aktiviere die zweistufige Anmeldung in den Einstellungen mit deinem neuen "
+            "Smartphone erneut.\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App und prüfe, "
+            "ob deine E-Mail-Konten sicher sind.\n",
         ),
     },
     "mk": {
@@ -237,6 +356,14 @@ _BACKUP_LINES: dict[MailLocale, dict[str, str]] = {
         "again": "The backup e-mail address {address} gets no mail until it is confirmed again "
         "in the settings (we sent it a code). If you do not know it, remove it.",
     },
+    "de": {
+        "none": "Dieses Konto hat keine Backup-E-Mail-Adresse.",
+        "on": "Backup-E-Mail-Adresse dieses Kontos: {address}. Falls du sie nicht kennst, "
+        "entferne sie in den Einstellungen.",
+        "again": "Die Backup-E-Mail-Adresse {address} erhält keine E-Mails, bis sie in den "
+        "Einstellungen erneut bestätigt wird (wir haben ihr einen Code gesendet). Falls du sie "
+        "nicht kennst, entferne sie.",
+    },
     "mk": {
         "none": "Оваа сметка нема резервна е-пошта.",
         "on": "Резервна е-пошта на оваа сметка: {address}. Ако не ја познаваш, отстрани ја во "
@@ -271,7 +398,7 @@ def _mail(
 
 
 def mail_time(at: datetime) -> str:
-    """A moment as the mails write it, in UTC and the same in both languages."""
+    """A moment as the mails write it, in UTC and the same in all languages."""
     return at.strftime("%Y-%m-%d %H:%M UTC")
 
 

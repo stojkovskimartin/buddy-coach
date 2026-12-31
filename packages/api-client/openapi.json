@@ -1425,6 +1425,7 @@
               {
                 "enum": [
                   "en",
+                  "de",
                   "mk"
                 ],
                 "type": "string"
@@ -4167,6 +4168,7 @@
               {
                 "enum": [
                   "en",
+                  "de",
                   "mk"
                 ],
                 "type": "string"
