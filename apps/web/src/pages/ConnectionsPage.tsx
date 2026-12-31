@@ -191,7 +191,10 @@ export function ConnectionsPage() {
     setError(null);
     try {
       const imported = await api.uploadFit(file);
-      setFitMessage(({ s }) => `${s.importText(imported)}.`);
+      const leftOut = imported.rejected?.length ?? 0;
+      setFitMessage(
+        ({ t, s }) => `${s.importText(imported)}.${leftOut ? ` ${t.connections.leftOut(leftOut)}` : ""}`,
+      );
       await load();
     } catch (e) {
       setError(failure(e));

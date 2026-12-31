@@ -5104,6 +5104,15 @@ describe("web app", () => {
       await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["fit"], "two.fit"));
       expect(await within(fit).findByText("0 new workouts, 1 updated, 1 skipped (deleted earlier).")).toBeInTheDocument();
 
+      const rejected = [0, 1].map((index) => ({ index, reason: "too short" }));
+      vi.mocked(api.uploadFit).mockResolvedValueOnce({ created: 1, updated: 0, skipped: 0, rejected });
+      await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["fit"], "three.fit"));
+      expect(
+        await within(fit).findByText(
+          "1 new workout. 2 activities were left out: they have no start time or last only a few seconds.",
+        ),
+      ).toBeInTheDocument();
+
       vi.mocked(api.uploadFit).mockRejectedValueOnce(new Error("The FIT file is damaged."));
       await userEvent.upload(within(fit).getByLabelText("Upload a .fit, .gpx or .tcx file"), new File(["x"], "bad.FIT"));
       expect(await screen.findByRole("alert")).toHaveTextContent("damaged");
@@ -5632,6 +5641,19 @@ describe("web app", () => {
       expect(await group.findByText("That device was logged out.")).toBeInTheDocument();
       expect(group.queryByText("Phone app")).not.toBeInTheDocument();
       expect(group.queryByRole("button", { name: "Log out other devices" })).not.toBeInTheDocument();
+    });
+
+    it("says that the device of an older login is not known", async () => {
+      const old = {
+        id: "sess-1",
+        client_kind: "app" as const,
+        created_at: "2099-12-14T09:30:00Z",
+        expires_at: "2100-01-13T09:30:00Z",
+        is_current: false,
+      };
+      await openSettings(fakeApi({ listSessions: vi.fn(async () => [old]) }));
+      const group = within(await screen.findByRole("group", { name: "Logged-in devices" }));
+      expect(await group.findByText("Unknown device (older login)")).toBeInTheDocument();
     });
 
     it("logs out all other devices and omits success notice if reloading fails", async () => {

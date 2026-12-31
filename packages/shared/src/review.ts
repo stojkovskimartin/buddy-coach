@@ -15,6 +15,8 @@ export interface ReviewInput {
     ramp?: { this_week_load: number; last_week_load: number } | null | undefined;
   };
   checkins: readonly { day: string; readiness: { score: number } }[];
+  /** The athlete's day now: its diary is unfinished and stays out of the food averages. */
+  today: string;
 }
 
 export interface ReviewWindow {
@@ -53,7 +55,7 @@ export function summarizeWindow(
   const trend = inWindow(input.weights.trend, from, to)
     .map((point) => ({ day: point.day, weight_kg: point.weight_kg }))
     .sort((a, b) => a.day.localeCompare(b.day));
-  const food = inWindow(input.food, from, to);
+  const food = inWindow(input.food, from, to).filter((d) => d.day < input.today);
   const loadDays = inWindow(input.load.days, from, to);
   const checkins = inWindow(input.checkins, from, to);
 

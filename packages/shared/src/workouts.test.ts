@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   AVG_HR_RANGE,
@@ -10,6 +10,7 @@ import {
   hasPlannedWorkout,
   localStartedAt,
   parseOptionalNumber,
+  plannedStart,
   parseWorkoutDay,
   parseWorkoutMinutes,
   parseWorkoutTime,
@@ -20,6 +21,7 @@ import {
   workoutFileName,
   workoutForm,
 } from "./workouts";
+import { setAthleteZone } from "./progress";
 
 describe("workout minutes", () => {
   it("reads whole and decimal minutes from 1 to 1440", () => {
@@ -228,5 +230,23 @@ describe("planned workout files", () => {
   it("names the files as the server does", () => {
     expect(calendarFileName("2026-12-28")).toBe("buddy-coach-week-2026-12-28.ics");
     expect(workoutFileName({ day: "2026-12-30", kind: "tempo" })).toBe("buddy-coach-2026-12-30-tempo.zwo");
+  });
+});
+
+describe("plannedStart", () => {
+  afterEach(() => setAthleteZone(null));
+
+  it("starts a session just done its length ago, so it ends now", () => {
+    setAthleteZone("Europe/Zurich");
+    expect(plannedStart(88, new Date("2026-11-19T18:00:00Z"))).toBe("2026-11-19T16:32:00.000Z");
+  });
+
+  it.each([
+    ["Europe/Zurich", "2026-11-19T00:20:00Z", "2026-11-18T23:00:00.000Z"],
+    ["America/New_York", "2026-11-19T05:20:00Z", "2026-11-19T05:00:00.000Z"],
+    ["Asia/Kathmandu", "2026-11-18T18:45:00Z", "2026-11-18T18:15:00.000Z"],
+  ])("never before today's midnight in %s", (zone, now, midnight) => {
+    setAthleteZone(zone);
+    expect(plannedStart(88, new Date(now))).toBe(midnight);
   });
 });

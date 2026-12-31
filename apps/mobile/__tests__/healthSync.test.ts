@@ -97,6 +97,21 @@ describe("HealthSync", () => {
     expect(outcome).toMatchObject({ created: 1, skipped: 0, deleted: 1 });
   });
 
+  it("counts workouts the server rejected as skipped", async () => {
+    const src = source(async () => ({
+      workouts: [run("1"), run("2"), { ...run("future"), started_at: "2026-11-20T08:00:00Z" }],
+      nextCursor: "t",
+    }));
+    const rejected = [{ index: 1, external_id: "2", reason: "implausible" }];
+    const api = {
+      importWorkouts: jest.fn().mockResolvedValue({ created: 1, updated: 0, skipped: 0, rejected }),
+      importWeights: jest.fn(),
+      ...noNights,
+    };
+    const outcome = await new HealthSync(src, api, memoryState(), () => NOW).sync();
+    expect(outcome).toMatchObject({ created: 1, skipped: 2, deleted: 0 });
+  });
+
   it("sends nothing when there is nothing new", async () => {
     const api = { importWorkouts: jest.fn(), importWeights: jest.fn(), ...noNights };
     await new HealthSync(source(async () => ({ workouts: [], nextCursor: "t" })), api, memoryState(), () => NOW).sync();

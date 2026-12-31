@@ -5,7 +5,7 @@ import {
   type Recognition,
   type RecognitionStatus,
 } from "@buddy/api-client";
-import { MEAL_LABEL, matchFood, sumValues, valuedFood, type Per100g } from "@buddy/shared";
+import { MEAL_LABEL, lowerFirst, matchFood, sumValues, valuedFood, type Per100g } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { failure, useI18n, useMessage, type TextPick } from "../i18n";
@@ -354,7 +354,7 @@ export function PhotoRecognition({
                 {r.addAll(ready.length, s.mealLabel[meal])}
               </button>
               {ready.length > 0 && (
-                <p className="muted small">{`${r.total}: ${r.estimate(text(sum)).toLowerCase()}`}</p>
+                <p className="muted small">{`${r.total}: ${lowerFirst(r.estimate(text(sum)))}`}</p>
               )}
               {open.length > ready.length && (
                 <p className="muted small">{r.skipped(open.length - ready.length)}</p>

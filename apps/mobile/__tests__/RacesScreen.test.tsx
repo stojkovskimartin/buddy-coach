@@ -36,17 +36,25 @@ describe("RacesScreen", () => {
 
     await fireEvent.changeText(view.getByLabelText("Search races"), "Ohrid");
     expect(view.getByText("Ohrid Ultra-Trail")).toBeTruthy();
-    await waitFor(() => expect(view.queryByText("BMW Berlin Marathon")).toBeNull());
-    // Displayed in miles (110 / 1.609344 = 68.35 mi)
-    expect(view.getByText(/68\.35 mi/)).toBeTruthy();
+    await waitFor(() => expect(view.queryByText("Berlin Marathon")).toBeNull());
+    // Displayed in miles (105 / 1.609344 = 65.24 mi)
+    expect(view.getByText(/65\.24 mi/)).toBeTruthy();
 
     await fireEvent.press(view.getByText("Official site"));
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://ohridultratrail.com"));
 
     await fireEvent.press(view.getByText("Set as goal"));
-    // GoalForm MUST stay canonical metric km (110), NOT 68.35
-    expect(view.getByDisplayValue("110")).toBeTruthy();
+    // GoalForm MUST stay canonical metric km (105), NOT 65.24
+    expect(view.getByDisplayValue("105")).toBeTruthy();
 
+    // Only the month is known: the date is the athlete's to enter.
+    expect(view.getByText(/Usually in May/)).toBeTruthy();
+    expect(view.getByLabelText("Target date").props.value).toBe("");
+    await fireEvent.press(view.getByText("Add goal"));
+    expect(createGoal).not.toHaveBeenCalled();
+
+    const year = new Date().getFullYear() + 1;
+    await fireEvent.changeText(view.getByLabelText("Target date"), `${year}-05-21`);
     await fireEvent.press(view.getByText("Add goal"));
     await waitFor(() => expect(createGoal).toHaveBeenCalledTimes(1));
     expect(createGoal).toHaveBeenCalledWith(
@@ -54,7 +62,8 @@ describe("RacesScreen", () => {
         goal_type: "endurance_event",
         sport: "running",
         title: "Ohrid Ultra-Trail",
-        event_distance_km: 110,
+        event_distance_km: 105,
+        target_date: `${year}-05-21`,
         priority: "primary",
       }),
     );

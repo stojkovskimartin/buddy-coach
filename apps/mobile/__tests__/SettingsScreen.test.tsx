@@ -533,6 +533,18 @@ describe("Settings: security", () => {
     expect(screen.queryByText("Web browser")).toBeNull();
   });
 
+  it("says that the device of an older login is not known", async () => {
+    const old = {
+      id: "sess-1",
+      client_kind: "app" as const,
+      created_at: "2099-12-14T09:30:00Z",
+      expires_at: "2100-01-13T09:30:00Z",
+      is_current: false,
+    };
+    await openSettings(fakeApi({ listSessions: jest.fn(async () => [old]) }));
+    expect(await screen.findByText("Unknown device (older login)")).toBeTruthy();
+  });
+
   it("lists active sessions and logs out other devices", async () => {
     const current = {
       id: "sess-1",

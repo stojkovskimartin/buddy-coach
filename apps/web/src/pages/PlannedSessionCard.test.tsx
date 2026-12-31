@@ -92,7 +92,7 @@ describe("PlannedSessionCard quick log", () => {
     await waitFor(() => expect(logWorkout).toHaveBeenCalledTimes(1));
     expect(logWorkout).toHaveBeenCalledWith({
       activity: "cycling",
-      started_at: expect.stringMatching(/^2026-11-19T09:30:00\.\d{3}Z$/),
+      started_at: expect.stringMatching(/^2026-11-19T08:45:0\d\.\d{3}Z$/), // 45 min before the click
       duration_min: 45,
     });
     expect(onLogged).toHaveBeenCalledTimes(1);

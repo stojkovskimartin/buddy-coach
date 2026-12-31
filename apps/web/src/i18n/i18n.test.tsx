@@ -433,7 +433,7 @@ describe("Macedonian training", () => {
     const form = screen.getByRole("form", { name: "Внеси тренинг" });
     expect(within(form).getByRole("radio", { name: "Нордиско скијање" })).toBeInTheDocument();
     expect(within(form).getByRole("radio", { name: "Напор 10 од 10 (максимум)" })).toBeInTheDocument();
-    expect(await screen.findByText("Датотека од часовник (FIT) · 75 мин · 12,5 км · оптоварување 450")).toBeInTheDocument();
+    expect(await screen.findByText("Датотека од часовник · 75 мин · 12,5 км · оптоварување 450")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Избриши Планинско трчање на / })).toBeInTheDocument();
   });
 

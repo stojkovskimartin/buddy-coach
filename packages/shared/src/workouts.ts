@@ -2,7 +2,7 @@
 import { parseAmount } from "./foods";
 import { editableNumber } from "./format";
 import type { Locale } from "./i18n";
-import { ACTIVITY_LABEL, localToday, type Activity } from "./progress";
+import { ACTIVITY_LABEL, athleteDay, localToday, type Activity } from "./progress";
 
 /** A workout lasts at most a day, as the API allows. */
 export const MAX_WORKOUT_MINUTES = 1440;
@@ -220,6 +220,25 @@ export function readWorkoutForm<Activity extends string>(
       ...(hr !== undefined ? { avg_hr: hr } : {}),
     },
   };
+}
+
+/**
+ * When a session of this length that is over now started, but never before the athlete's midnight:
+ * it is logged for today.
+ */
+export function plannedStart(minutes: number, now: Date = new Date()): string {
+  const today = athleteDay(now);
+  let before = now.getTime() - minutes * 60_000;
+  if (athleteDay(new Date(before)) === today) return new Date(before).toISOString();
+  // Halve the time in between until the first moment of today is left: right in every zone and
+  // when the clocks change.
+  let first = now.getTime();
+  while (first - before > 1) {
+    const middle = Math.floor((before + first) / 2);
+    if (athleteDay(new Date(middle)) === today) first = middle;
+    else before = middle;
+  }
+  return new Date(first).toISOString();
 }
 
 /** Whether a planned day has a workout to log or to export (a rest day has none). */

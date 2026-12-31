@@ -7,6 +7,7 @@ import {
   formatDistance,
   monthName,
   raceGoalPrefill,
+  racePlace,
   type RaceCategory,
   type RaceEvent,
   type RaceRegion,
@@ -32,7 +33,7 @@ import { useUnits } from "../units";
 /**
  * Curated, independent catalogue of worldwide endurance events opened as an overlay from Today
  * or Training (keeps the 5-tab bar clean). Selecting a race prefills GoalForm in create mode with
- * canonical metric km and a future typical-month placeholder date.
+ * canonical metric km and leaves the date to the athlete, with the month as a hint.
  */
 export function RacesScreen({
   hasPrimary,
@@ -144,13 +145,13 @@ export function RacesScreen({
 
       {selected && prefill && (
         <View style={styles.prefillWrap}>
-          <Text style={styles.muted}>{s.races.dateHint}</Text>
           <Text style={styles.muted}>{s.races.taperHint}</Text>
           <GoalForm
             key={selected.id}
             hasPrimary={hasPrimary}
             currentWeightKg={currentWeightKg}
             prefill={prefill}
+            dateHint={s.races.dateHint(monthName(selected.typicalMonth, locale))}
             onCancel={() => setSelected(null)}
             onCreated={(goal) => {
               setSelected(null);
@@ -171,7 +172,7 @@ export function RacesScreen({
                 {race.name}
               </Text>
               <Text style={styles.muted}>
-                {race.city}, {race.country} · {s.races.categories[race.category]} ·{" "}
+                {racePlace(race, locale)} · {s.races.categories[race.category]} ·{" "}
                 {formatDistance(race.distanceKm, locale, units)}
                 {race.isFlagshipDistance ? ` (${s.races.flagshipDistance})` : ""}
               </Text>

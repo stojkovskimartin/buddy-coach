@@ -301,6 +301,8 @@ button.tab[aria-current]:hover:not(:disabled) {
   justify-content: center;
   min-width: 36px;
   min-height: 36px;
+  padding: 0 var(--space-2);
+  white-space: nowrap; /* "kg / km" */
   border-radius: 6px;
   color: var(--muted);
   font-size: var(--text-xs);

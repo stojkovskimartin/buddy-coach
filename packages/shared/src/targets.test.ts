@@ -36,6 +36,13 @@ describe("reasons of the targets", () => {
     }
   });
 
+  it("keep German nouns with their capital", () => {
+    const reason = (code: TargetReason["code"]) => SHARED_TEXT.de.targetReasons([{ code }])[0];
+    expect(reason("movement_mostly_on_feet")).toContain(": überwiegend auf den Beinen.");
+    expect(reason("movement_partly_on_feet")).toContain(": teilweise auf den Beinen.");
+    expect(reason("movement_physical_work")).toContain(": körperliche Arbeit.");
+  });
+
   it.each(CODES)("%s has its own text in both languages, Macedonian without English", (code) => {
     const reason: TargetReason = { code, kcal: 5, minutes: 7 };
     const [en] = SHARED_TEXT.en.targetReasons([reason]);

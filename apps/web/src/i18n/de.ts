@@ -203,7 +203,7 @@ export const de: Messages = {
     confirmDelete: "Dieses Training löschen? Eine Synchronisierung mit Uhr oder Smartphone bringt es nicht zurück.",
     sources: {
       manual: "Manuell",
-      fit_file: "Uhr-Datei (FIT)",
+      fit_file: "Uhr-Datei",
       apple_health: "Apple Health",
       health_connect: "Health Connect",
       garmin: "Garmin",
@@ -405,6 +405,10 @@ export const de: Messages = {
       "und Fitbit, Xiaomi, Garmin und viele mehr auf Android. Verbinde sie einmal in der Buddy-Coach-App " +
       "(Heute → Uhr und Waage); sie synchronisiert beim Öffnen der App.",
     fitTitle: "Uhr-Dateien (FIT, GPX, TCX)",
+    leftOut: (n) =>
+      n === 1
+        ? "1 Aktivität wurde ausgelassen: Sie hat keine Startzeit oder dauert nur wenige Sekunden."
+        : `${n} Aktivitäten wurden ausgelassen: Sie haben keine Startzeit oder dauern nur wenige Sekunden.`,
     fitText:
       "Sportuhren speichern Aktivitäten als .fit-, .gpx- oder .tcx-Dateien. Auf der Garmin-Connect-Website: " +
       "Aktivität öffnen → ⚙ → Original exportieren (ZIP mit .fit-Datei) oder als GPX/TCX exportieren; andere Marken " +
@@ -685,7 +689,7 @@ export const de: Messages = {
     sessionsNone: "Keine aktiven Geräte gefunden.",
     sessionWeb: "Webbrowser",
     sessionMobile: "Smartphone-App",
-    sessionApp: "App",
+    sessionApp: "Unbekanntes Gerät (ältere Anmeldung)",
     sessionCurrent: "Dieses Gerät",
     sessionSignedIn: (date) => `Angemeldet am ${date}`,
     sessionLogout: "Abmelden",
@@ -765,14 +769,14 @@ export const de: Messages = {
     experience: "Erfahrung",
     levels: { beginner: "Anfänger", intermediate: "Fortgeschritten", advanced: "Sehr erfahren", elite: "Spitzenniveau" },
     coachStyle: "Coach-Stil",
-    styles: { friendly: "Freundlich", strict: "Direkt", data_driven: "Datenbasiert" },
+    styles: { friendly: "Freundlich", strict: "Streng", data_driven: "Datenbasiert" },
     days: "Trainingstage pro Woche",
     minutes: "Minuten pro Einheit",
     save: "Speichern",
     saveContinue: "Speichern und weiter",
   },
   privacy: {
-    title: "Datenschutzerklärung",
+    title: "Datenschutz\u00aderklärung", // a soft hyphen: too long for one line at 320 px
     draft: "Entwurf: Verantwortlicher, Kontakt und Hosting werden vor dem Start ergänzt.",
     whatTitle: "Was verarbeitet wird",
     what: [

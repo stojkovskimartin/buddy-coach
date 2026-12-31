@@ -128,3 +128,8 @@ export function monthGrid(year: number, month: number): readonly (readonly (stri
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   return weeks;
 }
+
+/** A label inside a sentence: only its first letter, because German nouns keep their capital. */
+export function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}

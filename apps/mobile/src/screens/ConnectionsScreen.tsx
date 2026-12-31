@@ -236,7 +236,7 @@ function Account({
           <View key={kind} style={styles.row}>
             <Text style={styles.body}>{s.dataKindLabel[kind]}</Text>
             <Switch
-              accessibilityLabel={t.connections.importKind(s.dataKindLabel[kind].toLowerCase(), name)}
+              accessibilityLabel={t.connections.importKind(s.dataKindLabel[kind], name)}
               value={a.imports.includes(kind)}
               disabled={busy !== null}
               onValueChange={(on) => onChoose(on ? [...a.imports, kind] : a.imports.filter((k) => k !== kind))}

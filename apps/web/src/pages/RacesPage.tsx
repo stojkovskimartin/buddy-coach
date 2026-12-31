@@ -6,6 +6,7 @@ import {
   formatDistance,
   monthName,
   raceGoalPrefill,
+  racePlace,
   type RaceCategory,
   type RaceEvent,
   type RaceRegion,
@@ -20,7 +21,7 @@ import { GoalForm } from "./DashboardPage";
 /**
  * Curated, independent catalogue of worldwide marathons, half marathons, trail ultras and
  * triathlons. Setting a race as a goal prefills GoalForm in create mode with canonical metric km
- * and a future typical-month placeholder date so the athlete always confirms the official date.
+ * and leaves the date to the athlete, with the month as a hint.
  */
 export function RacesPage() {
   const { api } = useSession();
@@ -120,11 +121,11 @@ export function RacesPage() {
 
       {selected && prefill && (
         <section className="card" aria-label={selected.name}>
-          <p className="muted">{s.races.dateHint}</p>
           <p className="muted">{s.races.taperHint}</p>
           <GoalForm
             key={selected.id}
             prefill={prefill}
+            dateHint={s.races.dateHint(monthName(selected.typicalMonth, locale))}
             hasPrimary={hasPrimary}
             onCancel={() => setSelected(null)}
             onSaved={(created) => {
@@ -139,7 +140,7 @@ export function RacesPage() {
       {races.length === 0 ? (
         <p className="muted">{s.races.empty}</p>
       ) : (
-        <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        <ul className="stack">
           {races.map((race) => {
             const monthLabel = monthName(race.typicalMonth, locale);
             return (
@@ -148,7 +149,7 @@ export function RacesPage() {
                   <div>
                     <h2>{race.name}</h2>
                     <p className="muted">
-                      {race.city}, {race.country} · {s.races.categories[race.category]} ·{" "}
+                      {racePlace(race, locale)} · {s.races.categories[race.category]} ·{" "}
                       {formatDistance(race.distanceKm, locale, units)}
                       {race.isFlagshipDistance ? ` (${s.races.flagshipDistance})` : ""}
                     </p>

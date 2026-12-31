@@ -1,5 +1,5 @@
 import { ApiError, NetworkError, type Recognition } from "@buddy/api-client";
-import { matchFood, rounded, sumValues, valuedFood, type Per100g } from "@buddy/shared";
+import { lowerFirst, matchFood, rounded, sumValues, valuedFood, type Per100g } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
@@ -353,7 +353,7 @@ export function PhotoRecognition({
                 onPress={() => void add(ready)}
               />
               {ready.length > 0 && (
-                <Text style={styles.muted}>{`${r.total}: ${r.estimate(text(sum)).toLowerCase()}`}</Text>
+                <Text style={styles.muted}>{`${r.total}: ${lowerFirst(r.estimate(text(sum)))}`}</Text>
               )}
               {open.length > ready.length && <Text style={styles.muted}>{r.skipped(open.length - ready.length)}</Text>}
             </View>

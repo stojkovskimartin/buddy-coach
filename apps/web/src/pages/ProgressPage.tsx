@@ -137,7 +137,7 @@ function Sections({ data }: { data: Data }) {
   const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
   const activeTrainingDays = trainingLoadDaysCount(load.days);
   const anchor = reviewAnchorDay(load.today.day, today);
-  const reviewInput = { weights, food, load, checkins };
+  const reviewInput = { weights, food, load, checkins, today: anchor };
   const prev7 = summarizeWindow(reviewInput, daysBefore(anchor, 7), 7, {
     exactTotalLoad: load.ramp?.last_week_load,
   });
