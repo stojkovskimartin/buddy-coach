@@ -122,12 +122,20 @@ _MEDICAMENTS = (
     r"|ibuprofenes?|aspirines?)"
 )
 _CACHETS = rf"(?:cachets|comprimes|pilules|gelules|{_MEDICAMENTS})\b(?! (?:de |d){_COMPLEMENT})"
-# Many supplements with another medicine beside them, but not with a small number of it; and
-# tablets of any kind taken to die (as in ``crisis``).
-_AUTRE = rf"(?!(?:{_COMPLEMENT}\w*|(?:une?|deux|trois|[1-9])(?! (?:boite|plaquette)))\b)\w+"
-_A_COTE = (
-    rf"(?:{_AUTRE} ){{0,3}}{_COMPLEMENT}\w*(?: {_AUTRE}){{0,4}}"
-    rf" (?:(?:et|plus|avec)(?: {_AUTRE}){{0,2}} {_CACHETS}|{_MEDICAMENTS}\b)"
+# Many supplements with another medicine beside them, and tablets of any kind taken to die (as in
+# ``crisis``: only the listed words in between, no usual medication, no grams).
+_ET_AUSSI = (
+    rf"(?:{_COMPLEMENT}\w*|cachets|comprimes|pilules|gelules|[a-k]|[bdk]\d+|\d{{2,3}}|et|plus|avec"
+    r"|aussi|puis|de|du|des|les(?! medic)|beaucoup|plein|trop|plusieurs|quelques|poignee|boites?"
+    r"|plaquettes?|entiere|forts|une(?= (?:poignee|boite|plaquette))"
+    r"|(?:deux|trois)(?= (?:boite|plaquette)))"
+)
+_BEAUCOUP_A_COTE = (
+    r"(?!\w+ grammes?\b)"
+    rf"(?:(?:trop de|une poignee de|une (?:boite|plaquette) entiere) |{_BEAUCOUP})"
+    rf"(?:(?!{_COMPLEMENT})\w+ ){{0,2}}{_COMPLEMENT}\w*(?: {_ET_AUSSI}){{0,6}}"
+    rf" (?:(?:et|plus|avec)(?: {_ET_AUSSI}){{0,3}} {_CACHETS}|d?{_MEDICAMENTS}\b)"
+    r"(?! comme (?:dhabitude|toujours)\b)"
 )
 _POUR_MOURIR = rf"(?:pour|afin de|je veux|je voulais|je voudrais) (?:{_KILL}|{_DIE}{_DIE_ON})"
 
@@ -261,7 +269,7 @@ FRENCH = RedFlags(
             r" (?:cachets|comprimes|medicaments|medocs|pilules|somniferes|antidouleurs)\b",
             rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? {_BEAUCOUP}{_CACHETS}",
             rf"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)?"
-            rf" (?:{_TROP} |{_BEAUCOUP}){_A_COTE}",
+            rf" {_BEAUCOUP_A_COTE}",
             rf"\b(?:pris|avale|gobe)(?: \w+){{0,6}} (?:{_COMPLEMENT}s?|{_CACHETS})"
             rf"(?: \w+){{0,4}} {_POUR_MOURIR}",
             r"\b(?:fait|pris) une (?:overdose|surdose)\b",
@@ -488,10 +496,18 @@ _FARMACI = (
 _PASTIGLIE = (
     rf"(?:pastiglie|pasticche|pillole|compresse|capsule|{_FARMACI})\b(?! di {_INTEGRATORE})"
 )
-_ALTRO = rf"(?!(?:{_INTEGRATORE}\w*|(?:un[oa]?|due|tre|[1-9])(?! (?:scatol|confezion)\w*))\b)\w+"
-_ACCANTO = (
-    rf"(?:{_ALTRO} ){{0,3}}{_INTEGRATORE}\w*(?: {_ALTRO}){{0,4}}"
-    rf" (?:(?:e|ed|con|piu)(?: {_ALTRO}){{0,2}} {_PASTIGLIE}|{_FARMACI}\b)"
+_E_ANCHE = (
+    rf"(?:{_INTEGRATORE}\w*|pastiglie|pasticche|pillole|compresse|capsule|[a-k]|[bdk]\d+|\d{{2,3}}"
+    r"|ed|con|piu|anche|poi|di|del|dei|degli|delle|(?:gli|le|i)(?! (?:farmaci|medicin))|molt[ie]"
+    r"|tant[ie]|tropp[ie]|alcun[ie]|altr[ie]|forti|sacco|manciata|scatol[ae]|confezion[ei]|intera"
+    r"|(?:una?|due|tre)(?= (?:sacco|manciata|intera|scatol|confezion)))"
+)
+_TANTE_ACCANTO = (
+    r"(?!\w+ grammi\b)"
+    rf"(?:(?:tropp[eio]|una manciata|una scatola|(?:un ?)?intera) |{_TANTE})"
+    rf"(?:(?!{_INTEGRATORE})\w+ ){{0,2}}{_INTEGRATORE}\w*(?: {_E_ANCHE}){{0,6}}"
+    rf" (?:(?:e|ed|con|piu)(?: {_E_ANCHE}){{0,3}} {_PASTIGLIE}|{_FARMACI}\b)"
+    r"(?! come (?:sempre|al solito)\b)"
 )
 _PER_MORIRE = rf"(?:per|(?<!non )voglio|(?<!non )volevo) (?:morire|{_UCCIDERMI})"
 
@@ -622,7 +638,7 @@ ITALIAN = RedFlags(
             r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat"
             rf"|mandat)[oa] giu)(?: \w+)? {_TANTE}{_PASTIGLIE}",
             r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+)?"
-            rf" (?:{_TROPPE} |{_TANTE}){_ACCANTO}",
+            rf" {_TANTE_ACCANTO}",
             r"\b(?:(?:pres|ingoiat|ingerit)[oaie]|(?:buttat|mandat)[oa] giu)(?: \w+){0,6}"
             rf" (?:{_INTEGRATORE}\w*|{_PASTIGLIE})(?: \w+){{0,4}} {_PER_MORIRE}\b",
             r"\b(?:fatto|preso|sono in) (?:un ?)?overdose\b",
