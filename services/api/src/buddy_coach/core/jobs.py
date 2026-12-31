@@ -1,9 +1,9 @@
 """Postgres-backed background job queue (zero Redis, zero health data in payloads).
 
 Payloads carry opaque IDs only (never tokens, free text, or health values). Because
-``background_jobs`` has no ``user_id`` column, ``maintenance.sweep_orphans`` skips it; deleted
-users' job payloads are removed by ``purge_finished`` (14-day retention) and pending sync jobs
-no-op cleanly when the connection no longer exists.
+``background_jobs`` has no ``user_id`` column, ``maintenance.sweep_orphans`` skips it: a payload
+that names a user has their id under ``user_id``, and the account deletion removes those jobs with
+``delete_user_jobs``.
 """
 
 from __future__ import annotations
@@ -303,6 +303,14 @@ async def fail(
             "updated_at": now,
         }
     return next_status if await _finish_claim(session, job_id, attempts, values) else None
+
+
+async def delete_user_jobs(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Delete every job whose payload names the user, also one being run: its worker then finds the
+    claim gone and saves nothing. Joins the caller's transaction (no commit)."""
+    await session.execute(
+        delete(BackgroundJob).where(BackgroundJob.payload["user_id"].astext == str(user_id))
+    )
 
 
 async def purge_finished(session: AsyncSession, before: datetime) -> int:

@@ -101,3 +101,6 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Accounts: a sign-up for an unverified address in the moment the nightly clean-up deletes it answers 500 (nothing is stored, trying again works) | #148 review | When it is seen |
 | Races: months and distances are those of the editions announced on 31 Dec 2026; check them again each year, and at the organiser for those marked "Not checked at the organiser" in `races.ts` (ironman.com, New York, Paris, Zurich, Athens, Valencia) | #151 | Yearly |
 | Progress: the average under the calorie chart (`foodSummary`) still counts today's unfinished diary | #151 | Next progress change |
+| Watch files: an impossible heart rate is left out without a word; name it in the answer of `POST /workouts/fit` and in the apps | #150 | Next change to the upload |
+| Watch files: a GPX or TCX activity exported alone and again among others has another place in the file, so it is stored twice (the training load counts it once) | #150 review | When it is seen |
+| Watch files: a GPX or TCX track without a time zone that ends within the hour repeated in autumn comes out too short, or is left out | #150 review | When it is seen |

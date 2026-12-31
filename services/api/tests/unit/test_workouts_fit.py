@@ -12,6 +12,7 @@ from buddy_coach.workouts.fit import (
     activity_for,
     workouts_from_fit,
 )
+from buddy_coach.workouts.schemas import RejectedWorkout
 from tests.support import FIT_RUN as RUN
 from tests.support import FIT_START as START
 from tests.support import fit_file
@@ -60,7 +61,32 @@ def test_other_files_are_refused() -> None:
     with pytest.raises(FitNoActivityError, match="no activity"):
         workouts_from_fit(fit_file())
     with pytest.raises(ValidationFailedError, match="not plausible"):
-        workouts_from_fit(fit_file({**RUN, "avg_heart_rate": 250}))
+        workouts_from_fit(fit_file({**RUN, "total_distance": 2_000_000}))
+
+
+def test_an_impossible_heart_rate_counts_as_not_measured() -> None:
+    [high_max] = workouts_from_fit(fit_file({**RUN, "max_heart_rate": 245}))
+    assert (high_max.avg_hr, high_max.max_hr) == (152, None)
+    [high_avg] = workouts_from_fit(fit_file({**RUN, "avg_heart_rate": 250}))
+    assert (high_avg.avg_hr, high_avg.max_hr) == (None, 175)
+    [low_max] = workouts_from_fit(fit_file({**RUN, "max_heart_rate": 100}))
+    assert (low_max.avg_hr, low_max.max_hr) == (152, 152)
+    [limits] = workouts_from_fit(fit_file({**RUN, "avg_heart_rate": 230, "max_heart_rate": 240}))
+    assert (limits.avg_hr, limits.max_hr) == (230, 240)
+
+
+def test_a_transition_of_a_few_seconds_is_skipped_and_named() -> None:
+    transition = {**RUN, "total_timer_time": 2, "total_elapsed_time": 2}
+    unset = {**RUN, "start_time": datetime(1989, 12, 31, tzinfo=START.tzinfo)}
+    rejected: list[RejectedWorkout] = []
+    workouts = workouts_from_fit(fit_file(RUN, transition, RUN, unset), rejected)
+    assert [w.external_id.rsplit("-", 1)[1] for w in workouts] == ["0", "2"]
+    assert [(r.index, r.reason) for r in rejected] == [
+        (1, "duration_min: too_short"),
+        (3, "started_at: missing"),
+    ]
+    with pytest.raises(FitNoActivityError):
+        workouts_from_fit(fit_file(transition))
 
 
 def test_a_re_export_of_the_same_activity_keeps_its_ids() -> None:

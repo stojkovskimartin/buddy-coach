@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from buddy_coach.core.db import stream_rows
 from buddy_coach.workouts.domain import WorkoutSource
 from buddy_coach.workouts.models import Workout
+from buddy_coach.workouts.schemas import ActivityFileWorkout
 
 
 class WorkoutRepository:
@@ -48,6 +49,24 @@ class WorkoutRepository:
             .with_for_update()
         )
         return {(w.source, w.external_id): w for w in result.scalars()}
+
+    async def by_former_id(self, user_id: uuid.UUID, data: ActivityFileWorkout) -> Workout | None:
+        """The stored workout of a file's activity (same place in the file, start and activity)
+        under its former id, locked for update; of several the oldest that is not deleted."""
+        result = await self._session.execute(
+            select(Workout)
+            .where(
+                Workout.user_id == user_id,
+                Workout.source == data.source,
+                Workout.external_id.like(data.former_id_like),
+                Workout.started_at == data.former_start,
+                Workout.activity == data.activity,
+            )
+            .order_by(Workout.deleted_at.is_not(None), Workout.created_at, Workout.id)
+            .limit(1)
+            .with_for_update()
+        )
+        return result.scalar_one_or_none()
 
     def add(self, workout: Workout) -> None:
         """Stage a new workout."""

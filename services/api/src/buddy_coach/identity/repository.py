@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, delete, func, select, update
+from sqlalchemy import ColumnElement, RowMapping, case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +22,18 @@ from buddy_coach.identity.models import (
     TotpFactor,
     User,
 )
+
+
+def _issued_at(ttl: timedelta) -> ColumnElement[datetime]:
+    """When a refresh token was issued. Migration 0023 gave the tokens of that day its own time and
+    the kind ``app``, which no login stores: their expiry still tells when they were issued."""
+    return case(
+        (
+            RefreshToken.client_kind == "app",
+            func.least(RefreshToken.created_at, RefreshToken.expires_at - ttl),
+        ),
+        else_=RefreshToken.created_at,
+    )
 
 
 class IdentityRepository:
@@ -105,18 +117,45 @@ class IdentityRepository:
         )
         return result.scalar_one_or_none() or named_id
 
-    async def list_active_sessions(self, user_id: uuid.UUID, now: datetime) -> list[RefreshToken]:
-        """Return active, unexpired refresh tokens of a user, newest first."""
+    async def session_records(self, user_id: uuid.UUID, ttl: timedelta) -> Sequence[RowMapping]:
+        """Every stored session of a user as ``SessionRecord`` fields, the one used last first."""
+        issued = _issued_at(ttl)
+        last_used = func.max(issued)
         result = await self._session.execute(
-            select(RefreshToken)
+            select(
+                func.min(RefreshToken.client_kind).label("client_kind"),
+                func.min(issued).label("first_used_at"),
+                last_used.label("last_used_at"),
+                func.max(RefreshToken.expires_at).label("expires_at"),
+                case(
+                    (
+                        func.bool_and(RefreshToken.revoked_at.is_not(None)),
+                        func.max(RefreshToken.revoked_at),
+                    )
+                ).label("ended_at"),
+            )
+            .where(RefreshToken.user_id == user_id)
+            .group_by(RefreshToken.session_id)
+            .order_by(last_used.desc(), RefreshToken.session_id)
+        )
+        return result.mappings().all()
+
+    async def list_active_sessions(
+        self, user_id: uuid.UUID, now: datetime, ttl: timedelta
+    ) -> list[tuple[RefreshToken, datetime]]:
+        """Return active, unexpired refresh tokens of a user and when each was issued, newest
+        first."""
+        issued = _issued_at(ttl)
+        result = await self._session.execute(
+            select(RefreshToken, issued)
             .where(
                 RefreshToken.user_id == user_id,
                 RefreshToken.revoked_at.is_(None),
                 RefreshToken.expires_at > now,
             )
-            .order_by(RefreshToken.created_at.desc(), RefreshToken.id.desc())
+            .order_by(issued.desc(), RefreshToken.id.desc())
         )
-        return list(result.scalars().all())
+        return [(token, at) for token, at in result.all()]
 
     async def revoke_session(
         self, user_id: uuid.UUID, session_id: uuid.UUID, at: datetime, reason: str = "revoked"

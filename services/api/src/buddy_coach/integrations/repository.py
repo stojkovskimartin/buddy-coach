@@ -24,13 +24,20 @@ class ConnectionRepository:
         self, user_id: uuid.UUID, provider: Provider, *, lock: bool = False
     ) -> Connection | None:
         """The connection, locked until the transaction ends when ``lock`` is set (one sync and
-        one token refresh at a time)."""
+        one token refresh at a time). ``keep`` does not wait for that lock."""
         query = select(Connection).where(
             Connection.user_id == user_id, Connection.provider == provider
         )
         if lock:  # read the row as it is now, not as an earlier read left it
-            query = query.with_for_update().execution_options(populate_existing=True)
+            query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
         return (await self._session.execute(query)).scalar_one_or_none()
+
+    async def keep(self, connection_id: uuid.UUID) -> bool:
+        """Whether the connection still exists; if so, it cannot be deleted until the transaction
+        ends."""
+        query = select(Connection.id).where(Connection.id == connection_id)
+        query = query.with_for_update(read=True, key_share=True)
+        return (await self._session.execute(query)).scalar_one_or_none() is not None
 
     async def list(self, user_id: uuid.UUID) -> Sequence[Connection]:
         """All connections of a user."""

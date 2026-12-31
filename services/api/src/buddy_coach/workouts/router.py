@@ -20,6 +20,7 @@ from buddy_coach.workouts.schemas import (
     ImportIn,
     ImportResult,
     LoadOut,
+    RejectedWorkout,
     WorkoutData,
     WorkoutEdit,
     WorkoutOut,
@@ -28,8 +29,8 @@ from buddy_coach.workouts.schemas import (
 
 router = APIRouter(tags=["workouts"])
 
-FIT_DECODING = CapacityLimiter(2)
-"""A large FIT file takes seconds of CPU and a few hundred MB to decode; at most two at a time."""
+FIT_DECODING = CapacityLimiter(1)
+"""A large FIT file takes seconds of CPU and a few hundred MB to decode; one at a time."""
 
 # FastAPI types `responses` as dict[int | str, dict[str, Any]]; the values are OpenAPI snippets.
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
@@ -76,11 +77,18 @@ async def upload_fit(
 ) -> ImportResult:
     """Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again
     updates it; a workout deleted earlier is restored, because the athlete uploads the file on
-    purpose."""
+    purpose. Times without a zone are read in the profile's time zone. Sessions without a start or
+    of a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as
+    not measured."""
+    timezone = await service.timezone(current.id)
     await session.commit()  # no database connection waits while the file streams in
     data = await read_capped(request, MAX_FIT_BYTES)
-    workouts = await to_thread.run_sync(workouts_from_file, data, limiter=FIT_DECODING)
-    return await service.import_workouts(current.id, workouts, restore_deleted=True)
+    rejected: list[RejectedWorkout] = []
+    workouts = await to_thread.run_sync(
+        workouts_from_file, data, timezone, rejected, limiter=FIT_DECODING
+    )
+    result = await service.import_workouts(current.id, workouts, restore_deleted=True)
+    return result.model_copy(update={"rejected": rejected})
 
 
 @router.get("/workouts/sources", response_model=list[WorkoutSourceOut])

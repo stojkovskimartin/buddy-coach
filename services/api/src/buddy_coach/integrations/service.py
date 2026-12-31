@@ -406,7 +406,10 @@ class IntegrationsService:
 
     async def _queue_sync(self, connection: Connection) -> None:
         """Queue a sync for as soon as the 10-minute rule allows it; a job already waiting for
-        this connection covers it."""
+        this connection covers it. Nothing for a connection deleted in the meantime: the job would
+        outlive the account."""
+        if not await self._repo.keep(connection.id):
+            return
         run_at = now = self._now()
         if connection.last_sync_at is not None:
             run_at = max(now, connection.last_sync_at + SYNC_INTERVAL)

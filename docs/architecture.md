@@ -71,7 +71,7 @@ athlete's time zone (`core.clock.local_date`).
 ```
 Watch / app ──► Apple Health (iPhone) or Health Connect (Android) ──► mobile app ──┐  (ADR-0007)
 Watch / app ──► vendor cloud API (WHOOP, Garmin, Fitbit, ...) ──► integrations ────┤  (planned)
-FIT file upload ──► POST /workouts/fit (Garmin FIT SDK) ───────────────────────────┤
+FIT, GPX, TCX upload ──► POST /workouts/fit (Garmin FIT SDK, streamed XML) ────────┤
                                                                                     ▼
                                                                         POST /workouts/import
 Athlete ──► manual log ──► POST /workouts                                           │
@@ -193,6 +193,8 @@ Accounts v2 (ADR-0011) lives in `identity`:
   sessions (login, second step, verify, refresh, logout, remote logout, reset, two-step login on or off,
   theft, account deletion) locks the account's `identity_users` row first
   (`IdentityRepository.lock_user`), so a login or refresh in flight cannot slip past an ending.
+  Tokens from before migration `0023` carry its time and the kind `app`, which no login stores: the
+  kind counts as not known, and the time comes from the token's expiry.
 - Two-step login (ADR-0017): `identity/totp.py` is RFC 6238 (and RFC 4226) as pure functions,
   plus recovery codes. `identity_totp` holds the user's secret sealed with AES-256-GCM
   (`core/security.py` `seal`/`unseal`, the user id as associated data) under an HKDF sub-key of
@@ -305,7 +307,9 @@ single-use ticket in an httpOnly cookie (`POST /privacy/export/ticket`) and open
    refreshing an expired one; best effort, no transaction held open). Any failure there is logged
    by its type only and the deletion goes on; a cancellation unblocks the account.
 3. `erase_user` of profile, check-in, recovery, workouts, body, meals, media, integrations, consent and
-   identity, in that order (the account last); commit. Then the user's photo folder is removed
+   identity, in that order (the account last), and the user's `background_jobs` in any state, also one
+   being run (its worker finds the claim gone and saves nothing); commit. A webhook queues a sync only
+   while it holds the connection's row (`FOR KEY SHARE`), so it cannot leave a job behind. Then the user's photo folder is removed
    (`PhotoStorage.delete_user`; a failure is logged with the user id only).
 
 A request authenticated just before step 1 committed can still write after step 3 (for example a
