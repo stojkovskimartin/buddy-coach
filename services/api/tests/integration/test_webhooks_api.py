@@ -173,7 +173,7 @@ async def _connect_withings(client: httpx.AsyncClient) -> dict[str, str]:
 
 async def _run_count(app: FastAPI) -> int:
     async with app.state.db.session_factory() as session:
-        result = await session.execute(text("SELECT count(*) FROM sync_runs"))
+        result = await session.execute(text("SELECT count(*) FROM integrations_sync_runs"))
         return int(result.scalar_one())
 
 
