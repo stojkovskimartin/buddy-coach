@@ -45,6 +45,14 @@ _UNAVAILABLE_MESSAGES: dict[str, str] = {
         "Во моментов не можам да стигнам до моделот на тренерот. Твоите податоци се безбедни; "
         "обиди се повторно за една минута."
     ),
+    "fr": (
+        "Je ne peux pas joindre le modèle du coach pour le moment. Tes données sont en sécurité ; "
+        "réessaie dans une minute."
+    ),
+    "it": (
+        "Al momento non riesco a raggiungere il modello del coach. I tuoi dati sono al sicuro; "
+        "riprova tra un minuto."
+    ),
 }
 
 

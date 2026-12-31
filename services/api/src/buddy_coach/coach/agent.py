@@ -19,6 +19,8 @@ _LIMIT_FALLBACKS: dict[str, str] = {
     "en": LIMIT_FALLBACK,
     "de": "Ich konnte das nicht zu Ende denken. Kannst du noch einmal etwas genauer fragen?",
     "mk": "Не успеав да го доискажам одговорот. Можеш ли да прашаш повторно малку поконкретно?",
+    "fr": "Je n'ai pas pu terminer ma réflexion. Peux-tu reformuler de façon un peu plus précise ?",
+    "it": "Non sono riuscito a completare il ragionamento. Puoi chiedere in modo più specifico?",
 }
 TOOL_LIMIT_NOTE = '{"error": "Tool call limit reached. Answer with what you have."}'
 

@@ -145,4 +145,4 @@ async def test_limit_fallback_uses_requested_language() -> None:
         "x", tool_context(), "sys", language="mk"
     )
     assert loop_result.text == limit_fallback("mk")
-    assert limit_fallback("fr") == LIMIT_FALLBACK
+    assert limit_fallback("es") == LIMIT_FALLBACK
