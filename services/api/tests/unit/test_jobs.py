@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import sys
 import uuid
 
 import pytest
 
 from buddy_coach.core.jobs import BACKOFF_MAX_SECONDS, backoff_seconds, validate_payload
 from buddy_coach.integrations.domain import Provider
-from buddy_coach.worker import PermanentJobError, parse_sync_payload
+from buddy_coach.worker import PermanentJobError, main, parse_sync_payload
 
 
 def test_validate_payload_accepts_flat_primitives_and_rejects_bad_shapes() -> None:
@@ -25,6 +26,24 @@ def test_validate_payload_accepts_flat_primitives_and_rejects_bad_shapes() -> No
         validate_payload({"v": "x" * 129})
     with pytest.raises(ValueError, match="512"):
         validate_payload({f"k{i}": "x" * 60 for i in range(10)})
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_validate_payload_refuses_numbers_json_does_not_have(value: float) -> None:
+    assert validate_payload({"n": 1.5}) == {"n": 1.5}
+    with pytest.raises(ValueError, match="JSON"):
+        validate_payload({"n": value})
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf"])
+def test_worker_refuses_a_poll_interval_that_is_not_positive_and_finite(
+    value: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["worker", f"--poll-seconds={value}"])
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 2
+    assert "positive, finite" in capsys.readouterr().err
 
 
 def test_backoff_seconds_exponential_and_capped() -> None:

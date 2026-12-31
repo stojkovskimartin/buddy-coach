@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from buddy_coach.core.jobs import (
+    MAX_PAYLOAD_BYTES,
     BackgroundJob,
     JobStatus,
     claim_next,
@@ -43,7 +46,7 @@ async def test_enqueue_dedupe_and_reenqueue_after_done(app: FastAPI) -> None:
         claimed = await claim_next(session, START)
         assert claimed is not None
         assert claimed.id == first
-        await complete(session, first, START + timedelta(seconds=5))
+        assert await complete(session, first, claimed.attempts, START + timedelta(seconds=5))
 
         again = await enqueue(
             session,
@@ -120,14 +123,21 @@ async def test_purge_finished_removes_only_old_done_and_failed(app: FastAPI) -> 
     async with app.state.db.session_factory() as session:
         old_done = await enqueue(session, "demo.old", {}, now=START - timedelta(days=20))
         recent_done = await enqueue(session, "demo.new", {}, now=START - timedelta(days=2))
-        old_pending = await enqueue(session, "demo.wait", {}, now=START - timedelta(days=20))
         await session.commit()
         assert old_done is not None
         assert recent_done is not None
-        assert old_pending is not None
 
-        await complete(session, old_done, START - timedelta(days=20))
-        await complete(session, recent_done, START - timedelta(days=2))
+        for job_id, at in (
+            (old_done, START - timedelta(days=20)),
+            (recent_done, START - timedelta(days=2)),
+        ):
+            claimed = await claim_next(session, at)
+            assert claimed is not None
+            assert claimed.id == job_id
+            assert await complete(session, job_id, claimed.attempts, at)
+        old_pending = await enqueue(session, "demo.wait", {}, now=START - timedelta(days=20))
+        await session.commit()
+        assert old_pending is not None
 
         removed = await purge_finished(session, START - timedelta(days=14))
         assert removed == 1
@@ -175,3 +185,135 @@ async def test_worker_run_once_handles_unknown_permanent_retry_and_skip(app: Fas
     assert counts["retried"] == 1
     assert counts["failed"] == 2
     assert calls == 1
+
+
+def _context(app: FastAPI, http: httpx.AsyncClient, now: datetime) -> WorkerContext:
+    return WorkerContext(
+        database=app.state.db,
+        settings=make_settings(database_url=app.state.settings.database_url),
+        http=http,
+        clock=lambda: now,
+    )
+
+
+async def _job(app: FastAPI, job_id: uuid.UUID | None) -> BackgroundJob:
+    async with app.state.db.session_factory() as session:
+        job = await session.get(BackgroundJob, job_id)
+    assert job is not None
+    return job
+
+
+@pytest.mark.parametrize("slow_worker_fails", [False, True])
+async def test_a_worker_that_lost_its_claim_changes_nothing(
+    app: FastAPI, slow_worker_fails: bool
+) -> None:
+    """Worker A runs past the stale window and worker B takes the job over: A's late result must
+    not touch B's claim, nor the job once B has finished it."""
+    async with app.state.db.session_factory() as session:
+        job_id = await enqueue(session, "slow.job", {}, now=START, max_attempts=3)
+        await session.commit()
+    a_started, a_may_end = asyncio.Event(), asyncio.Event()
+    b_started, b_may_end = asyncio.Event(), asyncio.Event()
+
+    async def handler_a(_: WorkerContext, __: dict[str, object]) -> None:
+        a_started.set()
+        await a_may_end.wait()
+        if slow_worker_fails:
+            raise RuntimeError("too late")
+
+    async def handler_b(_: WorkerContext, __: dict[str, object]) -> None:
+        b_started.set()
+        await b_may_end.wait()
+
+    later = START + timedelta(minutes=20)
+    async with httpx.AsyncClient() as http, asyncio.timeout(30):
+        worker_a = asyncio.create_task(
+            run_once(_context(app, http, START), {"slow.job": handler_a})
+        )
+        await a_started.wait()
+        worker_b = asyncio.create_task(
+            run_once(_context(app, http, later), {"slow.job": handler_b})
+        )
+        await b_started.wait()
+
+        a_may_end.set()
+        assert await worker_a == {"lost": 1}
+        job = await _job(app, job_id)
+        assert (job.status, job.attempts, job.locked_at) == (JobStatus.RUNNING.value, 2, later)
+        assert job.last_error is None
+
+        b_may_end.set()
+        assert await worker_b == {"done": 1}
+    async with app.state.db.session_factory() as session:
+        assert job_id is not None
+        # Finished: neither the old claim nor the finished one can change it again.
+        for attempts in (1, 2):
+            assert await fail(session, job_id, attempts, 3, "TimeoutError", later) is None
+            assert await complete(session, job_id, attempts, later) is False
+    job = await _job(app, job_id)
+    assert (job.status, job.last_error) == (JobStatus.DONE.value, None)
+
+
+async def test_two_workers_never_claim_the_same_job(app: FastAPI) -> None:
+    async with app.state.db.session_factory() as session:
+        ids = {await enqueue(session, "demo.job", {}, now=START) for _ in range(10)}
+        await session.commit()
+
+    async def claim_all() -> list[uuid.UUID]:
+        claimed = []
+        async with app.state.db.session_factory() as session:
+            while job := await claim_next(session, START):
+                claimed.append(job.id)
+        return claimed
+
+    first, second = await asyncio.gather(claim_all(), claim_all())
+    assert len(first) + len(second) == 10
+    assert {*first, *second} == ids
+
+
+async def test_claim_next_reads_the_row_again_in_a_session_that_knows_it(app: FastAPI) -> None:
+    async with app.state.db.session_factory() as session:
+        job_id = await enqueue(session, "demo.job", {}, now=START)
+        await session.commit()
+        first = await claim_next(session, START)
+        assert first is not None
+        async with app.state.db.session_factory() as other:
+            again = await claim_next(other, START + timedelta(minutes=20))
+            assert again is not None
+            assert again.attempts == 2
+        third = await claim_next(session, START + timedelta(minutes=40))
+        assert third is not None
+        assert (third.id, third.attempts) == (job_id, 3)
+
+
+async def test_run_once_stops_between_jobs(app: FastAPI) -> None:
+    stop = asyncio.Event()
+
+    async def handler(_: WorkerContext, __: dict[str, object]) -> None:
+        stop.set()
+
+    async with app.state.db.session_factory() as session:
+        for _ in range(2):
+            await enqueue(session, "demo.job", {}, now=START)
+        await session.commit()
+    async with httpx.AsyncClient() as http:
+        context = _context(app, http, START)
+        # The job at work is finished, the next one stays for the next run.
+        assert await run_once(context, {"demo.job": handler}, stop_event=stop) == {"done": 1}
+        assert await run_once(context, {"demo.job": handler}, stop_event=stop) == {}
+        stop.clear()
+        assert await run_once(context, {"demo.job": handler}, stop_event=stop) == {"done": 1}
+
+
+async def test_the_largest_valid_payload_fits_the_database_check(app: FastAPI) -> None:
+    payload = {f"k{i}": "x" * 100 for i in range(4)}
+    payload["last"] = "x" * (MAX_PAYLOAD_BYTES - len(json.dumps({**payload, "last": ""})))
+    async with app.state.db.session_factory() as session:
+        assert await enqueue(session, "demo.job", payload, now=START) is not None
+        await session.commit()
+        size = await session.scalar(text("SELECT octet_length(payload::text) FROM background_jobs"))
+        assert size == MAX_PAYLOAD_BYTES
+        with pytest.raises(ValueError, match="512"):
+            await enqueue(
+                session, "demo.job", {**payload, "last": payload["last"] + "x"}, now=START
+            )

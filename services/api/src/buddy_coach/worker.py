@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import contextlib
 import logging
+import math
 import signal
 import sys
 import uuid
@@ -115,16 +116,26 @@ def default_handlers() -> dict[str, JobHandler]:
     return {SYNC_ACCOUNT_JOB: _handle_sync_account}
 
 
+def _outcome(kind: str, saved: JobStatus | None) -> str:
+    """The count a job goes to; ``None`` means that another worker took the job over."""
+    if saved is None:
+        logger.warning("worker_claim_lost", extra={"kind": kind})
+        return "lost"
+    return {JobStatus.DONE: "done", JobStatus.PENDING: "retried"}.get(saved, "failed")
+
+
 async def run_once(
     context: WorkerContext,
     handlers: Mapping[str, JobHandler],
     *,
+    stop_event: asyncio.Event | None = None,
     stale_after: timedelta = DEFAULT_STALE_AFTER,
 ) -> Counter[str]:
-    """Drain all currently due jobs and return counts by outcome (``done``, ``retried``,
-    ``failed``)."""
+    """Drain all currently due jobs, or until ``stop_event`` is set (the job at work is finished),
+    and return counts by outcome: ``done``, ``retried``, ``failed``, or ``lost`` when the job ran
+    past ``stale_after`` and is no longer this worker's."""
     counts: Counter[str] = Counter()
-    while True:
+    while stop_event is None or not stop_event.is_set():
         async with context.database.session_factory() as session:
             job = await claim_next(session, context.clock(), stale_after=stale_after)
         if job is None:
@@ -132,7 +143,7 @@ async def run_once(
         handler = handlers.get(job.kind)
         if handler is None:
             async with context.database.session_factory() as session:
-                await fail(
+                saved = await fail(
                     session,
                     job.id,
                     job.attempts,
@@ -141,13 +152,13 @@ async def run_once(
                     context.clock(),
                     permanent=True,
                 )
-            counts["failed"] += 1
+            counts[_outcome(job.kind, saved)] += 1
             continue
         try:
             await handler(context, dict(job.payload))
         except PermanentJobError as exc:
             async with context.database.session_factory() as session:
-                await fail(
+                saved = await fail(
                     session,
                     job.id,
                     job.attempts,
@@ -156,12 +167,12 @@ async def run_once(
                     context.clock(),
                     permanent=True,
                 )
-            counts["failed"] += 1
+            counts[_outcome(job.kind, saved)] += 1
             logger.warning("worker_job_failed", extra={"kind": job.kind, "error": exc.code})
         except Exception as exc:
             error_type = type(exc).__name__
             async with context.database.session_factory() as session:
-                next_status = await fail(
+                saved = await fail(
                     session,
                     job.id,
                     job.attempts,
@@ -169,13 +180,12 @@ async def run_once(
                     error_type,
                     context.clock(),
                 )
-            bucket = "failed" if next_status is JobStatus.FAILED else "retried"
-            counts[bucket] += 1
+            counts[_outcome(job.kind, saved)] += 1
             logger.warning("worker_job_error", extra={"kind": job.kind, "error": error_type})
         else:
             async with context.database.session_factory() as session:
-                await complete(session, job.id, context.clock())
-            counts["done"] += 1
+                completed = await complete(session, job.id, job.attempts, context.clock())
+            counts[_outcome(job.kind, JobStatus.DONE if completed else None)] += 1
     return counts
 
 
@@ -190,7 +200,7 @@ async def run_loop(
     """Poll for due jobs until ``stop_event`` is set, finishing any in-flight job cleanly."""
     stop = stop_event or asyncio.Event()
     while not stop.is_set():
-        await run_once(context, handlers, stale_after=stale_after)
+        await run_once(context, handlers, stop_event=stop, stale_after=stale_after)
         try:
             await asyncio.wait_for(stop.wait(), timeout=poll_seconds)
         except TimeoutError:
@@ -211,7 +221,7 @@ async def _run_cli(once: bool, poll_seconds: float, settings: Settings) -> Count
                 database=database, settings=settings, http=http, clock=get_clock()
             )
             if once:
-                return await run_once(context, handlers)
+                return await run_once(context, handlers, stop_event=stop)
             await run_loop(context, handlers, poll_seconds=poll_seconds, stop_event=stop)
             return Counter()
     finally:
@@ -226,13 +236,14 @@ def main() -> None:
         "--poll-seconds", type=float, default=5.0, help="Idle sleep between polls (default: 5)."
     )
     args = parser.parse_args()
-    if args.poll_seconds <= 0:
-        parser.error("--poll-seconds must be positive")
+    if not math.isfinite(args.poll_seconds) or args.poll_seconds <= 0:
+        parser.error("--poll-seconds must be a positive, finite number")
     configure_logging("INFO", sys.stderr)
     counts = asyncio.run(_run_cli(args.once, args.poll_seconds, get_settings()))
     if args.once:
         print(
-            f"worker: {counts['done']} done, {counts['retried']} retried, {counts['failed']} failed"
+            f"worker: {counts['done']} done, {counts['retried']} retried, "
+            f"{counts['failed']} failed, {counts['lost']} lost"
         )
 
 

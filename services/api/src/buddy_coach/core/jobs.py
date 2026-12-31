@@ -116,7 +116,8 @@ def validate_payload(payload: dict[str, Any]) -> dict[str, Any]:
         if isinstance(value, str) and len(value) > 128:
             msg = "Job payload string values must be at most 128 characters."
             raise ValueError(msg)
-    encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    # Default separators: the database checks the size of its own text form, which has spaces.
+    encoded = json.dumps(payload, allow_nan=False).encode("utf-8")
     if len(encoded) > MAX_PAYLOAD_BYTES:
         msg = f"Job payload exceeds {MAX_PAYLOAD_BYTES} bytes."
         raise ValueError(msg)
@@ -186,7 +187,8 @@ async def claim_next(
     """Reap poisoned stale jobs, then atomically claim one due job and commit immediately.
 
     Committing before returning ensures no row lock or idle transaction stays open while a
-    handler makes external HTTP calls.
+    handler makes external HTTP calls. Every claim raises ``attempts``, so the job's id and
+    ``attempts`` together name this claim for ``complete`` and ``fail``.
     """
     stale_before = now - stale_after
     # First dead-letter stale running jobs that already hit max_attempts (prevents crash loops).
@@ -224,6 +226,7 @@ async def claim_next(
         .order_by(BackgroundJob.run_at.asc(), BackgroundJob.id.asc())
         .limit(1)
         .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)  # the row as it is now, not as read before
     )
     job = (await session.execute(eligible)).scalar_one_or_none()
     if job is None:
@@ -237,14 +240,33 @@ async def claim_next(
     return job
 
 
-async def complete(session: AsyncSession, job_id: uuid.UUID, now: datetime) -> None:
-    """Mark a running job as completed."""
-    await session.execute(
+async def _finish_claim(
+    session: AsyncSession, job_id: uuid.UUID, attempts: int, values: dict[str, Any]
+) -> bool:
+    """Change and commit a job only while it is running under the claim that ``attempts`` names."""
+    result = await session.execute(
         update(BackgroundJob)
-        .where(BackgroundJob.id == job_id)
-        .values(status=JobStatus.DONE.value, locked_at=None, updated_at=now)
+        .where(
+            BackgroundJob.id == job_id,
+            BackgroundJob.status == JobStatus.RUNNING.value,
+            BackgroundJob.attempts == attempts,
+        )
+        .values(**values)
+        .returning(BackgroundJob.id)
     )
+    changed = result.scalar_one_or_none() is not None
     await session.commit()
+    return changed
+
+
+async def complete(session: AsyncSession, job_id: uuid.UUID, attempts: int, now: datetime) -> bool:
+    """Mark a claimed job as completed; False (nothing changed) when the claim was lost."""
+    return await _finish_claim(
+        session,
+        job_id,
+        attempts,
+        {"status": JobStatus.DONE.value, "locked_at": None, "updated_at": now},
+    )
 
 
 async def fail(
@@ -256,8 +278,9 @@ async def fail(
     now: datetime,
     *,
     permanent: bool = False,
-) -> JobStatus:
-    """Reschedule a transient failure with backoff, or dead-letter permanently."""
+) -> JobStatus | None:
+    """Reschedule a transient failure with backoff, or dead-letter permanently; ``None`` (nothing
+    changed) when the claim was lost."""
     safe_error = (error_code or "error")[:64]
     if permanent or attempts >= max_attempts:
         next_status = JobStatus.FAILED
@@ -276,9 +299,7 @@ async def fail(
             "run_at": now + timedelta(seconds=backoff_seconds(attempts)),
             "updated_at": now,
         }
-    await session.execute(update(BackgroundJob).where(BackgroundJob.id == job_id).values(**values))
-    await session.commit()
-    return next_status
+    return next_status if await _finish_claim(session, job_id, attempts, values) else None
 
 
 async def purge_finished(session: AsyncSession, before: datetime) -> int:
