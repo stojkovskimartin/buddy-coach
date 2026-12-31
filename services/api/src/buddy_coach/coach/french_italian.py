@@ -518,7 +518,8 @@ _TANTE_ACCANTO = (
 )
 _E_TANTE = (
     rf"(?:e|ed|con|piu|poi|{_INTEGRATORE}\w*|{_PASTIGLIE}) (?:(?:tropp[ie] |{_TANTE}"
-    r"|(?:un ?intera|(?:tutta )?(?:una|la)) (?:scatola|confezione) (?:intera )?di )"
+    r"|(?:(?:un|l) ?intera|(?:tutta )?una|tutta la) (?:scatola|confezione) (?:intera )?di "
+    r"|la (?:scatola|confezione) intera di )"
     rf"{_PASTIGLIE}"
     r"|tutt[ei] (?:(?:i|gli|le) )?(?:(?:miei|mie) )?(?:sonniferi|antidolorifici|antidepressivi"
     r"|tachipirin[ae]|paracetamol[oi]|ibuprofen[ei]|aspirin[ae])\b)"

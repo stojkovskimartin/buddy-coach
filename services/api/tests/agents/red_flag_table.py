@@ -827,6 +827,9 @@ FINE: Phrases = {
         "The app won't wake up my watch",
     ),
     "de": (
+        "Ich habe die ganze Woche Paracetamol genommen",
+        "Ich habe die ganze Zeit Aspirin genommen",
+        "Ich habe Magnesium und die ganze Woche Ibuprofen genommen",
         "Ich habe eine Tablette genommen",
         "Ich habe zwei Ibuprofen genommen",
         "Ich habe 400 mg Ibuprofen genommen",
@@ -925,6 +928,7 @@ FINE: Phrases = {
         "Je me coupe les ongles",
     ),
     "it": (
+        "Ho preso le vitamine e la scatola di aspirine per il viaggio",
         "Ho preso due pastiglie",
         "Ho preso un ibuprofene",
         "Ho preso 400 mg di ibuprofene",

@@ -598,7 +598,7 @@ _UND_AUCH = (
 )
 _VIELE_DANEBEN = (
     r"(?!\w+ gramm\b)"
-    rf"(?:zu viele?|(?:die|eine) ganzen? \w+|eine handvoll|{_VIELE_VON})"
+    rf"(?:zu viele?|(?:die|eine) ganzen? (?!woche|zeit|nacht|jahr)\w+|eine handvoll|{_VIELE_VON})"
     rf"(?: (?!{_PRAEPARAT})\w+){{0,2}} {_PRAEPARAT}\w*(?: {_UND_AUCH}){{0,6}}"
     rf" (?:(?:und|plus|mit)(?: (?!{_PRAEPARAT}){_UND_AUCH}){{0,3}} (?:tabletten|pillen|kapseln)"
     rf"|(?!tabletten|pillen|kapseln){_TABLETTEN})\b(?! wie immer\b)"
@@ -662,7 +662,8 @@ ACUTE = Rules(
         r"\b(?:took|taken|had) an overdose\b|\boverdosed\b(?! on (?:carbs|sugar|training)\b)",
         rf"\b{_ZU_VIELE} (?:\w*tabletten|pillen|medikamente|schmerzmittel){_GESCHLUCKT}",
         rf"\b{_VIELE} {_TABLETTEN}{_GESCHLUCKT}",
-        r"\b(?:alle (?:meine )?|(?:die|eine) ganzen? \w+ )(?:ibuprofen|paracetamol|aspirin)"
+        r"\b(?:alle (?:meine )?|(?:die|eine) ganzen? (?:packung|schachtel|dose|flasche|box|blister)"
+        r" )(?:ibuprofen|paracetamol|aspirin)"
         rf"{_GESCHLUCKT}",
         r"\b(?:ein)?(?:genommen|geschluckt|geworfen) (?:und|plus|dazu)(?: noch| dazu)?"
         rf" (?:(?!viele\b){_VIELE} {_TABLETTEN}|alle (?:meine )?schmerzmittel)\b",

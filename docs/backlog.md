@@ -104,3 +104,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Watch files: an impossible heart rate is left out without a word; name it in the answer of `POST /workouts/fit` and in the apps | #150 | Next change to the upload |
 | Watch files: a GPX or TCX activity exported alone and again among others has another place in the file, so it is stored twice (the training load counts it once) | #150 review | When it is seen |
 | Watch files: a GPX or TCX track without a time zone that ends within the hour repeated in autumn comes out too short, or is left out | #150 review | When it is seen |
+| Watch files: four accounts that send nothing and try again at once keep all four places for uploads; a pause after `upload_too_slow` or a minimum speed would end it. A client that leaves during an upload is logged as `unhandled_error` | #152 review | Before beta |
+| Coach: "an entire pack of tylenol" beside supplements passes unseen (brand names and "entire" are missing) | #152 review | With the professional review |
