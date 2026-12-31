@@ -7,6 +7,7 @@ import {
   hasCyclingFile,
   hasPlannedWorkout,
   parseWorkoutMinutes,
+  plannedStart,
   rampKey,
   suggestedPlannedActivity,
   workoutFileName,
@@ -262,7 +263,7 @@ export function PlannedSessionCard({
     try {
       await api.logWorkout({
         activity,
-        started_at: new Date().toISOString(),
+        started_at: plannedStart(duration_min),
         duration_min,
         ...(rpe !== null ? { rpe } : {}),
       });

@@ -7,6 +7,7 @@ import {
   hasCyclingFile,
   hasPlannedWorkout,
   parseWorkoutMinutes,
+  plannedStart,
   suggestedPlannedActivity,
   workoutFileName,
 } from "@buddy/shared";
@@ -262,7 +263,7 @@ export function PlannedSessionCard({
       const parsedRpe = rpe ? Number(rpe) : undefined;
       await api.logWorkout({
         activity,
-        started_at: new Date().toISOString(),
+        started_at: plannedStart(duration_min),
         duration_min,
         ...(parsedRpe !== undefined ? { rpe: parsedRpe } : {}),
       });

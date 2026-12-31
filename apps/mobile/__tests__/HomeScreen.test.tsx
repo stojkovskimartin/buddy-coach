@@ -283,7 +283,7 @@ describe("Goals on the phone", () => {
       expect(payload.activity).toBe("strength");
       expect(payload.duration_min).toBe(45);
       expect(payload.rpe).toBeUndefined();
-      expect(payload.started_at).toMatch(/Z$/);
+      expect(payload.started_at).toMatch(/^2026-11-19T11:15:0\d\.\d{3}Z$/); // 45 min before the click
     } finally {
       jest.useRealTimers();
     }
