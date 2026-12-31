@@ -188,6 +188,14 @@ class RecoveryFailedError(ProviderError):
     code = "recovery_failed"
 
 
+class WebhookNotConfiguredError(DomainError):
+    """This server has no secret to check the provider's webhooks with."""
+
+    status_code = 503
+    code = "webhook_not_configured"
+    title = "Webhooks are not configured"
+
+
 class ReconnectRequiredError(DomainError):
     """The provider no longer accepts the connection (revoked, expired or changed password)."""
 

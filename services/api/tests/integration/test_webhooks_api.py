@@ -189,6 +189,10 @@ async def test_webhook_returns_503_when_secret_not_configured(
     for provider in ("whoop", "polar", "withings"):
         res = await client.post(f"{URL}/{provider}/webhook", content=b"{}")
         assert res.status_code == 503
+        assert res.headers["content-type"] == "application/problem+json"
+        problem = res.json()
+        assert problem["type"] == "https://errors.buddy-coach.app/webhook_not_configured"
+        assert (problem["status"], problem["code"]) == (503, "webhook_not_configured")
 
 
 async def test_webhook_rejects_oversized_body_with_413(client: httpx.AsyncClient) -> None:

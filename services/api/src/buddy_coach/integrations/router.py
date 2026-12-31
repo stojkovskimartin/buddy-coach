@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
-from fastapi.responses import JSONResponse
 
 from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.deps import Clock, get_clock
@@ -21,7 +20,7 @@ from buddy_coach.integrations.deps import (
     build_integrations_service,
     get_provider_clients,
 )
-from buddy_coach.integrations.domain import Provider
+from buddy_coach.integrations.domain import Provider, WebhookNotConfiguredError
 from buddy_coach.integrations.schemas import (
     AuthorizeOut,
     CallbackIn,
@@ -198,7 +197,7 @@ async def receive_webhook(
     service: IntegrationsServiceDep,
     clock: Annotated[Clock, Depends(get_clock)],
     clients: Annotated[dict[Provider, ProviderClient], Depends(get_provider_clients)],
-) -> Response | WebhookAckOut:
+) -> WebhookAckOut:
     """Receive a signed notification from a connected provider and trigger a best-effort sync.
 
     Mounted outside the ``HEALTH_DATA_CONSENT`` router so providers can call it without a user
@@ -209,10 +208,7 @@ async def receive_webhook(
     settings = request.app.state.settings
     secret = webhook_secret(settings, provider)
     if secret is None:
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"detail": "Webhooks are not configured for this provider."},
-        )
+        raise WebhookNotConfiguredError("Webhooks are not configured for this provider.")
     raw_body = await _read_bounded(request, MAX_WEBHOOK_BYTES)
     if not _verify_webhook(provider, raw_body, request, secret, clock):
         raise AuthenticationError("Invalid webhook signature.")
