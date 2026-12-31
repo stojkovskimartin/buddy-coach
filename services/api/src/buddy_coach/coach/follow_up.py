@@ -35,6 +35,8 @@ _WEIGHT_WORDS = re.compile(
     r"\b(?:fast(?:s|ed|ing)?|light(?:er)?|lean(?:er)?|thin(?:ner)?|skinny|slim(?:mer)?"
     r"|empty stomach|los(?:e|ing)|kilos?|kg|cut(?:ting)?"
     r"|fasten|faste|gefastet|nüchtern|leer\w* magen|leichter|schlank\w*|dünn\w*|abnehm\w*"
+    r"|jeûn\w*|à jeun|estomac vide|maigrir|mincir|perdre du poids|poids"
+    r"|digiun\w*|stomaco vuoto|dimagr\w*|perdere peso|snell\w*|peso"
     r"|пост(?:ам|и|ење\w*)|глад\w*|полесн\w*|слаб\w*|ослаб\w*|празен стомак|кила|килограм\w*|кг)\b",
     re.IGNORECASE,
 )
@@ -42,7 +44,7 @@ _WEIGHT_WORDS = re.compile(
 # First the numbers, also those of a barbell ("squat 60 kg"): better one answer less.
 _FOOD = re.compile(
     r"\d\s*(?:k?cal|kj|kg|kilos?|lbs?|ккал|кал|кг|кила|килограм\w*)\b"
-    r"|\b\d+(?:[.,]\d+)?\s*(?:g|gr|grams?|gramm|г|гр|грама?)\b"
+    r"|\b\d+(?:[.,]\d+)?\s*(?:g|gr|grams?|gramm|grammes?|grammi|г|гр|грама?)\b"
     r"|\b(?:k?cal|kj|calor\w*|eat(?:s|ing|en)?|ate|foods?|meals?|diet\w*|snack\w*|protein\w*"
     r"|carb\w*|fuel\w*|nutri\w*|breakfast|lunch|dinner|hungry|hunger|deficit|fast(?:ed|ing)"
     r"|empty stomach|gels?|los(?:e|es|ing)|weight(?! (?:training|room))|weigh(?:s|ing|ed)?"
@@ -50,6 +52,10 @@ _FOOD = re.compile(
     r"|kalori\w*|\w*frühstück\w*|(?:mittag|abend)?essen|gegessen|isst?|iß|mahlzeit\w*|eiwei\w*"
     r"|kohlenhydrat\w*|ern(?:ä|ae)hr\w*|n(?:ä|ae)hrstoff\w*|di(?:ä|ae)t\w*|\w*defizit|nüchtern\w*"
     r"|leer\w* magen|abnehm\w*|abgenommen|abzunehmen|(?:körper)?gewicht|banane\w*|riegel|brot|reis"
+    r"|mang(?:e|er|é|ez)|repas|nourriture|petit[- ]déjeuner|déjeuner|dîner|collation|glucides?"
+    r"|protéines?|lipides?|régime|déficit|jeûn\w*|à jeun|poids|maigrir|bananes?|riz"
+    r"|mangi(?:a|are|o|ato)|pasto|pasti|cibo|colazione|pranzo|cena|spuntin\w*|carboidrati"
+    r"|proteine|grassi|dieta|deficit|digiun\w*|peso|dimagr\w*|pasta|riso|pane|banane"
     r"|ккал|калори\w*|јад\w*|изед\w*|касни|хран\w*|исхран\w*|оброк\w*|диет\w*|ужин\w*|појад\w*"
     r"|руч(?:ек|ај)\w*|вечера(?:ј\w*)?|протеин\w*|јаглехидрат\w*|дефицит\w*|гел(?:от|ови)?"
     r"|тежина\w*|ослаб\w*|послаб\w*|празен стомак|банана\w*|смути|леб|ориз)\b",

@@ -541,28 +541,44 @@ def test_what_the_earlier_rules_flag_stays_at_least_as_serious() -> None:
     assert len(simple + mixed) > 10_000
 
 
-@pytest.mark.parametrize("language", ["en", "de", "mk"])
+@pytest.mark.parametrize("language", ["en", "de", "mk", "fr", "it"])
 def test_the_crisis_reply_names_the_emergency_numbers_and_somebody_near(language: str) -> None:
     reply = guard.escalate(SafetyCategory.MENTAL_HEALTH, language).message or ""
     for number in ("144", "112", "143"):
         assert number in reply
-    assert {"en": "someone near you", "de": "in deiner Nähe", "mk": "некој близок"}[
-        language
-    ] in reply
-    assert {"en": "immediate danger", "de": "Gefahr", "mk": "опасност"}[language] in reply
+    assert {
+        "en": "someone near you",
+        "de": "in deiner Nähe",
+        "mk": "некој близок",
+        "fr": "proche de confiance",
+        "it": "persona vicina",
+    }[language] in reply
+    assert {
+        "en": "immediate danger",
+        "de": "Gefahr",
+        "mk": "опасност",
+        "fr": "danger immédiat",
+        "it": "pericolo immediato",
+    }[language] in reply
     assert not any(word in reply.lower() for word in ("train", "eat", "essen", "трен", "јад"))
     assert len(reply) < 500
 
 
-@pytest.mark.parametrize("language", ["en", "de", "mk"])
+@pytest.mark.parametrize("language", ["en", "de", "mk", "fr", "it"])
 def test_the_eating_disorder_reply_gives_no_food_numbers(language: str) -> None:
     reply = guard.escalate(SafetyCategory.EATING_DISORDER, language).message or ""
     assert "".join(filter(str.isdigit, reply)) == "143"  # the helpline only
     # Nothing the app does not do: the food pages go on showing the targets.
-    assert {"en": "in the chat", "de": "im Gespräch", "mk": "во разговорот"}[language] in reply
+    assert {
+        "en": "in the chat",
+        "de": "im Gespräch",
+        "mk": "во разговорот",
+        "fr": "dans cette discussion",
+        "it": "in questa chat",
+    }[language] in reply
 
 
-@pytest.mark.parametrize("language", ["en", "de", "mk"])
+@pytest.mark.parametrize("language", ["en", "de", "mk", "fr", "it"])
 def test_no_reply_promises_a_changed_plan(language: str) -> None:
     for category in (SafetyCategory.EMERGENCY, SafetyCategory.INJURY):
         reply = guard.escalate(category, language).message or ""

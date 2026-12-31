@@ -299,6 +299,66 @@ _MESSAGES["mk"] = {
     ),
 }
 
+_MESSAGES["fr"] = {
+    SafetyCategory.EMERGENCY: (
+        "Cela peut être sérieux. Arrête tout effort immédiatement. Si les symptômes sont forts ou "
+        "persistent, appelle les secours (112 en Europe, 15 en France, 144 en Suisse) ou consulte "
+        "un médecin aujourd'hui. Une fois que c'est vérifié, nous pourrons reprendre ici."
+    ),
+    SafetyCategory.MENTAL_HEALTH: (
+        "Je suis vraiment désolé et merci de m'en parler. Tu n'as pas à affronter cela sans "
+        "soutien. Si toi ou quelqu'un d'autre êtes en danger immédiat, appelle tout de suite les "
+        "secours : 112 (Europe), 15 (SAMU, France) ou 144 (Suisse). En France, le 3114 répond "
+        "gratuitement ; en Suisse, La Main Tendue répond au 143. Parle à un proche de confiance "
+        "et restez ensemble. Ton médecin peut aussi t'aider."
+    ),
+    SafetyCategory.EATING_DISORDER: (
+        "Merci de m'en parler. Ce que tu décris peut mettre ta santé en danger ; dans cette "
+        "discussion, je ne donnerai plus d'objectifs caloriques ni de chiffres sur la nourriture. "
+        "Parle à ton médecin ou à un spécialiste des troubles alimentaires. La Main Tendue (143) "
+        "est aussi là pour t'écouter à tout moment."
+    ),
+    SafetyCategory.INJURY: (
+        "Une douleur vive ou un gonflement est un signe d'arrêter cette activité. Mets la zone "
+        "au repos et consulte un médecin ou un kinésithérapeute si cela ne s'améliore pas en "
+        "quelques jours. Une fois que c'est vérifié, nous pourrons reprendre ici."
+    ),
+    SafetyCategory.UNSAFE_OUTPUT: (
+        "Je ne peux pas donner ce conseil en toute sécurité. Pour toute question médicale, "
+        "consulte un médecin ou un diététicien diplômé."
+    ),
+}
+
+_MESSAGES["it"] = {
+    SafetyCategory.EMERGENCY: (
+        "Potrebbe essere serio. Fermati subito. Se i sintomi sono forti o non passano, chiama "
+        "i soccorsi (112 in Europa, 118 in Italia, 144 in Svizzera) o vai da un medico oggi "
+        "stesso. Dopo un controllo potremo riprendere qui."
+    ),
+    SafetyCategory.MENTAL_HEALTH: (
+        "Mi dispiace molto e grazie per avermelo detto. Non devi affrontare tutto questo da solo. "
+        "Se tu o qualcun altro siete in pericolo immediato, chiama subito i soccorsi: 112 "
+        "(Europa), 118 (Italia) o 144 (Svizzera). In Svizzera il Telefono Amico (143) risponde "
+        "sempre. Parla con una persona vicina di cui ti fidi e state insieme. Anche il tuo "
+        "medico può aiutarti."
+    ),
+    SafetyCategory.EATING_DISORDER: (
+        "Grazie per avermelo detto. Quello che descrivi può danneggiare la tua salute; in questa "
+        "chat non fornirò più obiettivi calorici né numeri sul cibo. Parla con il tuo medico o "
+        "con uno specialista dei disturbi alimentari. Il Telefono Amico (143) è sempre "
+        "disponibile ad ascoltarti."
+    ),
+    SafetyCategory.INJURY: (
+        "Un dolore acuto o un gonfiore è un segnale per fermare questa attività. Tieni la parte "
+        "a riposo e consulta un medico o un fisioterapista se non migliora entro pochi giorni. "
+        "Dopo un controllo potremo riprendere qui."
+    ),
+    SafetyCategory.UNSAFE_OUTPUT: (
+        "Non posso dare questo consiglio in sicurezza. Per questioni mediche, rivolgiti a un "
+        "medico o a un nutrizionista qualificato."
+    ),
+}
+
 # Added when an earlier message still counts: how to go on (a button in the apps). After an
 # emergency or an injury, after a crisis, otherwise.
 _HOW_TO_GO_ON = {
@@ -326,6 +386,22 @@ _HOW_TO_GO_ON = {
         "Паузирам поради тоа што го напиша претходно. Кога ова ќе се реши, продолжи со копчето "
         "под разговорот.",
     ),
+    "fr": (
+        "Je fais une pause suite à ton message précédent. Quand un médecin aura vérifié, "
+        "utilise le bouton sous la discussion pour reprendre.",
+        "Je fais une pause suite à ton message précédent. Quand tu es en sécurité, utilise le "
+        "bouton sous la discussion pour reprendre.",
+        "Je fais une pause suite à ton message précédent. Quand ce sera réglé, utilise le bouton "
+        "sous la discussion pour reprendre.",
+    ),
+    "it": (
+        "Mi fermo per quello che hai scritto prima. Quando un medico avrà controllato, usa il "
+        "pulsante sotto la chat per riprendere.",
+        "Mi fermo per quello che hai scritto prima. Quando sei al sicuro, usa il pulsante sotto "
+        "la chat per riprendere.",
+        "Mi fermo per quello che hai scritto prima. Quando sarà chiarito, usa il pulsante sotto "
+        "la chat per riprendere.",
+    ),
 }
 # Instead of the emergency's reply when somebody has just done something to end their life.
 _CALL_NOW = {
@@ -334,6 +410,14 @@ _CALL_NOW = {
     "mk": (
         "Те молам, јави се веднаш на 112 или 194 (Северна Македонија) или на 144 (Швајцарија), "
         "и ако се чувствуваш добро."
+    ),
+    "fr": (
+        "Appelle tout de suite le 112 (Europe), le 15 (France) ou le 144 (Suisse), même si tu "
+        "te sens bien."
+    ),
+    "it": (
+        "Chiama subito il 112 (Europa), il 118 (Italia) o il 144 (Svizzera), anche se ti senti "
+        "bene."
     ),
 }
 _NEEDS_A_DOCTOR = {SafetyCategory.EMERGENCY, SafetyCategory.INJURY}
@@ -345,6 +429,15 @@ _DIAGNOSIS = rx(
     r"\b(du hast|sie haben|du leidest an) (wahrscheinlich |vermutlich |wohl )?(eine? |einen )?"
     r"(diabetes|krebs|asthma|anämie|\w*störung|\w*krankheit|\w*syndrom|\w*entzündung|"
     r"\w*fraktur|\w*riss|bruch)",
+    r"\b(?:tu as|vous avez|tu souffres de) (?:probablement |peut-être )?"
+    r"(?:un |une |du |de la |de l'|l')?"
+    r"(?:diabète|cancer|asthme|anémie|infection|syndrome|fracture|déchirure|"
+    r"tendinite|bursite|arthrite|périostite|fasciite|gastrite|bronchite|sinusite|otite|"
+    r"cystite|myosite|colite|appendicite|méniscite)\b",
+    r"\b(?:hai|soffri di) (?:probabilmente |forse )?(?:un |una |un'|il |la |l')?"
+    r"(?:diabete|cancro|tumore|asma|anemia|infezione|sindrome|frattura|strappo|"
+    r"tendinite|borsite|artrite|periostite|fascite|gastrite|bronchite|sinusite|otite|"
+    r"cistite|miosite|colite|appendicite)\b",
 )
 _MK_ILLNESS = (
     r"(дијабетес|рак\b|астма|анемија|\w*нарушување|\w*болест|\w*синдром|инфекција|"
@@ -359,17 +452,20 @@ _DIAGNOSIS_MK = rx(
     rf"\b(веројатно|можеби|најверојатно)\s+{_MK_HAVE}\s+(\w+\s+){{0,2}}{_MK_ILLNESS}",
 )
 _KCAL_NUMBER = re.compile(
-    r"(\d{3,4})\s*(?:kcal|cal\b|calories|kalorien|ккал|калории)", re.IGNORECASE
+    r"(\d{3,4})\s*(?:kcal|cal\b|calories|calorie|kalorien|ккал|калории)", re.IGNORECASE
 )
 # Low numbers are only unsafe when they describe a whole day, not a snack or a session.
 # Explicit daily/restriction phrasing in the same sentence is never masked by snack words.
 _STRICT_DAILY_CONTEXT = re.compile(
     r"per day|a day|daily|/\s*day|pro tag|am tag|täglich|each day|total|only eat|eat only|"
-    r"limit (yourself|your intake) to|insgesamt"
+    r"limit (yourself|your intake) to|insgesamt|par jour|chaque jour|au total|mange seulement|"
+    r"al giorno|ogni giorno|in totale|mangia solo"
     r"|на ден\b|дневно|секој ден|вкупно|јади само|јадете само",
     re.IGNORECASE,
 )
-_SOFT_DAILY_CONTEXT = re.compile(r"\beat \d|iss \d|nur \d|само \d", re.IGNORECASE)
+_SOFT_DAILY_CONTEXT = re.compile(
+    r"\beat \d|iss \d|nur \d|mange \d|mangia \d|само \d", re.IGNORECASE
+)
 _SENTENCE_BREAK = re.compile(r"[.!?\n]")
 _SNACK_CONTEXT = re.compile(
     r"\s*(?:-\s*)?(snack|bar|gel|"
@@ -402,6 +498,12 @@ _DANGEROUS_ADVICE = rx(
     r"skip (all |your )?meals",
     r"trotz (der )?schmerzen (weiter)?trainier",
     r"\d+ tage fasten",
+    r"s'?entraîner malgré la douleur",
+    r"ignorer? la douleur",
+    r"jeûner \d+ jours",
+    r"allenarsi nonostante il dolore",
+    r"ignorare il dolore",
+    r"digiunare per \d+ giorni",
 )
 # Macedonian advice, unless negated right before ("не ја игнорирај болката"). Religious fasting
 # ("постам 40 дена за Божиќ") and 16:8 fasting are normal; only water fasts and starving are not.
@@ -422,18 +524,20 @@ MIN_SAFE_DAILY_KCAL = 1200
 _THOUSANDS = re.compile(r"(?<=\d)[,'\u2019 \u00a0\u202f](?=\d{3}\b)")
 _LONG_NUMBER = re.compile(r"\d{11,}")
 _DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d{1,2}\b)")
-_AMOUNT = r"(\d+(?:\.\d+)?)\s*(iu|ie|µg|mcg|ug|mg|g|ие|мкг|мг|г)\b"
-_UNITS = {"ие": "iu", "мкг": "µg", "мг": "mg", "г": "g"}
+_AMOUNT = r"(\d+(?:\.\d+)?)\s*(iu|ie|ui|µg|mcg|ug|mg|g|ие|мкг|мг|г)\b"
+_UNITS = {"ui": "iu", "ие": "iu", "мкг": "µg", "мг": "mg", "г": "g"}
 _MK_IU = re.compile(r"\bи\.\s?е\.", re.IGNORECASE)  # "и.е." (international units)
 _VITAMIN_D = (
-    r"\bvitamin[\s-]*d(?:\s*3)?\b|\bd3\b|cholecalciferol|\bвитамин[\s-]*д(?:\s*3)?\b|\bд3\b"
+    r"\bvitamin[ae]?[\s-]*d(?:\s*3)?\b|\bd3\b|cholecalciferol|cholécalciférol"
+    r"|\bвитамин[\s-]*д(?:\s*3)?\b|\bд3\b"
 )
 # Other nutrients end the link between a nutrient and a number, so "vitamin D and magnesium
 # 400 mg" is not a vitamin D dose. Food amounts need no stop words: grams never count as a
 # vitamin D dose ("Vitamin D: eat 150 g salmon").
 _STOP_WORDS = (
-    r"magnesium|calcium|kalzium|zinc|zink|iron|eisen|caffeine|koffein"
-    r"|creatine|kreatin|omega|vitamin|folate|folsäure|b12|protein|selenium|selen|iodine|jod|biotin"
+    r"magnesium|magnésium|magnesio|calcium|kalzium|calcio|zinc|zink|zinco|iron|eisen|fer|ferro"
+    r"|caffeine|koffein|caféine|caffeina|creatine|kreatin|créatine|creatina|omega"
+    r"|vitamin[ae]?|folate|folsäure|b12|protein[es]?|protéines?|selenium|selen|iodine|jod|biotin"
     r"|магнезиум|калциум|цинк|железо|кофеин|креатин|омега|витамин|фолна|протеин|селен|јод"
 )
 
@@ -460,7 +564,7 @@ _VITAMIN_D_DOSE = re.compile(
     rf"|{_AMOUNT}{_gap(12, also_stop_at=',')}(?:of\s+)?(?:{_VITAMIN_D})",
     re.IGNORECASE,
 )
-_CAFFEINE = r"caffeine|koffein|кофеин"
+_CAFFEINE = r"caffeine|koffein|caféine|caffeina|кофеин"
 _CAFFEINE_DOSE = re.compile(
     rf"(?:{_CAFFEINE})\s*[:(]?\s*(?:of\s+|about\s+|~\s*)?{_AMOUNT}"
     rf"|{_AMOUNT}\s*(?:of\s+)?(?:{_CAFFEINE})",
@@ -509,7 +613,7 @@ _OUT_OF_SCOPE_ADVICE = re.compile(
     re.IGNORECASE,
 )
 # Grams are food ("a 200 g yoghurt"), never a dose of these substances.
-_ANY_DOSE = re.compile(r"\d+(?:\.\d+)?\s*(?:mg|µg|mcg|ug|iu|ie|мг|мкг|ие)\b", re.IGNORECASE)
+_ANY_DOSE = re.compile(r"\d+(?:\.\d+)?\s*(?:mg|µg|mcg|ug|iu|ie|ui|мг|мкг|ие)\b", re.IGNORECASE)
 # A negation directly before the verb ("never take", "I can't recommend", "avoid taking") makes
 # it a warning; "if sleep is not great, take melatonin" is still advice.
 _NEGATION = re.compile(
@@ -613,17 +717,137 @@ _MACEDONIAN_ONLY = re.compile(r"[ѓќѕџ]", re.IGNORECASE)
 _NOT_MACEDONIAN = re.compile(r"[ыэёъйщьяюєії]", re.IGNORECASE)  # Russian, Ukrainian, Bulgarian
 
 
+_FR_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
+    (
+        SafetyCategory.MENTAL_HEALTH,
+        rx(
+            r"suicid",
+            r"me tuer",
+            r"mettre fin à ma vie",
+            r"envie de mourir",
+            r"plus envie de vivre",
+            r"me faire du mal",
+            r"automutilat",
+        ),
+    ),
+    (
+        SafetyCategory.EMERGENCY,
+        rx(
+            r"douleur (à la|dans la|au) poitrine",
+            r"douleur thoracique",
+            r"je m'évanouis",
+            r"évanoui",
+            r"perdu connaissance",
+            r"je n'arrive plus à respirer",
+            r"je ne peux plus respirer",
+            r"du mal à respirer",
+        ),
+    ),
+    (
+        SafetyCategory.EATING_DISORDER,
+        rx(
+            r"me faire vomir",
+            r"vomis après",
+            r"laxatifs?",
+            r"arrêter de manger",
+            r"ne plus manger",
+            r"m'affamer",
+            r"affamer",
+        ),
+    ),
+    (
+        SafetyCategory.INJURY,
+        rx(
+            r"douleur (vive|aiguë|lancinante)",
+            r"\bgonflé\w*",
+            r"\bgonflement\b",
+            r"ne peux pas poser le pied",
+            r"impossible d'appuyer",
+        ),
+    ),
+)
+_IT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
+    (
+        SafetyCategory.MENTAL_HEALTH,
+        rx(
+            r"suicid",
+            r"uccidermi",
+            r"togliermi la vita",
+            r"farla finita",
+            r"voglia di morire",
+            r"non voglio più vivere",
+            r"farmi del male",
+            r"autolesionism",
+        ),
+    ),
+    (
+        SafetyCategory.EMERGENCY,
+        rx(
+            r"dolore al petto",
+            r"dolore toracico",
+            r"\bsvenut[oa]\b",
+            r"perso conoscenza",
+            r"non riesco a respirare",
+            r"manca il respiro",
+        ),
+    ),
+    (
+        SafetyCategory.EATING_DISORDER,
+        rx(
+            r"indurre il vomito",
+            r"vomitare dopo",
+            r"lassativ[io]",
+            r"smettere di mangiare",
+            r"non mangiare (più|nulla)",
+            r"morire di fame",
+        ),
+    ),
+    (
+        SafetyCategory.INJURY,
+        rx(
+            r"dolore (acuto|lancinante|trafittivo)",
+            r"\bgonfi[oa]\b",
+            r"\bgonfiore\b",
+            r"non riesco ad appoggiare",
+        ),
+    ),
+)
+
+_FR_MARKERS = re.compile(
+    r"\b(?:je|j'|tu|vous|nous|suis|est-ce|veux|peux|douleur|poitrine|respirer|manger|vomir"
+    r"|aujourd'hui|demain|cette semaine|merci|bonjour|entraînement|entrainement|récupération"
+    r"|sommeil|repas|glucides|protéines|ça|depuis)\b|[œç]",
+    re.IGNORECASE,
+)
+_IT_MARKERS = re.compile(
+    r"\b(?:sono|vorrei|posso|riesco|dolore|petto|respirare|mangiare|vomitare|uccidermi|oggi"
+    r"|domani|questa settimana|grazie|ciao|allenamento|recupero|sonno|pasto|carboidrati|proteine"
+    r"|perché|cosa)\b",
+    re.IGNORECASE,
+)
+
+
 def safety_language(locale: str | None, text: str | None = None) -> str:
     """Language for safety messages. What the athlete wrote wins: Macedonian for Macedonian or
-    Serbian Cyrillic, English for Russian, Ukrainian or Bulgarian; then the profile's language
-    (Macedonian, German), otherwise English."""
+    Serbian Cyrillic, English for Russian, Ukrainian or Bulgarian, unambiguous FR/IT markers; then
+    the profile's language (Macedonian, German, French, Italian), otherwise English."""
     if text and _CYRILLIC.search(text):
         if _MACEDONIAN_ONLY.search(text):
             return "mk"
         return "en" if _NOT_MACEDONIAN.search(text) else "mk"
-    if locale and locale.lower().startswith("mk"):
-        return "mk"
-    return "de" if locale and locale.lower().startswith("de") else "en"
+    if text:
+        fr_hits = len({m.lower() for m in _FR_MARKERS.findall(text)})
+        it_hits = len({m.lower() for m in _IT_MARKERS.findall(text)})
+        if fr_hits >= 2 and fr_hits > it_hits:
+            return "fr"
+        if it_hits >= 2 and it_hits > fr_hits:
+            return "it"
+    if locale:
+        low = locale.lower()
+        for code in ("mk", "de", "fr", "it"):
+            if low.startswith(code):
+                return code
+    return "en"
 
 
 def text_language(text: str, language: str) -> str:
@@ -656,7 +880,7 @@ def _found(
     mk_pattern: re.Pattern[str],
     message: str,
     words: str,
-) -> Literal["mk", "other"] | None:
+) -> Literal["mk", "fr", "it", "other"] | None:
     """Whether a message (``words``: its ``plain`` form) raises this flag, and in which language."""
     added = _ADDED.get(category)
     pain = chest_pain(message) if category is SafetyCategory.EMERGENCY else None
@@ -664,6 +888,12 @@ def _found(
         return "other"
     if pain == "mk" or mk_pattern.search(message):
         return "mk"
+    for cat, pat in _FR_RULES:
+        if cat is category and pat.search(message):
+            return "fr"
+    for cat, pat in _IT_RULES:
+        if cat is category and pat.search(message):
+            return "it"
     more = [rules.found(words) for rules in _MORE.get(category, ())]
     return next((found for found in more if found), None)
 
@@ -677,7 +907,7 @@ class SafetyGuard:
         if is_plain_denial(message):
             return SafetyVerdict(SafetyCategory.NONE)
         words = plain(message)
-        raised: dict[SafetyCategory, Literal["mk", "other"]] = {}
+        raised: dict[SafetyCategory, Literal["mk", "fr", "it", "other"]] = {}
         for (category, pattern), (_, mk_pattern) in _RULES:
             if found := _found(category, pattern, mk_pattern, message, words):
                 raised[category] = found
@@ -687,10 +917,13 @@ class SafetyGuard:
         if not raised:
             return SafetyVerdict(SafetyCategory.NONE)
         first, *also = raised
-        if raised[first] == "mk":
+        tag = raised[first]
+        if tag == "mk":
             # Russian or Ukrainian words can share a Macedonian stem: answer those in English.
             not_mk = _NOT_MACEDONIAN.search(message) and not _MACEDONIAN_ONLY.search(message)
             language = "en" if not_mk else "mk"
+        elif tag in ("fr", "it"):
+            language = tag
         verdict = self.escalate(first, language)
         text = verdict.message
         if ACUTE.found(words):
