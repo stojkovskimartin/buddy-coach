@@ -25,7 +25,7 @@ from buddy_coach.core.config import MailBackend, Settings, SmtpTls
 
 logger = logging.getLogger(__name__)
 
-MailLocale = Literal["en", "mk"]
+MailLocale = Literal["en", "de", "mk"]
 SMTP_TIMEOUT_SECONDS = 15
 
 
@@ -134,12 +134,18 @@ class Outbox:
 def mail_locale(explicit: str | None, accept_language: str | None) -> MailLocale:
     """The language of a mail: the request's ``locale`` field, else the first supported
     language of ``Accept-Language``, else English."""
-    if explicit in ("en", "mk"):
-        return "mk" if explicit == "mk" else "en"
+    if explicit == "mk":
+        return "mk"
+    if explicit == "de":
+        return "de"
+    if explicit == "en":
+        return "en"
     for part in (accept_language or "").split(","):
         tag = part.split(";")[0].strip().lower()
-        if tag.startswith("mk"):
+        if tag == "mk" or tag.startswith("mk-"):
             return "mk"
-        if tag.startswith("en"):
+        if tag == "de" or tag.startswith("de-"):
+            return "de"
+        if tag == "en" or tag.startswith("en-"):
             return "en"
     return "en"

@@ -15,7 +15,7 @@ PASSWORD_MIN_LENGTH = 10
 PASSWORD_MAX_LENGTH = 128
 CODE_PATTERN = rf"^\s*[0-9]{{{CODE_DIGITS}}}\s*$"
 
-MailLanguage = Literal["en", "mk"]
+MailLanguage = Literal["en", "de", "mk"]
 ClientKind = Literal["web", "mobile", "app"]
 _LOCALE_DESCRIPTION = "Language of the e-mail; without it, the request's Accept-Language"
 

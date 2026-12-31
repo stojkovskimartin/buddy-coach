@@ -2396,7 +2396,7 @@ export interface components {
              * Locale
              * @description Language of the e-mail; without it, the request's Accept-Language
              */
-            locale?: ("en" | "mk") | null;
+            locale?: ("en" | "de" | "mk") | null;
         };
         /**
          * EnergyGoal
@@ -3559,7 +3559,7 @@ export interface components {
              * Locale
              * @description Language of the e-mail; without it, the request's Accept-Language
              */
-            locale?: ("en" | "mk") | null;
+            locale?: ("en" | "de" | "mk") | null;
             /** Password */
             password: string;
         };

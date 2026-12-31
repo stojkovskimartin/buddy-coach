@@ -65,7 +65,7 @@ def test_stale_rows_are_kept_long_enough() -> None:
     assert timedelta(days=90) == CLOSED_RECOVERY_RETENTION
 
 
-@pytest.mark.parametrize("locale", ["en", "mk"])
+@pytest.mark.parametrize("locale", ["en", "de", "mk"])
 def test_notices_name_the_masked_backup_address(locale: Any) -> None:
     reset = password_reset_mail("a@example.com", "b***@example.org", locale)
     turned_on = mfa_enabled_mail("a@example.com", "b***@example.org", locale)
@@ -81,14 +81,14 @@ def test_the_clock_is_utc() -> None:
     assert abs(now - datetime.now(UTC)) < timedelta(seconds=5)
 
 
-@pytest.mark.parametrize("locale", ["en", "mk"])
+@pytest.mark.parametrize("locale", ["en", "de", "mk"])
 def test_the_backup_code_mail_carries_the_code_only_in_the_body(locale: Any) -> None:
     message = backup_verify_mail("b@example.com", "042317", locale)
     assert not any(c.isdigit() for c in message.subject)
     assert "    042317\n" in message.body
 
 
-@pytest.mark.parametrize("locale", ["en", "mk"])
+@pytest.mark.parametrize("locale", ["en", "de", "mk"])
 def test_the_recovery_mail_names_the_date(locale: Any) -> None:
     message = recovery_started_mail("a@example.com", ELIGIBLE, locale)
     assert mail_time(ELIGIBLE) == "2026-12-21 09:30 UTC"
@@ -107,11 +107,12 @@ def test_the_recovery_mail_names_the_date(locale: Any) -> None:
         recovery_completed_mail,
     ],
 )
-@pytest.mark.parametrize("locale", ["en", "mk"])
+@pytest.mark.parametrize("locale", ["en", "de", "mk"])
 def test_notices_have_a_neutral_subject_and_no_code(make: Any, locale: Any) -> None:
     message = make("a@example.com", locale)
     assert message.subject in {
         "Buddy Coach security notice",
+        "Buddy-Coach-Sicherheitshinweis",
         "Безбедносно известување од Buddy Coach",
     }
     assert "{" not in message.body

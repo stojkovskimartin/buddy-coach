@@ -96,7 +96,7 @@ export type BackupEmailStatus = Schemas["BackupEmailStatus"];
 export type RecoveryStatus = Schemas["RecoveryStatus"];
 export type TotpSetup = Schemas["TotpSetupOut"];
 /** The language of the e-mails the server sends (codes). */
-export type MailLocale = "en" | "mk";
+export type MailLocale = "en" | "de" | "mk";
 
 /** Where the phone app keeps its tokens (the OS keychain/keystore). The web app keeps none: see
  * `transport: "cookie"`. */
