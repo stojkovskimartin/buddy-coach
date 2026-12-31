@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -28,6 +29,7 @@ from buddy_coach.core.middleware import RequestContextMiddleware, UnhandledError
 from buddy_coach.health.router import router as health_router
 from buddy_coach.identity.router import router as identity_router
 from buddy_coach.integrations.router import router as integrations_router
+from buddy_coach.integrations.router import webhook_router
 from buddy_coach.meals.router import router as meals_router
 from buddy_coach.media.router import router as media_router
 from buddy_coach.nutrition.router import router as nutrition_router
@@ -84,6 +86,7 @@ def create_app(
     install_coach(app, settings, llm_provider)
     install_recognition(app, settings, vision_provider)
     app.state.export_gate = ExportGate()
+    app.state.webhook_semaphore = asyncio.Semaphore(4)
 
     # Added first (innermost) so 500 answers flow back through CORS and RequestContextMiddleware.
     app.add_middleware(UnhandledErrorMiddleware)
@@ -119,6 +122,7 @@ def create_app(
     api.include_router(media_router, **health_data)
     api.include_router(recognition_router, **health_data)
     api.include_router(integrations_router, **health_data)
+    api.include_router(webhook_router)
     api.include_router(recovery_router, **health_data)
     api.include_router(coach_router)
     api.include_router(privacy_router)

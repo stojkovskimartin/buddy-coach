@@ -78,6 +78,7 @@ OPEN = {
     ("DELETE", f"{V1}/workouts/{{workout_id}}"),
     ("DELETE", f"{V1}/photos/{{photo_id}}"),
     ("DELETE", f"{V1}/integrations/{{provider}}"),
+    ("POST", f"{V1}/integrations/{{provider}}/webhook"),
     ("DELETE", f"{V1}/recovery/{{source}}"),
     ("GET", f"{V1}/integrations"),
 }
