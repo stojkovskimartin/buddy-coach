@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 01:48
+Last update: 2026-12-31, 01:55
 
 ## How to run it
 
@@ -178,8 +178,9 @@ pull request numbers.
 | #138 | German auth & security e-mails (closes `#137` backlog row): widens `MailLocale` (`core/mail.py`), `MailLanguage` (`identity/schemas.py`), and `@buddy/api-client` `MailLocale` to `"en" \| "de" \| "mk"`, recognizes exact `de` / `de-*` in `mail_locale()`, adds all 13 standard-German plain-text templates + `_BACKUP_LINES["de"]` in `identity/mails.py` (digit-free subjects, matching app terminology), regenerates OpenAPI & client schema, removes temporary `mailLocale` fallback in web & mobile login/reset screens, and extends `test_mail.py` and `test_backup_email_recovery.py` to cover `"de"` | +14 API |
 | #139 | Provider webhook receiver (Roadmap `7.1.4`): adds pure `integrations/webhooks.py` (zero logging; 64 KiB cap; WHOOP v2 base64 HMAC-SHA256 + 5-min replay window, Polar hex HMAC-SHA256, Withings constant-time `?token=`), `POST /api/v1/integrations/{provider}/webhook` on a separate `webhook_router` outside `HEALTH_DATA_CONSENT` (`OPEN` pinned in architecture test), `BUDDY_POLAR_WEBHOOK_SECRET` and `BUDDY_WITHINGS_WEBHOOK_SECRET` settings (503 when unset), bounded `asyncio.Semaphore(4)` background sync on fresh DB sessions respecting paused connections and `health_data` consent, and `200 {"received": true}` on valid signatures to hide account existence. Adds unit + Postgres integration tests and regenerates `@buddy/api-client` | +9 API |
 | #140 | Lightweight tracing, metrics & alerts docs (Roadmap `1.3.4`, zero paid deps): adds pure stdlib per-app `core/metrics.py` (`MetricsRegistry`, zero PII/health labels, method/status/route-template cardinality bounds, Prometheus v0.0.4 text exposition), W3C `traceparent` propagation (fresh server `span_id`, `trace_id_var` in `JsonFormatter`, CORS `allow_headers`/`expose_headers`), `BUDDY_METRICS_TOKEN` (ASCII, ≥32 chars in production), `GET /metrics` (`include_in_schema=False`, `OPEN` pinned, `404` when unset, strict Bearer auth `401` with `WWW-Authenticate`, `Cache-Control: no-store` on all statuses), mid-stream `http_unhandled_errors_total` tracking, and scraping/alert docs in `docs/hosting.md` | +7 API |
+| #141 | Background job runner & Postgres queue (Roadmap `1.3.2`, zero Redis/paid deps): adds `background_jobs` table (migration `0025`, CHECK-bounded flat JSONB payload, partial unique active `dedupe_key` index, pending & running partial indexes), `core/jobs.py` (atomic `FOR UPDATE SKIP LOCKED` `claim_next` reaping poisoned stale jobs after 15 min, explicit `updated_at`, exponential backoff up to 1 h, dead-letter `failed`, `purge_finished` 14d), `Database(..., max_overflow=0)`, `worker.py` (`integrations.sync_account` handler separating permanent domain skips from transient retries, `--once` and SIGTERM/SIGINT loop modes), `maintenance.py purge-jobs`, and 1 GB Oracle timer guidance (+ `{photo_id}` doc fix) in `docs/hosting.md` | +8 API |
 
-Totals: backend 2495 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2503 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

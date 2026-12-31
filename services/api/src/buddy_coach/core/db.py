@@ -51,12 +51,22 @@ class TimestampMixin:
 class Database:
     """Owns the async engine and the session factory for one application instance."""
 
-    def __init__(self, url: str, *, pool_size: int = 10, use_null_pool: bool = False) -> None:
+    def __init__(
+        self,
+        url: str,
+        *,
+        pool_size: int = 10,
+        max_overflow: int | None = None,
+        use_null_pool: bool = False,
+    ) -> None:
         if use_null_pool:
             # Tests open a fresh connection per use so event loops never share connections.
             self.engine: AsyncEngine = create_async_engine(url, poolclass=NullPool)
         else:
-            self.engine = create_async_engine(url, pool_size=pool_size, pool_pre_ping=True)
+            kwargs: dict[str, int | bool] = {"pool_size": pool_size, "pool_pre_ping": True}
+            if max_overflow is not None:
+                kwargs["max_overflow"] = max_overflow
+            self.engine = create_async_engine(url, **kwargs)
         self.session_factory = async_sessionmaker(self.engine, expire_on_commit=False)
 
     async def ping(self) -> bool:

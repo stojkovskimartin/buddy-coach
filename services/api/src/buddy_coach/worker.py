@@ -1,0 +1,240 @@
+"""Background job worker for the Postgres-backed ``background_jobs`` queue.
+
+Run ``python -m buddy_coach.worker [--once] [--poll-seconds 5]`` with the API's environment.
+On the 1 GB Oracle host (docs/hosting.md), run ``--once`` from a systemd timer inside the API
+container instead of running a separate resident container.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import logging
+import signal
+import sys
+import uuid
+from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+import httpx
+
+from buddy_coach.consent.service import ConsentService
+from buddy_coach.core.config import Settings, get_settings
+from buddy_coach.core.db import Database
+from buddy_coach.core.deps import Clock, get_clock
+from buddy_coach.core.errors import DomainError
+from buddy_coach.core.events import InProcessEventBus
+from buddy_coach.core.jobs import (
+    DEFAULT_STALE_AFTER,
+    JobStatus,
+    claim_next,
+    complete,
+    fail,
+)
+from buddy_coach.core.logging import configure_logging
+from buddy_coach.integrations.deps import build_integrations_service, build_provider_clients
+from buddy_coach.integrations.domain import Provider, ProviderError
+
+logger = logging.getLogger(__name__)
+
+PROVIDER_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+SYNC_ACCOUNT_JOB = "integrations.sync_account"
+
+
+class PermanentJobError(Exception):
+    """Raised when a job cannot succeed on retry (e.g. malformed payload)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code[:64]
+
+
+@dataclass(frozen=True)
+class WorkerContext:
+    """Shared runtime dependencies reused across jobs."""
+
+    database: Database
+    settings: Settings
+    http: httpx.AsyncClient
+    clock: Clock
+
+
+JobHandler = Callable[[WorkerContext, dict[str, Any]], Awaitable[None]]
+
+
+def parse_sync_payload(payload: Mapping[str, Any]) -> tuple[uuid.UUID, Provider]:
+    """Validate and extract ``(user_id, provider)`` from a sync job payload."""
+    raw_user = payload.get("user_id")
+    raw_provider = payload.get("provider")
+    if not isinstance(raw_user, str) or not isinstance(raw_provider, str):
+        raise PermanentJobError("invalid_payload")
+    try:
+        user_id = uuid.UUID(raw_user)
+        provider = Provider(raw_provider)
+    except ValueError as exc:
+        raise PermanentJobError("invalid_payload") from exc
+    return user_id, provider
+
+
+async def _handle_sync_account(context: WorkerContext, payload: dict[str, Any]) -> None:
+    """Sync one connected account; permanent domain skips complete cleanly without retrying."""
+    user_id, provider = parse_sync_payload(payload)
+    clients = build_provider_clients(context.settings, context.http, context.clock)
+    if provider not in clients:
+        logger.info(
+            "worker_sync_skipped", extra={"provider": provider.value, "code": "unconfigured"}
+        )
+        return
+    try:
+        async with context.database.session_factory() as session:
+            service = build_integrations_service(
+                session,
+                InProcessEventBus(),
+                context.clock,
+                context.settings,
+                clients,
+                ConsentService(session, now=context.clock),
+            )
+            await service.sync_from_webhook(user_id, provider)
+    except ProviderError:
+        raise
+    except DomainError as exc:
+        # Re-auth required, missing consent, or disconnected/deleted account: do not retry.
+        logger.info(
+            "worker_sync_skipped",
+            extra={"provider": provider.value, "code": exc.code},
+        )
+
+
+def default_handlers() -> dict[str, JobHandler]:
+    """Built-in job handlers registered by the worker CLI."""
+    return {SYNC_ACCOUNT_JOB: _handle_sync_account}
+
+
+async def run_once(
+    context: WorkerContext,
+    handlers: Mapping[str, JobHandler],
+    *,
+    stale_after: timedelta = DEFAULT_STALE_AFTER,
+) -> Counter[str]:
+    """Drain all currently due jobs and return counts by outcome (``done``, ``retried``,
+    ``failed``)."""
+    counts: Counter[str] = Counter()
+    while True:
+        async with context.database.session_factory() as session:
+            job = await claim_next(session, context.clock(), stale_after=stale_after)
+        if job is None:
+            break
+        handler = handlers.get(job.kind)
+        if handler is None:
+            async with context.database.session_factory() as session:
+                await fail(
+                    session,
+                    job.id,
+                    job.attempts,
+                    job.max_attempts,
+                    "unknown_job_kind",
+                    context.clock(),
+                    permanent=True,
+                )
+            counts["failed"] += 1
+            continue
+        try:
+            await handler(context, dict(job.payload))
+        except PermanentJobError as exc:
+            async with context.database.session_factory() as session:
+                await fail(
+                    session,
+                    job.id,
+                    job.attempts,
+                    job.max_attempts,
+                    exc.code,
+                    context.clock(),
+                    permanent=True,
+                )
+            counts["failed"] += 1
+            logger.warning("worker_job_failed", extra={"kind": job.kind, "error": exc.code})
+        except Exception as exc:
+            error_type = type(exc).__name__
+            async with context.database.session_factory() as session:
+                next_status = await fail(
+                    session,
+                    job.id,
+                    job.attempts,
+                    job.max_attempts,
+                    error_type,
+                    context.clock(),
+                )
+            bucket = "failed" if next_status is JobStatus.FAILED else "retried"
+            counts[bucket] += 1
+            logger.warning("worker_job_error", extra={"kind": job.kind, "error": error_type})
+        else:
+            async with context.database.session_factory() as session:
+                await complete(session, job.id, context.clock())
+            counts["done"] += 1
+    return counts
+
+
+async def run_loop(
+    context: WorkerContext,
+    handlers: Mapping[str, JobHandler],
+    *,
+    poll_seconds: float = 5.0,
+    stop_event: asyncio.Event | None = None,
+    stale_after: timedelta = DEFAULT_STALE_AFTER,
+) -> None:
+    """Poll for due jobs until ``stop_event`` is set, finishing any in-flight job cleanly."""
+    stop = stop_event or asyncio.Event()
+    while not stop.is_set():
+        await run_once(context, handlers, stale_after=stale_after)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=poll_seconds)
+        except TimeoutError:
+            continue
+
+
+async def _run_cli(once: bool, poll_seconds: float, settings: Settings) -> Counter[str]:
+    database = Database(settings.database_url, pool_size=1, max_overflow=0)
+    handlers = default_handlers()
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with contextlib.suppress(NotImplementedError):  # Windows event loop
+            loop.add_signal_handler(sig, stop.set)
+    try:
+        async with httpx.AsyncClient(timeout=PROVIDER_TIMEOUT) as http:
+            context = WorkerContext(
+                database=database, settings=settings, http=http, clock=get_clock()
+            )
+            if once:
+                return await run_once(context, handlers)
+            await run_loop(context, handlers, poll_seconds=poll_seconds, stop_event=stop)
+            return Counter()
+    finally:
+        await database.dispose()
+
+
+def main() -> None:
+    """Command line entry point."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--once", action="store_true", help="Drain due jobs and exit.")
+    parser.add_argument(
+        "--poll-seconds", type=float, default=5.0, help="Idle sleep between polls (default: 5)."
+    )
+    args = parser.parse_args()
+    if args.poll_seconds <= 0:
+        parser.error("--poll-seconds must be positive")
+    configure_logging("INFO", sys.stderr)
+    counts = asyncio.run(_run_cli(args.once, args.poll_seconds, get_settings()))
+    if args.once:
+        print(
+            f"worker: {counts['done']} done, {counts['retried']} retried, {counts['failed']} failed"
+        )
+
+
+if __name__ == "__main__":
+    main()
