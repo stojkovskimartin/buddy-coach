@@ -65,19 +65,19 @@ import {
 import { displayWeight, weightUnitLabel, type UnitSystem } from "./units";
 import { WEIGHT_EMPTY_TEXT, WEIGHT_INPUT_ERROR, WEIGHT_SOURCE_LABEL, trendChangeText } from "./weight";
 
-export type Locale = "en" | "mk";
+export type Locale = "en" | "de" | "mk";
 
-export const LOCALES: readonly Locale[] = ["en", "mk"];
+export const LOCALES: readonly Locale[] = ["en", "de", "mk"];
 
 /** Each language's own name, for the language switch. */
-export const LOCALE_NAMES: Record<Locale, string> = { en: "English", mk: "Македонски" };
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", de: "Deutsch", mk: "Македонски" };
 
 /** A saved choice wins; otherwise the first supported device language; otherwise English. */
 export function pickLocale(saved: string | null | undefined, languages: readonly string[]): Locale {
-  if (saved === "en" || saved === "mk") return saved;
+  if (saved === "en" || saved === "de" || saved === "mk") return saved;
   for (const language of languages) {
     const base = language.toLowerCase().split("-")[0];
-    if (base === "mk" || base === "en") return base;
+    if (base === "mk" || base === "de" || base === "en") return base;
   }
   return "en";
 }
@@ -96,13 +96,16 @@ export function mkCount(n: number, one: string, other: string): string {
 }
 
 /** A wait in whole seconds, rounded up to minutes from one minute and to hours from one hour on:
- * "42 seconds", "14 minutes", "23 hours" / "42 секунди", "14 минути", "23 часа". */
+ * "42 seconds", "14 minutes", "23 hours" / "42 Sekunden", "14 Minuten", "23 Stunden" / "42 секунди", "14 минути", "23 часа". */
 export function waitText(seconds: number, locale: Locale): string {
-  const count = (n: number, en: string, mkOne: string, mkOther: string) =>
-    locale === "mk" ? mkCount(n, mkOne, mkOther) : n === 1 ? `1 ${en}` : `${n} ${en}s`;
-  if (seconds < 60) return count(seconds, "second", "секунда", "секунди");
-  if (seconds < 3600) return count(Math.ceil(seconds / 60), "minute", "минута", "минути");
-  return count(Math.ceil(seconds / 3600), "hour", "час", "часа");
+  const count = (n: number, en: string, deOne: string, deOther: string, mkOne: string, mkOther: string) => {
+    if (locale === "mk") return mkCount(n, mkOne, mkOther);
+    if (locale === "de") return n === 1 ? `1 ${deOne}` : `${n} ${deOther}`;
+    return n === 1 ? `1 ${en}` : `${n} ${en}s`;
+  };
+  if (seconds < 60) return count(seconds, "second", "Sekunde", "Sekunden", "секунда", "секунди");
+  if (seconds < 3600) return count(Math.ceil(seconds / 60), "minute", "Minute", "Minuten", "минута", "минути");
+  return count(Math.ceil(seconds / 3600), "hour", "Stunde", "Stunden", "час", "часа");
 }
 
 export type Meal = keyof typeof MEAL_LABEL;
@@ -305,6 +308,7 @@ export interface SharedText {
   errors: Record<SharedErrorCode, string>;
 }
 
+const deDays = (count: number) => `${formatNumber(count, "de")} ${count === 1 ? "Tag" : "Tage"}`;
 const enDays = (count: number) => `${formatNumber(count, "en")} ${count === 1 ? "day" : "days"}`;
 const mkDays = (count: number) => mkCount(count, "ден", "дена");
 
@@ -1110,5 +1114,497 @@ const mk: SharedText = {
   },
 };
 
+const DE_FACTORS: Record<string, string> = {
+  sleep: "Schlaf",
+  soreness: "Muskelkater",
+  mood: "Stimmung",
+  hrv: "Herzfrequenzvariabilität",
+  resting_hr: "Ruhepuls",
+  training_load: "jüngste Trainingsbelastung",
+  pain: "Schmerzen",
+};
+
+const deNumber = (value: number, digits?: number) => formatNumber(value, "de", digits);
+const deShortDate = (day: string) => formatDate(day, "de", "short");
+const deCount = (n: number, one: string, other: string) => (n === 1 ? `1 ${one}` : `${n} ${other}`);
+
+const DE_DAILY_MOVEMENT: typeof DAILY_MOVEMENT_TEXT = {
+  mostly_sitting: { label: "Überwiegend sitzend", example: "Zum Beispiel Büro oder Fahren" },
+  partly_on_feet: {
+    label: "Teilweise auf den Beinen",
+    example: "Sitzen mit gelegentlichem Gehen und Stehen, z. B. im Studium oder Labor",
+  },
+  mostly_on_feet: {
+    label: "Überwiegend auf den Beinen",
+    example: "Zum Beispiel Geschäft, Restaurant oder Werkstatt",
+  },
+  physical_work: { label: "Körperliche Arbeit", example: "Zum Beispiel Baustelle, Landwirtschaft oder Forstwirtschaft" },
+};
+
+const DE_START: typeof START_TEXT = {
+  step: (n, of) => `Schritt ${n} von ${of}`,
+  back: "Zurück",
+  skip: "Schritt überspringen",
+  goOn: "Weiter",
+  movementTitle: "Dein normaler Tag",
+  movementText:
+    "Wie viel du dich außerhalb des Trainings bewegst, beeinflusst deinen Energiebedarf. Dazu zählen Gehen " +
+    "und Erledigungen sowie der Arbeitsweg, sofern du ihn nicht als Training einträgst. Trainings kommen extra dazu.",
+  movementQuestion: "Was passt am besten zu deinem normalen Tag?",
+  movementSkip:
+    "Du kannst das auch später im Profil beantworten. Bis dahin nutzen deine Ziele einen vorsichtigen, niedrigen Wert; " +
+    "jede Antwort ergibt ein höheres Ziel.",
+  dailyMovement: "Normaler Tag ohne Training",
+  notAnswered: "Noch nicht beantwortet",
+  sayMovement: "Angeben, wie viel du dich täglich bewegst",
+  goalTitle: "Dein Hauptziel",
+  goalText:
+    "Nach diesem Ziel richten sich deine Tagesziele und die Tipps vom Coach. Später kannst du es ändern oder weitere hinzufügen.",
+  firstTitle: "Zuerst: Wie geht es dir heute?",
+  firstText:
+    "Drei kurze Fragen zu Schlaf, Muskulatur und Stimmung. Die Antworten zeigen deine heutige Bereitschaft.",
+  firstButton: "Check-in starten",
+};
+
+const deMovementReason = (choice: DailyMovement) =>
+  `Berücksichtigt deinen normalen Tag ohne Training: ${DE_DAILY_MOVEMENT[choice].label.toLowerCase()}.`;
+
+const DE_TARGET_REASON: TargetReasonTexts = {
+  training_planned: (kcal, minutes) =>
+    `Heute noch kein Training eingetragen: Das Ziel enthält etwa ${kcal} kcal fürs Training, geschätzt anhand deiner ` +
+    `verfügbaren Zeit (im Schnitt ${minutes} min täglich). Ein eingetragenes Training mit mehr Energie ersetzt diese Schätzung.`,
+  training_plan_done: () =>
+    "In den letzten sechs Tagen hast du bereits so viele Tage trainiert wie pro Woche geplant; bis zu einem neuen Training kommt heute nichts dazu.",
+  training_logged: (kcal, minutes) =>
+    `Enthält etwa ${kcal} kcal für ${minutes} min heute eingetragenes Training. Dies ist eine vorsichtige Schätzung und ` +
+    "kann von der Angabe deiner Uhr abweichen.",
+  training_below_plan: (kcal, minutes) =>
+    `Heute sind ${minutes} min Training eingetragen. Das ist weniger Energie als die Planschätzung, daher bleibt das Ziel ` +
+    `bei etwa ${kcal} kcal fürs Training.`,
+  walking_included: () => "Gehen zählt zur Alltagsbewegung, die das Ziel bereits berücksichtigt.",
+  movement_assumed: () =>
+    "Noch keine Angabe zur Alltagsbewegung. Bis dahin nutzen deine Ziele einen vorsichtigen, niedrigen Wert; jede Antwort ergibt ein höheres Ziel.",
+  movement_mostly_sitting: () => deMovementReason("mostly_sitting"),
+  movement_partly_on_feet: () => deMovementReason("partly_on_feet"),
+  movement_mostly_on_feet: () => deMovementReason("mostly_on_feet"),
+  movement_physical_work: () => deMovementReason("physical_work"),
+  same_workout: () => "Zwei Einträge sehen wie dasselbe Training aus, daher wird es nur einmal gezählt.",
+  workout_kcal_capped: () => "Die für ein Training gemeldeten Kalorien sind unrealistisch hoch und wurden begrenzt.",
+  maintenance_capped: () => "Der heutige Energieverbrauch wurde auf den höchsten realistischen Tageswert begrenzt.",
+  safe_minimum: () => "Das Ziel bleibt auf einem sicheren Minimum und fällt nie darunter.",
+  rate_capped: () => "Die Geschwindigkeit der Gewichtsveränderung ist aus Sicherheitsgründen begrenzt.",
+  measured_maintenance: () => "Basierend auf gemessener Aufnahme und Gewichtstrend.",
+};
+
+const de: SharedText = {
+  checkinQuestions: [
+    { key: "sleep_quality", question: "Wie hast du geschlafen?", low: "Sehr schlecht", high: "Ausgezeichnet" },
+    { key: "soreness", question: "Wie fühlen sich deine Muskeln an?", low: "Sehr erschöpft", high: "Frisch" },
+    { key: "mood", question: "Wie fühlst du dich?", low: "Sehr schlecht", high: "Ausgezeichnet" },
+  ],
+  scaleOptionLabel: (value, question) => {
+    const end = value === 1 ? ` (${question.low})` : value === 5 ? ` (${question.high})` : "";
+    return `${value} von 5${end}`;
+  },
+  readinessText: {
+    green: "Bereit fürs geplante Training.",
+    amber: "Heute eher eine leichtere Einheit einplanen.",
+    red: "Heute besser Ruhe oder lockere Erholung einplanen.",
+  },
+  readinessNote: "Eine Trainingsempfehlung anhand deiner Antworten, kein medizinischer Rat.",
+  newBaseline: {
+    hrv_ms:
+      "Die Herzfrequenzvariabilität kommt jetzt aus einer anderen Quelle. Nach 7 Check-ins fließt sie wieder in die Bereitschaft ein.",
+    resting_hr:
+      "Der Ruhepuls kommt jetzt aus einer anderen Quelle. Nach 3 Check-ins fließt er wieder in die Bereitschaft ein.",
+  },
+  painNote:
+    "Du hast Schmerzen angegeben. Wenn sie anhalten, wende dich an eine Ärztin, einen Arzt oder eine Physiotherapie. " +
+    "Bei starken oder plötzlichen Schmerzen oder Brustschmerzen suche sofort ärztliche Hilfe.",
+  painLabel: "Ich habe heute Schmerzen (keinen normalen Muskelkater)",
+  limitingText: (factors) =>
+    factors.length === 0 ? null : `Senkt den Wert: ${factors.map((f) => DE_FACTORS[f] ?? f).join(", ")}.`,
+  sleepHoursError: "Gib 0 bis 16 Stunden ein.",
+  energyGoalText: { lose: "Abnehmen", maintain: "Gewicht halten", gain: "Zunehmen" },
+  macroLabels: { protein_g: "Eiweiß", carbs_g: "Kohlenhydrate", fat_g: "Fett" },
+  brokenTitle: "Diese Seite konnte nicht angezeigt werden",
+  brokenText: "Hier ist etwas schiefgelaufen. Deine gespeicherten Daten sind nicht betroffen.",
+  noTargets: "Vervollständige dein Profil, um deine heutigen Kalorien- und Makroziele zu sehen.",
+  targetReasons: (reasons) => targetReasons(reasons, DE_TARGET_REASON, "de"),
+  dailyMovement: DE_DAILY_MOVEMENT,
+  start: DE_START,
+  importText: (result) => {
+    const added = deCount(result.created, "neues Training", "neue Trainings");
+    const parts = [added];
+    if (result.updated) parts.push(`${result.updated} aktualisiert`);
+    if (result.skipped) parts.push(`${result.skipped} übersprungen (zuvor gelöscht)`);
+    return parts.join(", ");
+  },
+  syncText: (result, what) => {
+    if (!result.synced) return "Vor weniger als 10 Minuten synchronisiert, versuch es später erneut";
+    const withMissing = (text: string) =>
+      result.missing?.length ? `${text}. Schlaf und Erholung fehlen noch; versuch es später erneut` : text;
+    if (!result.created && !result.updated)
+      return withMissing({ weight: "Keine neuen Gewichtswerte", workout: "Keine neuen Trainings", entry: "Keine neuen Einträge" }[what]);
+    const words = {
+      weight: ["neuer Gewichtswert", "neue Gewichtswerte"],
+      workout: ["neues Training", "neue Trainings"],
+      entry: ["neuer Eintrag", "neue Einträge"],
+    } as const;
+    const [one, other] = words[what];
+    const added = deCount(result.created, one, other);
+    return withMissing(result.updated ? `${added}, ${result.updated} aktualisiert` : added);
+  },
+  dataKindLabel: { weights: "Gewicht", workouts: "Trainings", recovery: "Schlaf und Erholung" },
+  connectionStatusLabel: {
+    not_connected: "Nicht verbunden",
+    connected: "Verbunden",
+    error: "Letzte Synchronisierung fehlgeschlagen",
+    needs_reauth: "Erneut anmelden",
+  },
+  unavailableReason: {
+    garmin:
+      "Garmin gibt Kontozugang nur für zugelassene Geschäftspartner frei. Nutze die Gesundheits-App auf dem Smartphone oder lade Uhr-Dateien (.fit) hoch.",
+    strava:
+      "Die Strava-API-Bedingungen verbieten die Nutzung von Strava-Daten mit KI, wozu auch dein Coach gehört. Strava-Trainings kommen über die Smartphone-Gesundheits-App oder Uhr-Dateien herein.",
+    oura:
+      "Die Oura-API-Bedingungen erlauben KI-Nutzung nur über Ouras eigenen KI-Server und können kostenpflichtig sein. Mit Oura aufgezeichnete Trainings kommen über die Smartphone-Gesundheits-App herein.",
+  },
+  runText: (run) => {
+    const how = { connect: "Beim Verbinden", manual: "Jetzt synchronisieren", auto: "Automatisch" }[run.trigger];
+    if (run.outcome === "reauth") return `${how} · abgelehnt: erneut anmelden`;
+    if (run.outcome === "failed") {
+      const reasons: Record<string, string> = {
+        provider_error: "der Dienst hat nicht wie erwartet geantwortet",
+        recovery_failed: "Schlaf und Erholung fehlten, der Rest kam an",
+        reconnect_required: "der Dienst hat die Verbindung abgelehnt",
+        consent_required: "die Einwilligung für Gesundheitsdaten fehlt",
+      };
+      return `${how} · fehlgeschlagen: ${reasons[run.error_code ?? ""] ?? "Fehler bei uns"}`;
+    }
+    return `${how} · ${run.created} neu, ${run.updated} aktualisiert, ${run.skipped} übersprungen`;
+  },
+  autoSyncText: ({ every_hours: hours, active_days: days }) =>
+    `Synchronisiert sich selbst, etwa ${hours === 1 ? "jede Stunde" : `alle ${hours} Stunden`}, ` +
+    `wenn du Buddy Coach in den letzten ${days} Tagen genutzt hast.`,
+  weightEmpty:
+    "Trage dein Gewicht ein oder verbinde eine smarte Waage: über Apple Health oder Health Connect auf dem Smartphone oder über ein Konto unter Verbindungen im Web.",
+  weightInputError: "Gib ein Gewicht zwischen 30 und 300 kg ein.",
+  trendChangeText: (trend, units = "metric") => {
+    if (trend.length < 2) return null;
+    const first = trend[0]!;
+    const last = trend[trend.length - 1]!;
+    const change =
+      Math.round((displayWeight(last.weight_kg, units) - displayWeight(first.weight_kg, units)) * 10) / 10;
+    if (change === 0) return `Stabil seit ${deShortDate(first.day)}`;
+    const sign = change > 0 ? "+" : "−";
+    return `${sign}${deNumber(Math.abs(change), 1)} ${weightUnitLabel(units, "de")} seit ${deShortDate(first.day)}`;
+  },
+  unitsLabel: "Einheiten",
+  unitSystemLabels: { metric: "Metrisch (kg, km)", imperial: "Imperial (lb, mi)" },
+  unitsNote: "Anzeigeeinheiten (Einträge bleiben metrisch).",
+  weightSourceLabel: {
+    manual: "Manuell",
+    apple_health: "Apple Health",
+    health_connect: "Health Connect",
+    withings: "Withings",
+  },
+  offAttribution: "Lebensmitteldaten von Open Food Facts (ODbL).",
+  allNumbers:
+    "Im Notfall: 144 (Schweiz) oder 112 (Europa). " +
+    "Zum Reden rund um die Uhr: 143 (Schweiz).",
+  mealLabel: { breakfast: "Frühstück", lunch: "Mittagessen", dinner: "Abendessen", snack: "Snack" },
+  rangeLabel: { 28: "4 Wochen", 90: "3 Monate", 365: "1 Jahr" },
+  foodSummary: (days, target) => {
+    const goal = target ? ` (heutiges Ziel: ${deNumber(target.kcal)} kcal, ${target.protein_g} g Eiweiß)` : "";
+    return `${deDays(days.length)} eingetragen · Ø ${deNumber(
+      average(days.map((d) => d.kcal)) ?? 0,
+    )} kcal und ${average(days.map((d) => d.protein_g))} g Eiweiß${goal}`;
+  },
+  trainingSummary: (today, ratio) => {
+    const load = ratio !== null ? ` · Belastungsverhältnis ${deNumber(ratio)}` : "";
+    return `Fitness ${deNumber(today.fitness)} · Ermüdung ${deNumber(today.fatigue)} · Form ${deNumber(
+      today.form,
+    )}${load}`;
+  },
+  readinessSummary: (scores, days) => {
+    const recent = days > CHECKIN_RANGE_DAYS ? ` (letzte ${CHECKIN_RANGE_DAYS} Tage)` : "";
+    return `${deCount(scores.length, "Check-in", "Check-ins")} · Ø ${average(scores)} von 100${recent}`;
+  },
+  activityLabel: {
+    running: "Laufen",
+    trail_running: "Trailrunning",
+    cycling: "Radfahren",
+    indoor_cycling: "Indoor Cycling",
+    swimming: "Schwimmen",
+    walking: "Gehen",
+    hiking: "Wandern",
+    ski_touring: "Skitour",
+    cross_country_skiing: "Langlauf",
+    alpine_skiing: "Ski Alpin",
+    rowing: "Rudern",
+    strength: "Krafttraining",
+    hiit: "HIIT",
+    climbing: "Klettern",
+    yoga: "Yoga",
+    team_sport: "Teamsport",
+    other: "Sonstiges",
+  },
+  rampText: {
+    ok: (load, max) =>
+      `Die Belastung dieser Woche beträgt ${deNumber(load)} und liegt in einem sicheren Bereich zur Vorwoche (bis ${deNumber(max)}).`,
+    too_steep: (load, max) =>
+      `Die Belastung dieser Woche beträgt ${deNumber(load)} und steigt schneller als sicher (bis ${deNumber(max)}). Plane einen leichteren Tag ein.`,
+    first_ok: (load) =>
+      `Die Belastung dieser Woche beträgt ${deNumber(load)}. Letzte Woche gab es keine Vergleichsbelastung.`,
+    first_too_steep: (load, max) =>
+      `Die Belastung dieser Woche beträgt ${deNumber(load)}, viel nach einer Woche ohne Training (bis ${deNumber(max)}). Plane einen leichteren Tag ein.`,
+  },
+  noLoad: "Diese Woche noch keine Trainingsbelastung.",
+  consistencyTitle: "Konstanz und Meilensteine",
+  streakCheckinsLabel: "Check-ins",
+  streakFoodLabel: "Ernährungstagebuch",
+  streakTrainingLabel: "Trainingsbelastung",
+  streakSummary: (current, best, windowDays, capped = false) => {
+    const scope = capped ? ` (letzte ${CHECKIN_RANGE_DAYS} Tage)` : "";
+    if (best === 0) return `Noch keine Tage in diesem Zeitraum eingetragen.${scope}`;
+    const reached = reachedMilestones(best);
+    const highest = reached[reached.length - 1];
+    const next = nextMilestone(best, windowDays);
+    const parts = [`${deDays(current)} in Folge`, `Bestwert in diesem Zeitraum: ${deDays(best)}`];
+    if (highest !== undefined) parts.push(`${deDays(highest)} erreicht`);
+    if (next !== null) parts.push(`Nächstes Ziel: ${deDays(next)}`);
+    return `${parts.join(" · ")}${scope}`;
+  },
+  trainingDaysSummary: (activeDays, totalDays) =>
+    `${deNumber(activeDays)} von ${deDays(totalDays)} mit Trainingsbelastung`,
+  trainingDaysNote: "Gehen, Ski Alpin und Yoga tragen hier keine Trainingsbelastung; Ruhetage gehören zum Training dazu.",
+  reviewTitle: (hasMonthly) => (hasMonthly ? "Wochen- und Monatsrückblick" : "Wochenrückblick"),
+  reviewLast7Label: "Letzte 7 Tage",
+  reviewPrev7Label: "Vorherige 7 Tage",
+  reviewLast30Label: "Letzte 30 Tage",
+  reviewSummary: (window, previousLoad, units = "metric") => {
+    if (window.isEmpty) return "Noch keine Einträge in diesem Zeitraum.";
+    const parts: string[] = [];
+    if (window.trainingLoadDays > 0 || window.totalLoad > 0) {
+      let loadPart = `${deDays(window.trainingLoadDays)} mit Belastung (${deNumber(window.totalLoad)})`;
+      if (previousLoad !== undefined && (window.totalLoad > 0 || previousLoad > 0)) {
+        const diff = window.totalLoad - previousLoad;
+        const sign = diff > 0 ? "+" : "";
+        loadPart += `, Vorwoche ${deNumber(previousLoad)} (${sign}${deNumber(diff)})`;
+      }
+      parts.push(loadPart);
+    }
+    if (window.checkinCount > 0 && window.avgReadiness !== null) {
+      parts.push(`${deCount(window.checkinCount, "Check-in", "Check-ins")} (Ø Bereitschaft ${window.avgReadiness})`);
+    }
+    if (window.foodDays > 0 && window.avgKcal !== null && window.avgProteinG !== null) {
+      parts.push(
+        `${deDays(window.foodDays)} eingetragen (Ø ${deNumber(window.avgKcal)} kcal, ${window.avgProteinG} g Eiweiß)`,
+      );
+    }
+    const weightChange = de.trendChangeText(window.trend, units);
+    if (weightChange !== null) parts.push(weightChange);
+    return parts.join(" · ");
+  },
+  plannedTitle: "Heutige geplante Einheit",
+  goalTypes: {
+    lose_weight: "Abnehmen",
+    gain_weight: "Zunehmen",
+    maintain_weight: "Gewicht halten",
+    recomposition: "Körperrekomposition",
+    endurance_event: "Ausdauerwettkampf",
+    mountain_sport: "Bergsport",
+    strength: "Kraft",
+    general_fitness: "Allgemeine Fitness",
+  },
+  agents: {
+    head_coach: "Chefcoach",
+    nutrition: "Ernährung",
+    training: "Training",
+    recovery: "Erholung",
+    progress: "Fortschritt",
+    motivation: "Motivation",
+  },
+  tooManyAttempts: (seconds) => `Zu viele Versuche. Versuch es erneut in ${waitText(seconds, "de")}.`,
+  errors: {
+    conflict: "Das existiert bereits, zum Beispiel ein Konto mit dieser E-Mail-Adresse.",
+    red_flag_changed: "Dieser Warnhinweis hat sich geändert. Öffne das Gespräch erneut.",
+    validation_failed: "Einige Angaben sind ungültig. Prüfe sie und versuch es erneut.",
+    target_not_below_weight: "Zum Abnehmen muss das Zielgewicht unter deinem aktuellen Gewicht liegen.",
+    target_not_above_weight: "Zum Zunehmen muss das Zielgewicht über deinem aktuellen Gewicht liegen.",
+    fit_unreadable:
+      "Die Datei konnte nicht gelesen werden: Sie ist keine FIT-, GPX- oder TCX-Datei oder beschädigt. Exportiere sie erneut von deiner Uhr.",
+    fit_no_activity: "Die FIT-Datei enthält keine Aktivität. Lade die Datei eines aufgezeichneten Trainings hoch.",
+    not_found: "Nicht gefunden.",
+    payload_too_large: "Die Datei ist zu groß.",
+    forbidden: "Du hast dafür keine Berechtigung.",
+    invalid_password: "Das Passwort ist falsch.",
+    consent_required: "Dafür wird deine Einwilligung benötigt.",
+    consent_text_outdated:
+      "Der Text dieser Einwilligung hat sich geändert. Aktualisiere die App oder lade die Seite neu und lies ihn erneut. Es wurde nichts gespeichert.",
+    registration_closed: "Dieser Server nimmt derzeit keine neuen Konten an.",
+    email_not_verified: "Deine E-Mail-Adresse ist noch nicht bestätigt. Gib den Code aus der E-Mail ein.",
+    invalid_code: "Der Code ist falsch oder abgelaufen. Fordere einen neuen an.",
+    too_many_attempts: "Zu viele Versuche. Warte ein paar Minuten und versuch es erneut.",
+    mfa_expired: "Das hat zu lange gedauert. Bitte starte erneut.",
+    mfa_already_enabled: "Die zweistufige Anmeldung ist bereits aktiviert.",
+    mfa_not_enabled: "Die zweistufige Anmeldung ist ausgeschaltet.",
+    backup_email_same: "Die Backup-Adresse muss sich von der Kontoadresse unterscheiden.",
+    workout_synced:
+      "Ein Training von einer Uhr oder App kann nicht geändert werden: Die nächste Synchronisierung würde die Änderung überschreiben.",
+    goal_not_active: "Reaktiviere das Ziel zuerst, bevor du es bearbeitest.",
+    recovery_needs_account_address:
+      "Fordere den Code an die Kontoadresse an: Mit dem Code der Backup-Adresse kann keine Wiederherstellung starten.",
+    provider_error: "Der verbundene Dienst hat nicht wie erwartet geantwortet. Versuch es später erneut.",
+    reconnect_required: "Verbinde das Konto erneut.",
+    export_running: "Ein Datenexport läuft bereits. Warte einen Moment.",
+    export_unavailable: "Der Datenexport ist gerade nicht verfügbar.",
+    recognition_busy: "Es wird bereits ein Foto erkannt. Versuch es in einer Minute erneut.",
+    recognition_unavailable: "Die Lebensmittelerkennung ist gerade nicht verfügbar.",
+    photo_quota_exceeded: "Zu viele Fotos hochgeladen. Versuch es später erneut.",
+    server_outdated: "Der Server ist veraltet. Bitte später erneut versuchen.",
+    network: "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuch es erneut.",
+    unknown: "Etwas ist schiefgelaufen. Bitte versuch es erneut.",
+  },
+  phaseLabel: {
+    base: "Grundlage",
+    build: "Aufbau",
+    peak: "Spitze",
+    taper: "Taper",
+    recovery: "Erholungswoche",
+    maintenance: "Erhalt",
+  },
+  sessionKindLabel: {
+    easy: "Lockere Einheit",
+    tempo: "Tempoeinheit",
+    intervals: "Intervalle",
+    long: "Lange Einheit",
+    strength: "Krafttraining",
+    recovery: "Lockere Erholung",
+    rest: "Ruhetag",
+  },
+  plannedSessionText: (session) => {
+    const label = de.sessionKindLabel[session.kind];
+    if (session.kind === "rest") return label;
+    const rpe = session.target_rpe !== null ? ` · Anstrengung ${deNumber(session.target_rpe)}/10` : "";
+    return `${label} · ${session.duration_min} min${rpe}`;
+  },
+  plannedWeekNote: (phase, targetLoad, painReported, readiness) => {
+    const base = `${de.phaseLabel[phase]} · Wochenbelastung ${deNumber(Math.round(targetLoad))}`;
+    if (painReported) return `${base} · Ruhe wegen Schmerzen`;
+    if (readiness === "red") return `${base} · Ruhe wegen roter Bereitschaft`;
+    if (readiness === "amber") return `${base} · reduziert wegen gelber Bereitschaft`;
+    return base;
+  },
+  doneAsPlanned: "Wie geplant erledigt",
+  plannedActivityLabel: "Aktivität",
+  plannedActivityChoose: "Aktivität wählen",
+  plannedMinutesLabel: "Minuten",
+  plannedRpeLabel: "Anstrengung (optional, 1–10)",
+  plannedRpeHint: (rpe) => `Geplanter RPE: ${rpe}. Leer lassen, damit die Herzfrequenz der Uhr Vorrang hat.`,
+  plannedSave: "Training speichern",
+  plannedMinutesError: "Gib Minuten zwischen 1 und 1440 ein.",
+  plannedActivityRequired: "Wähle zuerst eine Aktivität.",
+  plannedDayChanged: "Der Tag hat sich geändert — Plan aktualisiert.",
+  briefTitle: { morning: "Morgenbriefing", evening: "Abendrückblick" },
+  briefSummary: (brief) =>
+    brief.parts
+      .map((part) => {
+        if (part.type === "readiness") return `Bereitschaft ${part.score}`;
+        if (part.type === "checkin_prompt") return "Check-in bereit";
+        if (part.type === "planned") {
+          const label = de.sessionKindLabel[part.kind];
+          return part.kind === "rest" ? label : `${label} (${part.durationMin} min)`;
+        }
+        if (part.type === "workouts") {
+          return `${deCount(part.count, "Training", "Trainings")} (${part.totalMin} min)`;
+        }
+        return `${deNumber(part.eaten)} / ${deNumber(part.target)} kcal`;
+      })
+      .join(" · "),
+  coachFollowUps: {
+    head_coach: ["Wie ist mein Plan diese Woche?", "Wie läuft mein Fortschritt?"],
+    nutrition: ["Was sollte ich nach dem Training essen?", "Wie sieht meine Trainingswoche aus?"],
+    training: ["An heutige Bereitschaft anpassen", "Was sollte ich danach essen?"],
+    recovery: ["Wie ist mein Plan diese Woche?", "Lockerer Tag oder Ruhetag?"],
+    progress: ["Wie ist mein Plan diese Woche?", "Fokus für die Ernährung?"],
+    motivation: ["Wie ist mein Plan diese Woche?", "Ein kleiner Schritt heute?"],
+  },
+  micronutrients: {
+    title: "Referenz für Vitamine & Mineralstoffe (D-A-CH)",
+    intro:
+      "Tägliche Referenzwerte für Erwachsene (19–65 Jahre) — Lebensmittel zuerst, kein gemessener Wert und keine Diagnose. " +
+      "Eisen für Frauen gilt vor der Menopause. Produkte von Open Food Facts enthalten diese Werte nicht.",
+    refLabel: "Referenzwert",
+    limitLabel: "Obergrenze",
+    foodLabel: "Lebensmittelquellen",
+    limitAll: "alle Quellen",
+    limitSupp: "nur Supplemente",
+    unavailable: "Vervollständige dein Profil, um geschlechtsspezifische Referenzwerte zu sehen.",
+    names: {
+      vitamin_d: "Vitamin D",
+      vitamin_b12: "Vitamin B12",
+      vitamin_c: "Vitamin C",
+      folate: "Folat",
+      iron: "Eisen",
+      calcium: "Calcium",
+      magnesium: "Magnesium",
+      zinc: "Zink",
+      potassium: "Kalium",
+      fibre: "Ballaststoffe",
+    },
+    sources: {
+      vitamin_d: "fetter Fisch (Lachs, Hering, Makrele), Eier, Sonnenlicht",
+      vitamin_b12: "Fleisch, Fisch, Milchprodukte, Eier, angereicherte Pflanzendrinks",
+      vitamin_c: "Paprika, Zitrusfrüchte, Kiwi, Brokkoli, Beeren",
+      folate: "grünes Blattgemüse, Hülsenfrüchte, Vollkorn, Spargel",
+      iron: "rotes Fleisch, Hülsenfrüchte, Vollkorn, Samen (mit Vitamin C kombinieren)",
+      calcium: "Milchprodukte, calciumreiches Mineralwasser, Grünkohl",
+      magnesium: "Nüsse und Samen, Vollkorn, Hülsenfrüchte, Zartbitterschokolade",
+      zinc: "Fleisch, Meeresfrüchte, Hülsenfrüchte, Samen, Vollkorn",
+      potassium: "Kartoffeln, Bananen, Hülsenfrüchte, Gemüse",
+      fibre: "Vollkorn, Hülsenfrüchte, Gemüse, Obst, Nüsse",
+    },
+  },
+  races: {
+    title: "Rennen weltweit",
+    intro: "Entdecke Marathons, Halbmarathons, Trail-Ultras und Triathlons weltweit und setze eines als Ausdauerziel.",
+    disclaimer:
+      "Unabhängiger Katalog ohne Verbindung zu oder Empfehlung durch Veranstalter (einschließlich IRONMAN® / 70.3®). " +
+      "Bei Mehrfachdistanz-Festivals ist die Hauptdistanz angegeben. Prüfe offizielle Termine, Regeln und Strecken auf der Website des Events.",
+    searchLabel: "Rennen suchen",
+    searchPlaceholder: "Stadt, Land oder Rennname",
+    categoryLabel: "Eventtyp",
+    regionLabel: "Region",
+    all: "Alle",
+    categories: {
+      marathon: "Marathon",
+      half_marathon: "Halbmarathon",
+      trail: "Trail & Ultra",
+      ironman: "Langdistanz (226 km)",
+      half_ironman: "Mitteldistanz (113 km)",
+      triathlon: "Olympischer Triathlon",
+    },
+    regions: {
+      europe: "Europa",
+      north_america: "Nordamerika",
+      asia_pacific: "Asien-Pazifik",
+      other: "Afrika & Südamerika",
+    },
+    typicalMonth: (month: string) => `Üblicher Monat: ${month}`,
+    flagshipDistance: "Hauptdistanz",
+    dateHint: "Üblicher Monat — bestätige vor dem Speichern das offizielle Renndatum.",
+    taperHint: "Lege es als Hauptziel fest, damit der Wochenplan einen Taper auf das Rennen aufbaut.",
+    setAsGoal: "Als Ziel setzen",
+    officialSite: "Offizielle Website",
+    empty: "Keine Rennen passen zu diesen Filtern.",
+    linkFailed: "Die offizielle Website konnte nicht geöffnet werden.",
+    back: "Zurück",
+    browseLink: "Rennen entdecken",
+    goalSaved: (title: string) => `„${title}“ wurde als Ziel hinzugefügt.`,
+  },
+};
+
 /** The shared wording in one language. */
-export const SHARED_TEXT: Record<Locale, SharedText> = { en, mk };
+export const SHARED_TEXT: Record<Locale, SharedText> = { en, de, mk };

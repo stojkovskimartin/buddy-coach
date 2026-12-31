@@ -7,7 +7,7 @@ import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { useI18n } from ".";
 
 /** In each language's own script. */
-const SHORT: Record<Locale, string> = { en: "EN", mk: "МК" };
+const SHORT: Record<Locale, string> = { en: "EN", de: "DE", mk: "МК" };
 
 /** The coach writes in the profile's language, so a logged-in choice is saved there too (as on
  * the web). Without a profile (before setup) or when saving fails, the choice applies on this

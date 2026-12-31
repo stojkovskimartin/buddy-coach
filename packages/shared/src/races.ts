@@ -39,6 +39,10 @@ export interface RaceEvent {
   readonly notes: Readonly<Record<Locale, string>>;
 }
 
+interface RawRaceEvent extends Omit<RaceEvent, "notes"> {
+  readonly notes: Readonly<Record<Exclude<Locale, "de">, string>>;
+}
+
 export interface RaceGoalPrefill {
   readonly goal_type: "endurance_event";
   readonly title: string;
@@ -69,7 +73,7 @@ export const RACE_REGIONS: readonly RaceRegion[] = [
   "other",
 ];
 
-export const RACES: readonly RaceEvent[] = [
+const RAW_RACES: readonly RawRaceEvent[] = [
   // Marathons (42.195 km)
   {
     id: "berlin-marathon",
@@ -874,6 +878,63 @@ export const RACES: readonly RaceEvent[] = [
     },
   },
 ];
+
+const RACE_NOTES_DE: Readonly<Record<string, string>> = {
+  "berlin-marathon": "Schneller, flacher World Marathon Major; die Verlosung öffnet Monate im Voraus.",
+  "london-marathon": "Kultiger, flacher World Marathon Major entlang der Themse mit Los- und Charity-Plätzen.",
+  "boston-marathon": "Ältester jährlicher Marathon der Welt; für die meisten Läufer ist eine Qualifikationszeit nötig.",
+  "chicago-marathon": "Flacher, schneller Rundkurs durch 29 Stadtteile von Chicago.",
+  "new-york-marathon": "Welliges World Marathon Major durch fünf Stadtbezirke mit Brücken und riesigem Publikum.",
+  "tokyo-marathon": "Flacher Innenstadt-Major mit kühlen Frühlingsbedingungen und Top-Organisation.",
+  "sydney-marathon": "Start über die Harbour Bridge und Ziel am Opernhaus; welliger Marathon im Südhalbkugel-Winter.",
+  "paris-marathon": "Malerischer europäischer Frühjahrsmarathon entlang der Seine und zentraler Sehenswürdigkeiten.",
+  "valencia-marathon": "Schneller Spätsaison-Kurs mit mildem Mittelmeerwetter.",
+  "skopje-marathon": "Nordmazedoniens größter Herbstmarathon; bietet auch Halbmarathon und Staffeln.",
+  "athens-marathon": "Historische Punkt-zu-Punkt-Strecke ab Marathon mit langem Anstieg in der Mitte.",
+  "zurich-marathon": "Schnelle Frühjahrsstrecke entlang des Zürichsees und durch die Innenstadt.",
+  "cape-town-marathon": "Afrikas führender Stadtmarathon unterhalb des Tafelbergs.",
+  "buenos-aires-marathon": "Schneller Marathon über breite Boulevards und eines der größten Straßenrennen Südamerikas.",
+  "copenhagen-half": "Extrem schneller SuperHalfs-Kurs, bekannt für persönliche Bestzeiten.",
+  "valencia-half": "Weltrekordschnelles SuperHalfs-Rennen mit flachen, weiten Kurven.",
+  "prague-half": "Schnelle SuperHalfs-Flussstrecke über Prags historische Brücken.",
+  "lisbon-half": "Berühmter Brückenstart über die Brücke des 25. April mit flachem Küstenabschnitt.",
+  "berlin-half": "Flacher, breiter SuperHalfs-Rundkurs vorbei am Brandenburger Tor.",
+  "great-north-run": "Größter Halbmarathon der Welt mit Ziel an der Küste in South Shields.",
+  "nyc-half": "Frühjahrshalbmarathon von Brooklyn über den Times Square in den Central Park.",
+  "melbourne-half": "Schneller Kurs mit Zieleinlauf auf dem Rasen des Melbourne Cricket Ground.",
+  "bogota-half": "Straßenhalbmarathon in großer Höhe (~2.600 m); plane zusätzliche Akklimatisierung ein.",
+  "utmb-mont-blanc": "Alpine Hauptdistanz (100 Meilen) rund um den Mont Blanc; die Strecke variiert leicht je Ausgabe.",
+  "eiger-ultra-trail": "E101-Hauptstrecke unterhalb der Eiger-Nordwand; auch kürzere Distanzen verfügbar.",
+  "lavaredo-ultra-trail": "Dolomiten-Hauptstrecke vorbei an den Drei Zinnen; das Festival bietet auch kürzere Rennen.",
+  "ohrid-ultra-trail": "Hauptdistanz über den Galičica-Pass oberhalb des Ohridsees; mehrere Distanzen im Angebot.",
+  "western-states-100": "Klassischer 100-Meilen-Trail durch die Sierra Nevada mit heißen Schluchtanstiegen; Qualifikation nötig.",
+  "leadville-100": "Höhen-Ultralauf in den Rocky Mountains mit zweimaligem Überqueren des Hope Pass.",
+  "mt-fuji-100": "Hauptdistanz rund um den Mount Fuji; die Streckenführung variiert leicht je Ausgabe.",
+  "tarawera-ultra": "102-km-Hauptstrecke durch Wald und Seen in Neuseeland; auch kürzere Trails verfügbar.",
+  "comrades-marathon": "Historischer Straßen-Ultramarathon im Wechsel zwischen Up- und Down-Jahr (~86–90 km).",
+  "ultra-trail-cape-town": "Technische 100-km-Hauptstrecke rund um den Tafelberg; mehrere Distanzen verfügbar.",
+  "ironman-kona": "Langdistanz-Weltmeisterschaft bei Hitze und Seitenwind; Qualifikation erforderlich.",
+  "ironman-frankfurt": "Europameisterschaft auf der Langdistanz mit flachem Main-Marathon.",
+  "ironman-switzerland": "Alpenpanorama beim Schwimmen im Thunersee und wellige Radstrecke im Berner Oberland.",
+  "ironman-hamburg": "Schnelle, flache Langdistanz mit Start in der Binnenalster.",
+  "challenge-roth": "Challenge-Family-Triathlon auf der Langdistanz (nicht Ironman®), berühmt für den Solarer Berg.",
+  "ironman-cairns": "Tropische Küsten-Langdistanz mit landschaftlich reizvoller Radstrecke.",
+  "ironman-south-africa": "Afrikameisterschaft auf der Langdistanz mit Ozeanschwimmen und Küstenwind.",
+  "ironman-brazil": "Beliebtes, schnelles Langdistanzrennen im Süden Brasiliens.",
+  "ironman-703-zell-am-see": "Alpiner Mitteldistanz-Triathlon mit kristallklarem Bergsee.",
+  "ironman-703-switzerland": "Klassische Mitteldistanz am Zürichsee mit Hügeln und Schlosstreppen.",
+  "the-championship-samorin": "Challenge-Family-Meisterschaft auf der Mitteldistanz (nicht Ironman®), schneller flacher Kurs.",
+  "ironman-703-oceanside": "Frühes Saisonrennen in Kalifornien mit Hafenschwimmen und welliger Küstenstrecke.",
+  "ironman-703-geelong": "Flache, einsteigerfreundliche Mitteldistanz an der Uferpromenade.",
+  "wtcs-hamburg": "Olympische Distanz für Altersklassen parallel zum Weltmeisterschafts-Wochenende.",
+  "chicago-triathlon": "Großer städtischer Triathlon über die olympische Distanz mit Schwimmen im Lake Michigan.",
+  "noosa-triathlon": "Größtes olympisches Triathlon-Festival der Welt an der Sunshine Coast.",
+};
+
+export const RACES: readonly RaceEvent[] = RAW_RACES.map((race) => ({
+  ...race,
+  notes: { ...race.notes, de: RACE_NOTES_DE[race.id]! },
+}));
 
 /**
  * Placeholder date for a race's typical month: always rolls to next year when

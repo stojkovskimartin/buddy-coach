@@ -21,6 +21,7 @@ describe("RACES catalogue", () => {
       expect(Number.isInteger(race.typicalMonth)).toBe(true);
       expect(race.website.startsWith("https://")).toBe(true);
       expect(race.notes.en.trim().length).toBeGreaterThan(0);
+      expect(race.notes.de.trim().length).toBeGreaterThan(0);
       expect(race.notes.mk.trim().length).toBeGreaterThan(0);
     }
   });

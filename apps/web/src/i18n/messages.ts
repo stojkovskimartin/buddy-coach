@@ -1763,4 +1763,6 @@ const mk: Messages = {
   },
 };
 
-export const MESSAGES = { en, mk } as const;
+import { de } from "./de";
+
+export const MESSAGES = { en, de, mk } as const;

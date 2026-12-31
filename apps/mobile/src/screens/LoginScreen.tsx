@@ -1,4 +1,7 @@
-import { ApiError, type MfaRequired } from "@buddy/api-client";
+import { ApiError, type MailLocale, type MfaRequired } from "@buddy/api-client";
+
+/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
+const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 import { useState } from "react";
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -49,7 +52,7 @@ export function LoginScreen() {
     setBusy(true);
     try {
       if (registering) {
-        await register(email.trim(), password, consent, locale);
+        await register(email.trim(), password, consent, mailLocale(locale));
         setVerifying("sent");
       } else {
         const step = await login(email.trim(), password);
@@ -256,7 +259,7 @@ function VerifyEmail({
     setError(null);
     setInfo(null);
     try {
-      await api.resendVerification(email, locale);
+      await api.resendVerification(email, mailLocale(locale));
       setInfo(t.verify.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
@@ -315,7 +318,7 @@ export function ForgotPassword({
     setError(null);
     setBusy(true);
     try {
-      await api.forgotPassword(address, locale);
+      await api.forgotPassword(address, mailLocale(locale));
       setSent(true);
     } catch (e) {
       const seconds = retryAfter(e);
@@ -395,7 +398,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
     setError(null);
     setInfo(null);
     try {
-      await api.forgotPassword(email, locale);
+      await api.forgotPassword(email, mailLocale(locale));
       setInfo(t.reset.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {

@@ -89,7 +89,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
   return { ...base, ...overrides } as CoachApi;
 }
 
-function renderIn(path: string, client: CoachApi, loggedIn: boolean, locale?: "en" | "mk") {
+function renderIn(path: string, client: CoachApi, loggedIn: boolean, locale?: "en" | "de" | "mk") {
   window.history.pushState({}, "", path);
   return render(<App api={client} initiallyLoggedIn={loggedIn} {...(locale ? { locale } : {})} />);
 }
@@ -571,13 +571,23 @@ describe("catalogs", () => {
       ? Object.entries(value).flatMap(([k, v]) => leaves(v, path ? `${path}.${k}` : k))
       : [[path, value]];
 
-  it("have the same keys in both languages and no empty Macedonian text", () => {
+  it("have the same keys in all languages and no empty German or Macedonian text", () => {
     const en = leaves(MESSAGES.en);
+    const de = leaves(MESSAGES.de);
     const mk = leaves(MESSAGES.mk);
+    expect(de.map(([k]) => k)).toEqual(en.map(([k]) => k));
     expect(mk.map(([k]) => k)).toEqual(en.map(([k]) => k));
-    for (const [key, value] of mk) {
-      if (typeof value === "string") expect(value.trim(), key).not.toBe("");
-      if (Array.isArray(value)) for (const item of value) expect(String(item).trim(), key).not.toBe("");
+    for (const list of [de, mk]) {
+      for (const [key, value] of list) {
+        if (typeof value === "string") expect(value.trim(), key).not.toBe("");
+        if (Array.isArray(value)) for (const item of value) expect(String(item).trim(), key).not.toBe("");
+      }
     }
+  });
+
+  it("uses German refusal texts without leaking Macedonian", () => {
+    const err = new ApiError(422, "validation_failed", "Food cannot be logged in the future.", undefined, undefined, "food_in_future");
+    expect(errorText(err, "de")).toBe("Essen kann nicht für einen zukünftigen Tag eingetragen werden.");
+    expect(errorText(err, "mk")).toBe("Храна не може да се внесе за иден ден.");
   });
 });

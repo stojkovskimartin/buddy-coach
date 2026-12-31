@@ -5,7 +5,7 @@ import { useSession, type CoachApi } from "../lib/session";
 import { useI18n } from ".";
 
 /** In each language's own script. */
-const SHORT: Record<Locale, string> = { en: "EN", mk: "МК" };
+const SHORT: Record<Locale, string> = { en: "EN", de: "DE", mk: "МК" };
 
 /** The coach writes in the profile's language, so a logged-in choice is saved there too. Without
  * a profile (before onboarding) or when saving fails, the choice applies on this device only. */

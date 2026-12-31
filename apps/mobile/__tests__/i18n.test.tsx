@@ -180,4 +180,13 @@ describe("Macedonian", () => {
     expect(MESSAGES.mk.connections.workouts(1, "")).toMatch(/^1 тренинг,/);
     expect(MESSAGES.mk.connections.workouts(5, "")).toMatch(/^5 тренинзи,/);
   });
+
+  it("uses German catalog parity and German refusal texts without leaking Macedonian", () => {
+    const refused = new ApiError(422, "validation_failed", "Too much energy.", undefined, undefined, "energy_over_portion");
+    expect(errorMessage(refused, "de")).toMatch(/kJ statt kcal/);
+    expect(errorMessage(refused, "de")).not.toMatch(/наместо/);
+    expect(MESSAGES.de.home.daysToGo(1)).toBe("Noch 1 Tag");
+    expect(MESSAGES.de.home.daysToGo(5)).toBe("Noch 5 Tage");
+    expect(Object.keys(MESSAGES.de).sort()).toEqual(Object.keys(MESSAGES.en).sort());
+  });
 });

@@ -5,7 +5,7 @@
  */
 import type { Locale } from "./i18n";
 
-export type FormatLocale = Locale | "de";
+export type FormatLocale = Locale;
 
 const MONTHS: Record<FormatLocale, readonly string[]> = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],

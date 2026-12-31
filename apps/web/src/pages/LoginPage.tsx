@@ -1,4 +1,7 @@
-import { ApiError, type MfaRequired } from "@buddy/api-client";
+import { ApiError, type MailLocale, type MfaRequired } from "@buddy/api-client";
+
+/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
+const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -58,7 +61,7 @@ export function LoginPage() {
     setBusy(true);
     try {
       if (registering) {
-        await register(email, password, consent, locale);
+        await register(email, password, consent, mailLocale(locale));
         setVerifying("sent");
         return;
       }
@@ -278,7 +281,7 @@ function VerifyEmail({
     setError(null);
     setStatus(null);
     try {
-      await api.resendVerification(email, locale);
+      await api.resendVerification(email, mailLocale(locale));
       setStatus(({ t }) => t.verify.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {
