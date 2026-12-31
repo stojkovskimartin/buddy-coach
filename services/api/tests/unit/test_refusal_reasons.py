@@ -50,6 +50,7 @@ def _goal(days: int) -> None:
         (lambda: check_day(TODAY - timedelta(days=MAX_DAYS_BACK + 1), TODAY), "food_too_old"),
         (lambda: process_photo(b"\xff\xd8\xff broken"), "photo_format"),
         (lambda: workouts_from_fit(fit_file(*[FIT_RUN] * 501)), "fit_too_many_sessions"),
+        (lambda: workouts_from_fit(fit_file(FIT_RUN) * 501), "fit_too_large"),
         (
             lambda: workouts_from_fit(fit_file({**FIT_RUN, "total_distance": 2_000_000})),
             "fit_implausible",

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import struct
+import tracemalloc
 from datetime import datetime, timedelta
 
 import pytest
+from garmin_fit_sdk import CrcCalculator
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.workouts.domain import ActivityType, WorkoutSource
@@ -101,3 +104,65 @@ def test_too_many_sessions_and_unset_clocks() -> None:
     unset = {**RUN, "start_time": datetime(1989, 12, 31, tzinfo=START.tzinfo)}
     with pytest.raises(FitNoActivityError, match="no activity"):
         workouts_from_fit(fit_file(unset))
+
+
+def _fit(body: bytes) -> bytes:
+    """A FIT file around raw messages."""
+    data = struct.pack("<BBHI4sH", 14, 0x20, 2100, len(body), b".FIT", 0) + body
+    return data + struct.pack("<H", CrcCalculator.calculate_crc(data, 0, len(data)))
+
+
+def _messages(number: int, fields: list[tuple[int, int, int]], *payloads: bytes) -> bytes:
+    """One definition (field number, size, base type) and its messages."""
+    definition = struct.pack("<BBBHB", 0x40, 0, 0, number, len(fields))
+    return definition + b"".join(map(bytes, fields)) + b"".join(b"\0" + p for p in payloads)
+
+
+FILE_ID, SESSION, RECORD, FIELD_DESCRIPTION = 0, 18, 20, 206
+_LONG_FIELDS = [(number, 255, 0x0D) for number in range(200, 210)]
+
+
+def test_activities_in_a_chain_of_files_are_read_up_to_the_limit() -> None:
+    run, empty = fit_file(RUN), _fit(b"")
+    assert len(workouts_from_fit(run + run + empty * 498)) == 2
+    with pytest.raises(ValidationFailedError) as refused:
+        workouts_from_fit(run + empty * 500)
+    assert refused.value.reason == "fit_too_large"
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (_messages(RECORD, [], *[b""] * 501_000), "fit_too_large"),
+        (_messages(FILE_ID, [(0, 1, 0)], *[b"\x04"] * 100_000), "fit_too_large"),
+        (
+            # Developer fields, each described on its own.
+            _messages(207, [(3, 1, 2)], b"\0")
+            + _messages(
+                FIELD_DESCRIPTION, [(0, 1, 2), (1, 1, 2), (2, 1, 2)], *[b"\0\1\2"] * 100_000
+            ),
+            "fit_too_large",
+        ),
+        (
+            _messages(SESSION, _LONG_FIELDS, *[b"\1" * 2550] * 501),
+            "fit_too_many_sessions",
+        ),
+    ],
+    ids=["empty messages", "file ids", "field descriptions", "long sessions"],
+)
+def test_a_file_made_to_fill_the_memory_is_refused(body: bytes, reason: str) -> None:
+    with pytest.raises(ValidationFailedError) as refused:
+        workouts_from_fit(_fit(body))
+    assert refused.value.reason == reason
+
+
+def test_what_is_not_used_of_a_session_is_not_kept() -> None:
+    long_session = _messages(SESSION, _LONG_FIELDS, *[b"\1" * 2550] * 200)
+    data = fit_file(RUN) + _fit(long_session)
+    tracemalloc.start()
+    try:
+        assert len(workouts_from_fit(data)) == 1
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 2_000_000  # four times as much with every value kept

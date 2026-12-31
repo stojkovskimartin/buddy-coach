@@ -265,7 +265,8 @@ are in `packages/shared/src/refusals.ts`; English shows `detail`.
 | `workout_in_future` | A workout that has not started yet |
 | `rest_day` | A rest day has no workout to export as `.zwo` |
 | `strength_session` | A strength session is not a cycling workout (`.zwo`) |
-| `fit_too_many_sessions`, `fit_implausible` | A FIT file with more than 500 sessions, or with impossible values |
+| `fit_too_many_sessions`, `fit_implausible` | An activity file with more than 500 sessions, or with impossible values |
+| `fit_too_large` | An activity file that takes more than 20 s of processor time to read, or a FIT file with more than 500,000 messages, 500 files in a chain or 1,000 messages about itself: export the activity alone |
 | `photo_format`, `photo_too_many_pixels` | A photo that cannot be read (damaged, another format), or is too large |
 | `connection_expired` | The sign-in at a provider took too long or is not valid |
 
