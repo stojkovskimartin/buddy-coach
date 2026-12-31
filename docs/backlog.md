@@ -99,3 +99,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Accounts: removing the backup address while a reset with the code sent to it runs takes the two rows in opposite orders; the database ends one of them (500, nothing changed) | #148 (read in the code, not reproduced) | Next identity change |
 | Accounts: login and address confirmation hold the account's row while the password is hashed. With more than one API worker, parallel wrong logins would queue for an existing address only, which tells that it exists | #148 review | Before raising `--workers` |
 | Accounts: a sign-up for an unverified address in the moment the nightly clean-up deletes it answers 500 (nothing is stored, trying again works) | #148 review | When it is seen |
+| Races: months and distances are those of the editions announced on 31 Dec 2026; check them again each year, and at the organiser for those marked "Not checked at the organiser" in `races.ts` (ironman.com, New York, Paris, Zurich, Athens, Valencia) | #151 | Yearly |
+| Progress: the average under the calorie chart (`foodSummary`) still counts today's unfinished diary | #151 | Next progress change |
