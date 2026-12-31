@@ -18,7 +18,7 @@ from buddy_coach.core.metrics import MetricsRegistry
 logger = logging.getLogger("buddy_coach.access")
 errors_logger = logging.getLogger("buddy_coach.core.errors")
 
-_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}\Z")
 _TRACEPARENT_PATTERN = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})\Z")
 _ZERO_TRACE_ID = "0" * 32
 _ZERO_SPAN_ID = "0" * 16
