@@ -6,8 +6,9 @@ import { foodSummary, readinessSummary, trainingSummary } from "./progress";
 describe("language choice", () => {
   it("prefers a saved choice, then the device's languages, then English", () => {
     expect(pickLocale("mk", ["en-US"])).toBe("mk");
-    expect(pickLocale(null, ["de-CH", "mk-MK", "en"])).toBe("mk");
-    expect(pickLocale(undefined, ["de-CH", "en-GB"])).toBe("en");
+    expect(pickLocale("de", ["en-US"])).toBe("de");
+    expect(pickLocale(null, ["de-CH", "mk-MK", "en"])).toBe("de");
+    expect(pickLocale(undefined, ["de-CH", "en-GB"])).toBe("de");
     expect(pickLocale("fr", ["fr-FR"])).toBe("en");
   });
 });
@@ -38,7 +39,7 @@ describe("Macedonian plural", () => {
 });
 
 describe("shared wording", () => {
-  const { en, mk } = SHARED_TEXT;
+  const { en, de, mk } = SHARED_TEXT;
 
   it("keeps English exactly as before", () => {
     expect(en.foodSummary).toBe(foodSummary);
@@ -47,14 +48,16 @@ describe("shared wording", () => {
     expect(en.readinessText.green).toBe("Good to train as planned.");
   });
 
-  it("has every Macedonian text filled in", () => {
+  it("has every German and Macedonian text filled in", () => {
     const strings = (value: unknown): string[] =>
       typeof value === "string"
         ? [value]
         : value && typeof value === "object"
           ? Object.values(value).flatMap(strings)
           : [];
+    for (const text of strings(de)) expect(text.trim()).not.toBe("");
     for (const text of strings(mk)) expect(text.trim()).not.toBe("");
+    expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
     expect(Object.keys(mk).sort()).toEqual(Object.keys(en).sort());
   });
 
@@ -108,24 +111,29 @@ describe("shared wording", () => {
 });
 
 it("says how long to wait, rounded up", () => {
-  for (const [seconds, en, mk] of [
-    [1, "1 second", "1 секунда"],
-    [42, "42 seconds", "42 секунди"],
-    [60, "1 minute", "1 минута"],
-    [61, "2 minutes", "2 минути"],
-    [1260, "21 minutes", "21 минута"],
-    [3600, "1 hour", "1 час"],
-    [7201, "3 hours", "3 часа"],
+  for (const [seconds, en, de, mk] of [
+    [1, "1 second", "1 Sekunde", "1 секунда"],
+    [42, "42 seconds", "42 Sekunden", "42 секунди"],
+    [60, "1 minute", "1 Minute", "1 минута"],
+    [61, "2 minutes", "2 Minuten", "2 минути"],
+    [1260, "21 minutes", "21 Minuten", "21 минута"],
+    [3600, "1 hour", "1 Stunde", "1 час"],
+    [7201, "3 hours", "3 Stunden", "3 часа"],
   ] as const) {
     expect(waitText(seconds, "en")).toBe(en);
+    expect(waitText(seconds, "de")).toBe(de);
     expect(waitText(seconds, "mk")).toBe(mk);
   }
 });
 
 it("keeps shared goal types, agents, errors and rate-limit wording in key order", () => {
+  expect(Object.keys(SHARED_TEXT.de.goalTypes)).toEqual(Object.keys(SHARED_TEXT.en.goalTypes));
+  expect(Object.keys(SHARED_TEXT.de.agents)).toEqual(Object.keys(SHARED_TEXT.en.agents));
+  expect(Object.keys(SHARED_TEXT.de.errors)).toEqual(Object.keys(SHARED_TEXT.en.errors));
   expect(Object.keys(SHARED_TEXT.mk.goalTypes)).toEqual(Object.keys(SHARED_TEXT.en.goalTypes));
   expect(Object.keys(SHARED_TEXT.mk.agents)).toEqual(Object.keys(SHARED_TEXT.en.agents));
   expect(Object.keys(SHARED_TEXT.mk.errors)).toEqual(Object.keys(SHARED_TEXT.en.errors));
   expect(SHARED_TEXT.en.tooManyAttempts(60)).toBe("Too many attempts. Try again in 1 minute.");
+  expect(SHARED_TEXT.de.tooManyAttempts(60)).toBe("Zu viele Versuche. Versuch es erneut in 1 Minute.");
   expect(SHARED_TEXT.mk.tooManyAttempts(60)).toBe("Премногу обиди. Обиди се повторно за 1 минута.");
 });

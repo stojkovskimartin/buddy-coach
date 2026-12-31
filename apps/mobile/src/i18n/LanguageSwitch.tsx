@@ -7,7 +7,7 @@ import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
 import { useI18n } from ".";
 
 /** In each language's own script. */
-const SHORT: Record<Locale, string> = { en: "EN", mk: "МК" };
+const SHORT: Record<Locale, string> = { en: "EN", de: "DE", mk: "МК" };
 
 /** The coach writes in the profile's language, so a logged-in choice is saved there too (as on
  * the web). Without a profile (before setup) or when saving fails, the choice applies on this
@@ -20,7 +20,7 @@ export async function saveInProfile(api: CoachApi, locale: Locale): Promise<Prof
   }
 }
 
-/** English or Macedonian, each read out in its own name; the choice is remembered on the phone
+/** English, German or Macedonian, each read out in its own name; the choice is remembered on the phone
  * and, when logged in, in the profile. `onProfileSaved` gets the profile with the new language. */
 export function LanguageSwitch({ onProfileSaved }: { onProfileSaved?: (profile: Profile) => void }) {
   const styles = useStyles();

@@ -65,7 +65,7 @@ import {
   type WorkoutSourceSummary,
   watchHealthConsent,
 } from "@buddy/api-client";
-import { REFUSAL_MK, setAthleteZone } from "@buddy/shared";
+import { REFUSAL_DE, REFUSAL_MK, setAthleteZone } from "@buddy/shared";
 import {
   createContext,
   useCallback,
@@ -437,6 +437,10 @@ type ErrorCode = keyof Messages["errors"];
 
 /** Server codes that mean the same to the user as one of the translated codes. */
 const SAME_AS: Record<string, ErrorCode> = { invalid_request: "validation_failed" };
+const REFUSALS: Record<Exclude<Locale, "en">, Readonly<Record<string, string>>> = {
+  de: REFUSAL_DE,
+  mk: REFUSAL_MK,
+};
 
 /**
  * The text to show for a failure. English shows the server's own message. Other languages
@@ -452,7 +456,8 @@ export function errorMessage(error: unknown, locale: Locale = currentLocale()): 
   }
   if (locale === "en") return error instanceof Error ? error.message : errors.unknown;
   if (error instanceof ApiError) {
-    if (error.reason && Object.hasOwn(REFUSAL_MK, error.reason)) return REFUSAL_MK[error.reason]!;
+    const refusals = REFUSALS[locale];
+    if (error.reason && Object.hasOwn(refusals, error.reason)) return refusals[error.reason]!;
     const code = SAME_AS[error.code] ?? error.code;
     return Object.hasOwn(errors, code) && errors[code as ErrorCode] ? errors[code as ErrorCode] : errors.unknown;
   }

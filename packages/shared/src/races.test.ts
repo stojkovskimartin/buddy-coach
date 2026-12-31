@@ -21,6 +21,7 @@ describe("RACES catalogue", () => {
       expect(Number.isInteger(race.typicalMonth)).toBe(true);
       expect(race.website.startsWith("https://")).toBe(true);
       expect(race.notes.en.trim().length).toBeGreaterThan(0);
+      expect(race.notes.de.trim().length).toBeGreaterThan(0);
       expect(race.notes.mk.trim().length).toBeGreaterThan(0);
     }
   });
@@ -72,6 +73,10 @@ describe("RACES catalogue", () => {
     expect(filterRaces(RACES, { region: "asia_pacific" }).every((r) => r.region === "asia_pacific")).toBe(true);
     expect(filterRaces(RACES, { query: "skopje" }).map((r) => r.id)).toEqual(["skopje-marathon"]);
     expect(filterRaces(RACES, { query: "охрид" }).map((r) => r.id)).toEqual(["ohrid-ultra-trail"]);
+    expect(filterRaces(RACES, { query: "tafelberg" }).map((r) => r.id)).toEqual([
+      "cape-town-marathon",
+      "ultra-trail-cape-town",
+    ]);
     expect(filterRaces(RACES, { category: "half_ironman", region: "other" })).toEqual([]);
   });
 });

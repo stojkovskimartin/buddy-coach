@@ -281,10 +281,10 @@ button.tab[aria-current]:hover:not(:disabled) {
   }
 }
 
-/* Language (EN / МК) next to the theme switch; also on the login page. */
+/* Language (EN / DE / МК) stacked above the theme switch so 3 options never overflow the sidebar. */
 .switchers {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 1fr;
   gap: var(--space-2);
 }
 .language-switcher {

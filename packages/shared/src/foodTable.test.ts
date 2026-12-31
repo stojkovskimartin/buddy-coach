@@ -9,7 +9,7 @@ describe("the built-in food table", () => {
     // Item 636: rice, white, long grain, cooked: 1 cup, 158 g, 205 kcal, 4 g, trace, 45 g.
     expect(matchFood("rice")).toEqual({
       id: 636,
-      name: { en: "Rice", mk: "Ориз" },
+      name: { en: "Rice", de: "Reis", mk: "Ориз" },
       per100g: { kcal: 130, protein_g: 2.5, fat_g: 0, carbs_g: 28.5 },
     });
   });
@@ -46,7 +46,8 @@ describe("the built-in food table", () => {
       expect(de, `${food.id} ${food.name.en}`).toBeTruthy();
       expect(de?.trim().length, `${food.id} ${food.name.en}`).toBeGreaterThan(0);
     }
-    expect(searchFoodTable("Haferbrei", "en").map((f) => f.id)).toContain(433);
+    expect(searchFoodTable("Haferbrei", "de").map((f) => f.id)).toContain(433);
+    expect(searchFoodTable("Pizza", "de").map((f) => f.id)).toContain(851);
     expect(searchFoodTable("Hähnchenbrust", "en").map((f) => f.id)).toContain(876);
     expect(searchFoodTable("Käsekuchen", "en").map((f) => f.id)).toContain(520);
     // Regression: German "-s" nouns must not collide via English singular() stripping

@@ -1,4 +1,4 @@
-import type { MfaRequired } from "@buddy/api-client";
+import type { MailLocale, MfaRequired } from "@buddy/api-client";
 import { useState, type FormEvent } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
@@ -13,6 +13,9 @@ import {
   useCountdown,
 } from "./AuthParts";
 import { SecondFactor } from "./SecondFactor";
+
+/** Auth emails currently support English and Macedonian; German falls back to English until backend templates land. */
+const mailLocale = (locale: string): MailLocale => (locale === "mk" ? "mk" : "en");
 
 /**
  * A forgotten password: the e-mail address, then the e-mailed code with a new password. The first
@@ -42,7 +45,7 @@ export function ForgotPassword({
     setError(null);
     setBusy(true);
     try {
-      await api.forgotPassword(email, locale);
+      await api.forgotPassword(email, mailLocale(locale));
       setSent(true);
     } catch (e) {
       const seconds = retryAfter(e);
@@ -119,7 +122,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
     setError(null);
     setStatus(null);
     try {
-      await api.forgotPassword(email, locale);
+      await api.forgotPassword(email, mailLocale(locale));
       setStatus(({ t }) => t.reset.resent);
       startResendWait(RESEND_WAIT_SECONDS);
     } catch (e) {

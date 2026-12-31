@@ -426,7 +426,7 @@ export const FOOD_TABLE: readonly TableFood[] = ROWS.map(([id, grams, kcal, prot
   const of = (value: number) => (value / grams) * 100;
   return {
     id,
-    name: { en, mk },
+    name: { en, de: FOOD_DE[id]![0], mk },
     per100g: {
       kcal: Math.round(of(kcal)),
       protein_g: one(of(protein)),
@@ -590,10 +590,17 @@ function rank(
  * out. Latin letters that find nothing are read as Macedonian ("jajce", "grashok"). */
 export function searchFoodTable(query: string, locale: Locale): TableFood[] {
   const { text } = splitGrams(query);
-  const found = search(text, NAMES, words, locale);
-  if (found.length > 0) return found;
-  const german = search(text, GERMAN_NAMES, rawWords, locale);
-  if (german.length > 0) return german;
+  if (locale === "de") {
+    const german = search(text, GERMAN_NAMES, rawWords, locale);
+    if (german.length > 0) return german;
+    const found = search(text, NAMES, words, locale);
+    if (found.length > 0) return found;
+  } else {
+    const found = search(text, NAMES, words, locale);
+    if (found.length > 0) return found;
+    const german = search(text, GERMAN_NAMES, rawWords, locale);
+    if (german.length > 0) return german;
+  }
   const short = latin(text).filter((word) => word.length < SHORT);
   return search(text, MACEDONIAN_IN_LATIN, latin, locale, new Set(short));
 }
