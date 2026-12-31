@@ -81,7 +81,7 @@ from buddy_coach.identity.mails import (
     reset_mail,
     verify_mail,
 )
-from buddy_coach.identity.models import MfaChallenge, User
+from buddy_coach.identity.models import MfaChallenge, RefreshToken, User
 from buddy_coach.identity.repository import IdentityRepository
 from buddy_coach.identity.schemas import (
     AccountRecord,
@@ -203,7 +203,12 @@ class MfaChallengeIssued:
 LoginResult = TokenPair | MfaChallengeIssued
 """Tokens, or a challenge when the account has two-step login."""
 
-# Lock order for one account: every path that locks or changes its second factor, waiting
+# Lock order for one account: every path that makes or ends login sessions takes the account's own
+# row before any other (`lock_user`, or `get_user_by_email(lock=True)`), and reads what decides
+# about the session (password, blocked, two-step login) only then. So a session in the making is
+# either seen and ended, or not made. The nightly clean-up takes no account row.
+#
+# Next, every path that locks or changes its second factor, waiting
 # challenges, recovery codes, recovery or backup address first takes its `identity_totp` row
 # (`get_totp`, SELECT ... FOR UPDATE). Holding that row serialises those paths, so the rows they
 # touch after it (challenges, recovery codes, the open recovery, the backup address) cannot
@@ -301,7 +306,7 @@ class IdentityService:
     ) -> TokenPair:
         """Confirm the address with its code and the account's password, and log in. Raises
         InvalidCodeError (also for a wrong password: one answer for every failure)."""
-        user = await self._repo.get_user_by_email(normalise_email(email))
+        user = await self._repo.get_user_by_email(normalise_email(email), lock=True)
         if user is None or not user.is_active:
             verify_password(password, DUMMY_PASSWORD_HASH)  # equalise timing
             await self._look_up_code_anyway(CodePurpose.VERIFY)
@@ -368,7 +373,7 @@ class IdentityService:
         code sent to the account's own address: a code from the backup address always leaves
         two-step login to the second factor. Every reset sends a notice to the account's
         addresses."""
-        user = await self._repo.get_user_by_email(normalise_email(email))
+        user = await self._repo.get_user_by_email(normalise_email(email), lock=True)
         if user is None or not user.is_active:
             await self._look_up_code_anyway(CodePurpose.RESET)
             raise InvalidCodeError(INVALID_CODE)
@@ -383,7 +388,7 @@ class IdentityService:
             raise InvalidCodeError(INVALID_CODE)
         new_hash = hash_password(new_password)
         now = clock.utcnow()
-        factor = await self._repo.get_totp(user.id)  # locked first (lock order above)
+        factor = await self._repo.get_totp(user.id)  # before the rows below (lock order above)
         confirmed_at = factor.confirmed_at if factor is not None else None
         if confirmed_at is not None and via_backup:
             # The backup inbox never removes or recovers two-step login: the factor decides.
@@ -616,6 +621,7 @@ class IdentityService:
         codes, shown only this once. Every refresh token of the account is revoked, so every
         device (this one too) logs in again, now with the second factor. Raises
         InvalidCodeError or MfaAlreadyEnabledError."""
+        await self._repo.lock_user(user_id)  # lock order: the account first
         user = await self.get_user(user_id)
         factor = await self._repo.get_totp(user_id)
         if factor is not None and factor.confirmed_at is not None:
@@ -653,6 +659,7 @@ class IdentityService:
         """Turn two-step login off with the password and a code from the app (or a recovery
         code); every refresh token is revoked, so every device logs in again. Raises
         InvalidPasswordError, MfaNotEnabledError or InvalidCodeError."""
+        await self._repo.lock_user(user_id)  # lock order: the account first
         user = await self._user_with_password(user_id, password)
         left = await self._prove_for_change(user_id, code)  # locks the TOTP row first
         await self._cancel_open_recovery(user_id)  # nothing left to recover
@@ -687,7 +694,7 @@ class IdentityService:
         """Verify credentials and issue a token pair, or a challenge for the second factor when
         the account has two-step login. An unverified address fails with
         EmailNotVerifiedError, but only after a correct password."""
-        user = await self._repo.get_user_by_email(normalise_email(email))
+        user = await self._repo.get_user_by_email(normalise_email(email), lock=True)
         if user is None:
             verify_password(password, DUMMY_PASSWORD_HASH)  # equalise timing
             raise AuthenticationError(INVALID_CREDENTIALS)
@@ -712,6 +719,7 @@ class IdentityService:
         change, fails as ``session_ended`` without ending other sessions. Any other reuse revokes
         the whole family."""
         claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
+        user = await self._repo.lock_user(claims.subject)  # lock order: the account first
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
         now = clock.utcnow()
         if stored is None or stored.user_id != claims.subject:
@@ -719,14 +727,11 @@ class IdentityService:
         if stored.revoked_at is None:
             if stored.expires_at <= now:
                 raise AuthenticationError("Refresh token has expired.")
-            user = await self._repo.get_user(stored.user_id)
             if user is None or not user.is_active:
                 raise AuthenticationError("Account is not active.")
             stored.revoked_at = now
             stored.revoked_reason = "rotated"
-            pair = await self._issue_pair(
-                user.id, parent_id=stored.id, client_kind=stored.client_kind
-            )
+            pair = await self._issue_pair(user.id, replaces=stored)
             await self._session.commit()
             return pair
         if stored.revoked_reason in _NON_THEFT_REASONS:
@@ -779,7 +784,6 @@ class IdentityService:
             if in_grace or can_recover or in_recovery_grace:
                 if stored.expires_at <= now:
                     raise AuthenticationError("Refresh token has expired.")
-                user = await self._repo.get_user(stored.user_id)
                 if user is None or not user.is_active:
                     raise AuthenticationError("Account is not active.")
                 if can_recover:
@@ -787,13 +791,11 @@ class IdentityService:
                         child.revoked_at = now
                         child.revoked_reason = "superseded"
                     logger.info("refresh_token_recovered", extra={"user_id": str(stored.user_id)})
-                pair = await self._issue_pair(
-                    user.id, parent_id=stored.id, client_kind=stored.client_kind
-                )
+                pair = await self._issue_pair(user.id, replaces=stored)
                 await self._session.commit()
                 return pair
-        # Release parent and child row locks before locking all active rows of the user, so this
-        # cannot deadlock with concurrent resets, 2FA changes or other reuse checks.
+        # Release the token rows before revoking every active one, so this cannot deadlock with the
+        # nightly clean-up, which takes no account lock.
         user_id = stored.user_id
         await self._session.rollback()
         await self._repo.revoke_all_for_user(user_id, now)
@@ -808,24 +810,18 @@ class IdentityService:
             claims = decode_token(refresh_token, TokenType.REFRESH, self._settings)
         except AuthenticationError:
             return
+        await self._repo.lock_user(claims.subject)  # lock order: the account first
         stored = await self._repo.get_refresh_token(sha256_hex(claims.jti))
-        if stored is None:
-            return
         now = clock.utcnow()
-        if stored.revoked_at is None:
+        if stored is not None and stored.revoked_at is None:
             stored.revoked_at = now
             stored.revoked_reason = "logout"
-            await self._session.commit()
-        elif stored.revoked_reason == "rotated":
-            children = await self._repo.get_refresh_token_children(stored.id)
-            changed = False
-            for child in children:
+        elif stored is not None and stored.revoked_reason == "rotated":
+            for child in await self._repo.get_refresh_token_children(stored.id):
                 if child.revoked_at is None:
                     child.revoked_at = now
                     child.revoked_reason = "logout"
-                    changed = True
-            if changed:
-                await self._session.commit()
+        await self._session.commit()  # also without a change: releases the locks
 
     async def authenticate_access_token(self, token: str) -> CurrentUser:
         """Resolve an access token to the current user."""
@@ -838,22 +834,28 @@ class IdentityService:
     async def list_sessions(
         self, user_id: uuid.UUID, current_session_id: uuid.UUID | None
     ) -> list[SessionOut]:
-        """List active, unexpired sessions for an account, newest first."""
-        rows = await self._repo.list_active_sessions(user_id, clock.utcnow())
+        """List active, unexpired sessions for an account, newest first. One with several unused
+        tokens (parallel refreshes) is listed once, by its newest."""
+        if current_session_id is not None:
+            current_session_id = await self._repo.session_of(user_id, current_session_id)
+        newest: dict[uuid.UUID, RefreshToken] = {}
+        for token in await self._repo.list_active_sessions(user_id, clock.utcnow()):
+            newest.setdefault(token.session_id, token)
         return [
             SessionOut(
-                id=row.id,
+                id=row.session_id,
                 client_kind=_client_kind(row.client_kind),
                 created_at=row.created_at,
                 expires_at=row.expires_at,
-                is_current=current_session_id is not None and row.id == current_session_id,
+                is_current=row.session_id == current_session_id,
             )
-            for row in rows
+            for row in newest.values()
         ]
 
     async def revoke_session(self, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
         """Remotely log out one active session owned by ``user_id``. Raises NotFoundError when
         missing, expired, already revoked or owned by another user."""
+        session_id = await self._repo.session_of(user_id, session_id)
         revoked = await self._repo.revoke_session(user_id, session_id, clock.utcnow())
         if not revoked:
             raise NotFoundError("Session not found.")
@@ -867,9 +869,10 @@ class IdentityService:
         the current access token predates session IDs."""
         if keep_session_id is None:
             raise ConflictError("Refresh your session before logging out other devices.")
-        count = await self._repo.revoke_other_sessions(user_id, keep_session_id, clock.utcnow())
+        keep_session_id = await self._repo.session_of(user_id, keep_session_id)
+        ended = await self._repo.revoke_other_sessions(user_id, keep_session_id, clock.utcnow())
         await self._session.commit()
-        if count:
+        if ended:
             logger.info("other_sessions_revoked", extra={"user_id": str(user_id)})
 
     async def get_user(self, user_id: uuid.UUID) -> User:
@@ -996,6 +999,7 @@ class IdentityService:
     async def deactivate(self, user_id: uuid.UUID, password: str) -> None:
         """First step of account deletion: check the password, block the account and revoke
         every refresh token. Joins the caller's transaction (no commit)."""
+        await self._repo.lock_user(user_id)  # the password may be changing at this moment
         user = await self.get_user(user_id)
         if not verify_password(password, user.password_hash):
             raise InvalidPasswordError("The password is incorrect.")
@@ -1047,8 +1051,11 @@ class IdentityService:
         if not user.is_active:
             await self._look_up_code_anyway(CodePurpose.VERIFY)
             return
+        if user.email_verified_at is None:
+            await self._repo.lock_user(user.id)  # it may be confirmed at this moment
         if user.email_verified_at is not None:
             await self._repo.get_code(user.id, CodePurpose.VERIFY)  # same work as the others
+            await self._session.commit()  # nothing to save: releases the locks before the mail
             self._send(account_exists_mail(user.email, locale))
             return
         # Unverified: the newest sign-up's password and consent count, so someone who signed up
@@ -1138,7 +1145,8 @@ class IdentityService:
             claims = decode_token(mfa_token, TokenType.MFA, self._settings)
         except AuthenticationError as exc:
             raise MfaExpiredError(MFA_EXPIRED) from exc
-        await self._repo.get_totp(claims.subject)  # lock order: the TOTP row before the challenge
+        user = await self._repo.lock_user(claims.subject)  # lock order: account, TOTP, challenge
+        await self._repo.get_totp(claims.subject)
         challenge = await self._repo.get_challenge(sha256_hex(claims.jti))
         if (
             challenge is None
@@ -1147,7 +1155,6 @@ class IdentityService:
             or challenge.expires_at <= clock.utcnow()
         ):
             raise MfaExpiredError(MFA_EXPIRED)
-        user = await self._repo.get_user(claims.subject)
         if user is None or not user.is_active:
             raise MfaExpiredError(MFA_EXPIRED)
         return challenge, user
@@ -1313,20 +1320,24 @@ class IdentityService:
         self,
         user_id: uuid.UUID,
         *,
-        parent_id: uuid.UUID | None = None,
         client_kind: str = "app",
+        replaces: RefreshToken | None = None,
     ) -> TokenPair:
+        """New tokens: the first of a new session, or the next of the session of ``replaces``.
+        The caller holds the account's lock. No commit."""
         token_id = uuid.uuid4()
-        access, _ = create_token(user_id, TokenType.ACCESS, self._settings, session_id=token_id)
+        session_id = replaces.session_id if replaces is not None else token_id
+        access, _ = create_token(user_id, TokenType.ACCESS, self._settings, session_id=session_id)
         refresh, refresh_claims = create_token(user_id, TokenType.REFRESH, self._settings)
         await self._repo.add_refresh_token(
             user_id,
             sha256_hex(refresh_claims.jti),
             refresh_claims.expires_at,
             token_id=token_id,
-            parent_id=parent_id,
+            session_id=session_id,
+            parent_id=replaces.id if replaces is not None else None,
             created_at=clock.utcnow(),
-            client_kind=client_kind,
+            client_kind=replaces.client_kind if replaces is not None else client_kind,
         )
         return TokenPair(
             access_token=access,

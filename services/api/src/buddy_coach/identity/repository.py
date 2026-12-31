@@ -7,7 +7,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,9 +39,26 @@ class IdentityRepository:
         result = await self._session.execute(select(User.id).where(User.id.in_(user_ids)))
         return set(result.scalars().all())
 
-    async def get_user_by_email(self, email: str) -> User | None:
-        """Return a user by normalised email."""
-        result = await self._session.execute(select(User).where(User.email == email))
+    async def lock_user(self, user_id: uuid.UUID) -> User | None:
+        """Return a user as it is now, locked until the transaction ends. Whoever makes or ends
+        sessions takes this lock before any other of the account, so neither misses the other.
+        (``NO KEY UPDATE``: rows that only refer to the account can still be added.)"""
+        result = await self._session.execute(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_user_by_email(self, email: str, *, lock: bool = False) -> User | None:
+        """Return a user by normalised email, with ``lock`` locked like ``lock_user``."""
+        statement = select(User).where(User.email == email)
+        if lock:
+            statement = statement.with_for_update(key_share=True).execution_options(
+                populate_existing=True
+            )
+        result = await self._session.execute(statement)
         return result.scalar_one_or_none()
 
     async def add_user(self, email: str, password_hash: str) -> User:
@@ -57,15 +74,17 @@ class IdentityRepository:
         jti_hash: str,
         expires_at: datetime,
         *,
-        token_id: uuid.UUID | None = None,
+        token_id: uuid.UUID,
+        session_id: uuid.UUID,
         parent_id: uuid.UUID | None = None,
         created_at: datetime | None = None,
         client_kind: str = "app",
     ) -> None:
-        """Store a newly issued refresh token."""
+        """Store a newly issued refresh token. The caller holds ``lock_user``."""
         token = RefreshToken(
-            id=token_id or uuid.uuid4(),
+            id=token_id,
             user_id=user_id,
+            session_id=session_id,
             jti_hash=jti_hash,
             expires_at=expires_at,
             parent_id=parent_id,
@@ -75,6 +94,16 @@ class IdentityRepository:
             token.created_at = created_at
         self._session.add(token)
         await self._session.flush()
+
+    async def session_of(self, user_id: uuid.UUID, named_id: uuid.UUID) -> uuid.UUID:
+        """The session an id names: a session's id, or the id of one of its refresh tokens
+        (access tokens from before migration 0027 carry that)."""
+        result = await self._session.execute(
+            select(RefreshToken.session_id).where(
+                RefreshToken.user_id == user_id, RefreshToken.id == named_id
+            )
+        )
+        return result.scalar_one_or_none() or named_id
 
     async def list_active_sessions(self, user_id: uuid.UUID, now: datetime) -> list[RefreshToken]:
         """Return active, unexpired refresh tokens of a user, newest first."""
@@ -92,53 +121,28 @@ class IdentityRepository:
     async def revoke_session(
         self, user_id: uuid.UUID, session_id: uuid.UUID, at: datetime, reason: str = "revoked"
     ) -> bool:
-        """Revoke one active, unexpired refresh token owned by ``user_id``. Returns False when
-        it does not exist, belongs to another account, is expired or already revoked."""
-        result = await self._session.execute(
-            select(RefreshToken)
-            .where(
-                RefreshToken.id == session_id,
-                RefreshToken.user_id == user_id,
-                RefreshToken.revoked_at.is_(None),
-                RefreshToken.expires_at > at,
-            )
-            .with_for_update()
-            .execution_options(populate_existing=True)
+        """Revoke every active, unexpired refresh token of one session of ``user_id``. Returns
+        False when there is none: unknown, another account's, expired or already ended."""
+        return await self._revoke(
+            user_id,
+            at,
+            reason,
+            RefreshToken.session_id == session_id,
+            RefreshToken.expires_at > at,
         )
-        token = result.scalar_one_or_none()
-        if token is None:
-            return False
-        token.revoked_at = at
-        token.revoked_reason = reason
-        return True
 
     async def revoke_other_sessions(
-        self,
-        user_id: uuid.UUID,
-        keep_session_id: uuid.UUID | None,
-        at: datetime,
-        reason: str = "revoked",
-    ) -> int:
-        """Revoke every active, unexpired refresh token of a user except ``keep_session_id``
-        (when known), locking active rows in id order to avoid deadlocks."""
-        conditions = [
-            RefreshToken.user_id == user_id,
-            RefreshToken.revoked_at.is_(None),
+        self, user_id: uuid.UUID, keep_session_id: uuid.UUID, at: datetime, reason: str = "revoked"
+    ) -> bool:
+        """Revoke every active, unexpired refresh token of a user outside ``keep_session_id``;
+        False when there was none."""
+        return await self._revoke(
+            user_id,
+            at,
+            reason,
+            RefreshToken.session_id != keep_session_id,
             RefreshToken.expires_at > at,
-        ]
-        if keep_session_id is not None:
-            conditions.append(RefreshToken.id != keep_session_id)
-        active = (
-            select(RefreshToken.id).where(*conditions).order_by(RefreshToken.id).with_for_update()
         )
-        ids = list((await self._session.execute(active)).scalars().all())
-        if ids:
-            await self._session.execute(
-                update(RefreshToken)
-                .where(RefreshToken.id.in_(ids))
-                .values(revoked_at=at, revoked_reason=reason)
-            )
-        return len(ids)
 
     async def get_refresh_token(self, jti_hash: str) -> RefreshToken | None:
         """Return a refresh token by the hash of its id, locked for update."""
@@ -173,21 +177,24 @@ class IdentityRepository:
     async def revoke_all_for_user(
         self, user_id: uuid.UUID, at: datetime, reason: str = "reuse"
     ) -> None:
-        """Revoke every active refresh token of a user (token reuse, account deletion), locking
-        active rows in id order to avoid deadlocks with child-locking refresh/logout paths."""
-        active = (
-            select(RefreshToken.id)
-            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
-            .order_by(RefreshToken.id)
-            .with_for_update()
+        """Revoke every active refresh token of a user (token reuse, password reset, two-step
+        login changed, account deletion)."""
+        await self._revoke(user_id, at, reason)
+
+    async def _revoke(
+        self, user_id: uuid.UUID, at: datetime, reason: str, *which: ColumnElement[bool]
+    ) -> bool:
+        """Revoke the user's active refresh tokens that match; False when there was none. The
+        account is locked in a statement of its own first: the UPDATE then sees the token of a
+        refresh or login that was in flight, which its own snapshot would miss."""
+        await self.lock_user(user_id)
+        result = await self._session.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None), *which)
+            .values(revoked_at=at, revoked_reason=reason)
+            .returning(RefreshToken.id)
         )
-        ids = list((await self._session.execute(active)).scalars().all())
-        if ids:
-            await self._session.execute(
-                update(RefreshToken)
-                .where(RefreshToken.id.in_(ids))
-                .values(revoked_at=at, revoked_reason=reason)
-            )
+        return bool(result.scalars().all())
 
     async def get_code(self, user_id: uuid.UUID, purpose: str) -> EmailCode | None:
         """The user's active code for a purpose, locked for update."""
@@ -548,6 +555,7 @@ class IdentityRepository:
     async def erase(self, user_id: uuid.UUID) -> None:
         """Delete the user's codes, second factor, backup address, recoveries, refresh tokens and
         the account itself."""
+        await self.lock_user(user_id)
         await self.delete_second_factor(user_id)
         await self._session.execute(delete(MfaRecovery).where(MfaRecovery.user_id == user_id))
         await self.delete_backup_email(user_id)

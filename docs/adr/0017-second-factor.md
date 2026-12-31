@@ -72,7 +72,8 @@ swaps) and without a third-party service. This is part 1: an authenticator app a
   runs out within 15 minutes. This is simpler than handing the current client a new pair on a
   `/users/me` endpoint, which would need a web and a bearer variant each. New recovery codes keep
   the sessions.
-- **Lock order:** for one account, always the `identity_totp` row first (`SELECT ... FOR
+- **Lock order:** paths that make or end sessions lock the account's row before everything else
+  (ADR-0031). Then, for one account, always the `identity_totp` row first (`SELECT ... FOR
   UPDATE`), then its challenges, then its recovery codes; deletes follow those locks in the same
   order (challenges, codes, secret). Login, reset, turning off and new codes all take the TOTP
   row first, so two requests for one account never wait on each other in opposite orders, and

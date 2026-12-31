@@ -187,6 +187,12 @@ Accounts v2 (ADR-0011) lives in `identity`:
   with a silent refresh, one tab at a time (Web Locks). Only a rejected refresh (401) means signed
   out; when the server cannot be reached, fails or does not answer in 15 s, the app says so with "Try again" instead of
   showing the login page.
+- Login sessions (ADR-0031): `identity_refresh_tokens` has one row per token; `session_id` is the
+  same for every token that came from one login. It is the access token's `sid`, the id in the
+  device list and what "log out this device" and "log out others" end. Whoever makes or ends
+  sessions (login, second step, verify, refresh, logout, remote logout, reset, two-step login on or off,
+  theft, account deletion) locks the account's `identity_users` row first
+  (`IdentityRepository.lock_user`), so a login or refresh in flight cannot slip past an ending.
 - Two-step login (ADR-0017): `identity/totp.py` is RFC 6238 (and RFC 4226) as pure functions,
   plus recovery codes. `identity_totp` holds the user's secret sealed with AES-256-GCM
   (`core/security.py` `seal`/`unseal`, the user id as associated data) under an HKDF sub-key of
@@ -199,7 +205,7 @@ Accounts v2 (ADR-0011) lives in `identity`:
   `reset_password` return tokens or a challenge; the routers map that to `status: "ok"` or
   `"mfa_required"` for the phone and the web, and `/auth/mfa`, `/auth/web/mfa` and
   `/auth/password/reset/mfa` finish it. `/users/me/mfa/*` turns it on and off (both revoke every
-  refresh token). Lock order per account: the TOTP row, then challenges, then recovery codes
+  refresh token). Lock order per account: the account's row (paths that make or end sessions), the TOTP row, then challenges, then recovery codes
   (comment in `identity/service.py`). The daily `mfa` limit counts only wrong codes
   (`AttemptLimiter.record_failure`). `core/middleware.py` adds `Cache-Control: no-store` to
   every answer under `/api/` that does not set its own.

@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 02:45
+Last update: 2026-12-31, 03:29
 
 ## How to run it
 
@@ -183,8 +183,9 @@ pull request numbers.
 | #143 | Coach AI French & Italian support (Roadmap `8.4.3`, zero UI/OpenAPI/DB churn): adds `fr`/`it` language detection in `safety_language()`, separate `_FR_RULES`/`_IT_RULES` returning exact language tags, localized `_MESSAGES`, `_HOW_TO_GO_ON`, `_CALL_NOW` (FR `112`/`15`/`3114`/`144`/`143`; IT `112`/`118`/`144`/`143`), `_UNAVAILABLE_MESSAGES`, `_LIMIT_FALLBACKS`, `check_output()` FR/IT rules (incl. `UI` vitamin D unit and `calorie`), FR/IT food/weight words in `follow_up.py` (never bare `jeune`), unambiguous FR/IT routing keywords in `routing.py` (avoiding `fame`/`course`/`pain`/`sale`/`son` collisions), and extends `test_crisis.py` reply checks to `fr`/`it`. Native/clinical review, IT crisis line verification, and `.` thousands separator noted in `docs/backlog.md` | +14 API |
 | #144 | Planned workout export to `.ics` & `.zwo` (Roadmap `6.3.3` / `T-06`, zero paid APIs/DB migrations/new personal data): adds pure stdlib `planning/export.py` (`export_week_ics` RFC 5545 with CRLF, UTF-8 75-octet folding, stable day-only UIDs, injected `dtstamp`; `export_session_zwo` exact `duration_min * 60` seconds for `[1, 180]` min, no guessed `sportType`, RPE-derived intensity proxy), omitting `user_id`/`goal`/`adapted_for_readiness`/`pain_reported`. Adds `GET /api/v1/planning/week/export.ics` and `GET /api/v1/planning/days/{day}/export.zwo` inheriting `HEALTH_DATA_CONSENT` (`404` missing profile/outside week, `422 rest_day` on rest days, `Cache-Control: no-store`), regenerates `@buddy/api-client` | +46 API |
 | #145 | Webhooks through the job queue and review follow-ups of `#139`–`#141` (ADR-0034): a webhook only checks the signature and queues `integrations.sync_account` (one waiting job per account, due when the 10-minute rule allows, none lost while a job runs), the worker syncs under the rules of ADR-0029 (`BUDDY_AUTO_SYNC_HOURS=0` is off for webhooks too), started every 5 minutes by `buddy-worker.timer`. Unconfigured webhooks answer 503 as problem+json, index on `(provider, provider_user_id)` (migration `0026`), job results are fenced by claim, the worker stops between jobs, stricter payload, `traceparent`, `BUDDY_METRICS_TOKEN` and `--poll-seconds` checks, `purge-jobs` runs nightly. Adds [ADR-0033](adr/0033-no-paid-aggregator.md) (proposed: no paid aggregator) | +23 API |
+| #148 | Ending sessions misses none, and a session keeps its id: `identity_refresh_tokens.session_id` (migration `0027`, existing tokens grouped by their parents) is copied on every rotation and is the access token's `sid`, the device list's `id` and what remote logout ends, so a second tab's refresh no longer hides "this device" or logs the browser out with "Log out others"; access tokens from before still work. Login, verify, second step, refresh, logout and every ending lock the account's row first, so a refresh or login in flight cannot slip past "Log out others", a password reset, two-step login or theft detection, and a login with the old password during a reset is refused (ADR-0031, tests with real parallel connections); a sign-up sent while the address is being confirmed no longer replaces the owner's password | +19 API |
 
-Totals: backend 2592 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2611 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
