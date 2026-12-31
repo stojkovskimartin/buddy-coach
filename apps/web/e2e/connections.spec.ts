@@ -55,9 +55,14 @@ test("connects the fake WHOOP and syncs its workouts", async ({ page }) => {
   await expect(page.getByText("Synced less than 10 minutes ago, try again later.")).toBeVisible();
 
   // The workouts are on the Training page, marked as WHOOP's.
+  // Fake WHOOP brings in the last 30 days: on the 31st of a month all of them are in this month,
+  // while on the 1st before the workout hour (or an odd ordinal day) they are in the previous month.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Training" }).click();
   const list = page.getByRole("region", { name: /^Workouts in / });
-  await list.getByRole("group", { name: "Month" }).getByRole("button", { name: "Previous month" }).click();
+  await expect(list.getByRole("listitem").or(list.getByText("No workouts in this month.")).first()).toBeVisible();
+  if ((await list.getByRole("listitem").filter({ hasText: "WHOOP" }).count()) === 0) {
+    await list.getByRole("group", { name: "Month" }).getByRole("button", { name: "Previous month" }).click();
+  }
   await expect(list.getByRole("listitem").filter({ hasText: "WHOOP" }).first()).toBeVisible();
 });
 
