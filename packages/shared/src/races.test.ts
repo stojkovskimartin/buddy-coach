@@ -34,7 +34,7 @@ describe("RACES catalogue", () => {
     expect(roth!.notes.en.toLowerCase()).toContain("not ironman");
   });
 
-  it("holds the months and distances checked at the organisers", () => {
+  it("holds the months and distances of the last check", () => {
     const race = (id: string) => RACES.find((r) => r.id === id)!;
     expect(race("cape-town-marathon").typicalMonth).toBe(5);
     expect(race("cape-town-marathon").notes.en).toContain("World Marathon Major");
@@ -84,6 +84,16 @@ describe("RACES catalogue", () => {
     expect(filterRaces(RACES, { category: "ironman" }).every((r) => r.category === "ironman")).toBe(true);
     expect(filterRaces(RACES, { region: "asia_pacific" }).every((r) => r.region === "asia_pacific")).toBe(true);
     expect(filterRaces(RACES, { query: "skopje" }).map((r) => r.id)).toEqual(["skopje-marathon"]);
+    for (const [query, name] of [
+      ["bogota", "Bogotá"],
+      ["Samorin", "Šamorín"],
+      ["florianopolis", "Florianópolis"],
+      ["Sudafrika", "Südafrika"],
+      ["Osterreich", "Österreich"],
+    ] as const) {
+      expect(filterRaces(RACES, { query }).length).toBeGreaterThan(0);
+      expect(filterRaces(RACES, { query })).toEqual(filterRaces(RACES, { query: name }));
+    }
     expect(filterRaces(RACES, { query: "охрид" }).map((r) => r.id)).toEqual(["ohrid-ultra-trail"]);
     expect(filterRaces(RACES, { query: "tafelberg" }).map((r) => r.id)).toEqual([
       "cape-town-marathon",

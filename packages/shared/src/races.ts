@@ -1076,9 +1076,14 @@ export function raceGoalPrefill(race: RaceEvent): RaceGoalPrefill {
   };
 }
 
+/** Lower case without accents, so "Bogota" finds "Bogotá". */
+function plain(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
 /** Filter the race catalogue by category, region, and free-text query (in any of the languages). */
 export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): RaceEvent[] {
-  const q = filter.query?.trim().toLowerCase() ?? "";
+  const q = plain(filter.query?.trim() ?? "");
   return races.filter((race) => {
     if (filter.category && filter.category !== "all" && race.category !== filter.category) {
       return false;
@@ -1087,7 +1092,7 @@ export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): Ra
       return false;
     }
     if (!q) return true;
-    const haystack = [
+    const searched = [
       race.name,
       racePlace(race, "en"),
       racePlace(race, "de"),
@@ -1095,9 +1100,7 @@ export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): Ra
       race.notes.en,
       race.notes.de,
       race.notes.mk,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    ].join(" ");
+    return plain(searched).includes(q);
   });
 }
