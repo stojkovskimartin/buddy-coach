@@ -55,7 +55,6 @@ even though `T2` was never used.
 - **Allowing more than one recovery retry or no time window:** delays theft detection if an
   attacker steals `T1` and replays it on an idle device. Refused.
 - **Only `replaced_by_id`:** cannot represent multiple children created by parallel-tab grace.
-
 - **Taking the session from the parent chain on every request** instead of a column: a recursive
   query over up to 3,000 rows, and the chain breaks where the nightly clean-up removed a parent.
 - **Repeating the revocation until it finds nothing:** a login or refresh can still commit after
@@ -65,7 +64,6 @@ even though `T2` was never used.
 
 - Requests that log in, refresh or end sessions for one account run one after another; a login
   holds the lock while the password is checked. Other requests are not affected.
-
 - A single lost refresh response no longer logs out every device.
 - If an attacker steals `T1` after the victim already rotated `T1 -> T2` (with `T2` unused), the
   attacker can obtain one `T3` within 48 hours; the victim's next refresh with `T2` hits

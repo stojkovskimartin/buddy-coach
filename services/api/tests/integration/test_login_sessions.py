@@ -18,7 +18,7 @@ from sqlalchemy import text
 from buddy_coach.core.mail import CapturingMailer, Outbox
 from buddy_coach.core.security import TokenType, create_token, sha256_hex
 from buddy_coach.identity.domain import MfaMethod
-from buddy_coach.identity.service import IdentityService
+from buddy_coach.identity.service import IdentityService, InvalidPasswordError
 from tests.support import (
     DEFAULT_PASSWORD,
     RecordingEventBus,
@@ -69,6 +69,11 @@ class InFlight:
                 session, self._app.state.settings, RecordingEventBus(), outbox
             )
             return await self._use(service)
+
+    async def run_now(self) -> Any:
+        """Without the stop before the commit."""
+        self._go.set()
+        return await self._run()
 
     async def finish(self) -> Any:
         self._go.set()
@@ -222,6 +227,26 @@ async def test_a_login_with_the_old_password_during_a_reset_is_refused(
     _, login = await _overtake(app, reset, _login(client))
 
     assert login.status_code == 401
+    assert (await _login(client, NEW_PASSWORD)).status_code == 200
+
+
+async def test_an_account_is_not_blocked_with_the_old_password_during_a_reset(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await register_and_login(client)
+    user_id = uuid.UUID((await client.get("/api/v1/users/me", headers=headers)).json()["id"])
+    code = await _reset_code(client)
+
+    async def block(service: IdentityService) -> None:
+        await service.deactivate(user_id, DEFAULT_PASSWORD)
+        await service._session.commit()
+
+    reset = await InFlight(app, lambda s: s.reset_password(EMAIL, code, NEW_PASSWORD)).start()
+    blocking = asyncio.create_task(InFlight(app, block).run_now())
+    await _until_waiting_or_done(app, blocking)
+    await reset.finish()
+    with pytest.raises(InvalidPasswordError):
+        await asyncio.wait_for(blocking, 20)
     assert (await _login(client, NEW_PASSWORD)).status_code == 200
 
 

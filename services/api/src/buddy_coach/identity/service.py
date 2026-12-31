@@ -999,6 +999,7 @@ class IdentityService:
     async def deactivate(self, user_id: uuid.UUID, password: str) -> None:
         """First step of account deletion: check the password, block the account and revoke
         every refresh token. Joins the caller's transaction (no commit)."""
+        await self._repo.lock_user(user_id)  # the password may be changing at this moment
         user = await self.get_user(user_id)
         if not verify_password(password, user.password_hash):
             raise InvalidPasswordError("The password is incorrect.")
