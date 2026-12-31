@@ -17,6 +17,7 @@ Run ``python -m buddy_coach.maintenance <command>`` with the API's environment (
   (nightly).
 - ``purge-attempts`` deletes expired e-mail codes, second-factor challenges and login sessions
   (refresh tokens) and attempt counts whose window has ended (nightly).
+- ``purge-jobs`` deletes background jobs that were done or failed more than 14 days ago (nightly).
 - ``sync-accounts`` syncs the connected accounts that are due (``BUDDY_AUTO_SYNC_HOURS``,
   ``BUDDY_AUTO_SYNC_PROVIDERS``, ADR-0029) (hourly, by its own timer); does nothing while another
   run is at work; exits with 1 when an account failed for a reason on our side.

@@ -165,6 +165,15 @@ Light and dark, on an iPhone and an Android phone with an installed build (Setti
   once; readiness green, amber and red differ; both lines of the fitness chart can be told apart.
 - Switches on, off and disabled; the barcode camera and a photo opened large.
 
+## Connected accounts
+
+Tests use made-up answers of the providers. With the first real accounts, check:
+
+- WHOOP: its API reference asks for the scope `read:profile` for the profile call, which the app does not
+  make. A real account confirms that workouts, sleep and disconnecting work with the scopes asked for, and
+  whether a workout's `user_id` is the one a webhook names.
+- Webhooks of Withings and Polar: a new weigh-in or exercise arrives within about 15 minutes.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
