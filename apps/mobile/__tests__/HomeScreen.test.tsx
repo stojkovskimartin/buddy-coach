@@ -1,9 +1,11 @@
+import { ApiError } from "@buddy/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { getLocales } from "expo-localization";
 import { Alert } from "react-native";
 
 import App from "../App";
+import { saveAndShareFile } from "../src/lib/exportFile";
 import { appProps, fakeApi, goal, profile } from "../test/fakeApi";
 
 function isoInDays(days: number): string {
@@ -312,5 +314,61 @@ describe("Goals on the phone", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe("Planned workout files on the phone", () => {
+  const share = saveAndShareFile as jest.MockedFunction<typeof saveAndShareFile>;
+  const EASY = { day: "2026-11-19", kind: "easy", duration_min: 45, target_rpe: 4, estimated_load: 180 };
+  const REST = { day: "2026-11-19", kind: "rest", duration_min: 0, target_rpe: null, estimated_load: 0 };
+  const calendar = { name: "Week as calendar (.ics)" };
+  const workout = { name: "Today as cycling workout (.zwo)" };
+  const planned = (today: object, sessions: object[], more: object = {}) =>
+    fakeApi({
+      getPlannedWeek: jest.fn().mockResolvedValue({
+        week_start: "2026-11-16",
+        today: "2026-11-19",
+        goal: "general_fitness",
+        phase: "base",
+        target_load: 250,
+        max_allowed_load: 300,
+        ramp_verdict: "ok",
+        adapted_for_readiness: null,
+        pain_reported: false,
+        today_session: today,
+        sessions,
+      }),
+      ...more,
+    });
+
+  beforeEach(() => share.mockReset().mockResolvedValue(true));
+
+  it("hands the week and today's session to the share menu", async () => {
+    const api = planned(EASY, [EASY]);
+    await render(<App {...appProps(api, true)} />);
+
+    await fireEvent.press(await screen.findByRole("button", calendar));
+    expect(share).toHaveBeenLastCalledWith(expect.any(Blob), "buddy-coach-week-2026-11-16.ics");
+    await fireEvent.press(screen.getByRole("button", workout));
+    expect(api.exportPlannedWorkout).toHaveBeenCalledWith("2026-11-19");
+    expect(share).toHaveBeenLastCalledWith(expect.any(Blob), "buddy-coach-2026-11-19-easy.zwo");
+  });
+
+  it("offers no workout file on a rest day", async () => {
+    await render(<App {...appProps(planned(REST, [REST, EASY]), true)} />);
+    expect(await screen.findByRole("button", calendar)).toBeTruthy();
+    expect(screen.queryByRole("button", workout)).toBeNull();
+  });
+
+  it("says when the server refuses or the phone cannot share", async () => {
+    const refused = jest.fn().mockRejectedValue(new ApiError(404, "not_found", "Outside this week."));
+    await render(<App {...appProps(planned(EASY, [EASY], { exportPlannedWorkout: refused }), true)} />);
+    await fireEvent.press(await screen.findByRole("button", workout));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+
+    share.mockRejectedValue(new Error("no share menu"));
+    await fireEvent.press(screen.getByRole("button", calendar));
+    expect(await screen.findByText(/could not be shared from this phone/)).toBeTruthy();
   });
 });

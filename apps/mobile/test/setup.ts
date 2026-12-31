@@ -45,9 +45,9 @@ jest.mock("../src/lib/photos", () => ({
   dataUri: jest.fn(async () => "data:image/jpeg;base64,AAAA"),
 }));
 
-// Saving and sharing export ZIPs needs the phone; tests replace the whole adapter.
+// Saving and sharing exported files needs the phone; tests replace the whole adapter.
 jest.mock("../src/lib/exportFile", () => ({
-  saveAndShareZip: jest.fn(async () => true),
+  saveAndShareFile: jest.fn(async () => true),
   cleanupStaleExports: jest.fn(async () => undefined),
 }));
 

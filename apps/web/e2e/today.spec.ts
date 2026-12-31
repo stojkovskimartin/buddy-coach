@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test } from "@playwright/test";
 
-import { newAthlete } from "./support";
+import { DEMO, logIn, newAthlete } from "./support";
 
 test("quick actions lead to each flow and the dashboard shows what was done", async ({ page }) => {
   await newAthlete(page, "today");
@@ -53,4 +55,25 @@ test("quick actions lead to each flow and the dashboard shows what was done", as
   await expect(actions.getByRole("link", { name: "Log a meal" })).toBeVisible();
   await expect(actions.getByRole("link", { name: "Ask your coach" })).toBeVisible();
   await expect(actions.getByRole("button")).toHaveCount(0);
+});
+
+test("the planned week downloads as a calendar file, and its buttons fit a 320 px screen", async ({ page }) => {
+  await logIn(page, DEMO.email, DEMO.password);
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const [locale, group] of [
+    ["mk", "Преземи го планот"],
+    ["de", "Plan herunterladen"],
+    ["en", "Download the plan"],
+  ] as const) {
+    await page.evaluate((code) => localStorage.setItem("buddy-locale", code), locale);
+    await page.goto("/");
+    await expect(page.getByRole("group", { name: group })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Week as calendar (.ics)" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^buddy-coach-week-\d{4}-\d{2}-\d{2}\.ics$/);
+  expect(await readFile(await file.path(), "utf8")).toMatch(/^BEGIN:VCALENDAR\r\n/);
 });

@@ -103,6 +103,8 @@ export interface CoachApi {
   deviceValues(day?: string): Promise<DeviceValues>;
   getTodayTargets(): Promise<NutritionTargets | null>;
   getPlannedWeek(): Promise<PlannedWeek | null>;
+  exportPlannedWeek(): Promise<Blob>;
+  exportPlannedWorkout(day: string): Promise<Blob>;
   getMicronutrients(): Promise<Micronutrients | null>;
   logWeight(weight: WeightIn): Promise<Weight>;
   listWeights(range?: { from?: string; to?: string }): Promise<WeightHistory>;

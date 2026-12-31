@@ -1,5 +1,5 @@
 /**
- * Writes a downloaded data-export ZIP into the app's cache folder and opens the OS share sheet.
+ * Writes a downloaded file (the data export, the planned week or workout) into the app's cache folder and opens the OS share sheet.
  *
  * Kept apart from screens so tests replace this adapter. On Android `Sharing.shareAsync` resolves
  * when the share sheet hands off the `FileProvider` URI, before the target app finishes reading
@@ -10,14 +10,24 @@
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
-const EXPORT_PREFIX = "buddy-coach-export-";
-const EXPORT_SUFFIX = ".zip";
+const EXPORT_PREFIX = "buddy-coach-";
+/** What the share sheet is told about a file, by the end of its name. */
+const FILE_TYPES = {
+  ".zip": { mimeType: "application/zip", UTI: "public.zip-archive" },
+  ".ics": { mimeType: "text/calendar", UTI: "com.apple.ical.ics" },
+  ".zwo": { mimeType: "application/xml", UTI: "public.xml" },
+};
+type ExportName = `${string}${keyof typeof FILE_TYPES}`;
 
-function isExportFile(entry: unknown): entry is File {
-  return entry instanceof File && entry.name.startsWith(EXPORT_PREFIX) && entry.name.endsWith(EXPORT_SUFFIX);
+function fileType(name: string) {
+  return Object.entries(FILE_TYPES).find(([suffix]) => name.endsWith(suffix))?.[1];
 }
 
-/** Deletes any leftover export ZIP files from `Paths.cache`. Best-effort; never throws. */
+function isExportFile(entry: unknown): entry is File {
+  return entry instanceof File && entry.name.startsWith(EXPORT_PREFIX) && fileType(entry.name) !== undefined;
+}
+
+/** Deletes any leftover exported files from `Paths.cache`. Best-effort; never throws. */
 export async function cleanupStaleExports(): Promise<void> {
   try {
     for (const entry of Paths.cache.list()) {
@@ -50,7 +60,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 /** Saves `blob` as `filename` in `Paths.cache` and hands it to the system share sheet.
  * Returns `false` if sharing is not available on this device/build (without writing a file). */
-export async function saveAndShareZip(blob: Blob, filename: string): Promise<boolean> {
+export async function saveAndShareFile(blob: Blob, filename: ExportName): Promise<boolean> {
   if (!(await Sharing.isAvailableAsync())) return false;
   await cleanupStaleExports();
   const file = new File(Paths.cache, filename);
@@ -63,8 +73,7 @@ export async function saveAndShareZip(blob: Blob, filename: string): Promise<boo
       await file.write(await blobToBase64(blob), { encoding: "base64" });
     }
     await Sharing.shareAsync(file.uri, {
-      mimeType: "application/zip",
-      UTI: "public.zip-archive",
+      ...fileType(filename),
       dialogTitle: filename,
     });
     return true;

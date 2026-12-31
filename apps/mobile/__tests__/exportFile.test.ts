@@ -56,7 +56,7 @@ jest.mock("expo-sharing", () => ({
 
 import { File } from "expo-file-system";
 
-import { cleanupStaleExports, saveAndShareZip } from "../src/lib/exportFile";
+import { cleanupStaleExports, saveAndShareFile } from "../src/lib/exportFile";
 
 beforeEach(() => {
   mockCreatedFiles.length = 0;
@@ -66,15 +66,19 @@ beforeEach(() => {
 });
 
 describe("cleanupStaleExports", () => {
-  it("removes only leftover buddy-coach export ZIP files", async () => {
+  it("removes only leftover files buddy-coach exported", async () => {
     const stale = new File("file:///cache", "buddy-coach-export-2026-12-01.zip");
     const other = new File("file:///cache", "photo-cache.jpg");
+    const plan = new File("file:///cache", "buddy-coach-week-2026-12-28.ics");
+    const workout = new File("file:///cache", "buddy-coach-2026-12-30-tempo.zwo");
     const folder = { name: "buddy-coach-export-dir.zip", delete: jest.fn() };
-    mockList.mockReturnValue([stale, other, folder]);
+    mockList.mockReturnValue([stale, other, plan, workout, folder]);
 
     await cleanupStaleExports();
 
     expect(stale.delete).toHaveBeenCalledTimes(1);
+    expect(plan.delete).toHaveBeenCalledTimes(1);
+    expect(workout.delete).toHaveBeenCalledTimes(1);
     expect(other.delete).not.toHaveBeenCalled();
     expect(folder.delete).not.toHaveBeenCalled();
   });
@@ -97,14 +101,14 @@ describe("cleanupStaleExports", () => {
   });
 });
 
-describe("saveAndShareZip", () => {
+describe("saveAndShareFile", () => {
   it("sweeps stale exports, writes the ZIP to cache, shares it and keeps it for the receiving app", async () => {
     const stale = new File("file:///cache", "buddy-coach-export-2026-12-01.zip");
     stale.exists = true;
     mockList.mockReturnValue([stale]);
     const zip = new Blob(["PK\x03\x04"], { type: "application/zip" });
 
-    const shared = await saveAndShareZip(zip, "buddy-coach-export-2026-12-26.zip");
+    const shared = await saveAndShareFile(zip, "buddy-coach-export-2026-12-26.zip");
 
     expect(shared).toBe(true);
     expect(stale.delete).toHaveBeenCalledTimes(1);
@@ -121,10 +125,18 @@ describe("saveAndShareZip", () => {
     expect(written!.delete).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["buddy-coach-week-2026-12-28.ics", "text/calendar", "com.apple.ical.ics"],
+    ["buddy-coach-2026-12-30-tempo.zwo", "application/xml", "public.xml"],
+  ] as const)("tells the share sheet what %s is", async (name, mimeType, UTI) => {
+    await saveAndShareFile(new Blob(["x"]), name);
+    expect(mockShareAsync).toHaveBeenCalledWith(`file:///cache/${name}`, { mimeType, UTI, dialogTitle: name });
+  });
+
   it("returns false without writing when sharing is unavailable", async () => {
     mockIsAvailableAsync.mockResolvedValue(false);
 
-    const shared = await saveAndShareZip(
+    const shared = await saveAndShareFile(
       new Blob(["PK"], { type: "application/zip" }),
       "buddy-coach-export-2026-12-26.zip",
     );
@@ -138,7 +150,7 @@ describe("saveAndShareZip", () => {
     mockShareAsync.mockRejectedValue(new Error("share failed"));
 
     await expect(
-      saveAndShareZip(new Blob(["PK"], { type: "application/zip" }), "buddy-coach-export-2026-12-26.zip"),
+      saveAndShareFile(new Blob(["PK"], { type: "application/zip" }), "buddy-coach-export-2026-12-26.zip"),
     ).rejects.toThrow("share failed");
 
     const written = mockCreatedFiles.find((file) => file.name === "buddy-coach-export-2026-12-26.zip");

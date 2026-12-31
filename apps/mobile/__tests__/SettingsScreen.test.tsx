@@ -6,15 +6,15 @@ import { getLocales } from "expo-localization";
 import { AccessibilityInfo, BackHandler, Linking } from "react-native";
 
 import App from "../App";
-import { saveAndShareZip } from "../src/lib/exportFile";
+import { saveAndShareFile } from "../src/lib/exportFile";
 import { RECOVERY_CODES, appProps, consents, fakeApi, goal, profile } from "../test/fakeApi";
 
 const deviceLocales = getLocales as jest.Mock;
-const mockSaveAndShareZip = saveAndShareZip as jest.MockedFunction<typeof saveAndShareZip>;
+const mockSaveAndShareFile = saveAndShareFile as jest.MockedFunction<typeof saveAndShareFile>;
 
 afterEach(async () => {
   jest.restoreAllMocks();
-  mockSaveAndShareZip.mockReset().mockResolvedValue(true);
+  mockSaveAndShareFile.mockReset().mockResolvedValue(true);
   deviceLocales.mockImplementation(() => [{ languageTag: "en-US", languageCode: "en" }]);
   await AsyncStorage.clear();
 });
@@ -303,7 +303,7 @@ describe("Settings from the consent screen", () => {
     await render(<App {...appProps(api, true)} />);
     await fireEvent.press(await screen.findByRole("button", { name: "Open Settings" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Download my data" }));
-    await waitFor(() => expect(mockSaveAndShareZip).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockSaveAndShareFile).toHaveBeenCalledTimes(1));
     expect(api.exportArchive).toHaveBeenCalledTimes(1);
   });
 });
@@ -315,16 +315,16 @@ describe("Settings: download my data", () => {
     await openSettings(api);
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
 
-    await waitFor(() => expect(mockSaveAndShareZip).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockSaveAndShareFile).toHaveBeenCalledTimes(1));
     expect(api.exportArchive).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/all your photos at full size/)).toBeTruthy();
     expect(screen.getByText(/receives your health data: pick one you trust/)).toBeTruthy();
-    expect(mockSaveAndShareZip).toHaveBeenCalledWith(zip, `buddy-coach-export-${localToday()}.zip`);
+    expect(mockSaveAndShareFile).toHaveBeenCalledWith(zip, `buddy-coach-export-${localToday()}.zip`);
     expect(await screen.findByRole("button", { name: "Download my data" })).toBeEnabled();
   });
 
   it("points to the web app's Settings when sharing is unavailable", async () => {
-    mockSaveAndShareZip.mockResolvedValue(false);
+    mockSaveAndShareFile.mockResolvedValue(false);
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await openSettings(fakeApi());
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
@@ -335,7 +335,7 @@ describe("Settings: download my data", () => {
   });
 
   it("points to the web app's Settings without exposing raw errors when saving or sharing fails", async () => {
-    mockSaveAndShareZip.mockRejectedValue(new Error("ENOSPC: disk full"));
+    mockSaveAndShareFile.mockRejectedValue(new Error("ENOSPC: disk full"));
     await openSettings(fakeApi());
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
 
@@ -351,7 +351,7 @@ describe("Settings: download my data", () => {
     await openSettings(api);
     await fireEvent.press(screen.getByRole("button", { name: "Download my data" }));
     expect(await screen.findByText("Already running.")).toBeTruthy();
-    expect(mockSaveAndShareZip).not.toHaveBeenCalled();
+    expect(mockSaveAndShareFile).not.toHaveBeenCalled();
   });
 
   it("ignores a second tap while the export is already downloading", async () => {
@@ -370,7 +370,7 @@ describe("Settings: download my data", () => {
     await act(async () => {
       resolveExport(new Blob(["PK"], { type: "application/zip" }));
     });
-    await waitFor(() => expect(mockSaveAndShareZip).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockSaveAndShareFile).toHaveBeenCalledTimes(1));
   });
 
   it("does not open the share sheet if Settings closes before the download finishes", async () => {
@@ -387,7 +387,7 @@ describe("Settings: download my data", () => {
     await act(async () => {
       resolveExport(new Blob(["PK"], { type: "application/zip" }));
     });
-    expect(mockSaveAndShareZip).not.toHaveBeenCalled();
+    expect(mockSaveAndShareFile).not.toHaveBeenCalled();
   });
 });
 

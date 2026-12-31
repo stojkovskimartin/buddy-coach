@@ -239,6 +239,9 @@ export interface SharedText {
   plannedMinutesError: string;
   plannedActivityRequired: string;
   plannedDayChanged: string;
+  plannedFiles: string;
+  plannedCalendarFile: string;
+  plannedWorkoutFile: string;
   briefTitle: Record<BriefMode, string>;
   briefSummary: (brief: DailyBrief) => string;
   coachFollowUps: Record<Agent, readonly string[]>;
@@ -497,6 +500,9 @@ const en: SharedText = {
   plannedMinutesError: "Enter minutes between 1 and 1440.",
   plannedActivityRequired: "Choose an activity first.",
   plannedDayChanged: "Today changed — refreshed your plan.",
+  plannedFiles: "Download the plan",
+  plannedCalendarFile: "Week as calendar (.ics)",
+  plannedWorkoutFile: "Today as cycling workout (.zwo)",
   briefTitle: { morning: "Morning brief", evening: "Evening wrap-up" },
   briefSummary: (brief) =>
     brief.parts
@@ -1015,6 +1021,9 @@ const mk: SharedText = {
   plannedMinutesError: "Внеси минути помеѓу 1 и 1440.",
   plannedActivityRequired: "Прво избери активност.",
   plannedDayChanged: "Денот се смени — планот е освежен.",
+  plannedFiles: "Преземи го планот",
+  plannedCalendarFile: "Неделата како календар (.ics)",
+  plannedWorkoutFile: "Денес како велосипедски тренинг (.zwo)",
   briefTitle: { morning: "Утрински преглед", evening: "Вечерен преглед" },
   briefSummary: (brief) =>
     brief.parts
@@ -1507,6 +1516,9 @@ const de: SharedText = {
   plannedMinutesError: "Gib Minuten zwischen 1 und 1440 ein.",
   plannedActivityRequired: "Wähle zuerst eine Aktivität.",
   plannedDayChanged: "Der Tag hat sich geändert — Plan aktualisiert.",
+  plannedFiles: "Plan herunterladen",
+  plannedCalendarFile: "Woche als Kalender (.ics)",
+  plannedWorkoutFile: "Heute als Radtraining (.zwo)",
   briefTitle: { morning: "Morgenbriefing", evening: "Abendrückblick" },
   briefSummary: (brief) =>
     brief.parts

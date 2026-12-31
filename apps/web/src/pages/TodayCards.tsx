@@ -2,15 +2,19 @@ import type { ActivityType, PlannedWeek, TrainingLoad, Workout } from "@buddy/ap
 import {
   EFFORT_VALUES,
   athleteDay,
+  calendarFileName,
   dayMark,
+  hasPlannedWorkout,
   parseWorkoutMinutes,
   suggestedPlannedActivity,
+  workoutFileName,
 } from "@buddy/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { CheckIcon, CoachIcon, FoodIcon, ProgressIcon, TrainingIcon } from "../lib/icons";
+import { saveFile } from "../lib/saveFile";
 import { useSession } from "../lib/session";
 import { useUnits } from "../lib/units";
 import { RampText, distanceText } from "./TrainingPage";
@@ -221,10 +225,7 @@ export function PlannedSessionCard({
   }, [api, version, loaded, onWeek, setError]);
 
   const canLog =
-    week !== null &&
-    week.today_session.kind !== "rest" &&
-    week.today_session.duration_min > 0 &&
-    hasWorkoutToday === false;
+    week !== null && hasPlannedWorkout(week.today_session) && hasWorkoutToday === false;
 
   function openConfirm() {
     if (!week) return;
@@ -344,8 +345,61 @@ export function PlannedSessionCard({
               </div>
             </form>
           )}
+          <PlannedFiles week={week} />
         </>
       )}
     </section>
+  );
+}
+
+/** Downloads: the week for a calendar app, today's session for a cycling app (not on a rest day). */
+function PlannedFiles({ week }: { week: PlannedWeek }) {
+  const { api } = useSession();
+  const { s } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useMessage();
+  const today = week.today_session;
+
+  async function download(load: () => Promise<Blob>, name: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      saveFile(await load(), name);
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!week.sessions.some(hasPlannedWorkout)) return null;
+  return (
+    <>
+      <div className="actions" role="group" aria-label={s.plannedFiles}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => void download(() => api.exportPlannedWeek(), calendarFileName(week.week_start))}
+        >
+          {s.plannedCalendarFile}
+        </button>
+        {hasPlannedWorkout(today) && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => void download(() => api.exportPlannedWorkout(today.day), workoutFileName(today))}
+          >
+            {s.plannedWorkoutFile}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

@@ -4,7 +4,9 @@ import {
   AVG_HR_RANGE,
   DISTANCE_KM_RANGE,
   MAX_WORKOUT_MINUTES,
+  calendarFileName,
   feedbackChanges,
+  hasPlannedWorkout,
   localStartedAt,
   parseOptionalNumber,
   parseWorkoutDay,
@@ -14,6 +16,7 @@ import {
   sameWorkoutForm,
   suggestedPlannedActivity,
   workoutChanges,
+  workoutFileName,
   workoutForm,
 } from "./workouts";
 
@@ -206,5 +209,19 @@ describe("the workout form", () => {
     expect(suggestedPlannedActivity("easy", "triathlon")).toBe("");
     expect(suggestedPlannedActivity("easy", null)).toBe("");
     expect(suggestedPlannedActivity("tempo", undefined)).toBe("");
+  });
+});
+
+describe("planned workout files", () => {
+  it("exports training days only", () => {
+    expect(hasPlannedWorkout({ kind: "tempo", duration_min: 45 })).toBe(true);
+    expect(hasPlannedWorkout({ kind: "rest", duration_min: 0 })).toBe(false);
+    expect(hasPlannedWorkout({ kind: "rest", duration_min: 30 })).toBe(false);
+    expect(hasPlannedWorkout({ kind: "easy", duration_min: 0 })).toBe(false);
+  });
+
+  it("names the files as the server does", () => {
+    expect(calendarFileName("2026-12-28")).toBe("buddy-coach-week-2026-12-28.ics");
+    expect(workoutFileName({ day: "2026-12-30", kind: "tempo" })).toBe("buddy-coach-2026-12-30-tempo.zwo");
   });
 });

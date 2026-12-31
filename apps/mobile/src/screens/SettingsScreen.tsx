@@ -18,7 +18,7 @@ import { Button, Card, Choices, ErrorBanner, Field, InfoBanner, Switch } from ".
 import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { useClearConversation } from "../lib/clearConversation";
-import { saveAndShareZip } from "../lib/exportFile";
+import { saveAndShareFile } from "../lib/exportFile";
 import { findConsent, recipientLabel, useConsents, useRecognitionStatus } from "../lib/recognition";
 import { errorMessage, useSession, webBaseUrl } from "../lib/session";
 import { THEMES, TOUCH_TARGET, font, radius, space, setTheme, themed, useTheme } from "../theme";
@@ -302,7 +302,7 @@ function ExportCard() {
       }
       if (!mountedRef.current) return;
       try {
-        const shared = await saveAndShareZip(zip, `buddy-coach-export-${localToday()}.zip`);
+        const shared = await saveAndShareFile(zip, `buddy-coach-export-${localToday()}.zip`);
         if (!shared && mountedRef.current) setShareUnavailable(true);
       } catch {
         if (mountedRef.current) setShareUnavailable(true);
