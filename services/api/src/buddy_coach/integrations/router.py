@@ -2,24 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
-import logging
-import uuid
-from collections.abc import Mapping
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
-from buddy_coach.consent.service import ConsentService
 from buddy_coach.core.deps import Clock, get_clock
-from buddy_coach.core.errors import AuthenticationError, DomainError, PayloadTooLargeError
+from buddy_coach.core.errors import AuthenticationError, PayloadTooLargeError
 from buddy_coach.identity.deps import CurrentUserDep
-from buddy_coach.integrations.clients import ProviderClient
-from buddy_coach.integrations.deps import (
-    IntegrationsServiceDep,
-    build_integrations_service,
-    get_provider_clients,
-)
+from buddy_coach.integrations.deps import IntegrationsServiceDep
 from buddy_coach.integrations.domain import Provider, WebhookNotConfiguredError
 from buddy_coach.integrations.schemas import (
     AuthorizeOut,
@@ -39,8 +29,6 @@ from buddy_coach.integrations.webhooks import (
     verify_withings_token,
     webhook_secret,
 )
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 webhook_router = APIRouter(prefix="/integrations", tags=["integrations"])
@@ -150,55 +138,15 @@ def _verify_webhook(
     return verify_withings_token(request.query_params.get("token"), secret)
 
 
-async def _sync_webhook_users(
-    app_state: object,
-    provider: Provider,
-    user_ids: list[uuid.UUID],
-    clock: Clock,
-    clients: Mapping[Provider, ProviderClient],
-) -> None:
-    """Run webhook-triggered syncs on fresh sessions with bounded concurrency; logs types only."""
-    db = app_state.db  # type: ignore[attr-defined]
-    settings = app_state.settings  # type: ignore[attr-defined]
-    events = app_state.event_bus  # type: ignore[attr-defined]
-    sem: asyncio.Semaphore = app_state.webhook_semaphore  # type: ignore[attr-defined]
-    if provider not in clients:
-        return
-    for user_id in user_ids:
-        async with sem:
-            try:
-                async with db.session_factory() as session:
-                    service = build_integrations_service(
-                        session,
-                        events,
-                        clock,
-                        settings,
-                        clients,
-                        ConsentService(session, now=clock),
-                    )
-                    await service.sync_from_webhook(user_id, provider)
-            except DomainError as exc:
-                logger.info(
-                    "webhook_sync_skipped",
-                    extra={"provider": provider.value, "code": exc.code},
-                )
-            except Exception as exc:
-                logger.warning(
-                    "webhook_sync_failed",
-                    extra={"provider": provider.value, "error": type(exc).__name__},
-                )
-
-
 @webhook_router.post("/{provider}/webhook", response_model=WebhookAckOut)
 async def receive_webhook(
     provider: Provider,
     request: Request,
-    background: BackgroundTasks,
     service: IntegrationsServiceDep,
     clock: Annotated[Clock, Depends(get_clock)],
-    clients: Annotated[dict[Provider, ProviderClient], Depends(get_provider_clients)],
 ) -> WebhookAckOut:
-    """Receive a signed notification from a connected provider and trigger a best-effort sync.
+    """Receive a signed notification from a connected provider and queue a sync of the account
+    for the background worker, where automatic sync is on for this provider (ADR-0034).
 
     Mounted outside the ``HEALTH_DATA_CONSENT`` router so providers can call it without a user
     session; authenticity is enforced by provider signature (WHOOP/Polar) or shared callback
@@ -216,9 +164,5 @@ async def receive_webhook(
         provider, raw_body, request.headers.get("content-type")
     )
     if provider_user_id is not None:
-        user_ids = list(await service.users_for_webhook(provider, provider_user_id))
-        if user_ids:
-            background.add_task(
-                _sync_webhook_users, request.app.state, provider, user_ids, clock, clients
-            )
+        await service.queue_webhook_syncs(provider, provider_user_id)
     return WebhookAckOut(received=True)

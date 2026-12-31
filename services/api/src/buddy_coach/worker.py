@@ -1,8 +1,7 @@
 """Background job worker for the Postgres-backed ``background_jobs`` queue.
 
 Run ``python -m buddy_coach.worker [--once] [--poll-seconds 5]`` with the API's environment.
-On the 1 GB Oracle host (docs/hosting.md), run ``--once`` from a systemd timer inside the API
-container instead of running a separate resident container.
+In production buddy-worker.timer runs ``--once`` inside the API container (docs/hosting.md).
 """
 
 from __future__ import annotations
@@ -37,13 +36,13 @@ from buddy_coach.core.jobs import (
     fail,
 )
 from buddy_coach.core.logging import configure_logging
+from buddy_coach.identity.service import IdentityService
 from buddy_coach.integrations.deps import build_integrations_service, build_provider_clients
-from buddy_coach.integrations.domain import Provider, ProviderError
+from buddy_coach.integrations.domain import SYNC_ACCOUNT_JOB, Provider
 
 logger = logging.getLogger(__name__)
 
 PROVIDER_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
-SYNC_ACCOUNT_JOB = "integrations.sync_account"
 
 
 class PermanentJobError(Exception):
@@ -82,7 +81,8 @@ def parse_sync_payload(payload: Mapping[str, Any]) -> tuple[uuid.UUID, Provider]
 
 
 async def _handle_sync_account(context: WorkerContext, payload: dict[str, Any]) -> None:
-    """Sync one connected account; permanent domain skips complete cleanly without retrying."""
+    """Sync one connected account. An expected failure completes the job: it is in the account's
+    sync history, and the hourly automatic sync tries again (ADR-0029)."""
     user_id, provider = parse_sync_payload(payload)
     clients = build_provider_clients(context.settings, context.http, context.clock)
     if provider not in clients:
@@ -92,19 +92,19 @@ async def _handle_sync_account(context: WorkerContext, payload: dict[str, Any]) 
         return
     try:
         async with context.database.session_factory() as session:
+            events = InProcessEventBus()
             service = build_integrations_service(
                 session,
-                InProcessEventBus(),
+                events,
                 context.clock,
                 context.settings,
                 clients,
                 ConsentService(session, now=context.clock),
             )
-            await service.sync_from_webhook(user_id, provider)
-    except ProviderError:
-        raise
+            identity = IdentityService(session, context.settings, events)
+            last_seen = await identity.last_seen(user_id)
+            await service.sync_from_webhook(user_id, provider, last_seen)
     except DomainError as exc:
-        # Re-auth required, missing consent, or disconnected/deleted account: do not retry.
         logger.info(
             "worker_sync_skipped",
             extra={"provider": provider.value, "code": exc.code},

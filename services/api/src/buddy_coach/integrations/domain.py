@@ -10,6 +10,8 @@ from typing import Any
 
 from buddy_coach.core.errors import DomainError
 
+SYNC_ACCOUNT_JOB = "integrations.sync_account"
+"""The background job that syncs one account after a webhook (ADR-0034)."""
 SYNC_INTERVAL = timedelta(minutes=10)
 """Withings asks for at most one poll per user every 10 minutes; the same for every provider."""
 FIRST_SYNC = timedelta(days=365)

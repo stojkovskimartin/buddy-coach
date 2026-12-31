@@ -317,3 +317,18 @@ async def test_the_largest_valid_payload_fits_the_database_check(app: FastAPI) -
             await enqueue(
                 session, "demo.job", {**payload, "last": payload["last"] + "x"}, now=START
             )
+
+
+async def test_a_running_job_does_not_cover_a_new_request(app: FastAPI) -> None:
+    async with app.state.db.session_factory() as session:
+        first = await enqueue(session, "demo.job", {}, now=START, dedupe_key="k")
+        await session.commit()
+        running = await claim_next(session, START)
+        assert running is not None
+        second = await enqueue(session, "demo.job", {}, now=START, dedupe_key="k")
+        third = await enqueue(session, "demo.job", {}, now=START, dedupe_key="k")
+        await session.commit()
+        assert second not in (None, first)
+        assert third is None
+        # The first one can still go back to waiting beside the second.
+        assert await fail(session, running.id, 1, 5, "TimeoutError", START) is JobStatus.PENDING

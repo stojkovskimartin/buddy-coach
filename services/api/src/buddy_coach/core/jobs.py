@@ -140,7 +140,9 @@ async def enqueue(
     max_attempts: int = 5,
     dedupe_key: str | None = None,
 ) -> uuid.UUID | None:
-    """Enqueue a job; returns its id, or ``None`` if an active job shares ``dedupe_key``."""
+    """Enqueue a job; returns its id, or ``None`` if a job with this ``dedupe_key`` is still
+    waiting to start. A claimed job no longer holds its key: what happens while it runs may need
+    another run."""
     clean_payload = validate_payload(payload)
     if not kind or len(kind) > 48:
         msg = "Job kind must be 1-48 characters."
@@ -235,6 +237,7 @@ async def claim_next(
     job.status = JobStatus.RUNNING.value
     job.attempts += 1
     job.locked_at = now
+    job.dedupe_key = None  # from here on a new request needs a job of its own
     job.updated_at = now
     await session.commit()
     return job
