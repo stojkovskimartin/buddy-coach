@@ -27,7 +27,7 @@ def webhook_secret(settings: Settings, provider: Provider) -> str | None:
     }[provider]
     if raw is None:
         return None
-    value = raw.get_secret_value()
+    value = raw.get_secret_value().strip()
     return value or None
 
 
@@ -39,11 +39,12 @@ def verify_whoop_signature(
     now: datetime,
 ) -> bool:
     """Verify WHOOP v2 ``X-WHOOP-Signature`` (base64 HMAC-SHA256 over ``timestamp + raw_body``)
-    and reject missing, non-integer, or stale ``X-WHOOP-Signature-Timestamp`` (epoch ms)."""
+    and reject missing, non-ASCII, non-integer, overly long, or stale
+    ``X-WHOOP-Signature-Timestamp`` (epoch ms)."""
     if not signature or not timestamp or not secret:
         return False
     ts_text = timestamp.strip()
-    if not ts_text.isdigit():
+    if not ts_text.isascii() or not ts_text.isdigit() or len(ts_text) > 16:
         return False
     ts_ms = int(ts_text)
     age_seconds = abs(now.timestamp() - (ts_ms / 1000.0))
@@ -51,16 +52,18 @@ def verify_whoop_signature(
         return False
     signed = ts_text.encode("ascii") + raw_body
     digest = hmac.new(secret.encode("utf-8"), signed, hashlib.sha256).digest()
-    expected = base64.b64encode(digest).decode("ascii")
-    return hmac.compare_digest(expected, signature.strip())
+    expected = base64.b64encode(digest)
+    return hmac.compare_digest(expected, signature.strip().encode("utf-8"))
 
 
 def verify_polar_signature(raw_body: bytes, signature: str | None, secret: str) -> bool:
     """Verify Polar AccessLink ``Polar-Webhook-Signature`` (hex HMAC-SHA256 over raw body)."""
     if not signature or not secret:
         return False
-    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature.strip().lower())
+    expected = (
+        hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest().encode("ascii")
+    )
+    return hmac.compare_digest(expected, signature.strip().lower().encode("utf-8"))
 
 
 def verify_withings_token(token: str | None, secret: str) -> bool:

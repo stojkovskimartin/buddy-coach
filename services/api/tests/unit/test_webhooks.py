@@ -68,7 +68,14 @@ def test_whoop_signature_valid_and_replay_window() -> None:
         is False
     )
     assert verify_whoop_signature(body, sig, "not-a-number", "whoop-secret", NOW) is False
+    assert verify_whoop_signature(body, sig, "²", "whoop-secret", NOW) is False
+    assert verify_whoop_signature(body, sig, "١٢٣", "whoop-secret", NOW) is False
+    assert verify_whoop_signature(body, sig, "", "whoop-secret", NOW) is False
+    assert verify_whoop_signature(body, sig, "9" * 5000, "whoop-secret", NOW) is False
+    assert verify_whoop_signature(body, sig, "1" + "0" * 400, "whoop-secret", NOW) is False
+    assert verify_whoop_signature(body, "café", TS_MS, "whoop-secret", NOW) is False
     assert verify_whoop_signature(body, None, TS_MS, "whoop-secret", NOW) is False
+    assert webhook_secret(make_settings(polar_webhook_secret="   "), Provider.POLAR) is None
 
 
 def test_polar_signature_and_withings_token() -> None:
@@ -77,6 +84,7 @@ def test_polar_signature_and_withings_token() -> None:
     assert verify_polar_signature(body, sig, "polar-secret") is True
     assert verify_polar_signature(body, sig.upper(), "polar-secret") is True
     assert verify_polar_signature(body, "deadbeef", "polar-secret") is False
+    assert verify_polar_signature(body, "café", "polar-secret") is False
     assert verify_polar_signature(body, None, "polar-secret") is False
 
     assert verify_withings_token("my-token", "my-token") is True
