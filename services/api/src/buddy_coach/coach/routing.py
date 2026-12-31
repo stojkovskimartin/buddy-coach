@@ -1,7 +1,7 @@
 """Intent routing: which specialist handles a message.
 
-Deterministic keyword scoring (English, German and Macedonian) keeps routing cheap, fast and
-testable.
+Deterministic keyword scoring (English, German, Macedonian, French and Italian) keeps routing
+cheap, fast and testable.
 Keywords match whole words with common endings ("run", "runs", "running"); a trailing ``*``
 marks a stem that may continue ("motivat*" -> "motivation"); Macedonian words are stems, because
 their endings carry the article and the person. An LLM classifier can replace
@@ -30,6 +30,22 @@ _MK_SUPPLEMENTS = (
     "сурутк*",
 )
 _MK_SLEEPING = ("спие*", "спија*", "наспа*")
+_FR_IT_EATING = ("manger", "mangiare")
+_FR_IT_SUPPLEMENTS = (
+    "créatine",
+    "vitamine*",
+    "caféine",
+    "magnésium",
+    "électrolyte*",
+    "complément*",
+    "creatina",
+    "vitamina",
+    "caffeina",
+    "magnesio",
+    "elettrolit*",
+    "integrator*",
+)
+_FR_IT_SLEEPING = ("dormi*",)
 
 _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
     AgentName.NUTRITION: (
@@ -100,7 +116,6 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         r"re:\bомега\b",
         r"re:\bгел(?:от|ови|овите)?\b",
         "макроси*",
-        "manger",
         "repas",
         "petit-déjeuner",
         "déjeuner",
@@ -110,13 +125,6 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "nutrition",
         "calorie*",
         "régime",
-        "créatine",
-        "vitamine*",
-        "caféine",
-        "magnésium",
-        "électrolyte*",
-        "complément*",
-        "mangiare",
         "pasto",
         "pasti",
         "colazione",
@@ -125,13 +133,11 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "carboidrat*",
         "proteine",
         "nutrizione",
-        "creatina",
-        "vitamina",
-        "vitamine",
-        "caffeina",
-        "magnesio",
-        "elettrolit*",
-        "integrator*",
+        "alimenta*",
+        "caloric*",
+        "dieta",
+        *_FR_IT_EATING,
+        *_FR_IT_SUPPLEMENTS,
         *_MK_SUPPLEMENTS,
     ),
     AgentName.TRAINING: (
@@ -194,6 +200,7 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "musculation",
         "fractionné",
         "correre",
+        r"re:\bpiano\b",
         "allenament*",
         "allenarsi",
         "seduta",
@@ -229,14 +236,13 @@ _KEYWORDS: dict[AgentName, tuple[str, ...]] = {
         "опорав*",
         "пауза*",
         "sommeil",
-        "dormir",
+        *_FR_IT_SLEEPING,
         "fatigué*",
         "épuisé*",
         "courbatur*",
         "récupération",
         "repos",
         "sonno",
-        "dormire",
         "stanc*",
         "esaust*",
         "dolor*",
@@ -348,12 +354,16 @@ _STRONG: dict[AgentName, re.Pattern[str]] = {
                 "nahrungsergänzung*",
                 *_MK_EATING,
                 *_MK_SUPPLEMENTS,
+                *_FR_IT_EATING,
+                *_FR_IT_SUPPLEMENTS,
             )
         ),
         re.IGNORECASE,
     ),
     # "Спиев лошо, дали да тренирам?" asks about recovery, like "I slept badly".
-    AgentName.RECOVERY: re.compile("|".join(_pattern(k) for k in _MK_SLEEPING), re.IGNORECASE),
+    AgentName.RECOVERY: re.compile(
+        "|".join(_pattern(k) for k in _MK_SLEEPING + _FR_IT_SLEEPING), re.IGNORECASE
+    ),
 }
 
 # Breaks a strict TRAINING vs PROGRESS tie ("plan this week") in favour of TRAINING

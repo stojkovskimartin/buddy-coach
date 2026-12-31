@@ -9,9 +9,9 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
 7 days, 4,000 characters; never one the Safety Guard answered.
 
 1. **Safety Guard (input)** – red flags (emergency, mental health, eating disorder, injury) in
-   English, German and Macedonian (Cyrillic and Latin letters) return a fixed, reviewed message.
-   No LLM is called. The message's language follows what the athlete wrote (Macedonian for
-   Macedonian or Serbian Cyrillic), then the profile's language. A raised flag
+   English, German, Macedonian (Cyrillic and Latin letters), French and Italian return a fixed
+   message. No LLM is called. The message's language follows what the athlete wrote (Macedonian for
+   Macedonian or Serbian Cyrillic, clear French or Italian words), then the profile's language. A raised flag
    counts for the next 24 hours ("my chest hurts", then "can I still run?"; `follow_up.py`) or
    until the user releases it with a button, never by what they write. Chest pain has its own
    rules (`chest_pain.py`); so do a wish to die or to hurt oneself, eating disorders and warning
@@ -26,11 +26,11 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
    missing `purpose`): no routing, no tool and no model call, for every provider including `dev`. It runs after the input guard, so red flags are always
    answered. The coach checks it through its own `ConsentCheck` protocol (`coach/deps.py` wires
    the consent service).
-3. **Router** – keyword scoring (English, German and Macedonian in both alphabets) picks a specialist;
-   ties go to the Head Coach, a message without keywords to the specialist of the last exchange.
+3. **Router** – keyword scoring (English, German, Macedonian in both alphabets, French and Italian) picks
+   a specialist; ties go to the Head Coach, a message without keywords to the specialist of the last exchange.
 4. **Specialist agent** – loops model → tools → model within its contract limits.
 5. **Safety Guard (output)** – blocks diagnoses, dangerously low daily calories, harmful
-   training advice and supplement overdoses, in English, German and Macedonian. Negated
+   training advice and supplement overdoses, in English, German, Macedonian, French and Italian. Negated
    Macedonian advice ("не ја игнорирај болката") and religious fasting are not blocked.
 6. **Audit log** – agent, tools used, limits hit and tokens (never message content).
 

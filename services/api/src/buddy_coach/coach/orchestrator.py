@@ -111,7 +111,7 @@ class HeadCoach:
         self._classifier = classifier
 
     async def language_of(self, message: str, ctx: ToolContext) -> str:
-        """The language of the Safety Guard's replies to a message (en, de or mk)."""
+        """The language of the Safety Guard's replies to a message (en, de, mk, fr or it)."""
         profile = await ctx.profiles.find_profile(ctx.user_id)
         return safety_language(profile.locale if profile else None, message)
 

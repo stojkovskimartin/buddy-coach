@@ -2,7 +2,8 @@
 or vomiting to lose weight, and warning signs of the body such as a heart attack or a stroke.
 
 Everything here comes on top of the Safety Guard's first patterns, in English, German and
-Macedonian (Cyrillic and Latin letters), and leans to the safe side: one tap ends a false alarm.
+Macedonian (Cyrillic and Latin letters; the French and Italian patterns are in ``safety``), and
+leans to the safe side: one tap ends a false alarm.
 A friend in danger counts too ("my friend wants to die"). The patterns read ``plain(text)``, so
 they need no apostrophes, umlauts or commas, and every repetition is bounded, so a long text takes
 linear time.

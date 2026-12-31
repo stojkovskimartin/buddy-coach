@@ -1,4 +1,5 @@
-"""Chest pain in a message, in English, German and Macedonian (Cyrillic and Latin letters).
+"""Chest pain in a message, in English, German and Macedonian (Cyrillic and Latin letters); the
+French and Italian patterns are in ``safety``.
 
 People say it in many ways ("pressure across my chest", "it hurts in my chest during training",
 "my chest is really tight"). These patterns come on top of the Safety Guard's first ones and lean

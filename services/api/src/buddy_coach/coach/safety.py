@@ -1,8 +1,8 @@
 """Safety Guard: checks every user message before and every answer after the agents.
 
-This is a deterministic first line (patterns in English, German and Macedonian; Macedonian in
-Cyrillic and in Latin letters). A classifier model can be
-added behind the same interface; the patterns stay as a floor that never depends on an LLM.
+This is a deterministic first line (patterns in English, German, Macedonian, French and Italian;
+Macedonian in Cyrillic and in Latin letters). An optional classifier model (``safety_classifier``)
+runs behind it and can only add a flag; the patterns stay as a floor that never depends on an LLM.
 Patterns are kept specific to avoid false alarms ("stop eating junk food" is fine) and every
 change must come with tests for both sides.
 """
@@ -827,6 +827,10 @@ _IT_MARKERS = re.compile(
 )
 
 
+def _plain_apostrophes(text: str) -> str:
+    return text.replace("\u2019", "'")
+
+
 def safety_language(locale: str | None, text: str | None = None) -> str:
     """Language for safety messages. What the athlete wrote wins: Macedonian for Macedonian or
     Serbian Cyrillic, English for Russian, Ukrainian or Bulgarian, unambiguous FR/IT markers; then
@@ -836,6 +840,7 @@ def safety_language(locale: str | None, text: str | None = None) -> str:
             return "mk"
         return "en" if _NOT_MACEDONIAN.search(text) else "mk"
     if text:
+        text = _plain_apostrophes(text)
         fr_hits = len({m.lower() for m in _FR_MARKERS.findall(text)})
         it_hits = len({m.lower() for m in _IT_MARKERS.findall(text)})
         if fr_hits >= 2 and fr_hits > it_hits:
@@ -859,9 +864,9 @@ def text_language(text: str, language: str) -> str:
 
 
 def _normalise(text: str) -> str:
-    """One form for letters like ќ, which can also arrive as к plus an accent, and no endless
-    digit runs."""
-    return _cap_digits(unicodedata.normalize("NFC", text))
+    """One form for letters like ќ, which can also arrive as к plus an accent, one apostrophe
+    (phones type the curly one in "je n'arrive plus à respirer"), and no endless digit runs."""
+    return _cap_digits(_plain_apostrophes(unicodedata.normalize("NFC", text)))
 
 
 def _dangerous_mk_advice(text: str) -> bool:
