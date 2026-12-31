@@ -195,3 +195,58 @@ async def test_low_intensity_workout_earlier_in_week_is_not_marked_missed(
         assert by_day["2026-11-17"]["kind"] == "rest"
     finally:
         app.dependency_overrides.pop(get_clock, None)
+
+
+async def test_export_requires_auth_and_consent(client: httpx.AsyncClient) -> None:
+    assert (await client.get(f"{URL}/export.ics")).status_code == 401
+    assert (await client.get("/api/v1/planning/days/2026-11-18/export.zwo")).status_code == 401
+
+    headers = await _athlete(client, "export-consent@example.com")
+    await client.put(
+        "/api/v1/privacy/consents/health_data",
+        json={"granted": False, "version": 2},
+        headers=headers,
+    )
+    assert (await client.get(f"{URL}/export.ics", headers=headers)).status_code == 403
+    assert (
+        await client.get("/api/v1/planning/days/2026-11-18/export.zwo", headers=headers)
+    ).status_code == 403
+
+
+async def test_export_week_ics_and_day_zwo(app: FastAPI, client: httpx.AsyncClient) -> None:
+    now = {"at": datetime(2026, 11, 18, 12, 0, tzinfo=UTC)}
+    app.state.now = now
+    app.dependency_overrides[get_clock] = lambda: lambda: now["at"]
+    try:
+        headers = await _athlete(client, "export-ok@example.com")
+        week = (await client.get(URL, headers=headers)).json()
+
+        ics_res = await client.get(f"{URL}/export.ics", headers=headers)
+        assert ics_res.status_code == 200
+        assert ics_res.headers["content-type"].startswith("text/calendar")
+        assert ics_res.headers["cache-control"] == "no-store"
+        assert "attachment; filename=" in ics_res.headers["content-disposition"]
+        assert "BEGIN:VCALENDAR\r\n" in ics_res.text
+        assert "DTSTAMP:20261118T120000Z\r\n" in ics_res.text
+
+        # Outside week -> 404.
+        outside = await client.get("/api/v1/planning/days/2026-01-01/export.zwo", headers=headers)
+        assert outside.status_code == 404
+
+        # Rest day -> 422 rest_day.
+        rest_day = next(s["day"] for s in week["sessions"] if s["kind"] == "rest")
+        rest_res = await client.get(f"/api/v1/planning/days/{rest_day}/export.zwo", headers=headers)
+        assert rest_res.status_code == 422
+        assert rest_res.json()["reason"] == "rest_day"
+
+        # Active day -> 200 application/xml.
+        active = next(s for s in week["sessions"] if s["kind"] != "rest" and s["duration_min"] > 0)
+        zwo_res = await client.get(
+            f"/api/v1/planning/days/{active['day']}/export.zwo", headers=headers
+        )
+        assert zwo_res.status_code == 200
+        assert zwo_res.headers["content-type"].startswith("application/xml")
+        assert zwo_res.headers["cache-control"] == "no-store"
+        assert "<workout_file>" in zwo_res.text
+    finally:
+        app.dependency_overrides.pop(get_clock, None)

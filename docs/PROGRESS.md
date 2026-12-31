@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 02:10
+Last update: 2026-12-31, 02:22
 
 ## How to run it
 
@@ -181,8 +181,9 @@ pull request numbers.
 | #141 | Background job runner & Postgres queue (Roadmap `1.3.2`, zero Redis/paid deps): adds `background_jobs` table (migration `0025`, CHECK-bounded flat JSONB payload, partial unique active `dedupe_key` index, pending & running partial indexes), `core/jobs.py` (atomic `FOR UPDATE SKIP LOCKED` `claim_next` reaping poisoned stale jobs after 15 min, explicit `updated_at`, exponential backoff up to 1 h, dead-letter `failed`, `purge_finished` 14d), `Database(..., max_overflow=0)`, `worker.py` (`integrations.sync_account` handler separating permanent domain skips from transient retries, `--once` and SIGTERM/SIGINT loop modes), `maintenance.py purge-jobs`, and 1 GB Oracle timer guidance (+ `{photo_id}` doc fix) in `docs/hosting.md` | +8 API |
 | #142 | Strictly additive AI safety classifier (Roadmap `8.4.2`, zero new deps/migrations): adds `coach/safety_classifier.py` (`SafetyClassifier` Protocol, strict `{"category": ...}` parser excluding `unsafe_output`, `LLMSafetyClassifier` sending only the current message text with `tools=()`, `max_tokens=32`, 5 s timeout, fail-safe on `(LLMError, TimeoutError)`, logging error class/static reason only), `BUDDY_COACH_SAFETY_CLASSIFIER` (default off; skips `DevLLMProvider`), and wiring in `HeadCoach.answer()` strictly after deterministic `screen()` and `HEALTH_DATA`+`AI_COACH` consent checks (ending DB transaction first and escalating via `SafetyGuard.escalate()`, never weakening the floor) | +6 API |
 | #143 | Coach AI French & Italian support (Roadmap `8.4.3`, zero UI/OpenAPI/DB churn): adds `fr`/`it` language detection in `safety_language()`, separate `_FR_RULES`/`_IT_RULES` returning exact language tags, localized `_MESSAGES`, `_HOW_TO_GO_ON`, `_CALL_NOW` (FR `112`/`15`/`3114`/`144`/`143`; IT `112`/`118`/`144`/`143`), `_UNAVAILABLE_MESSAGES`, `_LIMIT_FALLBACKS`, `check_output()` FR/IT rules (incl. `UI` vitamin D unit and `calorie`), FR/IT food/weight words in `follow_up.py` (never bare `jeune`), unambiguous FR/IT routing keywords in `routing.py` (avoiding `fame`/`course`/`pain`/`sale`/`son` collisions), and extends `test_crisis.py` reply checks to `fr`/`it`. Native/clinical review, IT crisis line verification, and `.` thousands separator noted in `docs/backlog.md` | +14 API |
+| #144 | Planned workout export to `.ics` & `.zwo` (Roadmap `6.3.3` / `T-06`, zero paid APIs/DB migrations/new personal data): adds pure stdlib `planning/export.py` (`export_week_ics` RFC 5545 with CRLF, UTF-8 75-octet folding, stable day-only UIDs, injected `dtstamp`; `export_session_zwo` exact `duration_min * 60` seconds for `[1, 180]` min, no guessed `sportType`, RPE-derived intensity proxy), omitting `user_id`/`goal`/`adapted_for_readiness`/`pain_reported`. Adds `GET /api/v1/planning/week/export.ics` and `GET /api/v1/planning/days/{day}/export.zwo` inheriting `HEALTH_DATA_CONSENT` (`404` missing profile/outside week, `422 rest_day` on rest days, `Cache-Control: no-store`), regenerates `@buddy/api-client` | +46 API |
 
-Totals: backend 2523 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2569 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
