@@ -14,13 +14,23 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from starlette.types import Message
 
 from buddy_coach.core.deps import get_clock
 from buddy_coach.workouts.domain import ActivityType, LoadSource, WorkoutSource
 from buddy_coach.workouts.events import WorkoutsChanged
+from buddy_coach.workouts.fit import MAX_FIT_BYTES
 from buddy_coach.workouts.models import Workout
+from buddy_coach.workouts.router import FIT_DECODING
+from buddy_coach.workouts.uploads import MAX_UPLOADS
 from tests.support import FIT_RUN as RUN_SESSION
-from tests.support import VALID_PROFILE, RecordingEventBus, fit_file, register_and_login
+from tests.support import (
+    VALID_PROFILE,
+    RecordingEventBus,
+    asgi_request,
+    fit_file,
+    register_and_login,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -651,6 +661,124 @@ async def test_a_file_with_a_bad_pulse_and_a_transition_is_imported(
         "skipped": 0,
         "rejected": [{"index": 1, "external_id": None, "reason": "duration_min: too_short"}],
     }
+
+
+class Upload:
+    """A real request to ``/workouts/fit`` whose body arrives only when the test sends it."""
+
+    def __init__(self, app: FastAPI, headers: dict[str, str]) -> None:
+        self._messages: asyncio.Queue[Message] = asyncio.Queue()
+        self.reading = asyncio.Event()
+        self.status = 0
+        scope = {**asgi_request("/api/v1/workouts/fit", headers), "method": "POST"}
+        self.task = asyncio.create_task(app(scope, self._receive, self._send))
+
+    async def _receive(self) -> Message:
+        self.reading.set()
+        return await self._messages.get()
+
+    async def _send(self, message: Message) -> None:
+        if message["type"] == "http.response.start":
+            self.status = message["status"]
+
+    async def started(self) -> Upload:
+        await asyncio.wait_for(self.reading.wait(), 20)
+        return self
+
+    async def finish(self, body: bytes) -> int:
+        self._messages.put_nowait({"type": "http.request", "body": body, "more_body": False})
+        await asyncio.wait_for(self.task, 20)
+        return self.status
+
+    async def leave(self) -> None:
+        self._messages.put_nowait({"type": "http.disconnect"})
+        await asyncio.wait([self.task], timeout=20)
+        assert self.task.done()
+        self.task.exception()
+
+
+async def _athletes(client: httpx.AsyncClient, count: int) -> list[dict[str, str]]:
+    return [await _athlete(client, f"runner{i}@example.com") for i in range(count)]
+
+
+async def _post_fit(client: httpx.AsyncClient, headers: dict[str, str]) -> httpx.Response:
+    return await client.post("/api/v1/workouts/fit", content=fit_file(RUN_SESSION), headers=headers)
+
+
+async def test_one_upload_at_a_time_per_account_refused_before_its_body(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    mine, other = await _athletes(client, 2)
+    first = await Upload(app, mine).started()
+
+    second = Upload(app, mine)  # nobody ever sends its body
+    await asyncio.wait_for(second.task, 20)
+    assert second.status == 429
+    assert not second.reading.is_set()
+    refused = await _post_fit(client, mine)
+    assert (refused.status_code, refused.json()["reason"]) == (429, "upload_running")
+    assert int(refused.headers["Retry-After"]) > 0
+    assert (await _post_fit(client, other)).status_code == 200  # another account is not held up
+
+    assert await first.finish(fit_file(RUN_SESSION)) == 200
+    assert (await _post_fit(client, mine)).status_code == 200
+
+
+async def test_a_few_uploads_at_a_time_on_the_server(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    *running, late = await _athletes(client, MAX_UPLOADS + 1)
+    uploads = [await Upload(app, headers).started() for headers in running]
+
+    refused = await _post_fit(client, late)
+    assert (refused.status_code, refused.json()["reason"]) == (503, "uploads_busy")
+    assert int(refused.headers["Retry-After"]) > 0
+    own = await _post_fit(client, running[0])
+    assert (own.status_code, own.json()["reason"]) == (429, "upload_running")
+
+    assert await uploads[0].finish(fit_file(RUN_SESSION)) == 200
+    assert (await _post_fit(client, late)).status_code == 200
+    statuses = await asyncio.gather(*(u.finish(fit_file(RUN_SESSION)) for u in uploads[1:]))
+    assert set(statuses) == {200}
+
+
+@pytest.mark.parametrize("end", ["refused", "too large", "leaves", "cancelled", "too slow"])
+async def test_an_upload_frees_its_place_however_it_ends(
+    app: FastAPI, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    [headers] = await _athletes(client, 1)
+    with monkeypatch.context() as patch:
+        if end == "too slow":
+            patch.setattr("buddy_coach.workouts.router.UPLOAD_SECONDS", 0.05)
+        upload = await Upload(app, headers).started()
+        if end == "refused":
+            assert await upload.finish(b"not fit") == 422
+        elif end == "too large":
+            assert await upload.finish(b"x" * (MAX_FIT_BYTES + 1)) == 413
+        elif end == "leaves":
+            await upload.leave()
+        elif end == "cancelled":
+            upload.task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await upload.task
+        else:
+            await asyncio.wait_for(upload.task, 20)
+            assert upload.status == 408
+    assert (await _post_fit(client, headers)).status_code == 200
+
+
+async def test_a_request_cancelled_while_it_waits_for_the_decoder_frees_its_place(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    [headers] = await _athletes(client, 1)
+    async with FIT_DECODING:  # another file is being read
+        upload = await Upload(app, headers).started()
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.5):
+                await upload.finish(fit_file(RUN_SESSION))
+        assert upload.task.done()  # cancelled with the wait for it
+        assert (await client.get("/api/v1/workouts", headers=headers)).json() == []
+    assert (await _post_fit(client, headers)).status_code == 200
 
 
 async def test_a_file_in_an_unknown_encoding_is_refused(client: httpx.AsyncClient) -> None:

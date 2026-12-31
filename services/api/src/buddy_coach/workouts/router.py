@@ -6,7 +6,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Annotated, Any
 
-from anyio import CapacityLimiter, to_thread
+from anyio import CapacityLimiter, fail_after, to_thread
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,11 +26,14 @@ from buddy_coach.workouts.schemas import (
     WorkoutOut,
     WorkoutSourceOut,
 )
+from buddy_coach.workouts.uploads import UPLOAD_SECONDS, UploadTooSlowError, upload_place
 
 router = APIRouter(tags=["workouts"])
 
 FIT_DECODING = CapacityLimiter(1)
-"""A large FIT file takes seconds of CPU and a few hundred MB to decode; one at a time."""
+"""One file at a time: a large FIT file takes seconds of processor time (at most
+``MAX_DECODE_SECONDS``). Measured with a recording of 2.3 days: other requests are answered in about
+300 ms meanwhile, and the event loop stalls for up to about 32 ms."""
 
 # FastAPI types `responses` as dict[int | str, dict[str, Any]]; the values are OpenAPI snippets.
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
@@ -66,7 +69,16 @@ async def import_workouts(
     responses={
         status.HTTP_413_CONTENT_TOO_LARGE: {
             "description": f"Larger than {MAX_FIT_BYTES // (1024 * 1024)} MB"
-        }
+        },
+        status.HTTP_408_REQUEST_TIMEOUT: {
+            "description": "The file did not arrive in time (upload_too_slow)"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Your previous file is still being read (upload_running, Retry-After)"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Other files take every place (uploads_busy, Retry-After)"
+        },
     },
 )
 async def upload_fit(
@@ -79,15 +91,20 @@ async def upload_fit(
     updates it; a workout deleted earlier is restored, because the athlete uploads the file on
     purpose. Times without a zone are read in the profile's time zone. Sessions without a start or
     of a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as
-    not measured."""
-    timezone = await service.timezone(current.id)
-    await session.commit()  # no database connection waits while the file streams in
-    data = await read_capped(request, MAX_FIT_BYTES)
-    rejected: list[RejectedWorkout] = []
-    workouts = await to_thread.run_sync(
-        workouts_from_file, data, timezone, rejected, limiter=FIT_DECODING
-    )
-    result = await service.import_workouts(current.id, workouts, restore_deleted=True)
+    not measured. One upload at a time per account."""
+    with upload_place(current.id):  # before the file is read into memory
+        timezone = await service.timezone(current.id)
+        await session.commit()  # no database connection waits while the file streams in
+        try:
+            with fail_after(UPLOAD_SECONDS):
+                data = await read_capped(request, MAX_FIT_BYTES)
+        except TimeoutError as exc:
+            raise UploadTooSlowError from exc
+        rejected: list[RejectedWorkout] = []
+        workouts = await to_thread.run_sync(
+            workouts_from_file, data, timezone, rejected, limiter=FIT_DECODING
+        )
+        result = await service.import_workouts(current.id, workouts, restore_deleted=True)
     return result.model_copy(update={"rejected": rejected})
 
 

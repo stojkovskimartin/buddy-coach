@@ -1,6 +1,6 @@
 /**
- * Macedonian texts of the rules the server can refuse an entry by: the `reason` of a
- * `validation_failed` answer (docs/api.md, "Errors"). English shows the server's own text.
+ * Macedonian texts of the rules the server can refuse an entry by: the `reason` of an
+ * answer (docs/api.md, "Errors"). English shows the server's own text.
  */
 export const REFUSAL_MK: Readonly<Record<string, string>> = {
   macros_over_portion: "Протеините, јаглехидратите и мастите заедно тежат повеќе од порцијата.",
@@ -21,6 +21,9 @@ export const REFUSAL_MK: Readonly<Record<string, string>> = {
   strength_session: "Тренингот за сила не е велосипедски тренинг.",
   fit_too_many_sessions: "Во датотеката има премногу активности (најмногу 500).",
   fit_too_large: "Датотеката е преголема за читање. Извези ја само таа активност и прикачи ја.",
+  upload_running: "Претходната датотека сè уште се чита. Обиди се повторно за момент.",
+  uploads_busy: "Во моментов се прикачуваат многу датотеки. Обиди се повторно за една минута.",
+  upload_too_slow: "Прикачувањето траеше предолго. Обиди се повторно со подобра врска.",
   fit_implausible: "Во датотеката има тренинг со невозможни вредности. Ништо не е внесено.",
   photo_format: "Фотографијата не може да се прочита: оштетена е или не е JPEG, PNG или WebP. Избери друга.",
   photo_too_many_pixels: "Фотографијата има премногу пиксели. Намали ја или избери друга.",
@@ -50,6 +53,9 @@ export const REFUSAL_DE: Readonly<Record<string, string>> = {
   strength_session: "Ein Krafttraining ist kein Radtraining.",
   fit_too_many_sessions: "Die Datei enthält zu viele Einheiten (höchstens 500).",
   fit_too_large: "Die Datei ist zu groß zum Lesen. Exportiere nur diese eine Aktivität und lade sie hoch.",
+  upload_running: "Deine vorherige Datei wird noch gelesen. Versuch es gleich noch einmal.",
+  uploads_busy: "Gerade werden viele Dateien hochgeladen. Versuch es in einer Minute erneut.",
+  upload_too_slow: "Der Upload hat zu lange gedauert. Versuch es mit einer besseren Verbindung erneut.",
   fit_implausible: "Die Datei enthält ein Training mit unplausiblen Werten. Es wurde nichts importiert.",
   photo_format: "Das Foto konnte nicht gelesen werden: Es ist beschädigt oder kein JPEG, PNG oder WebP. Wähle ein anderes.",
   photo_too_many_pixels: "Das Foto hat zu viele Pixel. Verkleinere es oder wähle ein anderes.",

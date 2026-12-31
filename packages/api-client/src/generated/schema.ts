@@ -1669,7 +1669,7 @@ export interface paths {
          *     updates it; a workout deleted earlier is restored, because the athlete uploads the file on
          *     purpose. Times without a zone are read in the profile's time zone. Sessions without a start or
          *     of a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as
-         *     not measured.
+         *     not measured. One upload at a time per account.
          */
         post: operations["upload_fit_api_v1_workouts_fit_post"];
         delete?: never;
@@ -8030,8 +8030,29 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The file did not arrive in time (upload_too_slow) */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Larger than 10 MB */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your previous file is still being read (upload_running, Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Other files take every place (uploads_busy, Retry-After) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
