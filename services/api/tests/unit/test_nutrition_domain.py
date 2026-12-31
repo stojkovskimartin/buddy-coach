@@ -506,7 +506,7 @@ def test_physical_work_alone_can_reach_the_maximum_and_leaves_no_room_for_traini
 
 
 def test_adaptive_maintenance_replaces_formula_and_adds_only_todays_extra_training() -> None:
-    days = [TODAY - timedelta(days=n) for n in range(1, 15)]
+    days = [TODAY - timedelta(days=n) for n in range(1, 29)]
     # 2100 kcal sits inside formula_avg's +/-25% clamp (~2552 -> [1914, 3191]) and below the
     # clamp that today's huge workout would create (>2733), so it does not move the measured part.
     intakes = [DailyIntake(day=d, kcal=2100.0) for d in days]

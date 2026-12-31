@@ -49,8 +49,8 @@ target through the next measured days.
 
 The measured maintenance replaces the formula only with enough data. A day with less energy logged
 than the safe minimum of the targets counts as not logged. A value below the formula also needs
-weigh-ins on 14 days with at most 7 days between them, because water moves a single one by 1–2 kg;
-otherwise the formula stays. It never takes the target further below the formula than the energy of
+weigh-ins on 14 days, at most 7 days apart and over at least 21 days, because water moves a single
+one by 1–2 kg and decides the trend of two weeks; otherwise the formula stays. It never takes the target further below the formula than the energy of
 losing 1% of body weight a week. The nutritionist checks these rules (`docs/backlog.md`).
 
 Examples (man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, keeping his weight; 2,330 kcal without

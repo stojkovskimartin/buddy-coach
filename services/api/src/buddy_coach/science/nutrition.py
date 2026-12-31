@@ -29,9 +29,11 @@ DEFAULT_GAIN_RATE_PCT_PER_WEEK = 0.25
 MIN_DAYS_FOR_ADAPTIVE_TDEE = 14
 MIN_INTAKE_COVERAGE = 0.8
 MAX_WEIGH_IN_GAP_DAYS = 7
-"""A measured maintenance below the formula needs a weigh-in on ``MIN_DAYS_FOR_ADAPTIVE_TDEE`` days
-and no longer gap than this between them, because water moves a single one by 1-2 kg. Our own
-assumption, for the nutritionist's review."""
+MIN_WEIGH_IN_SPAN_DAYS = 21
+"""A measured maintenance below the formula needs a weigh-in on ``MIN_DAYS_FOR_ADAPTIVE_TDEE``
+days, no longer gap than ``MAX_WEIGH_IN_GAP_DAYS`` between them and this many days from the first
+to the last, because water moves a single one by 1-2 kg and decides the trend of two weeks. Our own
+assumptions, for the nutritionist's review."""
 MAX_ADAPTIVE_DEVIATION = 0.25
 PLAUSIBLE_TDEE_RANGE = (1200.0, 6000.0)
 
@@ -333,7 +335,11 @@ def weight_trend(
 def _weighed_regularly(weights: Sequence[WeightEntry]) -> bool:
     days = sorted({w.day for w in weights})
     gaps = ((later - day).days for day, later in pairwise(days))
-    return len(days) >= MIN_DAYS_FOR_ADAPTIVE_TDEE and max(gaps) <= MAX_WEIGH_IN_GAP_DAYS
+    return (
+        len(days) >= MIN_DAYS_FOR_ADAPTIVE_TDEE
+        and (days[-1] - days[0]).days + 1 >= MIN_WEIGH_IN_SPAN_DAYS
+        and max(gaps) <= MAX_WEIGH_IN_GAP_DAYS
+    )
 
 
 def adaptive_maintenance_kcal(

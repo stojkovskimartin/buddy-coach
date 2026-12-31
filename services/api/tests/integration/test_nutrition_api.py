@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -440,11 +440,20 @@ async def test_eating_below_resting_energy_is_never_a_reason_to_eat_less(
     assert (await _targets(client, headers))["kcal"] >= formula["kcal"]
 
 
-@pytest.mark.parametrize("weighed", [(28, 1), (28, 21, 14, 1), (28, *range(13, 0, -1))])
+@pytest.mark.parametrize(
+    "weighed",
+    [
+        (28, 1),
+        (28, 21, 14, 1),
+        (28, *range(13, 0, -1)),
+        (20, *range(13, 0, -1)),
+        range(14, 0, -1),
+    ],
+)
 async def test_a_dehydrated_first_weigh_in_does_not_lower_the_target(
-    client: httpx.AsyncClient, weighed: tuple[int, ...]
+    client: httpx.AsyncClient, weighed: Sequence[int]
 ) -> None:
-    """Few weigh-ins, or a gap after the first: one litre of water would decide the target."""
+    """Few weigh-ins, less than three weeks of them or a gap after the first: water would decide."""
     headers = await _athlete(client)
     await _goal(client, headers)
     formula = await _targets(client, headers)
