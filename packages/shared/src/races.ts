@@ -3,11 +3,14 @@
  * trail/ultra, full- and half-distance Ironman/Challenge, and Olympic triathlons).
  *
  * Pure data and helpers with no UI or backend dependencies. Official links are top-level
- * HTTPS homepages only; dates are typical months so the athlete always confirms the official
- * race date before saving a goal.
+ * HTTPS homepages only; dates are months, so the athlete always enters the official race date.
+ *
+ * The comment above each race names where its month (and its distance, where one is given) was
+ * checked on 31 December 2026. "Not checked at the organiser" means that the organiser's page could
+ * not be read or gave no date: the month then comes from the other source named. A distance that no
+ * comment mentions is the standard one of its kind (42.195, 21.0975, 226, 113 or 51.5 km).
  */
 import type { Locale } from "./i18n";
-import { isoDate } from "./rules";
 
 export type RaceCategory =
   | "marathon"
@@ -33,7 +36,7 @@ export interface RaceEvent {
   readonly city: string;
   readonly country: string;
   readonly region: RaceRegion;
-  /** 1 = January .. 12 = December. Placeholder only; confirm the official edition date. */
+  /** 1 = January .. 12 = December, of the newest edition announced. A hint only. */
   readonly typicalMonth: number;
   readonly website: string;
   readonly notes: Readonly<Record<Locale, string>>;
@@ -48,7 +51,6 @@ export interface RaceGoalPrefill {
   readonly title: string;
   readonly sport: RaceSport;
   readonly event_distance_km: number;
-  readonly target_date: string;
 }
 
 export interface RaceFilter {
@@ -76,6 +78,7 @@ export const RACE_REGIONS: readonly RaceRegion[] = [
 const RAW_RACES: readonly RawRaceEvent[] = [
   // Marathons (42.195 km)
   {
+    // Checked: bmw-berlin-marathon.com (26 Sep 2027).
     id: "berlin-marathon",
     name: "BMW Berlin Marathon",
     category: "marathon",
@@ -92,6 +95,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: londonmarathonevents.co.uk (24-25 Apr 2027).
     id: "london-marathon",
     name: "TCS London Marathon",
     category: "marathon",
@@ -108,6 +112,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: baa.org (19 Apr 2027).
     id: "boston-marathon",
     name: "Boston Marathon",
     category: "marathon",
@@ -124,6 +129,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: chicagomarathon.com (10 Oct 2027).
     id: "chicago-marathon",
     name: "Bank of America Chicago Marathon",
     category: "marathon",
@@ -140,6 +146,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: nyrr.org not reachable; marathon.tokyo names the first Sunday in November.
     id: "new-york-marathon",
     name: "TCS New York City Marathon",
     category: "marathon",
@@ -156,6 +163,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: marathon.tokyo (7 Mar 2027).
     id: "tokyo-marathon",
     name: "Tokyo Marathon",
     category: "marathon",
@@ -172,6 +180,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: tcssydneymarathon.com (29 Aug 2027, 42.195 km).
     id: "sydney-marathon",
     name: "TCS Sydney Marathon",
     category: "marathon",
@@ -188,6 +197,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: schneiderelectricparismarathon.com not reachable; jds.fr says 4 Apr 2027.
     id: "paris-marathon",
     name: "Schneider Electric Marathon de Paris",
     category: "marathon",
@@ -204,6 +214,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: no date on valenciaciudaddelrunning.com; officialpress.es says 5 Dec 2027.
     id: "valencia-marathon",
     name: "Valencia Marathon Trinidad Alfonso",
     category: "marathon",
@@ -220,6 +231,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: skopskimaraton.com.mk (4 Oct 2026).
     id: "skopje-marathon",
     name: "Skopje Marathon",
     category: "marathon",
@@ -236,6 +248,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: no current date on athensauthenticmarathon.gr; thisisathens.org says 7-8 Nov 2026.
     id: "athens-marathon",
     name: "Athens Marathon, The Authentic",
     category: "marathon",
@@ -252,6 +265,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: zurichmarathon.ch not reachable; zuerich.com (city tourism) says 11 Apr 2027.
     id: "zurich-marathon",
     name: "Zurich Marathon",
     category: "marathon",
@@ -268,6 +282,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: capetownmarathon.com (24 May 2026, 22-23 May 2027) and worldmarathonmajors.com (a Major from 2027).
     id: "cape-town-marathon",
     name: "Sanlam Cape Town Marathon",
     category: "marathon",
@@ -276,14 +291,15 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     city: "Cape Town",
     country: "South Africa",
     region: "other",
-    typicalMonth: 10,
+    typicalMonth: 5,
     website: "https://www.capetownmarathon.com",
     notes: {
-      en: "Africa's premier city marathon beneath Table Mountain.",
-      mk: "Најпознатиот градски маратон во Африка под планината Тејбл Маунтин.",
+      en: "Africa's first Abbott World Marathon Major (from 2027), run beneath Table Mountain.",
+      mk: "Првиот африкански маратон во Abbott World Marathon Majors (од 2027), под Тејбл Маунтин.",
     },
   },
   {
+    // Checked: maratondebuenosaires.com (19 Sep 2027, 42K).
     id: "buenos-aires-marathon",
     name: "Buenos Aires Marathon",
     category: "marathon",
@@ -302,6 +318,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
 
   // Half marathons (21.0975 km)
   {
+    // Checked: cphhalf.dk (19 Sep 2027).
     id: "copenhagen-half",
     name: "Copenhagen Half Marathon",
     category: "half_marathon",
@@ -318,6 +335,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: no date on valenciaciudaddelrunning.com; officialpress.es says 24 Oct 2027.
     id: "valencia-half",
     name: "Valencia Half Marathon",
     category: "half_marathon",
@@ -334,6 +352,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: runczech.com (3 Apr 2027).
     id: "prague-half",
     name: "Prague Half Marathon",
     category: "half_marathon",
@@ -350,6 +369,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: maratonaclubedeportugal.com (7 Mar 2027).
     id: "lisbon-half",
     name: "Lisbon Half Marathon",
     category: "half_marathon",
@@ -366,6 +386,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: generali-berliner-halbmarathon.de (4 Apr 2027).
     id: "berlin-half",
     name: "Berlin Half Marathon",
     category: "half_marathon",
@@ -382,6 +403,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: greatrun.org (12 Sep 2027).
     id: "great-north-run",
     name: "Great North Run",
     category: "half_marathon",
@@ -398,6 +420,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: events.hakuapp.com, the entry page of New York Road Runners (21 Mar 2027).
     id: "nyc-half",
     name: "United Airlines NYC Half",
     category: "half_marathon",
@@ -414,6 +437,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: melbournemarathon.com.au (16-17 Oct 2027, 21.1 km).
     id: "melbourne-half",
     name: "Melbourne Half Marathon",
     category: "half_marathon",
@@ -430,6 +454,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: mediamaratonbogota.com (25 Jul 2027, 21K).
     id: "bogota-half",
     name: "Media Maratón de Bogotá",
     category: "half_marathon",
@@ -448,6 +473,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
 
   // Trail & ultra (sport: "running", goal_type: "endurance_event")
   {
+    // Checked: montblanc.utmb.world (25 Aug 2027, "approximately 170 kilometers").
     id: "utmb-mont-blanc",
     name: "UTMB Mont-Blanc",
     category: "trail",
@@ -465,6 +491,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: eiger.utmb.world (14-18 Jul 2027, E101 101 km).
     id: "eiger-ultra-trail",
     name: "Eiger Ultra Trail",
     category: "trail",
@@ -482,6 +509,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: lavaredo.utmb.world (25 Jun 2027, 120 km).
     id: "lavaredo-ultra-trail",
     name: "Lavaredo Ultra Trail",
     category: "trail",
@@ -499,11 +527,12 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: ohridultratrail.com (21 May 2027, 105 km); itra.run measured 105.43 km in 2026.
     id: "ohrid-ultra-trail",
     name: "Ohrid Ultra-Trail",
     category: "trail",
     sport: "running",
-    distanceKm: 110,
+    distanceKm: 105,
     isFlagshipDistance: true,
     city: "Ohrid",
     country: "North Macedonia",
@@ -516,6 +545,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: wser.org (26-27 Jun 2027, 100.2 miles).
     id: "western-states-100",
     name: "Western States 100",
     category: "trail",
@@ -532,6 +562,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: leadvilleraceseries.com (21 Aug 2027, 100 miles).
     id: "leadville-100",
     name: "Leadville Trail 100 Run",
     category: "trail",
@@ -548,6 +579,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: en.mtfuji100.com (23-25 Apr 2027, 165.3 km).
     id: "mt-fuji-100",
     name: "Mt. Fuji 100",
     category: "trail",
@@ -565,6 +597,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: tarawera.utmb.world (13-14 Feb 2027, T102 102 km).
     id: "tarawera-ultra",
     name: "Tarawera Ultra-Trail",
     category: "trail",
@@ -582,6 +615,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: comrades.com (13 Jun 2027). Not checked: the distance is not on the page.
     id: "comrades-marathon",
     name: "Comrades Marathon",
     category: "trail",
@@ -599,6 +633,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: ultratrailcapetown.com (20-22 Nov 2026, UT100 100 km).
     id: "ultra-trail-cape-town",
     name: "Ultra-Trail Cape Town",
     category: "trail",
@@ -618,6 +653,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
 
   // Full-distance Ironman® & Challenge Family (226 km)
   {
+    // Not checked at the organiser: ironman.com not reachable; tri247.com says 9 Oct 2027.
     id: "ironman-kona",
     name: "IRONMAN World Championship Kona",
     category: "ironman",
@@ -634,6 +670,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; tri247.com says 27 Jun 2027.
     id: "ironman-frankfurt",
     name: "IRONMAN Frankfurt",
     category: "ironman",
@@ -650,6 +687,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; interlaken.swiss (tourism) says 4 Jul 2027, 226 km.
     id: "ironman-switzerland",
     name: "IRONMAN Switzerland Thun",
     category: "ironman",
@@ -666,6 +704,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; running.life says 6 Jun 2027.
     id: "ironman-hamburg",
     name: "IRONMAN Hamburg",
     category: "ironman",
@@ -682,6 +721,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: challenge-roth.com (4 Jul 2027, 3.8 + 180 + 42.2 km).
     id: "challenge-roth",
     name: "Challenge Roth",
     category: "ironman",
@@ -698,6 +738,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; tropicalnorthqueensland.org.au (tourism) says 12-13 Jun 2027.
     id: "ironman-cairns",
     name: "IRONMAN Cairns",
     category: "ironman",
@@ -714,15 +755,16 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; mosselbayadvertiser.com and endurance.biz say 18 Apr 2027, moved from Gqeberha to Mossel Bay.
     id: "ironman-south-africa",
     name: "IRONMAN South Africa",
     category: "ironman",
     sport: "triathlon",
     distanceKm: 226,
-    city: "Gqeberha",
+    city: "Mossel Bay",
     country: "South Africa",
     region: "other",
-    typicalMonth: 3,
+    typicalMonth: 4,
     website: "https://www.ironman.com",
     notes: {
       en: "African Championship full-distance race with ocean swim and coastal winds.",
@@ -730,6 +772,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: unlimitedsports.com.br, the organiser (13 Jun 2027).
     id: "ironman-brazil",
     name: "IRONMAN Brazil",
     category: "ironman",
@@ -738,7 +781,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     city: "Florianópolis",
     country: "Brazil",
     region: "other",
-    typicalMonth: 5,
+    typicalMonth: 6,
     website: "https://www.ironman.com",
     notes: {
       en: "Popular fast full-distance race in southern Brazil.",
@@ -746,8 +789,9 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
 
-  // Half-distance / 70.3® (113 km)
+  // Half-distance / 70.3® (113 km, where not said otherwise)
   {
+    // Not checked at the organiser: ironman.com not reachable; zellamsee-kaprun.com (tourism) says 29 Aug 2027.
     id: "ironman-703-zell-am-see",
     name: "IRONMAN 70.3 Zell am See-Kaprun",
     category: "half_ironman",
@@ -764,6 +808,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; myswitzerland.com (tourism) says 6 Jun 2027, 113 km.
     id: "ironman-703-switzerland",
     name: "IRONMAN 70.3 Switzerland",
     category: "half_ironman",
@@ -780,22 +825,24 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: thechampionship.de (23 May 2027, 2 + 80 + 18 km).
     id: "the-championship-samorin",
     name: "The Championship Šamorín",
     category: "half_ironman",
     sport: "triathlon",
-    distanceKm: 113,
+    distanceKm: 100,
     city: "Šamorín",
     country: "Slovakia",
     region: "europe",
     typicalMonth: 5,
     website: "https://thechampionship.de",
     notes: {
-      en: "Challenge Family middle-distance championship (not Ironman®), fast flat course.",
-      mk: "Challenge Family првенство на средна дистанца (не е Ironman®), брза и рамна патека.",
+      en: "Challenge Family middle-distance championship (not Ironman®): 2 km swim, 80 km bike, 18 km run on a fast, flat course.",
+      mk: "Challenge Family првенство на средна дистанца (не е Ironman®): 2 км пливање, 80 км велосипед, 18 км трчање на брза и рамна патека.",
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; slowtwitch.com says 3 Apr 2027.
     id: "ironman-703-oceanside",
     name: "IRONMAN 70.3 Oceanside",
     category: "half_ironman",
@@ -812,6 +859,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Not checked at the organiser: ironman.com not reachable; runningcalendar.com.au says 21 Mar 2027, 113 km.
     id: "ironman-703-geelong",
     name: "IRONMAN 70.3 Geelong",
     category: "half_ironman",
@@ -830,6 +878,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
 
   // Olympic & classic triathlon (51.5 km)
   {
+    // Checked: triathlon.org and hamburgtriathlon.com (8-12 Sep 2027, the Championship Finals). Not checked: the open race's distance is not on the pages.
     id: "wtcs-hamburg",
     name: "Hamburg Wasser World Triathlon",
     category: "triathlon",
@@ -838,7 +887,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     city: "Hamburg",
     country: "Germany",
     region: "europe",
-    typicalMonth: 7,
+    typicalMonth: 9,
     website: "https://www.triathlon.org",
     notes: {
       en: "Age-group Olympic-distance race alongside the World Triathlon Championship weekend.",
@@ -846,6 +895,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: supertri.com, the organiser (22 Aug 2027, 1.5 + 40 + 10 km).
     id: "chicago-triathlon",
     name: "Chicago Triathlon",
     category: "triathlon",
@@ -862,6 +912,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     },
   },
   {
+    // Checked: noosatri.com.au (27-31 Oct 2027); runningcalendar.com.au: triathlon on 31 Oct, 51.5 km.
     id: "noosa-triathlon",
     name: "Noosa Triathlon",
     category: "triathlon",
@@ -870,7 +921,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     city: "Noosa",
     country: "Australia",
     region: "asia_pacific",
-    typicalMonth: 11,
+    typicalMonth: 10,
     website: "https://noosatri.com.au",
     notes: {
       en: "World's largest Olympic-distance triathlon festival on the Sunshine Coast.",
@@ -892,7 +943,7 @@ const RACE_NOTES_DE: Readonly<Record<string, string>> = {
   "skopje-marathon": "Nordmazedoniens größter Herbstmarathon; bietet auch Halbmarathon und Staffeln.",
   "athens-marathon": "Historische Punkt-zu-Punkt-Strecke ab Marathon mit langem Anstieg in der Mitte.",
   "zurich-marathon": "Schnelle Frühjahrsstrecke entlang des Zürichsees und durch die Innenstadt.",
-  "cape-town-marathon": "Afrikas führender Stadtmarathon unterhalb des Tafelbergs.",
+  "cape-town-marathon": "Afrikas erster Abbott World Marathon Major (ab 2027), unterhalb des Tafelbergs.",
   "buenos-aires-marathon": "Schneller Marathon über breite Boulevards und eines der größten Straßenrennen Südamerikas.",
   "copenhagen-half": "Extrem schneller SuperHalfs-Kurs, bekannt für persönliche Bestzeiten.",
   "valencia-half": "Weltrekordschnelles SuperHalfs-Rennen mit flachen, weiten Kurven.",
@@ -923,7 +974,7 @@ const RACE_NOTES_DE: Readonly<Record<string, string>> = {
   "ironman-brazil": "Beliebtes, schnelles Langdistanzrennen im Süden Brasiliens.",
   "ironman-703-zell-am-see": "Alpiner Mitteldistanz-Triathlon mit kristallklarem Bergsee.",
   "ironman-703-switzerland": "Klassische Mitteldistanz am Zürichsee mit Hügeln und Schlosstreppen.",
-  "the-championship-samorin": "Challenge-Family-Meisterschaft auf der Mitteldistanz (nicht Ironman®), schneller flacher Kurs.",
+  "the-championship-samorin": "Challenge-Family-Meisterschaft auf der Mitteldistanz (nicht Ironman®): 2 km Schwimmen, 80 km Rad, 18 km Laufen auf schnellem, flachem Kurs.",
   "ironman-703-oceanside": "Frühes Saisonrennen in Kalifornien mit Hafenschwimmen und welliger Küstenstrecke.",
   "ironman-703-geelong": "Flache, einsteigerfreundliche Mitteldistanz an der Uferpromenade.",
   "wtcs-hamburg": "Olympische Distanz für Altersklassen parallel zum Weltmeisterschafts-Wochenende.",
@@ -931,33 +982,101 @@ const RACE_NOTES_DE: Readonly<Record<string, string>> = {
   "noosa-triathlon": "Größtes olympisches Triathlon-Festival der Welt an der Sunshine Coast.",
 };
 
+/** Countries and cities by their English name. */
+const PLACE_NAMES: Readonly<Record<string, { readonly de: string; readonly mk: string }>> = {
+  Germany: { de: "Deutschland", mk: "Германија" },
+  "United Kingdom": { de: "Vereinigtes Königreich", mk: "Обединето Кралство" },
+  "United States": { de: "USA", mk: "САД" },
+  Japan: { de: "Japan", mk: "Јапонија" },
+  Australia: { de: "Australien", mk: "Австралија" },
+  France: { de: "Frankreich", mk: "Франција" },
+  Spain: { de: "Spanien", mk: "Шпанија" },
+  "North Macedonia": { de: "Nordmazedonien", mk: "Северна Македонија" },
+  Greece: { de: "Griechenland", mk: "Грција" },
+  Switzerland: { de: "Schweiz", mk: "Швајцарија" },
+  "South Africa": { de: "Südafrika", mk: "Јужна Африка" },
+  Argentina: { de: "Argentinien", mk: "Аргентина" },
+  Denmark: { de: "Dänemark", mk: "Данска" },
+  Czechia: { de: "Tschechien", mk: "Чешка" },
+  Portugal: { de: "Portugal", mk: "Португалија" },
+  Colombia: { de: "Kolumbien", mk: "Колумбија" },
+  Italy: { de: "Italien", mk: "Италија" },
+  "New Zealand": { de: "Neuseeland", mk: "Нов Зеланд" },
+  Brazil: { de: "Brasilien", mk: "Бразил" },
+  Austria: { de: "Österreich", mk: "Австрија" },
+  Slovakia: { de: "Slowakei", mk: "Словачка" },
+  Berlin: { de: "Berlin", mk: "Берлин" },
+  London: { de: "London", mk: "Лондон" },
+  Boston: { de: "Boston", mk: "Бостон" },
+  Chicago: { de: "Chicago", mk: "Чикаго" },
+  "New York": { de: "New York", mk: "Њујорк" },
+  Tokyo: { de: "Tokio", mk: "Токио" },
+  Sydney: { de: "Sydney", mk: "Сиднеј" },
+  Paris: { de: "Paris", mk: "Париз" },
+  Valencia: { de: "Valencia", mk: "Валенсија" },
+  Skopje: { de: "Skopje", mk: "Скопје" },
+  Athens: { de: "Athen", mk: "Атина" },
+  Zurich: { de: "Zürich", mk: "Цирих" },
+  "Cape Town": { de: "Kapstadt", mk: "Кејптаун" },
+  "Buenos Aires": { de: "Buenos Aires", mk: "Буенос Аирес" },
+  Copenhagen: { de: "Kopenhagen", mk: "Копенхаген" },
+  Prague: { de: "Prag", mk: "Прага" },
+  Lisbon: { de: "Lissabon", mk: "Лисабон" },
+  Newcastle: { de: "Newcastle", mk: "Њукасл" },
+  Melbourne: { de: "Melbourne", mk: "Мелбурн" },
+  "Bogotá": { de: "Bogotá", mk: "Богота" },
+  Chamonix: { de: "Chamonix", mk: "Шамони" },
+  Grindelwald: { de: "Grindelwald", mk: "Гринделвалд" },
+  "Cortina d'Ampezzo": { de: "Cortina d'Ampezzo", mk: "Кортина д'Ампецо" },
+  Ohrid: { de: "Ohrid", mk: "Охрид" },
+  "Olympic Valley": { de: "Olympic Valley", mk: "Олимпик Вали" },
+  Leadville: { de: "Leadville", mk: "Ледвил" },
+  Fujiyoshida: { de: "Fujiyoshida", mk: "Фуџијошида" },
+  Rotorua: { de: "Rotorua", mk: "Роторуа" },
+  "Durban / Pietermaritzburg": { de: "Durban / Pietermaritzburg", mk: "Дурбан / Питермарицбург" },
+  "Kailua-Kona": { de: "Kailua-Kona", mk: "Каилуа-Кона" },
+  Frankfurt: { de: "Frankfurt", mk: "Франкфурт" },
+  Thun: { de: "Thun", mk: "Тун" },
+  Hamburg: { de: "Hamburg", mk: "Хамбург" },
+  Roth: { de: "Roth", mk: "Рот" },
+  Cairns: { de: "Cairns", mk: "Кернс" },
+  "Mossel Bay": { de: "Mossel Bay", mk: "Мосел Беј" },
+  "Florianópolis": { de: "Florianópolis", mk: "Флоријанополис" },
+  "Zell am See": { de: "Zell am See", mk: "Цел ам Зе" },
+  "Rapperswil-Jona": { de: "Rapperswil-Jona", mk: "Раперсвил-Јона" },
+  "Šamorín": { de: "Šamorín", mk: "Шаморин" },
+  Oceanside: { de: "Oceanside", mk: "Оушнсајд" },
+  Geelong: { de: "Geelong", mk: "Џилонг" },
+  Noosa: { de: "Noosa", mk: "Нуса" },
+};
+
+function placeName(name: string, locale: Locale): string {
+  return locale === "en" ? name : (PLACE_NAMES[name]?.[locale] ?? name);
+}
+
+/** Where a race is, in the given language: "Kapstadt, Südafrika". */
+export function racePlace(race: RaceEvent, locale: Locale): string {
+  const country = race.country.split(" / ").map((name) => placeName(name, locale)).join(" / ");
+  return `${placeName(race.city, locale)}, ${country}`;
+}
+
 export const RACES: readonly RaceEvent[] = RAW_RACES.map((race) => ({
   ...race,
   notes: { ...race.notes, de: RACE_NOTES_DE[race.id]! },
 }));
 
-/**
- * Placeholder date for a race's typical month: always rolls to next year when
- * `typicalMonth <= currentMonth`, avoiding past dates and UTC-midnight edges.
- */
-export function nextRaceDate(typicalMonth: number, today: Date = new Date()): string {
-  const currentMonth = today.getMonth() + 1; // 1..12
-  const year = typicalMonth <= currentMonth ? today.getFullYear() + 1 : today.getFullYear();
-  return isoDate(new Date(year, typicalMonth - 1, 15));
-}
-
-/** Prefill payload for GoalForm (always create mode, canonical metric km). */
-export function raceGoalPrefill(race: RaceEvent, today: Date = new Date()): RaceGoalPrefill {
+/** Prefill payload for GoalForm (always create mode, canonical metric km). Without a date: only the
+ * month is known, and the training plan tapers towards the day the athlete enters. */
+export function raceGoalPrefill(race: RaceEvent): RaceGoalPrefill {
   return {
     goal_type: "endurance_event",
     title: race.name,
     sport: race.sport,
     event_distance_km: race.distanceKm,
-    target_date: nextRaceDate(race.typicalMonth, today),
   };
 }
 
-/** Filter the race catalogue by category, region, and free-text query. */
+/** Filter the race catalogue by category, region, and free-text query (in any of the languages). */
 export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): RaceEvent[] {
   const q = filter.query?.trim().toLowerCase() ?? "";
   return races.filter((race) => {
@@ -970,8 +1089,9 @@ export function filterRaces(races: readonly RaceEvent[], filter: RaceFilter): Ra
     if (!q) return true;
     const haystack = [
       race.name,
-      race.city,
-      race.country,
+      racePlace(race, "en"),
+      racePlace(race, "de"),
+      racePlace(race, "mk"),
       race.notes.en,
       race.notes.de,
       race.notes.mk,

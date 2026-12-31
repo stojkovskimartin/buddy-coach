@@ -13,7 +13,7 @@ import {
   parseOptionalNumber,
   weighedToday,
 } from "@buddy/shared";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
 import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
@@ -438,6 +438,7 @@ function HistoryCard({ version, today }: { version: number; today: string | null
 export function GoalForm({
   goal,
   prefill,
+  dateHint,
   guided,
   onSaved,
   onCancel,
@@ -449,8 +450,9 @@ export function GoalForm({
     title?: string;
     sport?: NonNullable<GoalIn["sport"]>;
     event_distance_km?: number;
-    target_date?: string;
   };
+  /** Under the date, e.g. the month a race is usually in. */
+  dateHint?: string;
   guided?: ReactNode;
   onSaved: (created?: Goal) => Promise<void> | void;
   onCancel?: () => void;
@@ -465,7 +467,7 @@ export function GoalForm({
   const [sport, setSport] = useState<NonNullable<GoalIn["sport"]>>(
     goal?.sport ?? prefill?.sport ?? (goal?.goal_type === "mountain_sport" ? "hiking" : "running"),
   );
-  const [targetDate, setTargetDate] = useState(goal?.target_date ?? prefill?.target_date ?? "");
+  const [targetDate, setTargetDate] = useState(goal?.target_date ?? "");
   const [targetWeight, setTargetWeight] = useState(numberText(goal?.target_weight_kg, locale));
   const [distance, setDistance] = useState(
     numberText(goal?.event_distance_km ?? prefill?.event_distance_km, locale),
@@ -474,6 +476,7 @@ export function GoalForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useMessage();
   const titleInput = useRef<HTMLInputElement>(null);
+  const hintId = useId();
 
   useEffect(() => {
     if (!guided) titleInput.current?.focus();
@@ -631,7 +634,13 @@ export function GoalForm({
           required={isEndurance}
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
+          aria-describedby={dateHint ? hintId : undefined}
         />
+        {dateHint && (
+          <p id={hintId} className="muted small span">
+            {dateHint}
+          </p>
+        )}
         {!goal && !guided && (
           <label className="checkbox span">
             <input type="checkbox" checked={main} onChange={(e) => setMakeMain(e.target.checked)} />

@@ -72,5 +72,7 @@ describe("streaks", () => {
       "21 ден по ред · најдобро во овој период: 21 ден · достигнати 14 дена",
     );
     expect(SHARED_TEXT.mk.trainingDaysSummary(12, 28)).toBe("12 од 28 дена со оптоварување");
+    expect(SHARED_TEXT.de.trainingDaysSummary(19, 28)).toBe("19 von 28 Tagen mit Trainingsbelastung");
+    expect(SHARED_TEXT.de.trainingDaysSummary(1, 1)).toBe("1 von 1 Tag mit Trainingsbelastung");
   });
 });

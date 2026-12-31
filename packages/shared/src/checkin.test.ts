@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MAX_LATE_DAYS, checkinEditable, limitingText, parseHrv, parseRestingHr, parseSleepHours, scaleOptionLabel } from "./checkin";
+import { SHARED_TEXT } from "./i18n";
 
 describe("parseSleepHours", () => {
   it.each([
@@ -32,6 +33,13 @@ describe("parseHrv and parseRestingHr", () => {
 });
 
 describe("labels", () => {
+  it("asks about sore muscles in every language, not about exhaustion", () => {
+    const low = (texts: typeof SHARED_TEXT.en) => texts.checkinQuestions.find((q) => q.key === "soreness")!.low;
+    expect(low(SHARED_TEXT.en)).toBe("Very sore");
+    expect(low(SHARED_TEXT.de)).toBe("Starker Muskelkater");
+    expect(low(SHARED_TEXT.mk)).toBe("Многу болни");
+  });
+
   it("names the ends of the scale", () => {
     const q = { low: "Very badly", high: "Great" };
     expect(scaleOptionLabel(1, q)).toBe("1 of 5 (Very badly)");

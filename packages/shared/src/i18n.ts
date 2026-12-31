@@ -35,7 +35,7 @@ import {
 } from "./connections";
 import { ALL_NUMBERS } from "./conversation";
 import { MEAL_LABEL, OFF_ATTRIBUTION } from "./foods";
-import { formatDate, formatNumber } from "./format";
+import { formatDate, formatNumber, lowerFirst } from "./format";
 import {
   ACTIVITY_LABEL,
   NO_LOAD_TEXT,
@@ -298,7 +298,7 @@ export interface SharedText {
     regions: Record<RaceRegion, string>;
     typicalMonth: (month: string) => string;
     flagshipDistance: string;
-    dateHint: string;
+    dateHint: (month: string) => string;
     taperHint: string;
     setAsGoal: string;
     officialSite: string;
@@ -592,7 +592,7 @@ const en: SharedText = {
     } satisfies Record<RaceRegion, string>,
     typicalMonth: (month: string) => `Typical month: ${month}`,
     flagshipDistance: "Flagship distance",
-    dateHint: "Typical month — confirm the official race date before saving.",
+    dateHint: (month: string) => `Usually in ${month}. Enter the official race date from the event website.`,
     taperHint: "Make this your main goal if you want the weekly plan to build a race taper toward it.",
     setAsGoal: "Set as goal",
     officialSite: "Official site",
@@ -950,7 +950,7 @@ const mk: SharedText = {
     target_not_above_weight: "За зголемување на тежината, целната тежина мора да е над сегашната.",
     fit_unreadable:
       "Датотеката не може да се прочита: не е FIT, GPX или TCX датотека или е оштетена. Извези ја повторно од часовникот.",
-    fit_no_activity: "Во FIT датотеката нема активност. Прикачи датотека од снимен тренинг.",
+    fit_no_activity: "Во датотеката нема активност. Прикачи датотека од снимен тренинг.",
     not_found: "Не е пронајдено.",
     payload_too_large: "Датотеката е преголема.",
     forbidden: "Немаш дозвола за ова.",
@@ -1117,7 +1117,7 @@ const mk: SharedText = {
     },
     typicalMonth: (month: string) => `Вообичаен месец: ${month}`,
     flagshipDistance: "Главна дистанца",
-    dateHint: "Вообичаен месец — потврди го официјалниот датум пред да зачуваш.",
+    dateHint: (month: string) => `Вообичаено во ${month}. Внеси го официјалниот датум од веб-страницата на настанот.`,
     taperHint: "Постави ја како главна цел ако сакаш неделниот план да гради тапер кон трката.",
     setAsGoal: "Постави како цел",
     officialSite: "Официјална страница",
@@ -1182,7 +1182,7 @@ const DE_START: typeof START_TEXT = {
 };
 
 const deMovementReason = (choice: DailyMovement) =>
-  `Berücksichtigt deinen normalen Tag ohne Training: ${DE_DAILY_MOVEMENT[choice].label.toLowerCase()}.`;
+  `Berücksichtigt deinen normalen Tag ohne Training: ${lowerFirst(DE_DAILY_MOVEMENT[choice].label)}.`;
 
 const DE_TRAINING_BEYOND_USUAL: ReasonText = (kcal, minutes) =>
   `Heute sind ${minutes} min Training eingetragen. Das Ziel enthält etwa ${kcal} kcal für den Teil, der über deinen ` +
@@ -1218,7 +1218,7 @@ const DE_TARGET_REASON: TargetReasonTexts = {
 const de: SharedText = {
   checkinQuestions: [
     { key: "sleep_quality", question: "Wie hast du geschlafen?", low: "Sehr schlecht", high: "Ausgezeichnet" },
-    { key: "soreness", question: "Wie fühlen sich deine Muskeln an?", low: "Sehr erschöpft", high: "Frisch" },
+    { key: "soreness", question: "Wie fühlen sich deine Muskeln an?", low: "Starker Muskelkater", high: "Frisch" },
     { key: "mood", question: "Wie fühlst du dich?", low: "Sehr schlecht", high: "Ausgezeichnet" },
   ],
   scaleOptionLabel: (value, question) => {
@@ -1396,7 +1396,7 @@ const de: SharedText = {
     return `${parts.join(" · ")}${scope}`;
   },
   trainingDaysSummary: (activeDays, totalDays) =>
-    `${deNumber(activeDays)} von ${deDays(totalDays)} mit Trainingsbelastung`,
+    `${deNumber(activeDays)} von ${deNumber(totalDays)} ${totalDays === 1 ? "Tag" : "Tagen"} mit Trainingsbelastung`,
   trainingDaysNote: "Gehen, Ski Alpin und Yoga tragen hier keine Trainingsbelastung; Ruhetage gehören zum Training dazu.",
   reviewTitle: (hasMonthly) => (hasMonthly ? "Wochen- und Monatsrückblick" : "Wochenrückblick"),
   reviewLast7Label: "Letzte 7 Tage",
@@ -1454,7 +1454,7 @@ const de: SharedText = {
     target_not_above_weight: "Zum Zunehmen muss das Zielgewicht über deinem aktuellen Gewicht liegen.",
     fit_unreadable:
       "Die Datei konnte nicht gelesen werden: Sie ist keine FIT-, GPX- oder TCX-Datei oder beschädigt. Exportiere sie erneut von deiner Uhr.",
-    fit_no_activity: "Die FIT-Datei enthält keine Aktivität. Lade die Datei eines aufgezeichneten Trainings hoch.",
+    fit_no_activity: "Die Datei enthält keine Aktivität. Lade die Datei eines aufgezeichneten Trainings hoch.",
     not_found: "Nicht gefunden.",
     payload_too_large: "Die Datei ist zu groß.",
     forbidden: "Du hast dafür keine Berechtigung.",
@@ -1616,7 +1616,7 @@ const de: SharedText = {
     },
     typicalMonth: (month: string) => `Üblicher Monat: ${month}`,
     flagshipDistance: "Hauptdistanz",
-    dateHint: "Üblicher Monat — bestätige vor dem Speichern das offizielle Renndatum.",
+    dateHint: (month: string) => `Üblicherweise im ${month}. Gib das offizielle Renndatum von der Website des Events ein.`,
     taperHint: "Lege es als Hauptziel fest, damit der Wochenplan einen Taper auf das Rennen aufbaut.",
     setAsGoal: "Als Ziel setzen",
     officialSite: "Offizielle Website",

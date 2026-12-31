@@ -38,6 +38,7 @@ export function GoalForm({
   hasPrimary,
   currentWeightKg,
   prefill,
+  dateHint,
   guided,
   onCreated,
   onCancel,
@@ -50,8 +51,9 @@ export function GoalForm({
     title?: string;
     sport?: Sport;
     event_distance_km?: number;
-    target_date?: string;
   };
+  /** Under the date, e.g. the month a race is usually in. */
+  dateHint?: string;
   guided?: ReactNode;
   onCreated: (goal: Goal) => void;
   onCancel?: () => void;
@@ -63,7 +65,7 @@ export function GoalForm({
   const [goalType, setGoalType] = useState<GoalType>(prefill?.goal_type ?? "general_fitness");
   const [title, setTitle] = useState(prefill?.title ?? "");
   const [sport, setSport] = useState<Sport>(prefill?.sport ?? "running");
-  const [targetDate, setTargetDate] = useState(prefill?.target_date ?? "");
+  const [targetDate, setTargetDate] = useState("");
   const [targetWeight, setTargetWeight] = useState("");
   const [distance, setDistance] = useState(
     prefill?.event_distance_km !== undefined ? editableNumber(prefill.event_distance_km, locale) : "",
@@ -191,7 +193,9 @@ export function GoalForm({
         maxLength={10}
         value={targetDate}
         onChangeText={setTargetDate}
+        accessibilityHint={dateHint}
       />
+      {dateHint && <Text style={styles.muted}>{dateHint}</Text>}
       {/* The whole row is one switch: tapping the text toggles it, and it is read once. */}
       {!guided && (
         <Pressable
