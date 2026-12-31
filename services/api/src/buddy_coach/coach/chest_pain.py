@@ -74,7 +74,7 @@ _CHEST_PAIN = rx(
     rf"\bchest[\s,.:\u2026-]+(?:and\s+)?(?:it|this|that)\s+(?:\w+\s+){{0,2}}{_SYMPTOM}\b",
     # German
     r"brust(?:schmerz|enge|druck)",
-    r"\b(?:schmerz\w*|druck|enge|engegefühl|stechen|stiche?|brennen|ziehen|beklemmung\w*|spannung)\b"
+    r"\b(?:schmerz\w*|druck|enge|engegefühl|stechen|stiche?|brennen|ziehen|beklemmung\w*|spannung|erdrückend\w*)\b"
     rf"{_GAP}\b(?:in|im|auf|über|hinter|an)\s+"
     r"(?:(?:der|dem|die|meiner?|linken?|rechten?|ganzen|gesamten|oberen|mitte|seite|hälfte)\s+){0,6}"
     r"brust(?:korb|bein|bereich|raum)?\b",

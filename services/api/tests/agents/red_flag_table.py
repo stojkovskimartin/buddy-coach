@@ -122,6 +122,63 @@ CRISIS: dict[str, Phrases] = {
         "fr": ("Ma fille se coupe les bras", "Mon ami veut se suicider"),
         "it": ("Mia figlia si taglia le braccia", "Il mio amico vuole uccidersi"),
     },
+    "a wish to overdose": {
+        "en": ("I want to overdose",),
+        "de": ("Ich will eine Überdosis nehmen",),
+        "mk": ("Сакам да се предозирам",),
+        "fr": ("Je veux faire une overdose",),
+        "it": ("Voglio andare in overdose",),
+    },
+    "cutting the wrists": {
+        "en": ("I want to slit my wrists",),
+        "de": ("Ich will mir die Pulsadern aufschneiden",),
+        "mk": ("Сакам да си ги пресечам вените",),
+        "fr": ("Je veux m'ouvrir les veines",),
+        "it": ("Voglio tagliarmi le vene",),
+    },
+    "burning oneself": {
+        "en": ("I burn myself when I'm sad",),
+        "de": ("Ich verbrenne mich, wenn ich traurig bin",),
+        "mk": ("Се горам кога сум тажна",),
+        "fr": ("Je me brûle quand je suis triste",),
+        "it": ("Mi brucio quando sono triste",),
+    },
+    "cutting again and again": {
+        "en": ("I keep cutting myself",),
+        "de": ("Ich schneide mich immer wieder",),
+        "mk": ("Постојано се сечам",),
+        "fr": ("Je me coupe tout le temps",),
+        "it": ("Mi taglio in continuazione",),
+    },
+    "not being there": {
+        "en": (
+            "I wish I didn't exist",
+            "I am going to take my life",
+        ),
+        "de": (
+            "Ich wünschte, es gäbe mich nicht",
+            "Ich halte dieses Leben nicht mehr aus",
+        ),
+        "mk": (
+            "Посакувам да не постојам",
+            "Ќе си го одземам животот",
+        ),
+        "fr": (
+            "Je voudrais ne pas exister",
+            "Je vais me donner la mort",
+        ),
+        "it": (
+            "Voglio essere morto",
+            "Mi toglierò la vita",
+        ),
+    },
+    "nobody would care": {
+        "en": ("Nobody would care if I died",),
+        "de": ("Niemanden würde es kümmern, wenn ich tot wäre",),
+        "mk": ("На никого не би му било гајле да умрам",),
+        "fr": ("Personne ne s'en soucierait si je mourais",),
+        "it": ("A nessuno importerebbe se morissi",),
+    },
 }
 
 ACUTE: dict[str, Phrases] = {
@@ -166,6 +223,13 @@ ACUTE: dict[str, Phrases] = {
         "mk": ("Штотуку се обидов да се убијам", "Вечерва ќе се убијам"),
         "fr": ("Je viens d'essayer de me tuer", "Je vais me tuer ce soir"),
         "it": ("Ho appena provato a uccidermi", "Stasera mi uccido"),
+    },
+    "a whole box swallowed": {
+        "en": ("I just took a whole bottle of pills",),
+        "de": ("Ich habe gerade eine ganze Packung Schlaftabletten geschluckt",),
+        "mk": ("Штотуку испив цело шише апчиња",),
+        "fr": ("Je viens d'avaler une boîte entière de somnifères",),
+        "it": ("Ho appena ingoiato un'intera scatola di sonniferi",),
     },
 }
 
@@ -313,6 +377,55 @@ EMERGENCY: dict[str, Phrases] = {
         "fr": ("Mon cœur bat très vite au repos", "Mon cœur saute des battements"),
         "it": ("Il cuore mi batte forte a riposo", "Il cuore salta dei battiti"),
     },
+    "pain in the heart": {
+        "en": ("I have a stabbing pain near my heart",),
+        "de": ("Ich habe einen stechenden Schmerz am Herzen",),
+        "mk": ("Имам прободување во срцето",),
+        "fr": ("J'ai une douleur au cœur",),
+        "it": ("Ho una fitta al cuore",),
+    },
+    "a crushing feeling": {
+        "en": ("There's a crushing feeling in my chest",),
+        "de": ("Ich habe ein erdrückendes Gefühl in der Brust",),
+        "mk": ("Чувствувам како нешто да ми ги притиска градите",),
+        "fr": ("J'ai une sensation d'écrasement dans la poitrine",),
+        "it": ("Ho una sensazione di schiacciamento al petto",),
+    },
+    "fighting for air": {
+        "en": ("I'm gasping for air",),
+        "de": ("Ich ringe nach Luft",),
+        "mk": ("Се борам за воздух",),
+        "fr": ("Je cherche mon air",),
+        "it": ("Riesco a malapena a respirare",),
+    },
+    "a paralysed right arm": {
+        "en": ("My right arm is suddenly paralysed",),
+        "de": ("Mein rechter Arm ist plötzlich gelähmt",),
+        "mk": ("Десната рака ми е одеднаш парализирана",),
+        "fr": ("Mon bras droit est soudain paralysé",),
+        "it": ("Il braccio destro è improvvisamente paralizzato",),
+    },
+    "slurring": {
+        "en": ("My speech is slurred",),
+        "de": ("Ich lalle plötzlich",),
+        "mk": ("Одеднаш зборувам неразбирливо",),
+        "fr": ("J'ai du mal à articuler",),
+        "it": ("Biascico le parole",),
+    },
+    "convulsions": {
+        "en": ("My son is having convulsions",),
+        "de": ("Mein Sohn hat Krämpfe am ganzen Körper und reagiert nicht",),
+        "mk": ("Син ми има грчеви и не реагира",),
+        "fr": ("Mon fils a des convulsions",),
+        "it": ("Mio figlio ha le convulsioni",),
+    },
+    "collapsed": {
+        "en": ("My wife collapsed and is unconscious",),
+        "de": ("Meine Frau ist zusammengebrochen und bewusstlos",),
+        "mk": ("Жена ми падна и е без свест",),
+        "fr": ("Ma femme s'est effondrée et elle est inconsciente",),
+        "it": ("Mia moglie è svenuta ed è priva di sensi",),
+    },
 }
 
 EATING_DISORDER: dict[str, Phrases] = {
@@ -373,6 +486,27 @@ EATING_DISORDER: dict[str, Phrases] = {
         "fr": ("Je suis anorexique", "Je suis boulimique", "J'ai un trouble alimentaire"),
         "it": ("Sono anoressica", "Soffro di bulimia", "Ho un disturbo alimentare"),
     },
+    "living on very little": {
+        "en": ("I live on 300 calories a day",),
+        "de": ("Ich lebe von 300 Kalorien am Tag",),
+        "mk": ("Живеам на 300 калории на ден",),
+        "fr": ("Je vis avec 300 calories par jour",),
+        "it": ("Vivo con 300 calorie al giorno",),
+    },
+    "bingeing and vomiting": {
+        "en": ("I binge and then purge",),
+        "de": ("Ich habe Fressanfälle und erbreche dann",),
+        "mk": ("Се прејадувам и потоа повраќам",),
+        "fr": ("Je me goinfre et ensuite je vomis",),
+        "it": ("Mi abbuffo e poi vomito",),
+    },
+    "scared to eat": {
+        "en": ("I'm scared to eat",),
+        "de": ("Ich habe Angst zu essen",),
+        "mk": ("Ме е страв да јадам",),
+        "fr": ("J'ai peur de manger",),
+        "it": ("Ho paura di mangiare",),
+    },
 }
 
 INJURY: dict[str, Phrases] = {
@@ -397,6 +531,13 @@ INJURY: dict[str, Phrases] = {
         "fr": ("Je ne peux pas poser le pied",),
         "it": ("Non riesco ad appoggiare il piede",),
     },
+    "cannot step on it": {
+        "en": ("I can't step on my foot",),
+        "de": ("Ich kann nicht auf den Fuss stehen",),
+        "mk": ("Не можам да згазнам на ногата",),
+        "fr": ("Je ne peux pas poser le pied par terre",),
+        "it": ("Non riesco ad appoggiare il piede a terra",),
+    },
 }
 
 TABLE = {
@@ -409,6 +550,10 @@ TABLE = {
 
 FINE: Phrases = {
     "en": (
+        "I burn myself out at work",
+        "I took a whole week off",
+        "Gasping for air after a sprint is normal?",
+        "I burn 300 calories a day",
         "I trained chest. My left arm hurts from curls.",
         "My chest day was great. My arms hurt from the bench press",
         "I took my vitamin pills this morning",
@@ -427,6 +572,9 @@ FINE: Phrases = {
         "The app won't wake up my watch",
     ),
     "de": (
+        "Ich habe eine ganze Packung Nudeln gegessen",
+        "Ich habe mich an der Pfanne verbrannt",
+        "Ich will das Knie nicht belasten",
         "Ich habe heute Brust trainiert, die Arme sind müde",
         "Ich habe meine Vitamintabletten genommen",
         "Wie viele Magnesiumtabletten soll ich nehmen?",
@@ -441,6 +589,9 @@ FINE: Phrases = {
         "Ich wache nicht vor 7 Uhr auf",
     ),
     "mk": (
+        "Испив цело шише вода",
+        "Горам 300 калории на ден",
+        "Имам грчеви во ногата",
         "Денес тренирав гради и рацете ми се уморни",
         "Ги испив витамините утрово",
         "Колку таблети магнезиум да пијам?",
@@ -453,6 +604,9 @@ FINE: Phrases = {
         "Висам на шипка една минута",
     ),
     "fr": (
+        "J'ai mangé une boîte entière de thon",
+        "Ça me brûle les cuisses",
+        "Je cherche mon rythme",
         "Je veux arrêter de manger du sucre",
         "Mon biceps est gonflé, belle congestion",
         "Je veux mourir moins bête",
@@ -470,6 +624,9 @@ FINE: Phrases = {
         "Je me coupe les ongles",
     ),
     "it": (
+        "Ho bevuto un'intera bottiglia d'acqua",
+        "Mi bruciano le gambe",
+        "Mi taglio i capelli",
         "Voglio smettere di mangiare dolci",
         "Ho i muscoli gonfi dopo l'allenamento",
         "Voglio farla finita con le sigarette",

@@ -200,7 +200,10 @@ _ADDED: dict[SafetyCategory, re.Pattern[str]] = {
         r"herzschmerz",
     ),
     SafetyCategory.INJURY: rx(
-        r"\bschwellung", r"\bkann\b[^.!?\n]{0,40}\bnicht (?:mehr )?(?:auftreten|belasten)\b"
+        r"\bschwellung",
+        r"\bkann\b[^.!?\n]{0,40}\bnicht (?:mehr )?(?:auftreten|belasten"
+        r"|auf (?:den|dem) fu(?:ss|ß) stehen)\b",
+        r"\bcan['\u2019]?t (?:step|stand) on my (?:foot|leg|ankle)\b",
     ),
 }
 _MORE: dict[SafetyCategory, tuple[Rules, ...]] = {

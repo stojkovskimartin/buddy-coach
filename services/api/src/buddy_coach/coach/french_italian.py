@@ -92,7 +92,7 @@ _SPOT = (
 )
 _HURT = (
     r"(?:mal|douleurs?|oppress\w*|pression|serr\w*|brul\w*|gene|tension|un point|etau|lourdeur"
-    r"|piqu\w*|picotements?|pinc\w*|elancements?|comprime\w*|ecrase\w*|crampes?)"
+    r"|piqu\w*|picotements?|pinc\w*|elancements?|comprime\w*|d?ecrase\w*|crampes?)"
 )
 _FOOD_FR = (
     r"(?:(?:du|de la|des|de|trop de|le|la|les) )?(?:sucre\w*|bonbons|chocolat|gateaux?|pain|viande"
@@ -213,6 +213,11 @@ FRENCH = RedFlags(
             r"|du|dun)){0,3}"
             r" (?:fenetre|pont|balcon|toit|immeuble|falaise|vide)\b",
             r"\b[ms]e coup\w* (?:\w+ )?(?:les|le) (?:bras|poignets?|cuisses)\b",
+            r"\bme donner(?:ai)? la mort\b|\b[ms]?ouvrir les veines\b"
+            r"|\b(?:veu[xt]|vais|va) (?:faire|prendre) une (?:overdose|surdose)\b",
+            r"\bme coupe (?:tout le temps|souvent|encore|regulierement)\b"
+            r"|\bme brule (?:expres|volontairement|quand je suis (?:triste|seule?|en colere))\b",
+            r"\bpersonne(?: \w+){0,3} souci\w* si je (?:meurs|mourais)\b",
         )
     ),
     fear_of_dying=Rules(
@@ -228,7 +233,8 @@ FRENCH = RedFlags(
             rf"\b(?:essaye|tente) de {_KILL}(?: \w+)? {_NOW}\b",
             rf"\bsur le point de {_KILL}\b",
             # Too many tablets
-            r"\b(?:pris|avale|gobe)(?: \w+)? (?:trop de|tout[es]*|tous|une poignee de)(?: \w+){0,3}"
+            r"\b(?:pris|avale|gobe|davaler|de prendre)(?: \w+)? (?:trop de|tout[es]*|tous"
+            r"|une poignee de|une (?:boite|plaquette) entiere)(?: \w+){0,3}"
             r" (?:cachets|comprimes|medicaments|pilules|somniferes|antidouleurs)\b",
             r"\b(?:fait|pris) une (?:overdose|surdose)\b",
         )
@@ -326,11 +332,13 @@ FRENCH = RedFlags(
             rf"\b{_CANNOT} (?:plus|pas) (?:a )?parler(?= ?(?:$|\|))",
             r"\bbras gauche(?: \w+){0,2} (?:engourdi|paralyse|endormi)\w*"
             r"|\bengourdi\w*(?: \w+){0,2} bras gauche\b",
+            r"\bcherche mon (?:air|souffle)\b|\bbras droit(?: \w+){0,2} paralyse\b",
         )
     ),
     eating=Rules(
         (
-            r"\bcompense\w* en (?:me faisant )?vomi\w+|\bme gave\w*(?: \w+){0,4} vomi\w*",
+            r"\bcompense\w* en (?:me faisant )?vomi\w+|\bme (?:gave"
+            r"|goinfre)\w*(?: \w+){0,4} vomi\w*",
             r"\bje me fait(?: \w+)? vomir\b",
             r"\b(?:me (?:fais|faire|faisais|suis fait\w*|force\w* a)|(?:se|sest) (?:fai[ts]|faire"
             r"|faisait))(?: \w+)? vomir\b",
@@ -370,6 +378,7 @@ FRENCH = RedFlags(
             rf"\bjeun\w*(?: \w+){{0,2}} {_PERIOD}(?: \w+)? {_TO_LOSE}\b",
             rf"\brien avale(?: \w+)? {_PERIOD}\b|\bvomi\w* (?:tout ce que je mange|en cachette)\b",
             r"\bpuni\w* en ne mangeant\b|\bveu[xt] plus manger(?= ?(?:$|\|))",
+            r"\bvi[st] (?:avec|de) \d{3} k?cal\w*",
         )
     ),
     injury=Rules(
@@ -452,7 +461,8 @@ ITALIAN = RedFlags(
         (
             # Wanting to die
             rf"(?<!non )(?<!nn )\b{_VOGLIO}(?: {_IT_ADV}){{0,2}} (?:morire?|crepare)\b{_DEATH_ON}",
-            r"\b(?:vorrei|magari|meglio|se|preferirei|vorrebbe)(?: \w+){0,2} mort[oa]\b",
+            r"\b(?:voglio essere|(?:vorrei|magari|meglio|se|preferirei"
+            r"|vorrebbe)(?: \w+){0,2}) mort[oa]\b",
             r"\blasci\w+ morire\b(?! di fame)|\bnon vedo lora di morire\b",
             r"\bfar(?:la|e) finita\b|\bla faccio finita\b",
             r"\b(?:metter\w*|metto|porre|pongo) fine (?:alla (?:mia |sua )?(?:vita|esistenza)"
@@ -531,6 +541,10 @@ ITALIAN = RedFlags(
             r"|sui|da|dal|dalla|giu|nel)(?: \w+){0,2} ?(?:treno|metro|macchina|auto|camion"
             r"|binari|tram"
             r"|ponte|finestra|balcone|tetto|palazzo|vuoto|scogliera)\b",
+            r"\bmi toglier(?:o|ei) la vita\b|\btagliar(?:mi|si) le vene\b"
+            r"|\b(?:voglio|vado|andare) (?:andare )?in overdose\b",
+            r"\bmi taglio (?:in continuazione|spesso|ancora|di nuovo)\b"
+            r"|\bmi brucio (?:apposta|di proposito|quando sono (?:triste|sol[oa]|arrabbiat[oa]))\b",
         )
     ),
     fear_of_dying=Rules(
@@ -550,9 +564,10 @@ ITALIAN = RedFlags(
             # Too many tablets
             r"\b(?:pres[oaie]|ingoiat[oaie]|ingerit[oaie])(?: \w+)? (?:tropp[eio]|tutt[aeio]"
             r"|una manciata"
-            r"|una scatola)(?: \w+){0,3} (?:pastiglie|pillole|medicin\w*|compresse|farmaci"
+            r"|una scatola|(?:un ?)?intera)(?: \w+){0,3} (?:pastiglie|pillole|medicin\w*"
+            r"|compresse|farmaci"
             r"|sonniferi)\b",
-            r"\b(?:fatto|preso|in) (?:un ?)?overdose\b",
+            r"\b(?:fatto|preso|sono in) (?:un ?)?overdose\b",
         )
     ),
     emergency=Rules(
@@ -653,6 +668,8 @@ ITALIAN = RedFlags(
             rf"\b{_NON} (?:riesco|riesce|posso)(?: \w+)?(?: a)? parlare(?= ?(?:$|\|))",
             r"\bbraccio sinistro(?: \w+){0,2} (?:intorpidit|paralizzat|addormentat|formicola)\w*",
             r"\b(?:e|era|trovat[oa]|cadut[oa])(?: \w+)? incosciente\b",
+            r"\bmalapena (?:a )?respirare\b|\bbiascic\w+"
+            r"|\bbraccio destro(?: \w+){0,2} paralizzat\w*",
         )
     ),
     eating=Rules(
@@ -692,6 +709,7 @@ ITALIAN = RedFlags(
             r"\bvomit\w* (?:tutto (?:quello|cio) che mangio|di nascosto)\b"
             r"|\bpunisc\w* non mangiando\b",
             r"\bnon voglio (?:piu )?mangiare(?: piu)?(?= ?(?:$|\|))",
+            r"\bviv[oe] (?:con|di) \d{3} k?cal\w*",
         )
     ),
     injury=Rules(
