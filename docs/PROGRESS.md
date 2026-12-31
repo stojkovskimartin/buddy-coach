@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 11:21
+Last update: 2026-12-31, 11:47
 
 ## How to run it
 
@@ -188,7 +188,7 @@ pull request numbers.
 | #149 | The training plan moves on and the measured maintenance is safe. Plan: the phase follows the calendar (a race goal from the week it was set to the race, else a four-week cycle with a recovery week) and loads are compared by whole calendar weeks, so a week has the same plan on every day; peak and taper are reached, race day is rest, the 7 days after a race hold nothing hard, also when the goal is achieved or replaced. Targets: days logged below the safe minimum count as not logged, a value below the formula needs weigh-ins on 14 days and never plans a loss above 1% a week below the formula; of today's training only the part beyond a usual training day is added, and web and phone say so (ADR-0023). The date of an event goal stays once its day has come (`goal_date_reached`). Resting heart rate for the training load is averaged within one source only (ADR-0026). No migration | +46 API, +1 frontend (shared 1) |
 | #150 | Activity files, sessions and deletion after an audit. GPX and TCX: an activity exported again updates the stored one (id from start, sport and place in the file; one stored under the old file hash is recognised), times without a zone are read in the profile's time zone, an unusual encoding is refused instead of a 500, and a hostile 9 MB file takes a few MB of memory instead of up to 200 (elements freed, attributes per tag, names and depth capped, one decode at a time). All files: an impossible heart rate counts as not measured, sessions of a few seconds are left out and listed in `rejected`. The device list shows the real time of logins from before migration `0023`; the data export lists the login sessions. Deleting an account deletes its background jobs, also one being run or just being queued. Red flags: French plurals, Macedonian boxes, and supplements beside another medicine or a wish to die. No migration | +50 API |
 
-Totals: backend 3161 tests, frontend 1504 tests (shared 215, client 95, web 509, mobile 685), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3211 tests, frontend 1504 tests (shared 215, client 95, web 509, mobile 685), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
