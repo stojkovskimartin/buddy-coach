@@ -31,6 +31,7 @@ from buddy_coach.workouts.events import WorkoutsChanged
 from buddy_coach.workouts.models import Workout
 from buddy_coach.workouts.repository import WorkoutRepository
 from buddy_coach.workouts.schemas import (
+    ActivityFileWorkout,
     DayLoadOut,
     FeedbackIn,
     ImportedWorkout,
@@ -116,6 +117,12 @@ class WorkoutService:
             self._refuse_future(data)
         await self._repo.lock_user(user_id)
         existing = await self._repo.by_source_ids(user_id, list(latest))
+        for key, data in latest.items():
+            if key not in existing and isinstance(data, ActivityFileWorkout):
+                former = await self._repo.by_former_id(user_id, data)
+                if former is not None:
+                    former.external_id = data.external_id
+                    existing[key] = former
         hr_days = (
             {
                 local_date(data.started_at, athlete.timezone)
@@ -306,6 +313,11 @@ class WorkoutService:
             WorkoutSourceOut(source=s, workouts=n, last_at=last)
             for s, n, last in await self._repo.sources(user_id)
         ]
+
+    async def timezone(self, user_id: uuid.UUID) -> str:
+        """The athlete's time zone (UTC before onboarding)."""
+        athlete = await self._athletes.athlete_snapshot(user_id)
+        return athlete.timezone if athlete else "UTC"
 
     async def today(self, user_id: uuid.UUID) -> date:
         """Today in the athlete's time zone."""

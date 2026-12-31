@@ -17,6 +17,7 @@ CODE_PATTERN = rf"^\s*[0-9]{{{CODE_DIGITS}}}\s*$"
 
 MailLanguage = Literal["en", "de", "mk"]
 ClientKind = Literal["web", "mobile", "app"]
+_CLIENT_KIND_DESCRIPTION = "``app``: not known, a login from before the kind was stored"
 _LOCALE_DESCRIPTION = "Language of the e-mail; without it, the request's Accept-Language"
 
 
@@ -269,8 +270,8 @@ class SessionOut(BaseModel):
     """One active login session shown in the device list."""
 
     id: uuid.UUID
-    client_kind: ClientKind
-    created_at: datetime
+    client_kind: ClientKind = Field(description=_CLIENT_KIND_DESCRIPTION)
+    created_at: datetime = Field(description="The last login or refresh")
     expires_at: datetime
     is_current: bool
 
@@ -308,6 +309,19 @@ class RecoveryRecord(BaseModel):
     completed_at: datetime | None
 
 
+class SessionRecord(BaseModel):
+    """A login session in the data export, ended ones too while they are stored; never its tokens
+    or their hashes."""
+
+    client_kind: ClientKind = Field(description=_CLIENT_KIND_DESCRIPTION)
+    first_used_at: datetime = Field(
+        description="The login, or the earliest refresh still stored of a session older than that"
+    )
+    last_used_at: datetime = Field(description="The last login or refresh")
+    expires_at: datetime
+    ended_at: datetime | None
+
+
 class AccountRecord(BaseModel):
     """The account for the data export: never the password hash, tokens, codes or 2FA
     secrets."""
@@ -318,6 +332,7 @@ class AccountRecord(BaseModel):
     two_factor: TwoFactorRecord
     backup_email: BackupEmailRecord | None = None
     mfa_recoveries: list[RecoveryRecord] = Field(default_factory=list)
+    sessions: list[SessionRecord] = Field(default_factory=list)
 
 
 class DeleteAccountIn(BaseModel):

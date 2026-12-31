@@ -93,6 +93,7 @@ from buddy_coach.identity.schemas import (
     RecoveryRecord,
     RecoveryStatus,
     SessionOut,
+    SessionRecord,
     TokenPair,
     TwoFactorRecord,
 )
@@ -838,18 +839,20 @@ class IdentityService:
         tokens (parallel refreshes) is listed once, by its newest."""
         if current_session_id is not None:
             current_session_id = await self._repo.session_of(user_id, current_session_id)
-        newest: dict[uuid.UUID, RefreshToken] = {}
-        for token in await self._repo.list_active_sessions(user_id, clock.utcnow()):
-            newest.setdefault(token.session_id, token)
+        newest: dict[uuid.UUID, tuple[RefreshToken, datetime]] = {}
+        for token, issued_at in await self._repo.list_active_sessions(
+            user_id, clock.utcnow(), self._refresh_ttl
+        ):
+            newest.setdefault(token.session_id, (token, issued_at))
         return [
             SessionOut(
                 id=row.session_id,
                 client_kind=_client_kind(row.client_kind),
-                created_at=row.created_at,
+                created_at=issued_at,
                 expires_at=row.expires_at,
                 is_current=row.session_id == current_session_id,
             )
-            for row in newest.values()
+            for row, issued_at in newest.values()
         ]
 
     async def revoke_session(self, user_id: uuid.UUID, session_id: uuid.UUID) -> None:
@@ -894,7 +897,11 @@ class IdentityService:
         expires_at = await self._repo.newest_session_expiry(user_id)
         if expires_at is None:
             return None
-        return expires_at - timedelta(days=self._settings.refresh_token_ttl_days)
+        return expires_at - self._refresh_ttl
+
+    @property
+    def _refresh_ttl(self) -> timedelta:
+        return timedelta(days=self._settings.refresh_token_ttl_days)
 
     async def reseal_totp_secrets(self) -> Counter[str]:
         """Bring every authenticator secret to the current media key (ADR-0020), one account per
@@ -968,8 +975,9 @@ class IdentityService:
         return sealed[0] == opened_by == self._totp_keys.current_id
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord:
-        """The account (email, creation time, whether two-step login is on, the backup address
-        and the recoveries' dates), for the data export; never a secret or a code."""
+        """The account (email, creation time, whether two-step login is on, the backup address,
+        the recoveries' dates and the login sessions), for the data export; never a secret, a token
+        or a code."""
         user = await self.get_user(user_id)
         backup = await self._repo.get_backup_email(user_id, lock=False)
         return AccountRecord(
@@ -993,6 +1001,10 @@ class IdentityService:
                     completed_at=r.completed_at,
                 )
                 for r in await self._repo.recoveries(user_id)
+            ],
+            sessions=[
+                SessionRecord.model_validate(dict(row))
+                for row in await self._repo.session_records(user_id, self._refresh_ttl)
             ],
         )
 

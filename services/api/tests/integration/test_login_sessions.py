@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -437,3 +438,88 @@ async def test_an_access_token_naming_a_refresh_row_still_means_its_session(
     assert (await client.delete(SESSIONS, headers=_bearer(old_access))).status_code == 204
     assert (await _refresh(client, third["refresh_token"])).status_code == 401
     assert (await _refresh(client, my_refresh)).status_code == 200
+
+
+async def _age_like_migration_0023(app: FastAPI) -> None:
+    """Every token was issued ten days ago, but carries the migration's time and kind."""
+    async with app.state.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET client_kind = 'app', "
+                "created_at = now() - interval '4 days', "
+                "expires_at = expires_at - interval '10 days'"
+            )
+        )
+
+
+async def test_a_session_from_before_the_device_list_shows_its_real_time(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await register_and_login(client)
+    mine = await _tokens(client)
+    await _age_like_migration_0023(app)
+    issued = datetime.now(UTC) - timedelta(days=10)
+
+    rows = await _list(client, mine["access_token"])
+    assert {row["client_kind"] for row in rows} == {"app"}
+    for row in rows:
+        shown = datetime.fromisoformat(row["created_at"])
+        assert abs(shown - issued) < timedelta(minutes=2)
+
+    # Its next refresh stores a real time; the kind stays unknown.
+    fresh = (await _refresh(client, mine["refresh_token"])).json()
+    [current] = [r for r in await _list(client, fresh["access_token"]) if r["is_current"]]
+    assert current["client_kind"] == "app"
+    assert datetime.now(UTC) - datetime.fromisoformat(current["created_at"]) < timedelta(minutes=2)
+
+
+async def test_a_changed_token_lifetime_does_not_move_a_real_login(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await register_and_login(client)
+    mine = await _tokens(client)
+    app.state.settings.refresh_token_ttl_days = 60
+    for row in await _list(client, mine["access_token"]):
+        age = datetime.now(UTC) - datetime.fromisoformat(row["created_at"])
+        assert age < timedelta(minutes=2)
+
+
+async def test_the_export_lists_the_login_sessions_without_tokens(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await register_and_login(client)
+    await register_and_login(client, "other@example.com")
+    ended = await _tokens(client)
+    await client.post("/api/v1/auth/logout", json={"refresh_token": ended["refresh_token"]})
+    web = await client.post(
+        "/api/v1/auth/web/login", json={"email": EMAIL, "password": DEFAULT_PASSWORD}, headers=WEB
+    )
+    assert web.status_code == 200
+    mine = await _tokens(client)
+    async with app.state.db.engine.begin() as conn:  # logged in two days ago, used now
+        await conn.execute(
+            text(
+                "UPDATE identity_refresh_tokens SET created_at = created_at - interval '2 days' "
+                "WHERE id = :id"
+            ),
+            {"id": uuid.UUID(_sid(mine["access_token"]))},
+        )
+    mine = (await _refresh(client, mine["refresh_token"])).json()
+
+    export = await client.get("/api/v1/privacy/export", headers=_bearer(mine["access_token"]))
+    sessions = export.json()["account"]["sessions"]
+
+    assert len(sessions) == 4  # the sign-up, the ended one, the browser and this one
+    assert all(
+        set(s) == {"client_kind", "first_used_at", "last_used_at", "expires_at", "ended_at"}
+        for s in sessions
+    )
+    current = sessions[0]
+    assert (current["client_kind"], current["ended_at"]) == ("mobile", None)
+    used = datetime.fromisoformat(current["last_used_at"])
+    assert used - datetime.fromisoformat(current["first_used_at"]) > timedelta(days=1)
+    assert [s["client_kind"] for s in sessions].count("web") == 1
+    assert len([s for s in sessions if s["ended_at"] is not None]) == 1
+    async with app.state.db.engine.connect() as conn:
+        hashes = await conn.scalars(text("SELECT jti_hash FROM identity_refresh_tokens"))
+        assert not [h for h in hashes if h in export.text]

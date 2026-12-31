@@ -83,6 +83,14 @@ class ImportedWorkout(WorkoutData):
     external_id: str = Field(min_length=1, max_length=128)
 
 
+class ActivityFileWorkout(ImportedWorkout):
+    """A session from a GPX or TCX file, and how to find it under the id it was stored with when
+    ids were a hash of the whole file (times without a zone were then read as UTC)."""
+
+    former_id_like: str
+    former_start: AwareDatetime
+
+
 class RejectedWorkout(BaseModel):
     """One workout in an import batch that failed validation and was skipped."""
 

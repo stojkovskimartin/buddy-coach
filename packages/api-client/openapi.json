@@ -67,6 +67,13 @@
             "title": "Mfa Recoveries",
             "type": "array"
           },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionRecord"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
           "two_factor": {
             "$ref": "#/components/schemas/TwoFactorRecord"
           }
@@ -4308,6 +4315,7 @@
         "description": "One active login session shown in the device list.",
         "properties": {
           "client_kind": {
+            "description": "``app``: not known, a login from before the kind was stored",
             "enum": [
               "web",
               "mobile",
@@ -4317,6 +4325,7 @@
             "type": "string"
           },
           "created_at": {
+            "description": "The last login or refresh",
             "format": "date-time",
             "title": "Created At",
             "type": "string"
@@ -4344,6 +4353,59 @@
           "is_current"
         ],
         "title": "SessionOut",
+        "type": "object"
+      },
+      "SessionRecord": {
+        "description": "A login session in the data export, ended ones too while they are stored; never its tokens\nor their hashes.",
+        "properties": {
+          "client_kind": {
+            "description": "``app``: not known, a login from before the kind was stored",
+            "enum": [
+              "web",
+              "mobile",
+              "app"
+            ],
+            "title": "Client Kind",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "first_used_at": {
+            "description": "The login, or the earliest refresh still stored of a session older than that",
+            "format": "date-time",
+            "title": "First Used At",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "The last login or refresh",
+            "format": "date-time",
+            "title": "Last Used At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_kind",
+          "first_used_at",
+          "last_used_at",
+          "expires_at",
+          "ended_at"
+        ],
+        "title": "SessionRecord",
         "type": "object"
       },
       "Sex-Input": {
@@ -10453,7 +10515,7 @@
     },
     "/api/v1/workouts/fit": {
       "post": {
-        "description": "Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again\nupdates it; a workout deleted earlier is restored, because the athlete uploads the file on\npurpose.",
+        "description": "Import a FIT, GPX or TCX activity file from a watch (max 10 MB). Uploading it again\nupdates it; a workout deleted earlier is restored, because the athlete uploads the file on\npurpose. Times without a zone are read in the profile's time zone. Sessions without a start or\nof a few seconds are left out and listed in ``rejected``; an impossible heart rate counts as\nnot measured.",
         "operationId": "upload_fit_api_v1_workouts_fit_post",
         "requestBody": {
           "content": {

@@ -613,7 +613,8 @@ matching `--workers 1`).
 A provider's webhook queues a sync in Postgres (`core/jobs.py`, ADR-0034). Every 5 minutes
 `buddy-worker.timer` runs what is due inside the API container (`scripts/worker.sh`, which calls
 `python -m buddy_coach.worker --once`, one database connection). Payloads hold our ids only, never
-tokens or health data; `purge-jobs` deletes finished rows after 14 days (nightly clean-up).
+tokens or health data; `purge-jobs` deletes finished rows after 14 days (nightly clean-up), and
+deleting an account deletes its jobs at once.
 
 ```bash
 systemctl list-timers buddy-worker.timer       # is it on, and when does it run next?
@@ -621,7 +622,7 @@ journalctl -u buddy-worker.service --since "1 hour ago"
 ```
 
 A run prints `worker: 2 done, 0 retried, 0 failed, 0 lost`; `lost` counts jobs that took longer than 15
-minutes and were taken over by another worker. Without the timer the jobs wait, and accounts still
+minutes and were taken over by another worker, or whose account was deleted meanwhile. Without the timer the jobs wait, and accounts still
 sync every `BUDDY_AUTO_SYNC_HOURS` through `buddy-sync.timer`.
 
 On a server with more memory the worker can stay running instead (`python -m buddy_coach.worker`, a
