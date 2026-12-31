@@ -8128,7 +8128,7 @@
     },
     "/api/v1/integrations/{provider}/webhook": {
       "post": {
-        "description": "Receive a signed notification from a connected provider and trigger a best-effort sync.\n\nMounted outside the ``HEALTH_DATA_CONSENT`` router so providers can call it without a user\nsession; authenticity is enforced by provider signature (WHOOP/Polar) or shared callback\ntoken (Withings). Never logs raw bodies or health data, and always returns ``{received: true}``\nfor valid signatures so callers cannot probe account existence.",
+        "description": "Receive a signed notification from a connected provider and queue a sync of the account\nfor the background worker, where automatic sync is on for this provider (ADR-0034).\n\nMounted outside the ``HEALTH_DATA_CONSENT`` router so providers can call it without a user\nsession; authenticity is enforced by provider signature (WHOOP/Polar) or shared callback\ntoken (Withings). Never logs raw bodies or health data, and always returns ``{received: true}``\nfor valid signatures so callers cannot probe account existence.",
         "operationId": "receive_webhook_api_v1_integrations__provider__webhook_post",
         "parameters": [
           {

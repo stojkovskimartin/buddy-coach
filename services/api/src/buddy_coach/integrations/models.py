@@ -49,6 +49,8 @@ class Connection(TimestampMixin, Base):
     __tablename__ = "integrations_connections"
     __table_args__ = (
         UniqueConstraint("user_id", "provider", name="uq_integrations_connections_user_provider"),
+        # Webhooks look accounts up by the provider's user id.
+        Index("ix_integrations_connections_provider_user", "provider", "provider_user_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

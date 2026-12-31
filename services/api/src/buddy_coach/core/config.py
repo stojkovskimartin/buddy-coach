@@ -229,14 +229,17 @@ class Settings(BaseSettings):
 
     @field_validator("metrics_token")
     @classmethod
-    def _metrics_token_is_ascii(cls, value: SecretStr | None) -> SecretStr | None:
+    def _metrics_token_is_visible_ascii(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None:
             return None
         stripped = value.get_secret_value().strip()
         if not stripped:
             return None
-        if not stripped.isascii():
-            msg = "metrics_token must contain only ASCII characters (e.g. openssl rand -hex 32)"
+        if not all("!" <= char <= "~" for char in stripped):
+            msg = (
+                "metrics_token must contain only visible ASCII characters, no spaces "
+                "(e.g. openssl rand -hex 32)"
+            )
             raise ValueError(msg)
         return SecretStr(stripped)
 
@@ -432,7 +435,10 @@ class Settings(BaseSettings):
             and self.metrics_token is not None
             and len(self.metrics_token.get_secret_value()) < MIN_SECRET_LENGTH
         ):
-            msg = f"metrics_token must be at least {MIN_SECRET_LENGTH} characters in production"
+            msg = (
+                f"metrics_token must be at least {MIN_SECRET_LENGTH} characters "
+                "in staging and production"
+            )
             raise ValueError(msg)
         return self
 

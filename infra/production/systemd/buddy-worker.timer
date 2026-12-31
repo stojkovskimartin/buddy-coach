@@ -1,0 +1,8 @@
+[Unit]
+Description=Buddy Coach background jobs, every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+
+[Install]
+WantedBy=timers.target

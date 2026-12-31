@@ -168,6 +168,7 @@ The server runs `encrypt-photos` on every deploy and the others every night, `sy
 - `purge-unverified` deletes accounts whose e-mail address was not confirmed within 7 days.
 - `purge-attempts` deletes expired e-mail codes, second-factor challenges and login sessions (a day
   after they expired, ADR-0024) and attempt counts whose window has ended.
+- `purge-jobs` deletes background jobs that were done or failed more than 14 days ago.
 - `sync-accounts` syncs the connected accounts that are due (ADR-0029; on the server every hour). It
   prints how many accounts were `synced`, `not_due` (or not allowed: consent, choice, not seen lately),
   `left` for the next run, and how many failed per error code; exits with 1 on `internal_error`, whose type is on stderr.
@@ -226,6 +227,14 @@ sign-in; disconnecting deregisters the user at Polar.
 Changing the key later disconnects every account; they connect again with one click. If the
 Withings app already sends weights to Apple Health or Health Connect, use one of the two paths,
 or each weigh-in appears twice.
+
+### Webhooks and the background worker
+
+A webhook (docs/api.md) only queues a sync; the worker runs it (ADR-0034). Locally no worker runs by
+itself: queued syncs wait, one per account, until you start one in `services/api` with
+`uv run --env-file .env python -m buddy_coach.worker` (Ctrl+C ends it after the job at work; `--once`
+runs what is due and exits). Webhooks queue nothing while `BUDDY_AUTO_SYNC_HOURS` is 0. "Sync now" needs
+no worker.
 
 ### Without keys: fake providers
 
@@ -376,7 +385,8 @@ All backend settings are environment variables with the prefix `BUDDY_`
 | `BUDDY_WITHINGS_CLIENT_ID`, `BUDDY_WITHINGS_CLIENT_SECRET` | – | from your Withings developer app |
 | `BUDDY_WHOOP_CLIENT_ID`, `BUDDY_WHOOP_CLIENT_SECRET` | – | from your WHOOP developer app |
 | `BUDDY_POLAR_CLIENT_ID`, `BUDDY_POLAR_CLIENT_SECRET` | – | from your Polar AccessLink API client |
-| `BUDDY_AUTO_SYNC_HOURS` | 0 | off; 1 to 24: connected accounts sync by themselves about this often and the hub says so. Set it only where `sync-accounts` runs every hour (6 on the server, docs/hosting.md, step 12). "Sync now" always works |
+| `BUDDY_POLAR_WEBHOOK_SECRET`, `BUDDY_WITHINGS_WEBHOOK_SECRET` | – | check the providers' webhooks: Polar's signature secret, and a random token of your own that ends the Withings callback address (`?token=...`). WHOOP uses its client secret. Unset: 503 |
+| `BUDDY_AUTO_SYNC_HOURS` | 0 | off; 1 to 24: connected accounts sync by themselves about this often and the hub says so. 0 also ignores webhooks. Set it only where `sync-accounts` runs every hour (6 on the server, docs/hosting.md, step 12). "Sync now" always works |
 | `BUDDY_AUTO_SYNC_PROVIDERS` | `whoop,polar` | the providers that may sync by themselves; the others sync only on request. `withings` only after Withings agreed (docs/hosting.md, step 14) |
 | `BUDDY_FAKE_PROVIDERS` | `false` | stand-ins for Withings, WHOOP and Polar without keys or internet; development and tests only, needs `BUDDY_INTEGRATIONS_KEY` (see "Without keys: fake providers") |
 | `BUDDY_REGISTRATION_OPEN` | `true` | `false` refuses new accounts (403 `registration_closed`); `true` in staging and production needs the SMTP settings below with a real provider and TLS |

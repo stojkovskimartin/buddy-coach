@@ -34,6 +34,7 @@ from buddy_coach.core.errors import (
     NotFoundError,
     ValidationFailedError,
 )
+from buddy_coach.core.jobs import enqueue
 from buddy_coach.core.security import sha256_hex
 from buddy_coach.integrations.clients import ProviderClient, PulledNights, Tokens
 from buddy_coach.integrations.domain import (
@@ -42,6 +43,7 @@ from buddy_coach.integrations.domain import (
     OPT_IN_KINDS,
     PROVIDER_KINDS,
     REFRESH_MARGIN,
+    SYNC_ACCOUNT_JOB,
     SYNC_INTERVAL,
     DataKind,
     Provider,
@@ -393,25 +395,53 @@ class IntegrationsService:
         providers = [p for p in Provider if self._auto_sync(p)]
         return await self._repo.with_tokens(providers)
 
-    async def users_for_webhook(
-        self, provider: Provider, provider_user_id: str
-    ) -> Sequence[uuid.UUID]:
-        """Users holding an active connection matching ``(provider, provider_user_id)``."""
-        return await self._repo.users_by_provider_id(provider, provider_user_id)
+    async def queue_webhook_syncs(self, provider: Provider, provider_user_id: str) -> None:
+        """Queue a sync of every usable connection of the account that a verified webhook names.
+        Nothing is queued where the provider does not sync by itself (ADR-0029). Commits."""
+        if self._auto_sync(provider) is None:
+            return
+        for connection in await self._repo.by_provider_id(provider, provider_user_id):
+            await self._queue_sync(connection)
+        await self._session.commit()
 
-    async def sync_from_webhook(self, user_id: uuid.UUID, provider: Provider) -> bool:
-        """Sync one account triggered by a verified provider webhook. Skips paused connections,
-        accounts needing re-auth, or missing health-data consent without calling the provider or
-        writing an empty run. Relies on ``sync()``'s 10-minute interval for replay protection."""
-        connection = await self._repo.get(user_id, provider)
-        if (
-            connection is None
-            or connection.needs_reauth
-            or not _readable(connection)
-            or not await self._consents.has_consent(user_id, ConsentPurpose.HEALTH_DATA)
-        ):
+    async def _queue_sync(self, connection: Connection) -> None:
+        """Queue a sync for as soon as the 10-minute rule allows it; a job already waiting for
+        this connection covers it."""
+        run_at = now = self._now()
+        if connection.last_sync_at is not None:
+            run_at = max(now, connection.last_sync_at + SYNC_INTERVAL)
+        user_id, provider = str(connection.user_id), connection.provider.value
+        await enqueue(
+            self._session,
+            SYNC_ACCOUNT_JOB,
+            {"user_id": user_id, "provider": provider},
+            now=now,
+            run_at=run_at,
+            dedupe_key=f"{SYNC_ACCOUNT_JOB}:{provider}:{user_id}",
+        )
+
+    async def sync_from_webhook(
+        self, user_id: uuid.UUID, provider: Provider, last_seen: datetime | None
+    ) -> bool:
+        """The sync a webhook asked for, under the rules of the automatic sync except its
+        interval. After a failure the hourly automatic sync tries again, so a webhook never
+        shortens that wait. When another sync has just run, this one is queued again for the end
+        of the 10 minutes. False without a sync; raises like ``sync``."""
+        if self._auto_sync(provider) is None:
             return False
-        return (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced
+        if not await self._may_auto_sync(user_id, provider, last_seen, timedelta(0)):
+            return False
+        connection = await self._repo.get(user_id, provider)
+        last = connection.last_sync_at if connection else None
+        # Within the 10 minutes ``sync`` would read only kinds chosen since, not what is new.
+        if last is None or self._now() - last >= SYNC_INTERVAL:
+            if (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced:
+                return True
+            connection = await self._repo.get(user_id, provider)
+        if connection is not None:
+            await self._queue_sync(connection)
+            await self._session.commit()
+        return False
 
     async def sync_if_due(
         self, user_id: uuid.UUID, provider: Provider, last_seen: datetime | None
@@ -419,6 +449,20 @@ class IntegrationsService:
         """The automatic sync of one account. False, without asking the provider, when it is not
         due, the athlete has not used the app lately, the current health-data consent is missing,
         nothing is chosen or the account must be signed in to again. Raises like ``sync``."""
+        interval = timedelta(hours=self._settings.auto_sync_hours)
+        if not await self._may_auto_sync(user_id, provider, last_seen, interval):
+            return False
+        return (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced
+
+    async def _may_auto_sync(
+        self,
+        user_id: uuid.UUID,
+        provider: Provider,
+        last_seen: datetime | None,
+        interval: timedelta,
+    ) -> bool:
+        """Whether the account may sync without the athlete asking: usable, in use, allowed, and
+        ``interval`` (or the longer wait after failures) since its last sync."""
         now = self._now()
         connection = await self._repo.get(user_id, provider)
         if (
@@ -431,9 +475,7 @@ class IntegrationsService:
             return False
         history = await self._repo.runs([connection.id])
         runs = [(r.started_at, r.outcome, r.error_code) for r in history]
-        if not auto_sync_due(runs, timedelta(hours=self._settings.auto_sync_hours), now):
-            return False
-        return (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced
+        return auto_sync_due(runs, interval, now)
 
     async def set_imports(
         self, user_id: uuid.UUID, provider: Provider, imports: Sequence[DataKind]
