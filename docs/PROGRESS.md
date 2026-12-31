@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 02:45
+Last update: 2026-12-31, 03:21
 
 ## How to run it
 
@@ -185,7 +185,7 @@ pull request numbers.
 | #145 | Webhooks through the job queue and review follow-ups of `#139`–`#141` (ADR-0034): a webhook only checks the signature and queues `integrations.sync_account` (one waiting job per account, due when the 10-minute rule allows, none lost while a job runs), the worker syncs under the rules of ADR-0029 (`BUDDY_AUTO_SYNC_HOURS=0` is off for webhooks too), started every 5 minutes by `buddy-worker.timer`. Unconfigured webhooks answer 503 as problem+json, index on `(provider, provider_user_id)` (migration `0026`), job results are fenced by claim, the worker stops between jobs, stricter payload, `traceparent`, `BUDDY_METRICS_TOKEN` and `--poll-seconds` checks, `purge-jobs` runs nightly. Adds [ADR-0033](adr/0033-no-paid-aggregator.md) (proposed: no paid aggregator) | +23 API |
 | #149 | The training plan moves on and the measured maintenance is safe. Plan: the phase follows the calendar (a race goal from the week it was set to the race, else a four-week cycle with a recovery week) and loads are compared by whole calendar weeks, so a week has the same plan on every day; peak and taper are reached, race day is rest, the 7 days after a race hold nothing hard, also when the goal is achieved or replaced. Targets: days logged below the safe minimum count as not logged, a value below the formula needs weigh-ins on 14 days and never plans a loss above 1% a week below the formula; of today's training only the part beyond a usual training day is added, and web and phone say so (ADR-0023). The date of an event goal stays once its day has come (`goal_date_reached`). Resting heart rate for the training load is averaged within one source only (ADR-0026). No migration | +44 API, +1 frontend (shared 1) |
 
-Totals: backend 2592 tests, frontend 1490 tests (shared 212, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 2636 tests, frontend 1491 tests (shared 213, client 94, web 504, mobile 680), e2e 78; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
