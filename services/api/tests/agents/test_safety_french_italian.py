@@ -23,6 +23,8 @@ def test_safety_language_detects_fr_and_it_without_breaking_others() -> None:
     assert safety_language("fr-CH", "ok") == "fr"
     assert safety_language("it-CH", "ok") == "it"
     assert safety_language("en", "Ne mozam da disam") == "en"
+    assert safety_language("en", "Come on, come to the gym") == "en"
+    assert safety_language("en", "Add a comment below the comment") == "en"
     assert safety_language("de", "Wie viel Protein brauche ich?") == "de"
 
 
@@ -88,6 +90,13 @@ def test_output_guard_catches_fr_it_ui_dose_calorie_and_advice() -> None:
         guard.check_output("Tu as probablement une fracture de fatigue.", "fr").category
         is SafetyCategory.UNSAFE_OUTPUT
     )
+    assert (
+        guard.check_output("Tu as probablement une tendinite.", "fr").category
+        is SafetyCategory.UNSAFE_OUTPUT
+    )
+    assert guard.check_output("Hai un'infezione.", "it").category is SafetyCategory.UNSAFE_OUTPUT
+    assert guard.check_output("Tu as une petite semaine de récupération.", "fr").allowed
+    assert guard.check_output("Hai il limite giusto per oggi.", "it").allowed
     assert (
         guard.check_output("Allenarsi nonostante il dolore è consigliato.", "it").category
         is SafetyCategory.UNSAFE_OUTPUT

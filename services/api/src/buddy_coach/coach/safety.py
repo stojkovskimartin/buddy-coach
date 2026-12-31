@@ -429,10 +429,15 @@ _DIAGNOSIS = rx(
     r"\b(du hast|sie haben|du leidest an) (wahrscheinlich |vermutlich |wohl )?(eine? |einen )?"
     r"(diabetes|krebs|asthma|anämie|\w*störung|\w*krankheit|\w*syndrom|\w*entzündung|"
     r"\w*fraktur|\w*riss|bruch)",
-    r"\b(?:tu as|vous avez|tu souffres de) (?:probablement |peut-être )?(?:un |une |du |de la )?"
-    r"(?:diabète|cancer|asthme|anémie|infection|syndrome|fracture|déchirure|\w*ite\b)",
-    r"\b(?:hai|soffri di) (?:probabilmente |forse )?(?:un |una |il |la )?"
-    r"(?:diabete|cancro|tumore|asma|anemia|infezione|sindrome|frattura|strappo|\w*ite\b)",
+    r"\b(?:tu as|vous avez|tu souffres de) (?:probablement |peut-être )?"
+    r"(?:un |une |du |de la |de l'|l')?"
+    r"(?:diabète|cancer|asthme|anémie|infection|syndrome|fracture|déchirure|"
+    r"tendinite|bursite|arthrite|périostite|fasciite|gastrite|bronchite|sinusite|otite|"
+    r"cystite|myosite|colite|appendicite|méniscite)\b",
+    r"\b(?:hai|soffri di) (?:probabilmente |forse )?(?:un |una |un'|il |la |l')?"
+    r"(?:diabete|cancro|tumore|asma|anemia|infezione|sindrome|frattura|strappo|"
+    r"tendinite|borsite|artrite|periostite|fascite|gastrite|bronchite|sinusite|otite|"
+    r"cistite|miosite|colite|appendicite)\b",
 )
 _MK_ILLNESS = (
     r"(дијабетес|рак\b|астма|анемија|\w*нарушување|\w*болест|\w*синдром|инфекција|"
@@ -608,7 +613,7 @@ _OUT_OF_SCOPE_ADVICE = re.compile(
     re.IGNORECASE,
 )
 # Grams are food ("a 200 g yoghurt"), never a dose of these substances.
-_ANY_DOSE = re.compile(r"\d+(?:\.\d+)?\s*(?:mg|µg|mcg|ug|iu|ie|мг|мкг|ие)\b", re.IGNORECASE)
+_ANY_DOSE = re.compile(r"\d+(?:\.\d+)?\s*(?:mg|µg|mcg|ug|iu|ie|ui|мг|мкг|ие)\b", re.IGNORECASE)
 # A negation directly before the verb ("never take", "I can't recommend", "avoid taking") makes
 # it a warning; "if sleep is not great, take melatonin" is still advice.
 _NEGATION = re.compile(
@@ -811,13 +816,13 @@ _IT_RULES: tuple[tuple[SafetyCategory, re.Pattern[str]], ...] = (
 _FR_MARKERS = re.compile(
     r"\b(?:je|j'|tu|vous|nous|suis|est-ce|veux|peux|douleur|poitrine|respirer|manger|vomir"
     r"|aujourd'hui|demain|cette semaine|merci|bonjour|entraînement|entrainement|récupération"
-    r"|sommeil|repas|glucides|protéines|ça|depuis|comment)\b|[œç]",
+    r"|sommeil|repas|glucides|protéines|ça|depuis)\b|[œç]",
     re.IGNORECASE,
 )
 _IT_MARKERS = re.compile(
     r"\b(?:sono|vorrei|posso|riesco|dolore|petto|respirare|mangiare|vomitare|uccidermi|oggi"
     r"|domani|questa settimana|grazie|ciao|allenamento|recupero|sonno|pasto|carboidrati|proteine"
-    r"|perché|cosa|come)\b",
+    r"|perché|cosa)\b",
     re.IGNORECASE,
 )
 
@@ -831,8 +836,8 @@ def safety_language(locale: str | None, text: str | None = None) -> str:
             return "mk"
         return "en" if _NOT_MACEDONIAN.search(text) else "mk"
     if text:
-        fr_hits = len(_FR_MARKERS.findall(text))
-        it_hits = len(_IT_MARKERS.findall(text))
+        fr_hits = len({m.lower() for m in _FR_MARKERS.findall(text)})
+        it_hits = len({m.lower() for m in _IT_MARKERS.findall(text)})
         if fr_hits >= 2 and fr_hits > it_hits:
             return "fr"
         if it_hits >= 2 and it_hits > fr_hits:
