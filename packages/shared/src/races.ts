@@ -80,7 +80,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
   {
     // Checked: bmw-berlin-marathon.com (26 Sep 2027).
     id: "berlin-marathon",
-    name: "BMW Berlin Marathon",
+    name: "Berlin Marathon",
     category: "marathon",
     sport: "running",
     distanceKm: 42.195,
@@ -190,7 +190,7 @@ const RAW_RACES: readonly RawRaceEvent[] = [
     country: "Australia",
     region: "asia_pacific",
     typicalMonth: 8,
-    website: "https://www.sydneymarathon.com",
+    website: "https://www.tcssydneymarathon.com",
     notes: {
       en: "Harbour Bridge start and Opera House finish; rolling southern-winter marathon.",
       mk: "Старт преку Харбор Бриџ и финиш кај Операта во Сиднеј.",

@@ -36,7 +36,7 @@ describe("RacesScreen", () => {
 
     await fireEvent.changeText(view.getByLabelText("Search races"), "Ohrid");
     expect(view.getByText("Ohrid Ultra-Trail")).toBeTruthy();
-    await waitFor(() => expect(view.queryByText("BMW Berlin Marathon")).toBeNull());
+    await waitFor(() => expect(view.queryByText("Berlin Marathon")).toBeNull());
     // Displayed in miles (105 / 1.609344 = 65.24 mi)
     expect(view.getByText(/65\.24 mi/)).toBeTruthy();
 

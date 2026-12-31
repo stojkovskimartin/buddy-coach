@@ -44,7 +44,7 @@ describe("RacesPage", () => {
 
     await user.type(screen.getByLabelText("Search races"), "UTMB");
     expect(screen.getByText("UTMB Mont-Blanc")).toBeTruthy();
-    expect(screen.queryByText("BMW Berlin Marathon")).toBeNull();
+    expect(screen.queryByText("Berlin Marathon")).toBeNull();
     // Display uses imperial units (171 / 1.609344 = 106.25 mi)
     expect(screen.getByText(/106\.25 mi/)).toBeTruthy();
 

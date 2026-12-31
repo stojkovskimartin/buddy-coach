@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2026-12-31, 11:21
+Last update: 2026-12-31, 12:17
 
 ## How to run it
 
@@ -188,7 +188,7 @@ pull request numbers.
 | #149 | The training plan moves on and the measured maintenance is safe. Plan: the phase follows the calendar (a race goal from the week it was set to the race, else a four-week cycle with a recovery week) and loads are compared by whole calendar weeks, so a week has the same plan on every day; peak and taper are reached, race day is rest, the 7 days after a race hold nothing hard, also when the goal is achieved or replaced. Targets: days logged below the safe minimum count as not logged, a value below the formula needs weigh-ins on 14 days and never plans a loss above 1% a week below the formula; of today's training only the part beyond a usual training day is added, and web and phone say so (ADR-0023). The date of an event goal stays once its day has come (`goal_date_reached`). Resting heart rate for the training load is averaged within one source only (ADR-0026). No migration | +46 API, +1 frontend (shared 1) |
 | #151 | Findings of an audit of the website. Races: the months of all 49 and the distances given were checked on 31 Dec 2026, 33 races at the organiser, 16 only elsewhere; the source stands above each in `races.ts` (Cape Town in May and a World Marathon Major from 2027, Ohrid 105 km, IRONMAN South Africa in Mossel Bay in April, IRONMAN Brazil in June, World Triathlon Hamburg in September, Noosa in October, Šamorín 100 km); "Set as goal" leaves the date empty and required, with the month as a hint; places are named and found in English, German and Macedonian. The review averages the diary of completed days only. "Done as planned" starts its length before now, not before the athlete's midnight. The phone counts workouts the server rejects as skipped; the web says how many activities of a file were left out and why; GPX and TCX files are no longer called FIT files; a login from before the device list is an unknown device. German: sore muscles, "Streng", nouns with a capital inside a sentence, "von 28 Tagen". 320 px: no broken button words, no sideways scrolling on the privacy and connections pages, the device list and the units switch fit | +16 frontend (shared 12, web 2, mobile 2) |
 
-Totals: backend 3161 tests, frontend 1504 tests (shared 215, client 95, web 509, mobile 685), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3161 tests, frontend 1520 tests (shared 227, client 95, web 511, mobile 687), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
