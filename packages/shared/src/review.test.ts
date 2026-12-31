@@ -8,6 +8,7 @@ const EMPTY = {
   food: [],
   load: { days: [] },
   checkins: [],
+  today: "2026-11-20",
 };
 
 describe("weekly and monthly review", () => {
@@ -20,6 +21,23 @@ describe("weekly and monthly review", () => {
     expect(win.trend).toEqual([]);
     expect(SHARED_TEXT.en.reviewSummary(win)).toBe("No entries in this window yet.");
     expect(SHARED_TEXT.mk.reviewSummary(win)).toBe("Сè уште нема записи во овој период.");
+  });
+
+  it("leaves today's unfinished diary out of the averages", () => {
+    const input = {
+      ...EMPTY,
+      today: "2026-11-19",
+      food: [
+        { day: "2026-11-17", kcal: 2400, protein_g: 140 },
+        { day: "2026-11-18", kcal: 2600, protein_g: 160 },
+        { day: "2026-11-19", kcal: 400, protein_g: 20 },
+      ],
+      checkins: [{ day: "2026-11-19", readiness: { score: 82 } }],
+    };
+    const win = summarizeWindow(input, "2026-11-19", 7);
+    expect(win).toMatchObject({ foodDays: 2, avgKcal: 2500, avgProteinG: 150, checkinCount: 1 });
+    // The next day it counts.
+    expect(summarizeWindow({ ...input, today: "2026-11-20" }, "2026-11-20", 7).foodDays).toBe(3);
   });
 
   it("sorts trend points ascending and ignores fewer than 2 points", () => {
@@ -120,6 +138,7 @@ describe("weekly and monthly review", () => {
         food: [{ day: "2026-11-19", kcal: 2350, protein_g: 145 }],
         load: { days: [{ day: "2026-11-19", load: 320 }] },
         checkins: [{ day: "2026-11-19", readiness: { score: 82 } }],
+        today: "2026-11-20",
       },
       "2026-11-19",
       7,
