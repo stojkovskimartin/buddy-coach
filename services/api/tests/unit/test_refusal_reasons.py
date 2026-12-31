@@ -51,7 +51,7 @@ def _goal(days: int) -> None:
         (lambda: process_photo(b"\xff\xd8\xff broken"), "photo_format"),
         (lambda: workouts_from_fit(fit_file(*[FIT_RUN] * 501)), "fit_too_many_sessions"),
         (
-            lambda: workouts_from_fit(fit_file({**FIT_RUN, "avg_heart_rate": 250})),
+            lambda: workouts_from_fit(fit_file({**FIT_RUN, "total_distance": 2_000_000})),
             "fit_implausible",
         ),
     ],
