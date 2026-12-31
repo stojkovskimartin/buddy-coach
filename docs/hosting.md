@@ -566,11 +566,12 @@ before encryption at rest would show no photo. Go back only to the commit that a
    git checkout main                         # once a fix is on main, deploy.sh again
    ```
 
-## 13. Logs
+## 13. Logs, metrics & alerts
 
 All containers log to the server's journal, kept 14 days (step 8). There are no access logs:
 neither Caddy nor the API records visitors' IP addresses per request, and Caddy's error log
-drops them. The app's own logs carry ids, never health data.
+drops them. The app's own logs carry `request_id` and W3C `trace_id` (propagated via the
+`traceparent` header), never health data.
 
 ```bash
 c="docker compose -f $HOME/buddy-coach/infra/production/compose.prod.yml"
@@ -579,6 +580,31 @@ $c logs --tail 100 api        # the API (also: caddy, db)
 journalctl -t buddy-coach-prod-api-1 --since "1 hour ago"
 journalctl -u buddy-backup.service -u buddy-maintenance.service -u buddy-sync.service --since "2 days ago"
 ```
+
+### Prometheus metrics (`GET /metrics`)
+
+The API exposes lightweight, PII-free Prometheus metrics (`http_requests_total`,
+`http_request_duration_seconds`, `http_unhandled_errors_total`) using only matched route templates,
+allowlisted HTTP methods, and status classes (single-process in-memory counters; reset on restart,
+matching `--workers 1`).
+
+- Set `BUDDY_METRICS_TOKEN` in `.env` to an ASCII secret (`openssl rand -hex 32`, at least 32
+  characters in production). While unset, `GET /metrics` returns `404`.
+- Caddy does **not** proxy `/metrics` or `/health/*` to the API — requesting them on
+  `https://<domain>/metrics` serves the SPA's `index.html` unless you explicitly add a route.
+  Scrape internally over the Docker network (`http://api:8000/metrics`) with
+  `Authorization: Bearer $BUDDY_METRICS_TOKEN` every 30–60 seconds (faster scraping adds log lines
+  to journald's 14-day buffer).
+- Suggested alert thresholds (exclude slow AI and export routes `/api/v1/coach/chat`,
+  `/api/v1/photos/{id}/recognition`, and `/api/v1/privacy/export*` because local Ollama replies and
+  streaming exports legitimately take seconds up to the 90 s limit; the 10 s histogram ceiling
+  clips them into `+Inf`):
+  - **5xx rate:** `> 1%` of requests over 5 minutes
+  - **Unhandled errors:** `increase(http_unhandled_errors_total[5m]) > 0`
+  - **API latency (fast routes):** p95 `> 2 s` over 5 minutes
+- API metrics do **not** detect a down host, full disk, or failed nightly backups — pair them with
+  an external uptime check (after exposing or tunneling `/health/ready`) and a periodic check of
+  `journalctl -u buddy-backup.service` and the B2 bucket.
 
 ## 14. What is not included
 

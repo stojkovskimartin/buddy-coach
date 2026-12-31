@@ -23,9 +23,10 @@ from tests.support import make_settings
 
 V1 = "/api/v1"
 OPEN = {
-    # Probes.
+    # Probes and internal metrics.
     ("GET", "/health/live"),
     ("GET", "/health/ready"),
+    ("GET", "/metrics"),
     # Sign-up, sign-in and the account itself carry no health data.
     ("POST", f"{V1}/auth/login"),
     ("POST", f"{V1}/auth/verify"),

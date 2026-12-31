@@ -178,6 +178,9 @@ class Settings(BaseSettings):
     withings_webhook_secret: SecretStr | None = None
     """Shared token appended as ``?token=...`` on Withings notification callbacks; unset
     disables the endpoint."""
+    metrics_token: SecretStr | None = None
+    """ASCII bearer token protecting ``GET /metrics`` (e.g. ``openssl rand -hex 32``); unset
+    returns 404."""
     auto_sync_hours: int = Field(default=0, ge=0, le=24)
     """Connected accounts sync by themselves about this often (``sync-accounts``, run hourly by a
     timer, ADR-0029); 0 is off. The hub tells athletes, so set it only where the timer runs."""
@@ -221,6 +224,19 @@ class Settings(BaseSettings):
             msg = "cors_origins must list the web app's origins, not '*'"
             raise ValueError(msg)
         return [origin.rstrip("/") for origin in value]
+
+    @field_validator("metrics_token")
+    @classmethod
+    def _metrics_token_is_ascii(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        stripped = value.get_secret_value().strip()
+        if not stripped:
+            return None
+        if not stripped.isascii():
+            msg = "metrics_token must contain only ASCII characters (e.g. openssl rand -hex 32)"
+            raise ValueError(msg)
+        return SecretStr(stripped)
 
     @field_validator("jwt_secret")
     @classmethod
@@ -404,6 +420,17 @@ class Settings(BaseSettings):
             Environment.STAGING,
         } and previous == _decode_media_key(DEV_MEDIA_KEY):
             msg = "media_key_previous must not be the development key in production and staging"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _metrics_token_length(self) -> Settings:
+        if (
+            self.environment in {Environment.PRODUCTION, Environment.STAGING}
+            and self.metrics_token is not None
+            and len(self.metrics_token.get_secret_value()) < MIN_SECRET_LENGTH
+        ):
+            msg = f"metrics_token must be at least {MIN_SECRET_LENGTH} characters in production"
             raise ValueError(msg)
         return self
 
