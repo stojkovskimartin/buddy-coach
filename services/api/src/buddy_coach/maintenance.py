@@ -55,6 +55,7 @@ from buddy_coach.core.config import Settings, get_settings
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import Clock, get_clock
 from buddy_coach.core.events import InProcessEventBus
+from buddy_coach.core.jobs import FINISHED_RETENTION, purge_finished
 from buddy_coach.core.logging import configure_logging
 from buddy_coach.core.security import media_keyring
 from buddy_coach.identity.domain import UNVERIFIED_ACCOUNT_TTL
@@ -79,6 +80,7 @@ COMMANDS = (
     "sweep-orphans",
     "purge-unverified",
     "purge-attempts",
+    "purge-jobs",
     "sync-accounts",
     "encrypt-photos",
     "rotate-media-key",
@@ -213,6 +215,12 @@ async def purge_attempts(settings: Settings, database: Database, now: Clock) -> 
     async with database.session_factory() as session:
         accounts = IdentityService(session, settings, InProcessEventBus())
         return await accounts.purge_expired_records(at) + await purge_expired_states(session, at)
+
+
+async def purge_jobs(database: Database, now: Clock) -> int:
+    """Delete finished (done/failed) background jobs older than ``FINISHED_RETENTION``."""
+    async with database.session_factory() as session:
+        return await purge_finished(session, now() - FINISHED_RETENTION)
 
 
 async def encrypt_photos(
@@ -356,6 +364,9 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
     async def attempts() -> str:
         return f"{await purge_attempts(settings, database, get_clock())} removed"
 
+    async def jobs_purge() -> str:
+        return f"{await purge_jobs(database, get_clock())} removed"
+
     async def encrypt() -> tuple[str, bool]:
         counts = await encrypt_photos(settings, database, storage)
         report = _per_outcome(counts, PHOTO_OUTCOMES)
@@ -384,6 +395,7 @@ async def _run(command: str, settings: Settings) -> tuple[str, bool]:
         "sweep-orphans": orphans,
         "purge-unverified": unverified,
         "purge-attempts": attempts,
+        "purge-jobs": jobs_purge,
     }
     checked_jobs: dict[str, Callable[[], Awaitable[tuple[str, bool]]]] = {
         "encrypt-photos": encrypt,

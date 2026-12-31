@@ -596,15 +596,29 @@ matching `--workers 1`).
   `Authorization: Bearer $BUDDY_METRICS_TOKEN` every 30–60 seconds (faster scraping adds log lines
   to journald's 14-day buffer).
 - Suggested alert thresholds (exclude slow AI and export routes `/api/v1/coach/chat`,
-  `/api/v1/photos/{id}/recognition`, and `/api/v1/privacy/export*` because local Ollama replies and
-  streaming exports legitimately take seconds up to the 90 s limit; the 10 s histogram ceiling
-  clips them into `+Inf`):
+  `/api/v1/photos/{photo_id}/recognition`, and `/api/v1/privacy/export*` because local Ollama
+  replies and streaming exports legitimately take seconds up to the 90 s limit; the 10 s histogram
+  ceiling clips them into `+Inf`):
   - **5xx rate:** `> 1%` of requests over 5 minutes
   - **Unhandled errors:** `increase(http_unhandled_errors_total[5m]) > 0`
   - **API latency (fast routes):** p95 `> 2 s` over 5 minutes
 - API metrics do **not** detect a down host, full disk, or failed nightly backups — pair them with
   an external uptime check (after exposing or tunneling `/health/ready`) and a periodic check of
   `journalctl -u buddy-backup.service` and the B2 bucket.
+
+### Background job worker (`background_jobs`)
+
+The API includes a Postgres-backed job queue (`core/jobs.py`, migration `0025`) and worker CLI
+(`python -m buddy_coach.worker [--once] [--poll-seconds 5]`), with zero Redis or extra services.
+Payloads hold opaque IDs only (never tokens or health data); run `maintenance purge-jobs` nightly
+to delete finished rows older than 14 days.
+
+- **1 GB Oracle fallback host:** do **not** run a separate resident worker container (caddy + api +
+  db already budget 896 MB of 1024 MB). If enabled there, run
+  `docker compose -f infra/production/compose.prod.yml exec -T api python -m buddy_coach.worker --once`
+  from a systemd timer (capped at `pool_size=1, max_overflow=0`).
+- **Larger hosts:** loop mode (`python -m buddy_coach.worker`) polls with graceful SIGTERM/SIGINT
+  shutdown and reaps poisoned stale jobs after 15 minutes (`attempts >= max_attempts`).
 
 ## 14. What is not included
 
