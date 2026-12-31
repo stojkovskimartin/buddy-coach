@@ -24,6 +24,7 @@ from tests.support import (
     RecordingEventBus,
     enable_totp,
     last_code,
+    register,
     register_and_login,
     totp_code,
 )
@@ -253,6 +254,20 @@ async def test_a_login_during_account_deletion_gets_no_session(
     blocking = await InFlight(app, block).start()
     _, login = await _overtake(app, blocking, _login(client))
     assert login.status_code == 401
+
+
+async def test_a_sign_up_while_the_address_is_confirmed_does_not_replace_the_password(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    await register(client, EMAIL)
+    code = last_code(client, EMAIL)
+
+    confirm = await InFlight(app, lambda s: s.verify_email(EMAIL, code, DEFAULT_PASSWORD)).start()
+    _, signed_up = await _overtake(app, confirm, register(client, EMAIL, NEW_PASSWORD))
+
+    assert signed_up.status_code == 202
+    assert (await _login(client, NEW_PASSWORD)).status_code == 401
+    assert (await _login(client)).status_code == 200
 
 
 async def test_second_factor_login_and_turning_it_off_do_not_deadlock(

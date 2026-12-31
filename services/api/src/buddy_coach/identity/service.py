@@ -1050,8 +1050,11 @@ class IdentityService:
         if not user.is_active:
             await self._look_up_code_anyway(CodePurpose.VERIFY)
             return
+        if user.email_verified_at is None:
+            await self._repo.lock_user(user.id)  # it may be confirmed at this moment
         if user.email_verified_at is not None:
             await self._repo.get_code(user.id, CodePurpose.VERIFY)  # same work as the others
+            await self._session.commit()  # nothing to save: releases the locks before the mail
             self._send(account_exists_mail(user.email, locale))
             return
         # Unverified: the newest sign-up's password and consent count, so someone who signed up
