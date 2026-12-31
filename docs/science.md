@@ -18,7 +18,7 @@ coach before launch**. Each module names the source family of its values.
 | Protein | 2.0 (lose) / 1.6 (maintain) / 1.8 (gain) g per kg reference weight, max 35% of energy |
 | Fat | at least 25% of energy and 0.6 g per kg reference weight |
 | Reference weight | actual weight, capped at the weight for BMI 25 |
-| Adaptive maintenance | intake minus weight trend × 7,700; needs 14 days, 80% logged, within ±25% of the formula |
+| Adaptive maintenance | intake minus weight trend × 7,700; needs 14 days, 80% logged, within ±25% of the formula. A day below the floor above counts as not logged (own rule, **for expert review**). Of today's training only what exceeds the average logged training of the measured days is added ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
 | In-session carbs | < 60 min: 0; 60–150 min: 45 g/h; longer: 75 g/h |
 
 ## Training (`training.py`)
@@ -29,7 +29,20 @@ coach before launch**. Each module names the source family of its values.
 | Fitness / fatigue / form | 42-day and 7-day exponentially weighted load; form = yesterday's fitness − fatigue |
 | Acute:chronic ratio | fatigue ÷ fitness, only once fitness ≥ 10; a warning sign above ~1.5 |
 | Weekly ramp | max +10% (beginner, intermediate) or +15% (advanced, elite); restart floor after breaks |
-| Readiness | sleep, soreness, mood, HRV (ln rMSSD z-score), resting HR and form → 0–100; pain caps at red |
+| Readiness | sleep, soreness, mood, HRV (ln rMSSD z-score), resting HR and form → 0–100; pain caps at red. HRV and resting HR are compared within one source only ([ADR-0026](adr/0026-device-sleep-and-recovery.md)), also for the load from heart rate |
+
+## Training plan (`planning.py`)
+
+The plan is derived on every read, nothing is stored. The phase depends on the calendar week only.
+
+| Topic | Rule |
+| --- | --- |
+| Race goal with a date | one block from the week the goal was set (at most 52 weeks) to the race: base, build with every fourth week as recovery, peak, taper (1 week, 2 from 8 weeks on) |
+| Everything else | base, build, build, recovery, repeated; counted from a fixed Monday, so a new athlete can start in any of the four |
+| Last taper week | the week with most of the seven days before the race; a race from Monday to Thursday gets a short taper week of its own after it |
+| Around a race | race day is rest; nothing hard the day before and 7 days after; the week after is a recovery week. The 7 days are our own assumption, **for expert review** |
+| Load compared | the calendar week before, without a race; after a recovery or first taper week the week before that one, multiplied by the share of the lighter week that was trained. The weekly ramp cap applies to it |
+| Lighter weeks | recovery 75%; taper 60%, or 75% then 55% |
 
 ## Recovery nutrition (`recovery.py`, `micronutrients.py`, `supplements.py`)
 

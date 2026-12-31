@@ -148,10 +148,10 @@ class CheckinService:
         rows = await self._repo.between(
             user_id, min(days) - timedelta(days=BASELINE_DAYS), max(days)
         )
-        pairs = [(row.day, row.resting_hr) for row in rows]
+        readings = [(row.day, row.resting_hr, row.resting_hr_source) for row in rows]
         result: dict[date, float] = {}
         for day in set(days):
-            baseline = resting_hr_baseline_on(day, pairs)
+            baseline = resting_hr_baseline_on(day, readings)
             if baseline is not None:
                 result[day] = baseline
         return result

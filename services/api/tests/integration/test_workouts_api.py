@@ -899,6 +899,59 @@ async def test_hr_workout_uses_checkin_resting_hr_baseline(client: httpx.AsyncCl
     assert with_rhr.json()["load"] > default_load
 
 
+async def test_resting_hr_of_another_device_does_not_move_the_load(
+    client: httpx.AsyncClient,
+) -> None:
+    """ADR-0026: values of two devices are never averaged. After a change of watch the new
+    one's nights decide once there are three; until then the old one's do, on their own."""
+
+    async def load(email: str, readings: dict[int, tuple[str, float]]) -> float:
+        headers = await _athlete(client, email)
+        for days_ago, (source, resting_hr) in readings.items():
+            day = (date(2026, 11, 18) - timedelta(days=days_ago)).isoformat()
+            night = {"ended_at": f"{day}T06:00:00+01:00", "resting_hr": resting_hr}
+            synced = await client.post(
+                "/api/v1/recovery/import",
+                json={"source": source, "nights": [night]},
+                headers=headers,
+            )
+            assert synced.status_code == 200, synced.text
+            saved = await client.put(
+                f"/api/v1/checkins/{day}",
+                json={
+                    "sleep_quality": 4,
+                    "soreness": 2,
+                    "mood": 4,
+                    "resting_hr": resting_hr,
+                    "resting_hr_source": source,
+                },
+                headers=headers,
+            )
+            assert saved.json()["resting_hr_source"] == source, saved.text
+        logged = await client.post(
+            "/api/v1/workouts",
+            json={
+                "activity": "cycling",
+                "started_at": "2026-11-18T07:00:00+01:00",
+                "duration_min": 60,
+                "avg_hr": 150,
+            },
+            headers=headers,
+        )
+        assert logged.status_code == 201, logged.text
+        result: float = logged.json()["load"]
+        return result
+
+    old = dict.fromkeys((6, 5, 4), ("apple_health", 70.0))
+    new = dict.fromkeys((3, 2, 1), ("health_connect", 45.0))
+    only_new = await load("new-watch@example.com", new)
+    only_old = await load("old-watch@example.com", old)
+    assert only_new != only_old
+    assert await load("changed@example.com", old | new) == only_new
+    one_night = {1: ("health_connect", 45.0)}
+    assert await load("first-night@example.com", old | one_night) == only_old
+
+
 @pytest.mark.parametrize(
     "overrides",
     [

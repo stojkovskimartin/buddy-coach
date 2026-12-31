@@ -9,8 +9,8 @@ than the lower deload load so multi-block beginner plans neither decline nor spi
 from __future__ import annotations
 
 import math
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
@@ -33,12 +33,18 @@ MIN_MINUTES_PER_SESSION = 10
 MAX_MINUTES_PER_SESSION = 600
 MAX_SESSION_MINUTES = 180
 """Cap individual generated sessions so valid high profile limits stay realistic."""
+MAX_RECOVERY_MINUTES = 30
 DELOAD_FACTOR = 0.75
 TAPER_FACTOR_SINGLE = 0.60
 TAPER_FACTOR_FIRST = 0.75
 TAPER_FACTOR_SECOND = 0.55
 HARD_KINDS = frozenset({"intervals", "tempo", "long"})
 MAX_AMBER_RPE = 5.0
+CYCLE_ANCHOR = date(2024, 1, 15)
+"""The Monday the four-week cycle is counted from when there is no race to prepare for. Any Monday
+would do; a fixed one gives a week the same phase whenever the plan is opened."""
+RACE_RECOVERY_DAYS = 7
+"""Days after a race without hard sessions. Our own assumption, for the coach's review."""
 
 
 class PlanGoal(StrEnum):
@@ -183,6 +189,46 @@ def _phases_for(goal_type: PlanGoal, weeks_to_event: int | None) -> list[Phase]:
     return [*raw, *([Phase.PEAK] * peak_weeks), *([Phase.TAPER] * taper_weeks)]
 
 
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def phases_on(
+    week_start: date,
+    goal_type: PlanGoal,
+    *,
+    goal_since: date,
+    target_day: date | None = None,
+    races: Collection[date] = (),
+) -> tuple[tuple[Phase, ...], int]:
+    """The block of phases that ``week_start`` (a Monday) belongs to, and its index in the block.
+
+    Depends on the calendar only, so a week has the same phase whatever day it is looked at. A
+    race goal (``EVENT_GOALS`` with a ``target_day``) has one block from the week the goal was set
+    (at most ``MAX_PLAN_WEEKS``) to the race; everything else follows the four-week cycle. The last
+    taper week is the one with most of the seven days before the race, so a race from Monday to
+    Thursday gets its own short taper week after it. The week after any of the ``races`` is a
+    recovery week, unless the taper for the next race has begun.
+    """
+    phases = tuple(_phases_for(goal_type, None))
+    index = (week_start - CYCLE_ANCHOR).days // 7 % len(phases)
+    if goal_type in EVENT_GOALS and target_day is not None:
+        race_week = _monday(target_day)
+        last_taper = _monday(target_day - timedelta(days=4))
+        earliest = last_taper - timedelta(weeks=MAX_PLAN_WEEKS - 1)
+        start = min(max(_monday(goal_since), earliest), last_taper)
+        if start <= week_start <= race_week:
+            weeks = (last_taper - start).days // 7 + 1
+            phases = tuple(_phases_for(goal_type, weeks))
+            if race_week > last_taper:
+                phases += (Phase.TAPER,)
+            index = (week_start - start).days // 7
+    after_race = any(0 < (week_start - r).days <= RACE_RECOVERY_DAYS for r in races)
+    if after_race and phases[index] is not Phase.TAPER:
+        return (Phase.RECOVERY,), 0
+    return phases, index
+
+
 # Non-adjacent day indices (0 = start_day .. 6 = start_day + 6) for balanced spacing.
 _DAY_SLOTS: dict[int, tuple[int, ...]] = {
     1: (0,),
@@ -299,7 +345,7 @@ def _build_week_sessions(
     for slot, kind in zip(slots, kinds, strict=True):
         rpe = _BASE_RPE[kind]
         if kind is SessionKind.RECOVERY:
-            dur = min(base_minutes, 30)
+            dur = min(base_minutes, MAX_RECOVERY_MINUTES)
         elif kind is SessionKind.LONG:
             dur = min(MAX_SESSION_MINUTES, round(base_minutes * 1.25))
         else:
@@ -341,80 +387,110 @@ def _build_week_sessions(
     )
 
 
+def _taper_factor(phases: Sequence[Phase], index: int) -> float:
+    if phases.count(Phase.TAPER) == 1:
+        return TAPER_FACTOR_SINGLE
+    first = Phase.TAPER not in phases[:index]
+    return TAPER_FACTOR_FIRST if first else TAPER_FACTOR_SECOND
+
+
+def plan_week(
+    inp: PlanInput,
+    phases: Sequence[Phase],
+    index: int,
+    *,
+    ref_load: float,
+    after_recovery: bool,
+) -> PlannedWeek:
+    """The week from ``inp.start_day`` with the phase ``phases[index]``, bounded by
+    ``check_weekly_ramp`` against ``ref_load`` (see ``reference_load``)."""
+    _validate(inp)
+    phase = phases[index]
+    slots = _DAY_SLOTS[inp.available_days_per_week]
+    increase = MAX_WEEKLY_INCREASE[inp.experience]
+    ramp_base = max(ref_load, inp.restart_floor)
+    # Floor to 0.1 so round(max_allowed, 1) never pushes actual load above the unrounded cap.
+    safe_cap = math.floor(ramp_base * (1 + increase) * 10) / 10
+    if phase is Phase.RECOVERY:
+        target_cap = min(round(ramp_base * DELOAD_FACTOR, 1), safe_cap)
+    elif phase is Phase.TAPER:
+        target_cap = min(round(ramp_base * _taper_factor(phases, index), 1), safe_cap)
+    else:
+        # Progressive week: aim modestly upward inside the safe cap.
+        step = 1.05 if after_recovery else (1.0 + increase)
+        target_cap = min(math.floor(ramp_base * step * 10) / 10, safe_cap)
+    sessions = _build_week_sessions(
+        inp.start_day,
+        _session_template(inp.goal_type, phase, inp.experience, len(slots)),
+        slots,
+        min(inp.minutes_per_session, MAX_SESSION_MINUTES),
+        ref_load,
+        target_cap,
+        inp.experience,
+        inp.restart_floor,
+    )
+    week_load = round(sum(s.estimated_load for s in sessions), 1)
+    return PlannedWeek(
+        week_index=index,
+        start_day=inp.start_day,
+        phase=phase,
+        target_load=week_load,
+        sessions=sessions,
+        ramp=check_weekly_ramp(
+            ref_load, week_load, inp.experience, restart_floor=inp.restart_floor
+        ),
+    )
+
+
 def generate_plan(inp: PlanInput) -> tuple[PlannedWeek, ...]:
     """Generate a periodised multi-week training plan bounded by ``check_weekly_ramp``."""
     _validate(inp)
     phases = _phases_for(inp.goal_type, inp.weeks_to_event)
-    slots = _DAY_SLOTS[inp.available_days_per_week]
-    base_minutes = min(inp.minutes_per_session, MAX_SESSION_MINUTES)
-    increase = MAX_WEEKLY_INCREASE[inp.experience]
-
     weeks: list[PlannedWeek] = []
+    # Across a scheduled recovery week, compare against the load before it, so multi-block plans
+    # neither decline (beginner 1.10^3 * 0.75 < 1.0) nor spike dangerously.
     pre_deload_peak = inp.last_week_load
-    prev_was_recovery = False
-    taper_count = 0
-
     for idx, phase in enumerate(phases):
-        week_start = inp.start_day + timedelta(days=7 * idx)
-        # Reference load: across a scheduled recovery week, compare against pre_deload_peak so
-        # multi-block plans neither decline (beginner 1.10^3 * 0.75 < 1.0) nor spike dangerously.
-        ref_load = pre_deload_peak
-        ramp_base = max(ref_load, inp.restart_floor)
-        # Floor to 0.1 so round(max_allowed, 1) never pushes actual load above the unrounded cap.
-        safe_cap = math.floor(ramp_base * (1 + increase) * 10) / 10
-
-        if phase is Phase.RECOVERY:
-            proposed = round(max(pre_deload_peak, inp.restart_floor) * DELOAD_FACTOR, 1)
-            target_cap = min(proposed, safe_cap)
-        elif phase is Phase.TAPER:
-            total_tapers = sum(1 for p in phases if p is Phase.TAPER)
-            factor = (
-                TAPER_FACTOR_SINGLE
-                if total_tapers == 1
-                else TAPER_FACTOR_FIRST
-                if taper_count == 0
-                else TAPER_FACTOR_SECOND
-            )
-            taper_count += 1
-            proposed = round(max(pre_deload_peak, inp.restart_floor) * factor, 1)
-            target_cap = min(proposed, safe_cap)
-        else:
-            # Progressive week: aim modestly upward inside the safe cap.
-            step = 1.05 if prev_was_recovery else (1.0 + increase)
-            target_cap = min(math.floor(ramp_base * step * 10) / 10, safe_cap)
-
-        kinds = _session_template(inp.goal_type, phase, inp.experience, len(slots))
-        sessions = _build_week_sessions(
-            week_start,
-            kinds,
-            slots,
-            base_minutes,
-            ref_load,
-            target_cap,
-            inp.experience,
-            inp.restart_floor,
+        week = plan_week(
+            replace(inp, start_day=inp.start_day + timedelta(days=7 * idx)),
+            phases,
+            idx,
+            ref_load=pre_deload_peak,
+            after_recovery=idx > 0 and phases[idx - 1] is Phase.RECOVERY,
         )
-        week_load = round(sum(s.estimated_load for s in sessions), 1)
-        ramp = check_weekly_ramp(
-            ref_load, week_load, inp.experience, restart_floor=inp.restart_floor
-        )
-        weeks.append(
-            PlannedWeek(
-                week_index=idx,
-                start_day=week_start,
-                phase=phase,
-                target_load=week_load,
-                sessions=sessions,
-                ramp=ramp,
-            )
-        )
-        if phase is Phase.RECOVERY:
-            prev_was_recovery = True
-        else:
-            prev_was_recovery = False
-            if phase is not Phase.TAPER:
-                pre_deload_peak = max(week_load, 0.0)
+        weeks.append(week)
+        if phase not in (Phase.RECOVERY, Phase.TAPER):
+            pre_deload_peak = max(week.target_load, 0.0)
     return tuple(weeks)
+
+
+def reference_load(last_week_load: float, load_before: float, planned_last_week: float) -> float:
+    """The load a week after a planned lighter one (recovery, first taper) is compared with.
+
+    It is the load before the lighter week, as in ``generate_plan``, but only as far as the
+    lighter week was really trained: after an illness or a break the plan restarts from there.
+    """
+    done = min(last_week_load / planned_last_week, 1.0) if planned_last_week > 0 else 1.0
+    return max(last_week_load, load_before * done)
+
+
+def quiet_around_races(week: PlannedWeek, races: Collection[date]) -> PlannedWeek:
+    """Rest on a race day; nothing hard on the day before it and in the days after it."""
+    sessions = tuple(_near_race(s, races) for s in week.sessions)
+    total = round(sum(s.estimated_load for s in sessions), 1)
+    return replace(week, sessions=sessions, target_load=total)
+
+
+def _near_race(session: PlannedSession, races: Collection[date]) -> PlannedSession:
+    since = [(session.day - race).days for race in races]
+    if 0 in since:
+        return _rest_day(session.day)
+    hard = session.kind.value in HARD_KINDS or session.kind is SessionKind.STRENGTH
+    if hard and any(-1 <= n <= RACE_RECOVERY_DAYS for n in since):
+        rpe = _BASE_RPE[SessionKind.RECOVERY]
+        minutes = min(session.duration_min, MAX_RECOVERY_MINUTES)
+        return _active_day(session.day, SessionKind.RECOVERY, minutes, rpe)
+    return session
 
 
 def adapt_week(

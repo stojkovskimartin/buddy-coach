@@ -3165,8 +3165,8 @@ export interface components {
          * PlannedWeekOut
          * @description This week's periodised training plan adapted to check-in readiness, pain and missed days.
          *
-         *     ``last_week_load`` comes from the rolling ``[today - 13, today - 7]`` window returned by
-         *     ``workouts.load(user_id, 7)``, so the baseline shifts smoothly day to day.
+         *     The phase follows the calendar and the loads compared are those of whole calendar weeks, so
+         *     the plan stays the same from Monday to Sunday, apart from these adaptations.
          */
         PlannedWeekOut: {
             adapted_for_readiness: components["schemas"]["ReadinessLevel"] | null;

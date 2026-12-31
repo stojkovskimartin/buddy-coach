@@ -162,7 +162,7 @@ async def test_targets_use_the_athletes_day_and_birthday() -> None:
     )
     out = await service.targets_today(uuid.uuid4())
     assert out.day == date(2026, 12, 31)
-    assert training.asked == (date(2026, 12, 25), date(2026, 12, 31))
+    assert training.asked == (date(2026, 12, 3), date(2026, 12, 31))  # the measured 28 days
     expected = targets_for(athlete, date(2026, 12, 31)).targets
     assert out.kcal == expected.kcal
     assert out.training_kcal_estimated
@@ -504,19 +504,28 @@ def test_physical_work_alone_can_reach_the_maximum_and_leaves_no_room_for_traini
     assert result.reasons[-1] == TargetReason(TargetNote.MAINTENANCE_CAPPED)
 
 
-def test_adaptive_maintenance_replaces_formula_and_omits_training_and_movement_reasons() -> None:
+def test_adaptive_maintenance_replaces_formula_and_adds_only_todays_extra_training() -> None:
     days = [TODAY - timedelta(days=n) for n in range(1, 15)]
     # 2100 kcal sits inside formula_avg's +/-25% clamp (~2552 -> [1914, 3191]) and below the
-    # clamp that today's huge workout would create (>2733), proving today's workout is ignored.
+    # clamp that today's huge workout would create (>2733), so it does not move the measured part.
     intakes = [DailyIntake(day=d, kcal=2100.0) for d in days]
     weights = [WeightEntry(day=d, weight_kg=79.0) for d in days]
+    rest_day = targets_for(_athlete(None), TODAY, intakes=intakes, weights=weights)
+    assert not rest_day.training_estimated
+    assert rest_day.targets.maintenance_kcal == 2100
+    assert rest_day.reasons == (TargetReason(TargetNote.MEASURED_MAINTENANCE),)
+
     huge_session = _session(180, kcal=2000)
     result = targets_for(
         _athlete(None), TODAY, sessions=[huge_session], intakes=intakes, weights=weights
     )
     assert not result.training_estimated
-    assert result.targets.maintenance_kcal == 2100
-    assert result.reasons == (TargetReason(TargetNote.MEASURED_MAINTENANCE),)
+    extra = round(workout_kcal(huge_session, 79)[0] * WATCH_ENERGY_DISCOUNT)
+    assert result.targets.maintenance_kcal == 2100 + extra
+    assert result.reasons == (
+        TargetReason(TrainingNote.LOGGED, extra, 180),
+        TargetReason(TargetNote.MEASURED_MAINTENANCE),
+    )
 
 
 def test_adaptive_maintenance_falls_back_when_coverage_or_days_are_insufficient() -> None:

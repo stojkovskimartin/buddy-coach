@@ -157,6 +157,11 @@ def maintenance_kcal(body: BodyData, lifestyle: Lifestyle, training_kcal: float)
     return resting + training_kcal * WATCH_ENERGY_DISCOUNT
 
 
+def safe_minimum_kcal(body: BodyData) -> float:
+    """The least energy a day's target may have: resting energy, but at least the fixed floor."""
+    return max(bmr_mifflin_st_jeor(body), ABSOLUTE_KCAL_FLOOR[body.sex])
+
+
 def daily_targets(
     body: BodyData,
     lifestyle: Lifestyle,
@@ -188,7 +193,7 @@ def daily_targets(
 
     kcal = maintenance + _daily_energy_change(body, goal, rate_pct_per_week, reasons)
 
-    floor = max(bmr_mifflin_st_jeor(body), ABSOLUTE_KCAL_FLOOR[body.sex])
+    floor = safe_minimum_kcal(body)
     floor_applied = kcal < floor
     if floor_applied:
         kcal = floor
@@ -313,12 +318,15 @@ def adaptive_maintenance_kcal(
     weights: Sequence[WeightEntry],
     *,
     formula_estimate_kcal: float | None = None,
+    complete_day_kcal: float = 0.0,
 ) -> float | None:
     """Back-calculate real expenditure from logged intake and the weight trend.
 
     Only intake inside the weight window counts, and at least 80% of those days must be logged.
     Returns None when data is insufficient or the result is implausible (usually incomplete
-    logging). With ``formula_estimate_kcal`` the result moves at most 25% away from it.
+    logging). With ``formula_estimate_kcal`` the result moves at most 25% away from it. Days with
+    less than ``complete_day_kcal`` count as not logged: too low an intake for a whole day is an
+    incomplete diary or real under-eating, and neither shows what the body needs.
     """
     if len(weights) < 2:
         return None
@@ -326,7 +334,11 @@ def adaptive_maintenance_kcal(
     span_days = (last - first).days + 1
     if span_days < MIN_DAYS_FOR_ADAPTIVE_TDEE:
         return None
-    in_window = [i for i in intakes if first <= i.day <= last and math.isfinite(i.kcal)]
+    in_window = [
+        i
+        for i in intakes
+        if first <= i.day <= last and math.isfinite(i.kcal) and i.kcal >= complete_day_kcal
+    ]
     logged_days = len({i.day for i in in_window})
     if logged_days < MIN_DAYS_FOR_ADAPTIVE_TDEE or logged_days < MIN_INTAKE_COVERAGE * span_days:
         return None

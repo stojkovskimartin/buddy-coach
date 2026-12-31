@@ -27,6 +27,14 @@ A training day in rule 2 is a day with at least 75% of a planned session's minut
 workout's day are in the profile's time zone; a workout belongs to the day it starts. An edit or
 deletion counts at once, up or down.
 
+**With measured maintenance** (from the intake and weight of the last 28 days, `measured_maintenance`)
+the usual training is already in the number, so rules 1 and 2 add nothing, and rule 3 adds only what
+today's logged workouts hold beyond the usual: the average logged training energy a day over the
+measured days, again at 75% and up to 6,000 kcal. Less than the usual never lowers the target. The
+average is of logged workouts, not of the plan: with training that was done but not logged the target
+is too high rather than too low. A day with less energy logged than the safe minimum of the targets
+counts as not logged. The nutritionist checks both rules (`docs/backlog.md`).
+
 Examples (man of 28, 79 kg, 182 cm, 5 × 60 minutes planned, keeping his weight; 2,330 kcal without
 training):
 

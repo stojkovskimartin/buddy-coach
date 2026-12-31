@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -14,6 +14,9 @@ from buddy_coach.science.planning import (
     SessionKind,
     adapt_week,
     generate_plan,
+    phases_on,
+    quiet_around_races,
+    reference_load,
 )
 from buddy_coach.science.training import (
     DEFAULT_RESTART_FLOOR_SRPE,
@@ -209,3 +212,56 @@ def test_adapt_week_missed_days_never_crams_and_handles_outside_today() -> None:
 def test_generate_plan_rejects_invalid_inputs(overrides: dict[str, object]) -> None:
     with pytest.raises(ValueError, match=r"must be|unknown"):
         generate_plan(_inp(**overrides))
+
+
+def _phase(week: date, **goal: object) -> Phase:
+    values: dict[str, object] = {"goal_since": START, **goal}
+    phases, index = phases_on(week, PlanGoal.ENDURANCE_EVENT, **values)  # type: ignore[arg-type]
+    return phases[index]
+
+
+def test_a_race_more_than_a_year_away_follows_the_cycle_until_its_block_begins() -> None:
+    race = START + timedelta(weeks=60, days=6)
+    phases = [_phase(START + timedelta(weeks=n), target_day=race) for n in range(61)]
+    assert Phase.TAPER not in phases[:59]
+    assert phases[-2:] == [Phase.TAPER, Phase.TAPER]
+
+
+def test_a_race_goal_set_in_the_race_week_is_a_taper_and_later_the_cycle_goes_on() -> None:
+    race = START + timedelta(days=1)
+    assert _phase(START, target_day=race) is Phase.TAPER
+    later = START + timedelta(weeks=2)
+    assert _phase(later, target_day=race, races=[race]) is _phase(later)
+
+
+def test_an_earlier_race_brings_a_recovery_week_but_never_replaces_the_taper() -> None:
+    race = START + timedelta(weeks=12, days=6)
+    early, late = START + timedelta(weeks=5, days=6), race - timedelta(weeks=1)
+    after_early = START + timedelta(weeks=6)
+    assert _phase(after_early, target_day=race, races=[race]) is not Phase.RECOVERY
+    assert _phase(after_early, target_day=race, races=[race, early]) is Phase.RECOVERY
+    last_week = START + timedelta(weeks=12)
+    assert _phase(last_week, target_day=race, races=[race, late]) is Phase.TAPER
+
+
+def test_reference_after_a_lighter_week_counts_only_what_was_trained() -> None:
+    assert reference_load(750, 1000, 750) == 1000  # done as planned: the load before it
+    assert reference_load(375, 1000, 750) == 500  # half of it
+    assert reference_load(0, 1000, 750) == 0  # ill: restart
+    assert reference_load(1200, 1000, 750) == 1200  # trained on instead
+
+
+def test_quiet_days_around_a_race_only_lower_the_load() -> None:
+    week = generate_plan(_inp(available_days_per_week=7, weeks_to_event=None))[1]
+    race = START + timedelta(days=10)
+    quiet = quiet_around_races(week, [race])
+    for before, after in zip(week.sessions, quiet.sessions, strict=True):
+        assert after.estimated_load <= before.estimated_load
+        days = (before.day - race).days
+        if days == 0:
+            assert after.kind is SessionKind.REST
+        elif days >= -1:
+            assert after.kind in (SessionKind.EASY, SessionKind.RECOVERY, SessionKind.REST)
+        else:
+            assert after == before
+    assert quiet.target_load == round(sum(s.estimated_load for s in quiet.sessions), 1)

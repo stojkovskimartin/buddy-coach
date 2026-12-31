@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import math
 import uuid
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from buddy_coach.checkin.schemas import CheckinOut
@@ -15,17 +14,23 @@ from buddy_coach.core.errors import NotFoundError
 from buddy_coach.planning.schemas import PlannedSessionOut, PlannedWeekOut
 from buddy_coach.profile.domain import GoalStatus
 from buddy_coach.science.planning import (
-    MAX_PLAN_WEEKS,
-    MIN_PLAN_WEEKS,
+    EVENT_GOALS,
+    Phase,
     PlanGoal,
     PlanInput,
+    PlannedWeek,
     adapt_week,
-    generate_plan,
+    phases_on,
+    plan_week,
+    quiet_around_races,
+    reference_load,
 )
 from buddy_coach.science.training import ReadinessLevel
 from buddy_coach.workouts.schemas import LoadOut
 
 ONBOARDING_NEEDED = "Complete onboarding first."
+LOAD_DAYS = 21
+"""Enough days before today for the two whole calendar weeks before this one, also on a Sunday."""
 
 
 class ProfileLike(Protocol):
@@ -45,7 +50,11 @@ class GoalLike(Protocol):
     @property
     def priority(self) -> object: ...
     @property
+    def status(self) -> object: ...
+    @property
     def target_date(self) -> date | None: ...
+    @property
+    def created_at(self) -> datetime: ...
 
 
 class WorkoutLike(Protocol):
@@ -102,25 +111,29 @@ class PlanningService:
         today = local_date(self._now(), profile.timezone)
         week_start = today - timedelta(days=today.weekday())
 
-        active_goals = await self._profiles.list_goals(user_id, GoalStatus.ACTIVE)
-        primary = next((g for g in active_goals if _enum_value(g.priority) == "primary"), None)
-        if primary is None:
-            plan_goal = PlanGoal.GENERAL_FITNESS
-            weeks_to_event: int | None = None
-        else:
-            plan_goal = PlanGoal(_enum_value(primary.goal_type))
-            if primary.target_date is None:
-                weeks_to_event = None
-            else:
-                days_left = (primary.target_date - today).days
-                weeks_to_event = (
-                    None
-                    if days_left <= 0
-                    else min(MAX_PLAN_WEEKS, max(MIN_PLAN_WEEKS, math.ceil(days_left / 7)))
-                )
-
-        # Uses the rolling [today - 13, today - 7] baseline from workouts.load(user_id, 7).
-        load = await self._workouts.load(user_id, 7)
+        goals = [
+            g
+            for g in await self._profiles.list_goals(user_id, None)
+            if _enum_value(g.status) != GoalStatus.ABANDONED.value
+        ]
+        primary = next(
+            (
+                g
+                for g in goals
+                if _enum_value(g.status) == GoalStatus.ACTIVE.value
+                and _enum_value(g.priority) == "primary"
+            ),
+            None,
+        )
+        plan_goal = (
+            PlanGoal(_enum_value(primary.goal_type)) if primary else PlanGoal.GENERAL_FITNESS
+        )
+        # Achieved and replaced goals count too: the days after a race stay quiet.
+        races = {
+            g.target_date
+            for g in goals
+            if g.target_date is not None and PlanGoal(_enum_value(g.goal_type)) in EVENT_GOALS
+        }
         logged = await self._workouts.history(user_id, week_start, today)
         logged_days = {w.day for w in logged}
         missed_days = [
@@ -143,17 +156,47 @@ class PlanningService:
             w.pain for w in logged if w.day == today
         )
 
-        raw_week = generate_plan(
-            PlanInput(
+        load = await self._workouts.load(user_id, LOAD_DAYS)
+
+        def week_load(start: date) -> float:
+            """Load trained in a calendar week; a race is no training to build on."""
+            days = {start + timedelta(days=n) for n in range(7)} - races
+            return round(sum(d.load for d in load.days if d.day in days), 1)
+
+        def phases(start: date) -> tuple[tuple[Phase, ...], int]:
+            since = local_date(primary.created_at, profile.timezone) if primary else today
+            return phases_on(
+                start,
+                plan_goal,
+                goal_since=min(since, today),
+                target_day=primary.target_date if primary else None,
+                races=races,
+            )
+
+        def build(start: date, ref_load: float, *, after_recovery: bool) -> PlannedWeek:
+            inp = PlanInput(
                 goal_type=plan_goal,
                 experience=_enum_value(profile.experience),
                 available_days_per_week=profile.available_days_per_week,
                 minutes_per_session=profile.minutes_per_session,
-                start_day=week_start,
-                weeks_to_event=weeks_to_event,
-                last_week_load=load.ramp.last_week_load,
+                start_day=start,
             )
-        )[0]
+            block, index = phases(start)
+            week = plan_week(inp, block, index, ref_load=ref_load, after_recovery=after_recovery)
+            return quiet_around_races(week, races)
+
+        last_week = week_start - timedelta(days=7)
+        ref_load = week_load(last_week)
+        block, index = phases(week_start)
+        last_block, last_index = phases(last_week)
+        last_phase = last_block[last_index]
+        if last_phase is Phase.RECOVERY or (
+            last_phase is Phase.TAPER and block[index] is Phase.TAPER
+        ):
+            before = week_load(week_start - timedelta(days=14))
+            planned = build(last_week, before, after_recovery=False).target_load
+            ref_load = reference_load(ref_load, before, planned)
+        raw_week = build(week_start, ref_load, after_recovery=last_phase is Phase.RECOVERY)
         adapted = adapt_week(
             raw_week,
             readiness_level or ReadinessLevel.GREEN,
