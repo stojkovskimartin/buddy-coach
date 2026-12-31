@@ -231,7 +231,9 @@ async def _run_cli(once: bool, poll_seconds: float, settings: Settings) -> Count
 def main() -> None:
     """Command line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--once", action="store_true", help="Drain due jobs and exit.")
+    parser.add_argument(
+        "--once", action="store_true", help="Drain due jobs and exit; 1 when one failed for good."
+    )
     parser.add_argument(
         "--poll-seconds", type=float, default=5.0, help="Idle sleep between polls (default: 5)."
     )
@@ -245,6 +247,8 @@ def main() -> None:
             f"worker: {counts['done']} done, {counts['retried']} retried, "
             f"{counts['failed']} failed, {counts['lost']} lost"
         )
+        if counts["failed"]:
+            raise SystemExit(1)  # the timer's unit shows it
 
 
 if __name__ == "__main__":

@@ -341,14 +341,24 @@ async def test_webhook_within_ten_minutes_of_a_sync_is_not_lost(
     assert await _weights(client, headers) == [78.4]
 
 
+@pytest.mark.parametrize("chosen_since", [False, True], ids=["same kinds", "sleep chosen since"])
 async def test_webhook_job_waits_again_when_another_sync_came_first(
-    app: FastAPI, client: httpx.AsyncClient, fake: FakeWithings, clock: Clock, worker: WorkerContext
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    fake: FakeWithings,
+    clock: Clock,
+    worker: WorkerContext,
+    chosen_since: bool,
 ) -> None:
     headers = await _connect_withings(client)
     clock.now = START + timedelta(minutes=11)
     await _notify(client)
     synced = await client.post(f"{URL}/withings/sync", headers=headers)
     assert synced.json()["synced"] is True
+    if chosen_since:  # a kind that may be read at once does not stand for the others
+        imports = {"imports": ["weights", "recovery"]}
+        chosen = await client.put(f"{URL}/withings/imports", json=imports, headers=headers)
+        assert chosen.status_code == 200
     fake.groups = [_group(1, clock.now, 78_400)]
     clock.now = START + timedelta(minutes=12)
     assert await _work(worker) == {"done": 1}

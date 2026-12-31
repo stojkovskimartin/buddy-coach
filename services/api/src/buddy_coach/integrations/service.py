@@ -431,9 +431,14 @@ class IntegrationsService:
             return False
         if not await self._may_auto_sync(user_id, provider, last_seen, timedelta(0)):
             return False
-        if (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced:
-            return True
-        if connection := await self._repo.get(user_id, provider):
+        connection = await self._repo.get(user_id, provider)
+        last = connection.last_sync_at if connection else None
+        # Within the 10 minutes ``sync`` would read only kinds chosen since, not what is new.
+        if last is None or self._now() - last >= SYNC_INTERVAL:
+            if (await self.sync(user_id, provider, SyncTrigger.AUTO)).synced:
+                return True
+            connection = await self._repo.get(user_id, provider)
+        if connection is not None:
             await self._queue_sync(connection)
             await self._session.commit()
         return False
