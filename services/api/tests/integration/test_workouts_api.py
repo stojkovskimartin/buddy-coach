@@ -558,6 +558,82 @@ async def test_uploading_a_deleted_workouts_fit_file_again_restores_it(
     assert (restored["id"], restored["rpe"]) == (run["id"], 6)  # the same row, rating kept
 
 
+def _track(start: str, end: str, extra: str = "") -> bytes:
+    points = "".join(f'<trkpt lat="47" lon="8"><time>{t}</time></trkpt>' for t in (start, end))
+    return f"<gpx>{extra}<trk><type>running</type><trkseg>{points}</trkseg></trk></gpx>".encode()
+
+
+async def test_a_track_exported_again_updates_the_stored_one(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    late = ("2026-11-18T23:00:00", "2026-11-18T23:30:00")  # local time in Zurich
+    first = await client.post("/api/v1/workouts/fit", content=_track(*late), headers=headers)
+    assert first.json()["created"] == 1
+    again = await client.post(
+        "/api/v1/workouts/fit", content=_track(*late, "<metadata/>"), headers=headers
+    )
+    assert again.json() == {"created": 0, "updated": 1, "skipped": 0, "rejected": []}
+    [run] = (await client.get("/api/v1/workouts?from=2026-11-01", headers=headers)).json()
+    assert (run["day"], run["started_at"]) == ("2026-11-18", "2026-11-18T22:00:00Z")
+
+
+@pytest.mark.parametrize(
+    ("times", "stored_at"),
+    [
+        (("2026-11-18T07:00:00Z", "2026-11-18T07:30:00Z"), datetime(2026, 11, 18, 7, tzinfo=UTC)),
+        # Without a zone the old import read it as UTC.
+        (("2026-11-18T07:00:00", "2026-11-18T07:30:00"), datetime(2026, 11, 18, 7, tzinfo=UTC)),
+    ],
+)
+async def test_a_track_stored_under_the_old_file_hash_is_recognised(
+    client: httpx.AsyncClient, app: FastAPI, times: tuple[str, str], stored_at: datetime
+) -> None:
+    headers = await _athlete(client)
+    await client.post("/api/v1/workouts/fit", content=_track(*times), headers=headers)
+    [run] = (await client.get("/api/v1/workouts?from=2026-11-01", headers=headers)).json()
+    await client.patch(f"/api/v1/workouts/{run['id']}/feedback", json={"rpe": 6}, headers=headers)
+    async with app.state.db.session_factory() as session:
+        await session.execute(
+            text("UPDATE workouts_sessions SET external_id = :old, started_at = :at"),
+            {"old": f"gpx-{'a' * 40}-0", "at": stored_at},
+        )
+        await session.commit()
+
+    other = _track("2026-11-18T09:00:00Z", "2026-11-18T09:30:00Z")
+    assert (await client.post("/api/v1/workouts/fit", content=other, headers=headers)).json()[
+        "created"
+    ] == 1  # another activity is not taken for it
+    for _ in range(2):
+        again = await client.post(
+            "/api/v1/workouts/fit", content=_track(*times, "<metadata/>"), headers=headers
+        )
+        assert again.json()["updated"] == 1
+    runs = (await client.get("/api/v1/workouts?from=2026-11-01", headers=headers)).json()
+    assert len(runs) == 2
+    [same] = [r for r in runs if r["id"] == run["id"]]
+    assert same["rpe"] == 6
+
+
+async def test_a_file_with_a_bad_pulse_and_a_transition_is_imported(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    data = fit_file({**RUN_SESSION, "max_heart_rate": 245}, {**RUN_SESSION, "total_timer_time": 2})
+    result = (await client.post("/api/v1/workouts/fit", content=data, headers=headers)).json()
+    assert result == {
+        "created": 1,
+        "updated": 0,
+        "skipped": 0,
+        "rejected": [{"index": 1, "external_id": None, "reason": "duration_min: too_short"}],
+    }
+
+
+async def test_a_file_in_an_unknown_encoding_is_refused(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    data = b'<?xml version="1.0" encoding="shift_jis"?><gpx/>'
+    refused = await client.post("/api/v1/workouts/fit", content=data, headers=headers)
+    assert (refused.status_code, refused.json()["code"]) == (422, "fit_unreadable")
+
+
 async def test_the_connections_overview_lists_sources_latest_first(
     client: httpx.AsyncClient,
 ) -> None:

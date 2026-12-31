@@ -49,6 +49,25 @@ class WorkoutRepository:
         )
         return {(w.source, w.external_id): w for w in result.scalars()}
 
+    async def by_former_id(
+        self, user_id: uuid.UUID, source: WorkoutSource, id_like: str, starts: Sequence[datetime]
+    ) -> Workout | None:
+        """The workout whose id matches the LIKE pattern and that starts at one of the times,
+        locked for update; of several the oldest one that is not deleted."""
+        result = await self._session.execute(
+            select(Workout)
+            .where(
+                Workout.user_id == user_id,
+                Workout.source == source,
+                Workout.external_id.like(id_like),
+                Workout.started_at.in_(starts),
+            )
+            .order_by(Workout.deleted_at.is_not(None), Workout.created_at, Workout.id)
+            .limit(1)
+            .with_for_update()
+        )
+        return result.scalar_one_or_none()
+
     def add(self, workout: Workout) -> None:
         """Stage a new workout."""
         self._session.add(workout)

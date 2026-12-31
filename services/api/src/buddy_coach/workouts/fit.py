@@ -13,12 +13,17 @@ from garmin_fit_sdk import Decoder, Stream
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.workouts.domain import MAX_IMPORT_BATCH, ActivityType, WorkoutSource
-from buddy_coach.workouts.schemas import ImportedWorkout
+from buddy_coach.workouts.schemas import ImportedWorkout, RejectedWorkout
 
 MAX_FIT_BYTES = 10 * 1024 * 1024
 EARLIEST = datetime(2000, 1, 1, tzinfo=UTC)
 """A start before this is an unset watch clock (FIT time 0 is 1989)."""
-
+AVG_HR_LIMIT = 230
+MAX_HR_LIMIT = 240
+"""The highest average and maximum heart rate a workout can have (``WorkoutData``)."""
+NO_START = "started_at: missing"
+TOO_SHORT = "duration_min: too_short"
+"""Why a session of a file is skipped, in the form of ``RejectedWorkout.reason``."""
 
 UNREADABLE = (
     "This file cannot be read: it is not a FIT, GPX or TCX file or it is damaged. "
@@ -75,6 +80,19 @@ def _number(value: Any) -> float | None:
     return float(value) if isinstance(value, int | float) and value > 0 else None
 
 
+def measured_hr(value: float | None, limit: int) -> float | None:
+    """The heart rate, or None (not measured) for a value no heart has: a loose strap."""
+    return value if value is not None and 30 <= value <= limit else None
+
+
+def heart_rates(avg: float | None, highest: float | None) -> tuple[float | None, float | None]:
+    """A session's average and maximum heart rate as a workout can hold them."""
+    avg, highest = measured_hr(avg, AVG_HR_LIMIT), measured_hr(highest, MAX_HR_LIMIT)
+    if avg is not None and highest is not None:
+        highest = max(avg, highest)
+    return avg, highest
+
+
 def _file_key(file_ids: Sequence[Mapping[str, Any]], data: bytes) -> str:
     """The watch's serial number and the file's creation time identify an activity even when it is
     exported again; files without them fall back to a hash of their content."""
@@ -85,9 +103,13 @@ def _file_key(file_ids: Sequence[Mapping[str, Any]], data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:40]
 
 
-def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
+def workouts_from_fit(
+    data: bytes, rejected: list[RejectedWorkout] | None = None
+) -> list[ImportedWorkout]:
     """One workout per session of a FIT activity file. Uploading the same activity again
-    updates it instead of adding it twice."""
+    updates it instead of adding it twice. Skipped sessions (without a start, or a transition of
+    a few seconds) are added to ``rejected``."""
+    rejected = rejected if rejected is not None else []
     stream = Stream.from_bytes_io(io.BytesIO(data))
     decoder = Decoder(stream)
     if not decoder.is_fit():
@@ -106,9 +128,17 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
     workouts: list[ImportedWorkout] = []
     for index, session in enumerate(sessions):
         start = session.get("start_time")
-        minutes = _number(session.get("total_timer_time") or session.get("total_elapsed_time"))
-        if not isinstance(start, datetime) or start < EARLIEST or minutes is None:
+        seconds = _number(session.get("total_timer_time") or session.get("total_elapsed_time"))
+        if not isinstance(start, datetime) or start < EARLIEST:
+            rejected.append(RejectedWorkout(index=index, reason=NO_START))
             continue
+        minutes = round((seconds or 0) / 60, 1)
+        if minutes <= 0:
+            rejected.append(RejectedWorkout(index=index, reason=TOO_SHORT))
+            continue
+        avg_hr, max_hr = heart_rates(
+            _number(session.get("avg_heart_rate")), _number(session.get("max_heart_rate"))
+        )
         distance = _number(session.get("total_distance"))
         try:
             workouts.append(
@@ -117,11 +147,11 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
                     external_id=f"{file_key}-{index}",
                     activity=activity_for(session.get("sport"), session.get("sub_sport")),
                     started_at=start if start.tzinfo else start.replace(tzinfo=UTC),
-                    duration_min=round(minutes / 60, 1),
+                    duration_min=minutes,
                     distance_km=round(distance / 1000, 2) if distance else None,
                     elevation_gain_m=_number(session.get("total_ascent")),
-                    avg_hr=_number(session.get("avg_heart_rate")),
-                    max_hr=_number(session.get("max_heart_rate")),
+                    avg_hr=avg_hr,
+                    max_hr=max_hr,
                     kcal=_number(session.get("total_calories")),
                 )
             )
@@ -135,10 +165,12 @@ def workouts_from_fit(data: bytes) -> list[ImportedWorkout]:
     return workouts
 
 
-def workouts_from_file(data: bytes) -> list[ImportedWorkout]:
-    """Parse workouts from a FIT, GPX or TCX activity file."""
+def workouts_from_file(
+    data: bytes, timezone: str = "UTC", rejected: list[RejectedWorkout] | None = None
+) -> list[ImportedWorkout]:
+    """Parse workouts from a FIT, GPX or TCX activity file; see ``workouts_from_gpx_tcx``."""
     if data.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
         from buddy_coach.workouts.gpx_tcx import workouts_from_gpx_tcx
 
-        return workouts_from_gpx_tcx(data)
-    return workouts_from_fit(data)
+        return workouts_from_gpx_tcx(data, timezone, rejected)
+    return workouts_from_fit(data, rejected)

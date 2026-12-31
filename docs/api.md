@@ -153,7 +153,7 @@ such refusal so the apps can show their consent screen.
 | GET | `/planning/week/export.ics` | Download this week's active planned sessions as an RFC 5545 `.ics` calendar (`text/calendar`, `Cache-Control: no-store`, stable day-only UIDs; omits `goal`, `adapted_for_readiness`, `pain_reported`, and rest days). Inherits `HEALTH_DATA_CONSENT`; 404 before onboarding |
 | GET | `/planning/days/{day}/export.zwo` | Download one active planned day of this week as structured `.zwo` workout XML (`application/xml`, `Cache-Control: no-store`, exact `duration_min * 60` seconds; relative threshold proxy derived from RPE, no guessed `sportType`). Inherits `HEALTH_DATA_CONSENT`; 404 before onboarding or outside this week; 422 `rest_day` on rest days |
 | POST | `/workouts/import` | Sync up to 500 workouts from a device or app; idempotent by (source, external_id); a workout the athlete deleted is skipped, never brought back; returns created / updated / skipped |
-| POST | `/workouts/fit` | Import a FIT activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, uploading it again updates it; a workout deleted earlier is restored (an upload is on purpose, unlike a background sync) and counted as created |
+| POST | `/workouts/fit` | Import a FIT, GPX or TCX activity file from a watch (raw body, max 10 MB, 413 above); one workout per session, track or activity. Uploading the activity again, also as a new export, updates it (GPX and TCX: the same start, sport and place in the file); a workout deleted earlier is restored (an upload is on purpose, unlike a background sync) and counted as created. GPX and TCX times without a zone are read in the profile's time zone. An impossible heart rate counts as not measured. Sessions without a start (`started_at: missing`) or that round to 0 minutes (`duration_min: too_short`) are left out and listed in `rejected` with their `index` in the file |
 | GET | `/workouts/sources` | Where workouts come from: per source the count and the latest start |
 | POST | `/workouts` | Log a workout by hand (201) |
 | GET | `/workouts?from=&to=` | Workouts, newest first (default 28 days, max 366) |
@@ -218,8 +218,8 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `invalid_request` | 422 | Body or parameters fail validation; `errors` lists the fields |
 | `validation_failed` | 422 | A business rule failed; `reason`, when present, names the rule (below) |
 | `target_not_below_weight`, `target_not_above_weight` | 422 | The target of a weight-loss (weight-gain) goal is not below (above) the current weight |
-| `fit_unreadable` | 422 | The upload is not a FIT file, or a damaged one |
-| `fit_no_activity` | 422 | A readable FIT file without an activity (e.g. a course) |
+| `fit_unreadable` | 422 | The upload is not a FIT, GPX or TCX file, a damaged one, or XML in an encoding or of a shape that no watch writes |
+| `fit_no_activity` | 422 | A readable file without an activity (e.g. a course) |
 | `unauthenticated` | 401 | Missing, invalid or expired token |
 | `forbidden` | 403 | Authenticated but not allowed (reserved; not used yet) |
 | `origin_not_allowed` | 403 | A `/auth/web/*` request without the `Origin` of a configured web app |
