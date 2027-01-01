@@ -27,7 +27,7 @@ strength is left out as a whole, and the injured areas are only named under the 
 **How it ends.** The athlete takes the point back, or says that a doctor has cleared them. The server
 stores which points were cleared, and only for points that are given: a point added later, or one that
 comes back, is open again. "Only under supervision" cannot be cleared, because it is a doctor's word
-itself. Skipping the check changes nothing in the plan.
+itself, and the form does not ask for a clearance while it is ticked. Skipping the check changes nothing in the plan.
 
 **Pregnancy and the months after a birth.** Never a weight-loss target, also when a doctor has cleared
 training: the calories stay at maintenance with the reason `no_weight_loss_now`, and a goal to lose
@@ -50,7 +50,7 @@ not clear them. Export, withdrawal and deletion cover them as part of the profil
 | --- | --- |
 | Health points, areas, a doctor's clearance | only `safe_start`, also as a rule in every agent's instructions |
 | Any point, cleared or not | `supplement_guidance` sends every supplement to a professional, without a reason |
-| Pregnancy or birth | the target without a deficit; its reason is left out |
+| Pregnancy or birth | the target without a deficit; its reason is left out. An older goal to lose weight is left out of the goals, and the planned week names `general_fitness` instead |
 | Diet | vegetarian, vegan, pescetarian, everything; halal and kosher only as "own food rules" |
 | Meals per day | yes |
 | Allergies | no; the agents are told that they do not know them and must never call a food free of an allergen |

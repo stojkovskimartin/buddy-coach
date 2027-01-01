@@ -243,6 +243,7 @@ NUMBER_TOOLS = [
     ("recovery", "get_profile_summary", {}),
     ("training", "get_profile_summary", {}),
     ("training", "list_goals", {}),
+    ("training", "get_planned_week", {}),
 ]
 QUESTIONS = {"recovery": "How did I sleep?", "training": "Can I run on Sunday?"}
 
@@ -261,7 +262,9 @@ async def test_no_tool_gives_the_coach_these_numbers(
         return repr(llm_provider.requests[-1].messages[-1])
 
     shown = await ask()
-    assert any(number in shown for number in ("79", "76", "recovery_protein_g")), shown
+    assert any(number in shown for number in ("79", "76", "recovery_protein_g", "lose_weight")), (
+        shown
+    )
     await _say(client, headers, SIGN)
     hidden = await ask()
     for number in ("79", "76", "protein", "lose_weight", "vomit", "eating", "pause"):
