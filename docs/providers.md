@@ -16,7 +16,7 @@ No paid aggregator (ADR-0033).
 | WHOOP | Direct and phone app | Built | Free; a member's own subscription | No training on it; see `hosting.md`, step 14 |
 | Withings scales, sleep | Direct and phone app | Built | Free; 10 users until their review | Never to a model without their agreement |
 | Polar | Direct and phone app | Built | Free | Our consent |
-| **Garmin** | Phone app, `.fit` files | **Apply now** (below) | No fee now, 30 days' notice before one (10.1); "limited" users, 1,000 according to the press | Allowed with an AI transparency statement and explicit consent (15.10) |
+| **Garmin** | Phone app, `.fit` files | **Apply now** (below) | No fee now, 30 days' notice before one (10.1); "limited" users, 1,000 according to the press | Not in the public agreement: ask |
 | Suunto | Phone app, files | Application, judged by fit | Free according to Suunto; for companies and services, not personal use | Not published: ask |
 | COROS | Phone app, files | Application; for established platforms according to the press | Not published | Ask |
 | Huawei | iPhone only (Apple Health), files | Application | Not checked again | Ask |
@@ -26,16 +26,20 @@ No paid aggregator (ADR-0033).
 
 ## Apply to Garmin
 
-What the published agreement (file of March 2026) asks, with its section numbers:
+What the agreement with Garmin International asks (form FRM-0952 Rev. B, read through a summary, so read it
+yourself; the version for the reopened programme is shown only after approval and may differ):
 
-- An individual of legal age may sign (preamble). Garmin may end it with 30 days' notice (9.2).
-- The privacy notice needs a clear statement about AI, explicit consent before, and easy withdrawal (15.10).
-  We have the consents; the statement is written together with the connection.
-- Subcontractors who get the data need Garmin's approval (4.1). That may include the AI provider: **until
-  Garmin answers, Garmin data does not go to the coach** (the same rule as Withings).
-- Security problems and breaches are reported to Garmin within 24 hours (5.1(g), (h)).
-- Garmin's name is shown where its data is shown (6.4).
-- The API may not be used to compete with Garmin (5.2(t)). Garmin has a coach of its own: describe the app honestly and let Garmin decide.
+- A person of legal age accepts it, for themselves or for a company (preamble); New York law (16.12). According to
+  the press the form is meant for "commercial entities": say openly if you apply as an individual.
+- No fee now, 30 days' notice before one (10.1). Garmin may end it with 30 days' notice (9.2).
+- It does not mention AI. The version of Garmin China asks for an AI transparency statement and explicit
+  consent, and the press reports a ban on training models for the new programme. We train nothing, have the
+  consents, and ask Garmin about the coach: **until Garmin answers, Garmin data does not go to it** (as Withings).
+- The licence can't be passed on (4.1), and users' data goes to others only with Garmin's approval (5.2(o)).
+- Consent, easy withdrawal and answers to users' requests are our duty (15.4).
+- Weaknesses and breaches are reported to Garmin within 24 hours (5.1(g), (h)).
+- The API may not be used to compete with Garmin (5.2(t)). Garmin has a coach of its own: describe the app
+  honestly and let Garmin decide.
 
 Before you apply you need: the public address of the website with the privacy notice (Garmin will look at it),
 a contact e-mail of your domain, and the decision who signs, you or a company.
@@ -60,12 +64,12 @@ Text to paste, adapt what is in brackets:
 >
 > **AI:** an optional coach uses a language model, only after separate explicit consent. Garmin data is not sent
 > to it. We do not train models on user data. We would like to know whether you would approve sending summaries
-> of a user's own activities to an AI provider for that user's own answers, as a subcontractor under 4.1.
+> of a user's own activities to an AI provider for that user's own answers.
 >
 > **Users:** [10] testers at first, below [500] in the first year.
 
 After the approval Garmin gives access to its API documents. Then the connection is built like WHOOP's:
-client, webhook receiver (Garmin pushes, it has no history), a switch per kind of data, the AI statement.
+client, webhook receiver (Garmin pushes, it has no history), a switch per kind of data.
 
 ## Later, if athletes ask
 
