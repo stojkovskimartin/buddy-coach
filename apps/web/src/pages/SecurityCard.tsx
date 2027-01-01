@@ -1,4 +1,4 @@
-import { ApiError, type ClientKind, type MfaStatus, type Session, type TotpSetup } from "@buddy/api-client";
+import { ApiError, type ClientKind, type MfaStatus, type Session, type TotpSetup, type User } from "@buddy/api-client";
 import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -15,6 +15,8 @@ type Step =
   | { kind: "codes"; codes: string[] }
   | { kind: "disable" }
   | { kind: "renew" }
+  | { kind: "email" }
+  | { kind: "emailCode" }
   | { kind: "backup" }
   | { kind: "backupCode" }
   | { kind: "backupRemove" };
@@ -24,19 +26,23 @@ type Step =
  * app; then ten recovery codes are shown once. Turning it off and new codes need the password and
  * a code. While it is off, a short nudge says why to turn it on. Below: an open recovery after a lost
  * phone with its date and a cancel button, and the backup address (added with the password, and a
- * code while two-step login is on, then confirmed with the code mailed to it; ADR-0018).
+ * code while two-step login is on, then confirmed with the code mailed to it; ADR-0018). The account's
+ * own address is changed in the same two steps (ADR-0037).
  */
 export function SecurityCard() {
   const { api, logout } = useSession();
   const { t, locale } = useI18n();
   const [status, setStatus] = useState<MfaStatus | null>(null);
+  const [account, setAccount] = useState<User | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [error, setError] = useMessage();
   const [notice, setNotice] = useMessage();
 
   const load = useCallback(async () => {
     try {
-      setStatus(await api.mfaStatus());
+      const [mfa, me] = await Promise.all([api.mfaStatus(), api.me()]);
+      setStatus(mfa);
+      setAccount(me);
     } catch (e) {
       setError(failure(e));
     }
@@ -66,7 +72,9 @@ export function SecurityCard() {
   /** Whether the codes on screen come from turning two-step login on (not from new codes). */
   const enabling = status?.totp === false;
   const heading =
-    step.kind === "backup" || step.kind === "backupCode" || step.kind === "backupRemove"
+    step.kind === "email" || step.kind === "emailCode"
+      ? t.security.emailTitle
+      : step.kind === "backup" || step.kind === "backupCode" || step.kind === "backupRemove"
       ? t.security.backupTitle
       : status && !status.totp && step.kind === "idle"
         ? t.security.nudgeTitle
@@ -146,6 +154,42 @@ export function SecurityCard() {
           }}
         />
       )}
+      {account && step.kind === "idle" && (
+        <AccountEmail
+          account={account}
+          onChange={() => go({ kind: "email" })}
+          onCode={() => go({ kind: "emailCode" })}
+        />
+      )}
+      {step.kind === "email" && (
+        <AddressStep
+          title={t.security.emailTitle}
+          text={t.security.emailText}
+          label={t.security.emailNew}
+          send={(email, password, code) => api.requestEmailChange(email, password, code)}
+          needsCode={status?.totp === true}
+          onCancel={() => go({ kind: "idle" })}
+          onError={setError}
+          onDone={() => {
+            go({ kind: "emailCode" });
+            void load();
+          }}
+        />
+      )}
+      {step.kind === "emailCode" && (
+        <AddressCodeStep
+          title={t.security.emailTitle}
+          text={t.security.emailCodeText}
+          confirm={(code) => api.confirmEmailChange(code)}
+          onCancel={() => go({ kind: "idle" })}
+          onError={setError}
+          onDone={() => {
+            go({ kind: "idle" });
+            setNotice(({ t }) => t.security.emailDone);
+            void load();
+          }}
+        />
+      )}
       {status && step.kind === "idle" && (
         <BackupEmail
           status={status}
@@ -156,7 +200,11 @@ export function SecurityCard() {
       )}
       {step.kind === "idle" && <ActiveSessions />}
       {step.kind === "backup" && (
-        <BackupStep
+        <AddressStep
+          title={t.security.backupTitle}
+          text={t.security.backupText}
+          label={t.security.backupEmail}
+          send={(email, password, code) => api.setBackupEmail(email, password, code)}
           needsCode={status?.totp === true}
           onCancel={() => go({ kind: "idle" })}
           onError={setError}
@@ -167,7 +215,10 @@ export function SecurityCard() {
         />
       )}
       {step.kind === "backupCode" && (
-        <BackupCodeStep
+        <AddressCodeStep
+          title={t.security.backupTitle}
+          text={t.security.backupCodeText}
+          confirm={(code) => api.verifyBackupEmail(code)}
           onCancel={() => go({ kind: "idle" })}
           onError={setError}
           onDone={() => {
@@ -410,6 +461,41 @@ function RecoveryCodes({ codes, enabling, onDone }: { codes: string[]; enabling:
   );
 }
 
+/** The account's own address, and a change that waits for its code or can still be undone. */
+function AccountEmail({
+  account,
+  onChange,
+  onCode,
+}: {
+  account: User;
+  onChange: () => void;
+  onCode: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const change = account.email_change;
+  const undoUntil = change?.undo_until;
+  return (
+    <div role="group" aria-labelledby="s-email">
+      <h3 id="s-email">{t.security.emailTitle}</h3>
+      <p>{account.email}</p>
+      {undoUntil && <p className="muted">{t.security.emailUndo(formatMoment(new Date(undoUntil), locale))}</p>}
+      {change && !undoUntil && <p className="muted">{t.security.emailPending(change.new_address)}</p>}
+      {!undoUntil && (
+        <div className="actions">
+          {change && (
+            <button type="button" onClick={onCode}>
+              {t.security.emailEnterCode}
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={onChange}>
+            {t.security.emailChange}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The backup address: what it is for, its state, and add, change, confirm or remove. */
 function BackupEmail({
   status,
@@ -498,8 +584,23 @@ function PasswordAndCode({
   );
 }
 
-function BackupStep({ needsCode, onCancel, onError, onDone }: StepProps<void> & { needsCode: boolean }) {
-  const { api } = useSession();
+/** Another address (the account's own or the backup one), with the password and the second factor. */
+function AddressStep({
+  title,
+  text,
+  label,
+  send,
+  needsCode,
+  onCancel,
+  onError,
+  onDone,
+}: StepProps<void> & {
+  title: string;
+  text: string;
+  label: string;
+  send: (email: string, password: string, code?: string) => Promise<void>;
+  needsCode: boolean;
+}) {
   const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -509,16 +610,16 @@ function BackupStep({ needsCode, onCancel, onError, onDone }: StepProps<void> & 
   function submit(event: FormEvent) {
     event.preventDefault();
     void run(async () => {
-      await api.setBackupEmail(email, password, needsCode ? code : undefined);
+      await send(email, password, needsCode ? code : undefined);
       onDone();
     });
   }
 
   return (
-    <form onSubmit={submit} aria-label={t.security.backupTitle}>
-      <p className="muted">{t.security.backupText}</p>
+    <form onSubmit={submit} aria-label={title}>
+      <p className="muted">{text}</p>
       <label>
-        {t.security.backupEmail}
+        {label}
         <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       <PasswordAndCode
@@ -540,8 +641,15 @@ function BackupStep({ needsCode, onCancel, onError, onDone }: StepProps<void> & 
   );
 }
 
-function BackupCodeStep({ onCancel, onError, onDone }: StepProps<void>) {
-  const { api } = useSession();
+/** The code mailed to that address. */
+function AddressCodeStep({
+  title,
+  text,
+  confirm,
+  onCancel,
+  onError,
+  onDone,
+}: StepProps<void> & { title: string; text: string; confirm: (code: string) => Promise<void> }) {
   const { t } = useI18n();
   const [code, setCode] = useState("");
   const [busy, run] = useSubmit(onError);
@@ -549,14 +657,14 @@ function BackupCodeStep({ onCancel, onError, onDone }: StepProps<void>) {
   function submit(event: FormEvent) {
     event.preventDefault();
     void run(async () => {
-      await api.verifyBackupEmail(code);
+      await confirm(code);
       onDone();
     });
   }
 
   return (
-    <form onSubmit={submit} aria-label={t.security.backupTitle}>
-      <p className="muted">{t.security.backupCodeText}</p>
+    <form onSubmit={submit} aria-label={title}>
+      <p className="muted">{text}</p>
       <CodeField value={code} onChange={setCode} />
       <div className="actions">
         <button type="submit" disabled={busy || code.length !== 6}>

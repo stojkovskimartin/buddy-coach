@@ -388,6 +388,38 @@ describe("Language switch and the profile", () => {
       expect(screen.getByText("The backup address is confirmed.")).toBeTruthy();
     });
 
+    it("changes the e-mail address with the password, then the code mailed to the new one", async () => {
+      const me = { id: "u1", email: "old@example.com", is_active: true, created_at: "2026-01-01T00:00:00Z" };
+      const api = fakeApi({
+        me: jest
+          .fn()
+          .mockResolvedValueOnce(me)
+          .mockResolvedValueOnce({ ...me, email_change: { new_address: "n***@example.org" } })
+          .mockResolvedValue({
+            ...me,
+            email: "new@example.org",
+            email_change: { new_address: "n***@example.org", undo_until: "2099-12-21T09:30:00Z" },
+          }),
+      });
+      await openProfile(api);
+      expect(await screen.findByText("old@example.com")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Change the e-mail address" }));
+      await fireEvent.changeText(screen.getByLabelText("New e-mail address"), " new@example.org ");
+      expect(screen.getByRole("button", { name: "Send the code" })).toBeDisabled(); // the password is missing
+      await fireEvent.changeText(screen.getByLabelText("Password"), "a long password");
+      await fireEvent.press(screen.getByRole("button", { name: "Send the code" }));
+      expect(api.requestEmailChange).toHaveBeenCalledWith("new@example.org", "a long password", undefined);
+
+      expect(await screen.findByText(/code we sent to the new address/)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Confirm" }));
+
+      expect(api.confirmEmailChange).toHaveBeenCalledWith("654321");
+      expect(await screen.findByText("new@example.org")).toBeTruthy();
+      expect(screen.getByText(/Your e-mail address was changed\./)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Change the e-mail address" })).toBeNull();
+    });
+
     it("shows an open recovery with its date and cancels it", async () => {
       const recovery = { requested_at: "2099-12-14T09:30:00Z", eligible_at: "2099-12-21T09:30:00Z" };
       const api = fakeApi({

@@ -667,6 +667,22 @@ export const de: Messages = {
       "die zweistufige Anmeldung. Falls du das nicht warst, brich den Vorgang ab und ändere dein Passwort.",
     recoveryCancel: "Anfrage abbrechen",
     recoveryCancelled: "Die Anfrage wurde abgebrochen.",
+    emailTitle: "E-Mail-Adresse",
+    emailChange: "E-Mail-Adresse ändern",
+    emailPending: (address) => `${address}: wartet auf den gesendeten Bestätigungscode.`,
+    emailUndo: (date) =>
+      `Vor Kurzem geändert. Bis zum ${date} bringt „Passwort vergessen“ mit der vorherigen Adresse diese ` +
+      "zurück; danach kannst du die Adresse wieder ändern.",
+    emailText:
+      "Wir senden einen Code an die neue Adresse. Sobald du ihn eingegeben hast, meldest du dich mit dieser Adresse an, " +
+      "und deine anderen Geräte werden abgemeldet. Während 7 Tagen kann „Passwort vergessen“ mit der jetzigen Adresse " +
+      "die Änderung rückgängig machen.",
+    emailNew: "Neue E-Mail-Adresse",
+    emailCodeText:
+      "Gib den 6-stelligen Code ein, den wir an die neue Adresse gesendet haben. Falls die Adresse nicht verwendet " +
+      "werden kann, steht das in der E-Mail dort.",
+    emailEnterCode: "Code für die neue Adresse eingeben",
+    emailDone: "Deine E-Mail-Adresse wurde geändert. Melde dich ab jetzt mit der neuen an.",
     backupTitle: "Backup-E-Mail",
     backupText:
       "Erhält ebenfalls Sicherheitshinweise und Passwort-Reset-Codes. Sie wird nie zur Anmeldung genutzt und ersetzt nie " +
@@ -782,7 +798,8 @@ export const de: Messages = {
     what: [
       "Dein Konto: E-Mail-Adresse und dein Passwort nur als Hash. Mit zweistufiger Anmeldung auch der Schlüssel " +
         "deiner Authenticator-App (verschlüsselt) und deine Wiederherstellungscodes (nur als Hashes). Bei einer " +
-        "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Bei einer " +
+        "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Nach einer " +
+        "Änderung der E-Mail-Adresse während 7 Tagen auch die vorherige, damit du sie rückgängig machen kannst. Bei einer " +
         "Anfrage zum Entfernen der zweistufigen Anmeldung nach Verlust des Smartphones die Daten dieser Anfrage.",
       "Dein Profil und deine Ziele: Geburtsjahr, Geschlecht, Grösse, Gewicht, wie viel du dich an einem normalen Tag " +
         "bewegst, Erfahrung, Trainingszeit, Coach-Stil.",

@@ -46,6 +46,7 @@ import {
   type SyncRun,
   type TotpSetup,
   type TrainingLoad,
+  type User,
   type Weight,
   type WeightSourceSummary,
   type WorkoutSourceSummary,
@@ -71,6 +72,9 @@ export interface CoachApi {
   resetPassword(email: string, code: string, newPassword: string): Promise<AuthStep>;
   resetPasswordMfa(mfaToken: string, method: MfaMethod, code: string): Promise<void>;
   mfaStatus(): Promise<MfaStatus>;
+  me(): Promise<User>;
+  requestEmailChange(email: string, password: string, code?: string): Promise<void>;
+  confirmEmailChange(code: string): Promise<void>;
   startTotp(password: string): Promise<TotpSetup>;
   confirmTotp(code: string): Promise<string[]>;
   disableTotp(password: string, code: string): Promise<void>;

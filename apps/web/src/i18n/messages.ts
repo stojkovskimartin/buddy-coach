@@ -672,6 +672,20 @@ const en = {
       "removes two-step login. If this was not you, cancel it and change your password.",
     recoveryCancel: "Cancel the request",
     recoveryCancelled: "The request was cancelled.",
+    emailTitle: "E-mail address",
+    emailChange: "Change the e-mail address",
+    emailPending: (address: string) => `${address}: waiting for the code we sent there.`,
+    emailUndo: (date: string) =>
+      `Changed a short time ago. Until ${date}, "Forgot password" with the previous address brings that one ` +
+      "back; after that you can change the address again.",
+    emailText:
+      "We send a code to the new address. Once you have entered it, you log in with that address and your other " +
+      "devices are logged out. For 7 days, \"Forgot password\" with the current address can undo the change.",
+    emailNew: "New e-mail address",
+    emailCodeText:
+      "Enter the 6-digit code we sent to the new address. If the address cannot be used, the e-mail there says so.",
+    emailEnterCode: "Enter the code for the new address",
+    emailDone: "Your e-mail address was changed. From now on, log in with the new one.",
     backupTitle: "Backup e-mail",
     backupText:
       "Gets the security notices and password reset codes too. It is never used to log in and never " +
@@ -789,6 +803,7 @@ const en = {
       "Your account: email address, and your password stored only as a hash. With two-step login also " +
         "your authenticator app's key (encrypted) and your recovery codes (only as hashes). If you add a " +
         "backup e-mail address, that address too: it gets only security notices and password reset codes. " +
+        "After you change the e-mail address, the previous one for 7 days, so that you can undo it. " +
         "If you ask to remove two-step login after losing your phone, the dates of that request.",
       "Your profile and goals: birth year, sex, height, weight, how much you move on an ordinary day, " +
         "experience, training time, coach style.",
@@ -1554,6 +1569,21 @@ const mk: Messages = {
       "ја отстранува најавата во два чекора. Ако тоа не беше ти, откажи го и смени ја лозинката.",
     recoveryCancel: "Откажи го барањето",
     recoveryCancelled: "Барањето е откажано.",
+    emailTitle: "Е-пошта",
+    emailChange: "Смени ја е-поштата",
+    emailPending: (address) => `${address}: го чека кодот што го испративме таму.`,
+    emailUndo: (date) =>
+      `Сменета неодамна. До ${date}, „Заборавена лозинка“ со претходната адреса ја враќа таа адреса; ` +
+      "потоа повторно можеш да ја смениш.",
+    emailText:
+      "Испраќаме код на новата адреса. Откако ќе го внесеш, се најавуваш со таа адреса, а другите уреди се " +
+      "одјавуваат. 7 дена „Заборавена лозинка“ со сегашната адреса може да ја поништи промената.",
+    emailNew: "Нова е-пошта",
+    emailCodeText:
+      "Внеси го кодот од 6 цифри што го испративме на новата адреса. Ако адресата не може да се користи, тоа пишува " +
+      "во пораката таму.",
+    emailEnterCode: "Внеси го кодот за новата адреса",
+    emailDone: "Твојата е-пошта е сменета. Отсега најавувај се со новата.",
     backupTitle: "Резервна е-пошта",
     backupText:
       "Добива и безбедносни известувања и кодови за нова лозинка. Со неа никогаш не се најавува и никогаш " +
@@ -1680,7 +1710,8 @@ const mk: Messages = {
       "Твојата сметка: адреса за е-пошта и лозинката, зачувана само како хеш. Со најава во два чекора и " +
         "клучот на апликацијата за автентикација (шифриран) и кодовите за обнова (само како хеш). Ако " +
         "додадеш резервна е-пошта, и таа адреса: добива само безбедносни известувања и кодови за нова " +
-        "лозинка. Ако побараш отстранување на најавата во два чекора по изгубен телефон, датумите на тоа барање.",
+        "лозинка. Откако ќе ја смениш е-поштата, 7 дена и претходната, за да можеш да ја поништиш промената. " +
+        "Ако побараш отстранување на најавата во два чекора по изгубен телефон, датумите на тоа барање.",
       "Твојот профил и цели: година на раѓање, пол, висина, тежина, колку се движиш во обичен ден, " +
         "искуство, време за тренинг, стил на тренерот.",
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
