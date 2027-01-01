@@ -254,6 +254,12 @@ def test_a_flag_ends_after_a_day_and_repeated_replies_do_not_prolong_it() -> Non
     assert screen("can I run?", old, repeated) is None
 
 
+def test_a_server_clock_set_back_does_not_end_a_flag_early() -> None:
+    """The newest exchange then carries an older time than the flag before it."""
+    clock_was_wrong = turn("hello", hours_ago=30)
+    assert screen("can I run?", flagged("my chest hurts"), clock_was_wrong) is not None
+
+
 def test_the_more_serious_flag_wins() -> None:
     turns = (flagged("I had chest pain", hours_ago=3), flagged("my ankle is swollen"))
     reply = screen("can I run?", *turns)

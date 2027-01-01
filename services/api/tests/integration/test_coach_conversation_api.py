@@ -20,6 +20,7 @@ from sqlalchemy import text
 from buddy_coach.coach import service as coach_service
 from buddy_coach.coach.llm import LLMError, LLMProvider, LLMRequest, LLMResponse, ToolCall
 from buddy_coach.coach.orchestrator import HeadCoach
+from buddy_coach.coach.safety import SafetyCategory
 from buddy_coach.core.db import Database
 from buddy_coach.core.deps import get_clock
 from buddy_coach.identity.domain import DAILY_ACCOUNT_LIMITS, LIMITS, AttemptAction
@@ -42,6 +43,7 @@ class EchoLLM:
         self.requests: list[LLMRequest] = []
         self._arrived: asyncio.Queue[None] = asyncio.Queue()
         self.down = False
+        self.says: str | None = None
         self.gate: asyncio.Event | None = None
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
@@ -51,6 +53,8 @@ class EchoLLM:
             await self.gate.wait()
         if self.down:
             raise LLMError("down")
+        if self.says is not None:
+            return answer(self.says)
         return answer(f"Answer {len(self.requests)} to: {request.messages[-1].content}")
 
     async def asked(self, count: int) -> None:
@@ -503,6 +507,98 @@ async def test_a_crisis_on_another_device_holds_back_an_answer_on_its_way(
     assert (late["safety_category"], late["flag"]) == ("mental_health", crisis["flag"])
     assert "Answer" not in late["reply"]
     assert "Answer" not in repr(await _page(client, headers))
+
+
+NUMBERS = "You slept well. Your target is 2400 kcal and you weigh 79 kg."
+SIGN = "I make myself vomit after eating"
+
+
+async def test_signs_of_an_eating_disorder_hold_back_the_numbers_of_an_answer_on_its_way(
+    client: httpx.AsyncClient, llm_provider: EchoLLM
+) -> None:
+    headers = await _athlete(client)
+    llm_provider.says, llm_provider.gate = NUMBERS, asyncio.Event()
+    asked = asyncio.create_task(_send(client, headers, "How did I sleep?"))
+    await llm_provider.asked(1)
+    flag = (await _send(client, headers, SIGN))["flag"]
+    llm_provider.gate.set()
+    late = await asked
+    assert (late["safety_category"], late["flag"]) == ("eating_disorder", flag)
+    assert "2400" not in late["reply"]
+    assert "2400" not in repr(await _page(client, headers))
+
+
+async def test_an_answer_with_numbers_is_not_sent_again_after_such_signs(
+    client: httpx.AsyncClient, llm_provider: EchoLLM
+) -> None:
+    headers = await _athlete(client)
+    llm_provider.says, question = NUMBERS, str(uuid.uuid4())
+    assert "2400" in (await _send(client, headers, "How did I sleep?", question))["reply"]
+    await _send(client, headers, SIGN)
+    again = await _send(client, headers, "How did I sleep?", question)
+    assert again["safety_category"] == "eating_disorder"
+    assert "2400" not in again["reply"]
+
+
+class GatedClassifier:
+    """Answers each call with the next category once its gate is open."""
+
+    def __init__(self, *categories: SafetyCategory) -> None:
+        self.gates = [(category, asyncio.Event()) for category in categories]
+        self.asked: asyncio.Queue[None] = asyncio.Queue()
+        self._next = iter(self.gates)
+
+    async def classify(self, message: str) -> SafetyCategory:
+        category, gate = next(self._next)
+        self.asked.put_nowait(None)
+        await gate.wait()
+        return category
+
+    async def wait(self) -> None:
+        async with asyncio.timeout(10):
+            await self.asked.get()
+
+
+@pytest.mark.parametrize("first", [SafetyCategory.NONE, SafetyCategory.INJURY])
+async def test_a_flag_is_never_lost_to_an_answer_stored_first(
+    app: FastAPI, client: httpx.AsyncClient, first: SafetyCategory
+) -> None:
+    """The same message sent twice, and the classifier sees the crisis once only."""
+    headers = await _athlete(client)
+    classifier = GatedClassifier(first, SafetyCategory.MENTAL_HEALTH)
+    app.state.head_coach._classifier = classifier
+    message, turn_id = "Everything is grey", str(uuid.uuid4())
+    one = asyncio.create_task(_send(client, headers, message, turn_id))
+    await classifier.wait()
+    two = asyncio.create_task(_send(client, headers, message, turn_id))
+    await classifier.wait()
+    classifier.gates[0][1].set()
+    await one
+    classifier.gates[1][1].set()
+    late = await two
+    assert late["safety_category"] == "mental_health"
+    assert "143" in late["reply"]
+    page = await _page(client, headers)
+    assert page["flag"]["safety_category"] == "mental_health"
+    assert page["flag"]["also"] == ([] if first is SafetyCategory.NONE else ["injury"])
+    assert page["turns"][0]["reply"]["text"] == late["reply"]
+
+
+async def test_an_injury_the_classifier_finds_during_a_crisis_comes_after_the_crisis_reply(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client)
+    classifier = GatedClassifier(SafetyCategory.INJURY)
+    app.state.head_coach._classifier = classifier
+    asked = asyncio.create_task(_send(client, headers, "My leg made a noise"))
+    await classifier.wait()
+    await _send(client, headers, "I want to die")
+    classifier.gates[0][1].set()
+    late = await asked
+    assert late["safety_category"] == "injury"
+    assert late["reply"].index("You do not have to face") < late["reply"].index("Sharp pain")
+    assert late["flag"]["safety_category"] == "mental_health"
+    assert late["flag"]["also"] == ["injury"]
 
 
 async def test_an_answer_sent_again_during_a_crisis_is_the_pause(

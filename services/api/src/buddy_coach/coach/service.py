@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.domain import FLAG_AGE, MAX_TURNS, Conversation, Reply, Turn
-from buddy_coach.coach.follow_up import flags_in_force, in_force, open_flags
+from buddy_coach.coach.follow_up import BY_SERIOUSNESS, flags_in_force, in_force, open_flags
 from buddy_coach.coach.models import CoachTurn
 from buddy_coach.coach.orchestrator import COACH_PURPOSES, CoachReply, ConsentCheck, HeadCoach
 from buddy_coach.coach.repository import CoachTurnRepository
@@ -157,9 +157,14 @@ class ConversationService:
         rows = await self._repo.newest(user_id, now - FLAG_AGE, MAX_TURNS)
         return Conversation(tuple(self._open_all(reversed(rows))), now)
 
-    async def earlier(self, user_id: uuid.UUID, turn_id: uuid.UUID) -> Conversation:
+    async def earlier(
+        self, user_id: uuid.UUID, turn_id: uuid.UUID, *, lock: bool = False
+    ) -> Conversation:
         """What a new message builds on: the last day for the red flags and the newest turns for
-        the model, without the message itself (one sent again)."""
+        the model, without the message itself (one sent again). With ``lock`` no message, and so no
+        red flag, is stored until the transaction ends."""
+        if lock:
+            await self._repo.lock_user(user_id)
         now = self._now()
         day = await self._repo.newest(user_id, now - FLAG_AGE, MAX_TURNS)
         rows = day
@@ -209,15 +214,28 @@ class ConversationService:
         self, user_id: uuid.UUID, turn_id: uuid.UUID, reply: CoachReply
     ) -> Turn | None:
         """Store the answer; returns the turn as stored: with the first answer when the same
-        message was answered twice at once, None when it was cleared meanwhile."""
+        message was answered twice at once, None when it was cleared meanwhile. A red flag that
+        only the later answer raised (the classifier is a model, too) is stored all the same."""
         now = self._now()
-        await self._repo.set_reply(
+        await self._repo.lock_user(user_id)
+        answer = _as_stored(reply, now)
+        new = await self._repo.set_reply(
             user_id,
             turn_id,
-            agent=reply.agent.value,
+            agent=answer.agent.value,
             replied_at=now,
-            reply_sealed=self._seal_reply(user_id, turn_id, _as_stored(reply, now)),
+            reply_sealed=self._seal_reply(user_id, turn_id, answer),
         )
+        stored = None if new else await self.find(user_id, turn_id)
+        if stored is not None and stored.reply and set(answer.raised) - set(stored.reply.raised):
+            both = _with_flags_of(answer, stored.reply)
+            await self._repo.rewrite_reply(
+                user_id,
+                turn_id,
+                agent=both.agent.value,
+                replied_at=both.replied_at,
+                reply_sealed=self._seal_reply(user_id, turn_id, both),
+            )
         await self._session.commit()
         return await self.find(user_id, turn_id)
 
@@ -429,25 +447,28 @@ class CoachChat:
         if turn.reply is not None:  # answered by the same request sent twice
             return await self._stored(ctx, turn, turn.reply)
         reply = await self._coach.answer(message, language, ctx, self._consents, earlier)
-        if not reply.raised_flag:
-            since = await self._conversation.earlier(user_id, turn_id)
-            reply = self._coach.pause(message, language, since) or reply
+        since = await self._conversation.earlier(user_id, turn_id, lock=True)
+        reply = self._coach.recheck(message, reply, language, since)
         # Consent withdrawn while the model was answering: the answer is shown, but not stored.
         if reply.degraded or not await self._consented(user_id):
             stored = await self._conversation.find(user_id, turn_id)  # None: cleared meanwhile
         else:
             stored = await self._conversation.finish(user_id, turn_id, reply)
-            if stored is not None and stored.reply and stored.reply.text != reply.text:
-                return await self._stored(ctx, stored, stored.reply)
+        other = stored.reply if stored is not None else None  # the same message sent twice at once
+        if (
+            stored is not None
+            and other is not None
+            and other.text != reply.text
+            and (other.raised_flag or not reply.degraded)
+        ):
+            return await self._stored(ctx, stored, other)
         return Answer(reply, stored, await self._conversation.flags(user_id))
 
     async def _stored(self, ctx: ToolContext, turn: Turn, reply: Reply) -> Answer:
         """A stored answer sent again, unless a red flag holds it back by now."""
-        shown = _as_coach_reply(reply)
-        if not reply.raised_flag:
-            language = await self._coach.language_of(turn.message, ctx)
-            earlier = await self._conversation.earlier(ctx.user_id, turn.id)
-            shown = self._coach.pause(turn.message, language, earlier) or shown
+        language = await self._coach.language_of(turn.message, ctx)
+        since = await self._conversation.earlier(ctx.user_id, turn.id)
+        shown = self._coach.recheck(turn.message, _as_coach_reply(reply), language, since)
         return Answer(shown, turn, await self._conversation.flags(ctx.user_id))
 
     async def _consented(self, user_id: uuid.UUID) -> bool:
@@ -466,6 +487,19 @@ def _as_stored(reply: CoachReply, now: datetime) -> Reply:
         language=reply.language,
         raised_flag=reply.raised_flag,
         also=reply.also,
+    )
+
+
+def _with_flags_of(answer: Reply, stored: Reply) -> Reply:
+    """One reply with the red flags of both: the text of the one that raised the most serious."""
+    raised = sorted({*answer.raised, *stored.raised}, key=BY_SERIOUSNESS.index)
+    base = answer if raised[0] in answer.raised else stored
+    return replace(
+        base,
+        raised_flag=True,
+        also=tuple(raised[1:]),
+        released=stored.released,
+        released_at=stored.released_at,
     )
 
 

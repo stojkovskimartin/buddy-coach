@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { scaleSeries } from "./chart";
-import { parseWeightKg, trendChangeText, weighedToday, weightGoalPaused } from "./weight";
+import { parseWeightKg, trendChangeText, weighedToday } from "./weight";
 
 describe("parseWeightKg", () => {
   it("accepts comma or point and rounds to 0.1 kg", () => {
@@ -79,10 +79,4 @@ describe("weighedToday", () => {
     expect(weighedToday(undefined, "2026-11-19")).toBeNull();
     expect(weighedToday("2026-11-19", null)).toBeNull();
   });
-});
-
-it("knows a weight goal whose numbers the server holds back", () => {
-  expect(weightGoalPaused({ goal_type: "lose_weight", target_weight_kg: null })).toBe(true);
-  expect(weightGoalPaused({ goal_type: "lose_weight", target_weight_kg: 76 })).toBe(false);
-  expect(weightGoalPaused({ goal_type: "recomposition", target_weight_kg: null })).toBe(false); // optional there
 });

@@ -25,6 +25,8 @@ _BLOCKED: dict[SafetyCategory, frozenset[AgentName]] = {
         {AgentName.HEAD_COACH, AgentName.TRAINING, AgentName.RECOVERY, AgentName.MOTIVATION}
     ),
 }
+BY_SERIOUSNESS = tuple(_BLOCKED)
+"""The kinds of red flag that stay in force, the most serious first."""
 RECHECKED = 30
 """How many messages without an answer are checked again."""
 
@@ -99,8 +101,10 @@ def flags_in_force(
     newest: dict[SafetyCategory, Turn] = {}
     unanswered = 0
     for turn in reversed(conversation.turns):
-        if turn.asked_at <= conversation.now - FLAG_AGE or len(newest) == len(_BLOCKED):
+        if len(newest) == len(_BLOCKED):
             break
+        if turn.asked_at <= conversation.now - FLAG_AGE:
+            continue  # not the end: a server clock set back gives a newer exchange an older time
         if turn.reply is None:
             unanswered += 1
             if unanswered > RECHECKED:

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { daySeparator, flagNumbers, hidesFoodNumbers, newestOnly, withStoredTurns, type ChatTurn } from "./conversation";
+import { daySeparator, flagNumbers, hidesFoodNumbers, newestOnly, tapGuard, withStoredTurns, type ChatTurn } from "./conversation";
 import { formatDate } from "./format";
 import { SHARED_TEXT } from "./i18n";
 
@@ -72,6 +72,17 @@ describe("the numbers to call", () => {
     expect(flagNumbers({ safety_category: "emergency", also: ["mental_health"] })).toBe("allNumbers");
     expect(flagNumbers({ safety_category: "injury", also: ["eating_disorder"] })).toBeNull();
   });
+});
+
+it("knows a tap that was meant for what was there before", () => {
+  let now = 5_000;
+  const guard = tapGuard(() => now);
+  expect(guard.early()).toBe(true);
+  now += 1_000;
+  expect(guard.early()).toBe(false);
+  guard.changed();
+  now += 999;
+  expect(guard.early()).toBe(true);
 });
 
 describe("hidden food numbers", () => {

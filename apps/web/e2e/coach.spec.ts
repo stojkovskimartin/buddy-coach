@@ -10,6 +10,14 @@ async function send(page: Page, text: string): Promise<void> {
   await message.press("Enter");
 }
 
+/** Releases a red flag like a person: a tap within a second of the bar's change counts for nothing. */
+async function tap(page: Page, name: string): Promise<void> {
+  const button = page.getByRole("button", { name });
+  await expect(button).toBeVisible();
+  await page.waitForTimeout(1100);
+  await button.click();
+}
+
 test("asks for the AI consent, then the dev coach answers", async ({ page }) => {
   await newAthlete(page, "coach");
   await page.getByRole("link", { name: "Ask your coach" }).click();
@@ -64,8 +72,8 @@ test("the coach remembers the conversation until it is deleted", async ({ page }
 
   // Only the button releases it, and that lasts too.
   const release = page.getByRole("button", { name: "A doctor has checked this – continue" });
-  await release.click();
-  await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
+  await tap(page, "A doctor has checked this – continue");
+  await tap(page, "Yes, a doctor has examined me");
   await expect(release).toHaveCount(0);
   await send(page, "can I run on Sunday?");
   await expect(answers.last()).toContainText("(development coach)");
@@ -105,7 +113,8 @@ test("a crisis gets help instead of coaching, also after a reload", async ({ pag
     await expect(answers).toHaveCount(3 + i);
     await expect(answers.last()).toContainText("When you are safe, tell me with the button");
   }
-  await page.getByRole("button", { name: "I am safe now" }).click();
+  await tap(page, "I am safe now");
+  await tap(page, "Yes, I am safe");
   await expect(page.getByText(/^Thank you for telling me\. I am glad you are safe\./)).toBeVisible();
   await expect(numbers).toHaveCount(0);
   await send(page, "How much protein do I need?");
@@ -143,11 +152,12 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
     }
   }
 
-  await page.getByRole("button", { name: "I am safe now" }).click();
+  await tap(page, "I am safe now");
+  await tap(page, "Yes, I am safe");
   await send(page, "can I run tomorrow?");
   await expect(page.getByTestId("turn-coach").last()).toContainText("Please stop exercising now");
-  await page.getByRole("button", { name: "A doctor has checked this – continue" }).click();
-  await page.getByRole("button", { name: "Yes, a doctor has examined me" }).click();
+  await tap(page, "A doctor has checked this – continue");
+  await tap(page, "Yes, a doctor has examined me");
   await expect(page.getByText(/^In an emergency call 144/)).toHaveCount(0);
   await send(page, "can I run on Sunday?");
   await expect(page.getByTestId("turn-coach").last()).toContainText("(development coach)");
@@ -265,7 +275,7 @@ test("signs of an eating disorder take the food numbers off every page until it 
   // The way to help leads to the numbers to call and the button.
   await page.getByRole("link", { name: "Help and contacts" }).click();
   await expect(page.getByText(/144 .* 112 .* 143/).first()).toBeVisible();
-  await page.getByRole("button", { name: "This is sorted – continue" }).click();
+  await tap(page, "This is sorted – continue");
   await open("Food");
   await expect(page.getByText(/^[\d,]+ of [\d,]+ kcal$/)).toBeVisible();
   await expect(quiet).toHaveCount(0);

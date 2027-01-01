@@ -19,9 +19,9 @@ export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"]; target
     <View style={styles.totals}>
       {rows.map((r) => {
         const target = targets?.[r.key];
-        const text = target
-          ? t.food.ofTarget(amount(eaten[r.key]), amount(target), r.unit)
-          : `${amount(eaten[r.key])} ${r.unit}`;
+        const value = eaten[r.key];
+        if (value === null) return null; // held back by the server
+        const text = target ? t.food.ofTarget(amount(value), amount(target), r.unit) : `${amount(value)} ${r.unit}`;
         return (
           <View key={r.key} accessible accessibilityLabel={`${r.label}: ${text}`} style={styles.total}>
             <View style={styles.row}>
@@ -30,13 +30,13 @@ export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"]; target
             </View>
             {target ? (
               <View style={styles.bar}>
-                <View style={[styles.fill, { width: `${Math.min(100, (eaten[r.key] / target) * 100)}%` }]} />
+                <View style={[styles.fill, { width: `${Math.min(100, (value / target) * 100)}%` }]} />
               </View>
             ) : null}
           </View>
         );
       })}
-      {targets && aboveTarget(eaten.kcal, targets.kcal) && <Text style={styles.muted}>{t.food.above}</Text>}
+      {targets && eaten.kcal !== null && aboveTarget(eaten.kcal, targets.kcal) && <Text style={styles.muted}>{t.food.above}</Text>}
     </View>
   );
 }

@@ -1244,7 +1244,7 @@
           },
           "goals": {
             "items": {
-              "$ref": "#/components/schemas/GoalOut"
+              "$ref": "#/components/schemas/GoalRecord"
             },
             "title": "Goals",
             "type": "array"
@@ -1356,6 +1356,63 @@
           "form"
         ],
         "title": "DayLoadOut",
+        "type": "object"
+      },
+      "DayTotals": {
+        "description": "Sums of a day; null while the app shows food without its numbers.",
+        "properties": {
+          "carbs_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carbs G"
+          },
+          "fat_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fat G"
+          },
+          "kcal": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kcal"
+          },
+          "protein_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein G"
+          }
+        },
+        "required": [
+          "kcal",
+          "protein_g",
+          "carbs_g",
+          "fat_g"
+        ],
+        "title": "DayTotals",
         "type": "object"
       },
       "DeleteAccountIn": {
@@ -1670,7 +1727,108 @@
         "type": "object"
       },
       "GoalOut": {
-        "description": "A stored goal.",
+        "description": "A goal as the apps get it.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Distance Km"
+          },
+          "goal_type": {
+            "$ref": "#/components/schemas/GoalType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "numbers_paused": {
+            "default": false,
+            "description": "True while the app does not show the numbers of this goal about the body: its title may name a weight, so show the kind of goal instead",
+            "title": "Numbers Paused",
+            "type": "boolean"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/GoalPriority"
+          },
+          "sport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoalStatus"
+          },
+          "target_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "target_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight Kg"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal_type",
+          "title",
+          "sport",
+          "target_weight_kg",
+          "event_distance_km",
+          "target_date",
+          "priority",
+          "status",
+          "created_at"
+        ],
+        "title": "GoalOut",
+        "type": "object"
+      },
+      "GoalPriority": {
+        "description": "A user has at most one active primary goal.",
+        "enum": [
+          "primary",
+          "secondary"
+        ],
+        "title": "GoalPriority",
+        "type": "string"
+      },
+      "GoalRecord": {
+        "description": "A stored goal (for the data export).",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -1752,17 +1910,8 @@
           "status",
           "created_at"
         ],
-        "title": "GoalOut",
+        "title": "GoalRecord",
         "type": "object"
-      },
-      "GoalPriority": {
-        "description": "A user has at most one active primary goal.",
-        "enum": [
-          "primary",
-          "secondary"
-        ],
-        "title": "GoalPriority",
-        "type": "string"
       },
       "GoalStatus": {
         "description": "Lifecycle of a goal.",
@@ -2352,7 +2501,7 @@
             "type": "boolean"
           },
           "totals": {
-            "$ref": "#/components/schemas/NutrientTotals"
+            "$ref": "#/components/schemas/DayTotals"
           }
         },
         "required": [
@@ -2954,35 +3103,6 @@
         ],
         "title": "Nutrient",
         "type": "string"
-      },
-      "NutrientTotals": {
-        "description": "Sums of a day (or of any set of entries).",
-        "properties": {
-          "carbs_g": {
-            "title": "Carbs G",
-            "type": "number"
-          },
-          "fat_g": {
-            "title": "Fat G",
-            "type": "number"
-          },
-          "kcal": {
-            "title": "Kcal",
-            "type": "number"
-          },
-          "protein_g": {
-            "title": "Protein G",
-            "type": "number"
-          }
-        },
-        "required": [
-          "kcal",
-          "protein_g",
-          "carbs_g",
-          "fat_g"
-        ],
-        "title": "NutrientTotals",
-        "type": "object"
       },
       "PasswordAndCodeIn": {
         "description": "The current password and a code from the authenticator app (or a recovery code).",

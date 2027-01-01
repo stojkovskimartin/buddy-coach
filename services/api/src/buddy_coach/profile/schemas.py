@@ -167,8 +167,8 @@ class GoalUpdate(BaseModel):
         return self
 
 
-class GoalOut(BaseModel):
-    """A stored goal."""
+class GoalRecord(BaseModel):
+    """A stored goal (for the data export)."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -184,8 +184,18 @@ class GoalOut(BaseModel):
     created_at: datetime
 
 
+class GoalOut(GoalRecord):
+    """A goal as the apps get it."""
+
+    numbers_paused: bool = Field(
+        default=False,
+        description="True while the app does not show the numbers of this goal about the body: "
+        "its title may name a weight, so show the kind of goal instead",
+    )
+
+
 class ProfileExport(BaseModel):
     """The user's profile (None before onboarding) and all goals, for the data export."""
 
     profile: ProfileRecord | None
-    goals: list[GoalOut]
+    goals: list[GoalRecord]

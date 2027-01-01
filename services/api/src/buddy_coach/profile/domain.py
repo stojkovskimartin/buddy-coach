@@ -158,6 +158,8 @@ class Sport(StrEnum):
 ENDURANCE_SPORTS = frozenset({Sport.RUNNING, Sport.CYCLING, Sport.SWIMMING, Sport.TRIATHLON})
 MOUNTAIN_SPORTS = frozenset({Sport.HIKING, Sport.SKI_TOURING, Sport.ALPINE_SKIING, Sport.CLIMBING})
 WEIGHT_GOALS = frozenset({GoalType.LOSE_WEIGHT, GoalType.GAIN_WEIGHT})
+BODY_GOALS = WEIGHT_GOALS | {GoalType.MAINTAIN_WEIGHT, GoalType.RECOMPOSITION}
+"""Goals about the body's weight or shape."""
 EVENT_GOALS = frozenset({GoalType.ENDURANCE_EVENT, GoalType.MOUNTAIN_SPORT})
 """Goals whose target date is the day of an event (the training plan's races)."""
 

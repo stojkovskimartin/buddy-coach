@@ -30,7 +30,7 @@ from buddy_coach.profile.models import Goal, Profile
 from buddy_coach.profile.repository import ProfileRepository
 from buddy_coach.profile.schemas import (
     GoalIn,
-    GoalOut,
+    GoalRecord,
     GoalUpdate,
     HealthAndFood,
     ProfileExport,
@@ -179,7 +179,7 @@ class ProfileService:
         goals = await self._repo.list_goals(user_id, None)
         return ProfileExport(
             profile=ProfileRecord.model_validate(profile) if profile else None,
-            goals=[GoalOut.model_validate(g) for g in goals],
+            goals=[GoalRecord.model_validate(g) for g in goals],
         )
 
     async def erase_user(self, user_id: uuid.UUID) -> None:

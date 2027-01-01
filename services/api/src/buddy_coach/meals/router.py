@@ -12,6 +12,7 @@ from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.meals.deps import MealServiceDep
 from buddy_coach.meals.domain import MAX_COPIED
 from buddy_coach.meals.schemas import (
+    NO_TOTALS,
     DailyTotalsOut,
     MealCopyIn,
     MealDayOut,
@@ -45,7 +46,9 @@ async def meal_day(
 ) -> MealDayOut:
     """One day of the diary (default: today in the athlete's time zone) with its totals."""
     shown = await service.day(current.id, day or await service.today(current.id))
-    return shown.model_copy(update={"numbers_paused": paused})
+    if not paused:
+        return shown
+    return shown.model_copy(update={"numbers_paused": True, "totals": NO_TOTALS})
 
 
 @router.post(

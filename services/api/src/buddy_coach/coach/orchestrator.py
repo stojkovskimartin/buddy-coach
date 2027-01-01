@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from buddy_coach.coach.agent import Agent
@@ -130,13 +130,7 @@ class HeadCoach:
         if verdict.allowed:
             return self.pause(message, language, earlier)
         raised = stays_in_force(message, verdict.category)
-        text = verdict.message or ""
-        if verdict.category is not SafetyCategory.MENTAL_HEALTH and in_force(
-            SafetyCategory.MENTAL_HEALTH, earlier, self._guard
-        ):  # during a crisis its numbers to call go with every reply
-            crisis = self._guard.escalate_again(SafetyCategory.MENTAL_HEALTH, verdict.language)
-            text = f"{text}\n\n{crisis.message}"
-        return self._fixed(verdict, text, raised=raised)
+        return self._with_crisis(self._fixed(verdict, raised=raised), earlier)
 
     def pause(self, message: str, language: str, earlier: Conversation) -> CoachReply | None:
         """The fixed reply to a message that raises no red flag itself while one of the
@@ -144,23 +138,61 @@ class HeadCoach:
         flag = blocking_flag(message, self._router.topics(message), earlier, self._guard)
         if flag is SafetyCategory.NONE:
             return None
-        verdict = self._guard.escalate_again(flag, language)
-        text = verdict.message or ""
-        if flag is SafetyCategory.MENTAL_HEALTH and in_force(
-            SafetyCategory.EMERGENCY, earlier, self._guard
-        ):  # a crisis and a symptom: both replies
-            emergency = self._guard.escalate(SafetyCategory.EMERGENCY, language)
-            text = f"{text}\n\n{emergency.message}"
-        return self._fixed(verdict, text, raised=False)
+        reply = self._fixed(self._guard.escalate_again(flag, language), raised=False)
+        return self._with_crisis(reply, earlier)
+
+    def recheck(
+        self, message: str, reply: CoachReply, language: str, since: Conversation
+    ) -> CoachReply:
+        """An answer right before it goes out, with the red flags of the conversation as it is
+        ``since``: another device may have raised one while the model was working, or after the
+        answer was stored."""
+        if reply.raised_flag:
+            return self._with_crisis(reply, since)
+        held = self.pause(message, language, since)
+        if held is not None:
+            return held
+        if breaks_food_pause(reply.text, since, self._guard):
+            verdict = self._guard.escalate_again(SafetyCategory.EATING_DISORDER, language)
+            return replace(
+                reply,
+                text=verdict.message or "",
+                safety_category=verdict.category,
+                language=verdict.language,
+                degraded=False,
+            )
+        return reply
+
+    def _with_crisis(self, reply: CoachReply, earlier: Conversation) -> CoachReply:
+        """A fixed reply with what a crisis needs: its reply always comes first, with the numbers
+        to call, and an emergency still in force is not forgotten for it."""
+        text = reply.text
+        crisis = reply.safety_category is SafetyCategory.MENTAL_HEALTH
+        if not crisis and in_force(SafetyCategory.MENTAL_HEALTH, earlier, self._guard):
+            crisis = True
+            first = self._guard.escalate(SafetyCategory.MENTAL_HEALTH, reply.language).message or ""
+            if first not in text:  # a stored reply may hold it already
+                again = self._guard.escalate_again(SafetyCategory.MENTAL_HEALTH, reply.language)
+                text = f"{again.message}\n\n{text}"
+        raised = (reply.safety_category, *reply.also)
+        if (
+            crisis
+            and SafetyCategory.EMERGENCY not in raised
+            and in_force(SafetyCategory.EMERGENCY, earlier, self._guard)
+        ):
+            emergency = self._guard.escalate(SafetyCategory.EMERGENCY, reply.language).message or ""
+            if emergency not in text:
+                text = f"{text}\n\n{emergency}"
+        return replace(reply, text=text)
 
     @staticmethod
-    def _fixed(verdict: SafetyVerdict, text: str, *, raised: bool) -> CoachReply:
+    def _fixed(verdict: SafetyVerdict, *, raised: bool) -> CoachReply:
         logger.info(
             "coach_escalated_input",
             extra={"category": verdict.category, "raised_flag": raised},
         )
         return CoachReply(
-            text=text,
+            text=verdict.message or "",
             agent=AgentName.HEAD_COACH,
             safety_category=verdict.category,
             raised_flag=raised,

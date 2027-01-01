@@ -7,7 +7,6 @@ import {
   daysUntil,
   setAthleteZone,
   weighedToday,
-  weightGoalPaused,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
@@ -305,7 +304,7 @@ export function HomeScreen({
   }
 
   // The title of a weight goal may name a weight: the kind of goal stands in for it.
-  const named = goals.map((g) => (weightGoalPaused(g) ? { ...g, title: t.home.goalTypes[g.goal_type] } : g));
+  const named = goals.map((g) => (g.numbers_paused ? { ...g, title: t.home.goalTypes[g.goal_type] } : g));
   const primary = named.find((g) => g.priority === "primary");
   const starting = profile === null || profile?.setup_open === true;
 
@@ -497,7 +496,7 @@ export function HomeScreen({
             <Card>
               <Text style={styles.label}>{t.home.mainGoal}</Text>
               <Text style={styles.heading}>{primary.title}</Text>
-              {!weightGoalPaused(primary) && <Text style={styles.body}>{t.home.goalTypes[primary.goal_type]}</Text>}
+              {!primary.numbers_paused && <Text style={styles.body}>{t.home.goalTypes[primary.goal_type]}</Text>}
               {primary.target_date && <Countdown date={primary.target_date} />}
               {goalActions(primary)}
             </Card>

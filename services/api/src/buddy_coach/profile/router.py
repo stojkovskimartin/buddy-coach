@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, status
 
 from buddy_coach.identity.deps import CurrentUserDep
 from buddy_coach.nutrition.deps import FoodNumbersPausedDep
 from buddy_coach.profile.deps import ProfileServiceDep
-from buddy_coach.profile.domain import WEIGHT_GOALS, GoalStatus
+from buddy_coach.profile.domain import BODY_GOALS, WEIGHT_GOALS, GoalStatus
 from buddy_coach.profile.models import Goal
 from buddy_coach.profile.schemas import (
     GoalIn,
@@ -51,11 +52,15 @@ async def patch_profile(
 
 def _goal(goal: Goal, paused: bool) -> GoalOut:
     """The goal; while the app hides food numbers without a target weight, and a weight goal
-    without its date too. Only the answer leaves them out: what is stored stays."""
+    without its date too. Goals about the body are marked, for their titles. Only the answer
+    differs: what is stored stays."""
     shown = GoalOut.model_validate(goal)
     if not paused:
         return shown
-    hidden = {"target_weight_kg": None}
+    hidden: dict[str, Any] = {
+        "target_weight_kg": None,
+        "numbers_paused": goal.goal_type in BODY_GOALS,
+    }
     if goal.goal_type in WEIGHT_GOALS:
         hidden["target_date"] = None
     return shown.model_copy(update=hidden)
