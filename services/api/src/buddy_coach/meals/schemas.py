@@ -142,12 +142,24 @@ class NutrientTotals(BaseModel):
     fat_g: float
 
 
+class DayTotals(BaseModel):
+    """Sums of a day; null while the app shows food without its numbers."""
+
+    kcal: float | None
+    protein_g: float | None
+    carbs_g: float | None
+    fat_g: float | None
+
+
+NO_TOTALS = DayTotals(kcal=None, protein_g=None, carbs_g=None, fat_g=None)
+
+
 class MealDayOut(BaseModel):
     """One day of the diary: entries in the order eaten and their totals."""
 
     day: date
     entries: list[MealEntryOut]
-    totals: NutrientTotals
+    totals: DayTotals
     numbers_paused: bool = Field(
         default=False, description="True while the app shows food without its numbers"
     )

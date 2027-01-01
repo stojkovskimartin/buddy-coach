@@ -15,6 +15,12 @@ async function openCoach(api = fakeApi()) {
   return api;
 }
 
+/** A tap more than a second after a red flag's bar appeared or changed: one before counts for nothing. */
+async function tap(button: ReturnType<typeof screen.getByRole>) {
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1050)));
+  await fireEvent.press(button);
+}
+
 const SUGGESTION = { name: "Should I take creatine?" };
 const NUMBERS = "In an emergency: 144 (Switzerland) or 112 (Europe). To talk at any time: 143 (Switzerland).";
 
@@ -213,17 +219,17 @@ describe("CoachScreen", () => {
     const release = { name: "A doctor has checked this – continue" };
     expect(await screen.findByRole("button", release)).toBeTruthy();
     expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
-    await fireEvent.press(screen.getByRole("button", release));
+    await tap(screen.getByRole("button", release));
     expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
     const yes = screen.getByRole("button", { name: "Yes, a doctor has examined me" });
     expect(yes.props.accessibilityHint).toMatch(/^Continue only if/);
     expect(screen.getByText(/Continue only if a doctor has really examined you/)).toBeTruthy();
     expect(releaseRedFlag).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     expect(await screen.findByText("Server error")).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole("button", release));
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await tap(screen.getByRole("button", release));
+    await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(flag);
     await waitFor(() => expect(screen.queryByText(/The coach pauses/)).toBeNull());
     expect(announce).toHaveBeenCalledWith("The coach continues.");
@@ -243,15 +249,31 @@ describe("CoachScreen", () => {
     expect(await screen.findByRole("button", { name: "I am safe now" })).toBeTruthy();
     expect(screen.getAllByText(/\b144\b./)).toHaveLength(1);
     expect(screen.getByText(NUMBERS)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "I am safe now" }));
+    await tap(screen.getByRole("button", { name: "I am safe now" }));
+    await tap(screen.getByRole("button", { name: "Yes, I am safe" }));
     expect(await screen.findByText(/^Thank you for telling me\. I am glad you are safe\./)).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
+    await tap(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
     expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
     expect(releaseRedFlag).toHaveBeenCalledTimes(1); // asks first
-    await fireEvent.press(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(emergency);
     await waitFor(() => expect(screen.queryByText(/The coach pauses/)).toBeNull());
     expect(screen.getByText(NUMBERS)).not.toHaveStyle({ fontWeight: "700" }); // still there, calm again
+  });
+
+  it.each([false, true])("asks once more after a crisis; a tap too early counts only with a screen reader (%s)", async (reader) => {
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(reader);
+    const flag = { turn_id: "turn-1", safety_category: "mental_health" };
+    const api = await openCoach(
+      fakeApi({ coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag }) }),
+    );
+    const safe = await screen.findByRole("button", { name: "I am safe now" });
+    await (reader ? fireEvent.press : tap)(safe);
+    expect(screen.getByText(/^Are you really safe now\?/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Yes, I am safe" })); // a double tap
+    expect(api.releaseRedFlag).toHaveBeenCalledTimes(reader ? 1 : 0);
+    if (!reader) await tap(screen.getByRole("button", { name: "Yes, I am safe" }));
+    expect(api.releaseRedFlag).toHaveBeenCalledWith(flag);
   });
 
   it("shows the numbers to call after a crisis", async () => {
@@ -269,7 +291,7 @@ describe("CoachScreen", () => {
       fakeApi({ chat: jest.fn().mockResolvedValue(reply({ escalated: true, flag })) }),
     );
     await fireEvent.press(screen.getByRole("button", SUGGESTION));
-    await fireEvent.press(await screen.findByRole("button", { name: "This is sorted – continue" }));
+    await tap(await screen.findByRole("button", { name: "This is sorted – continue" }));
     expect(api.releaseRedFlag).toHaveBeenCalledWith(flag);
   });
 

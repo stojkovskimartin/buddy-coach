@@ -87,7 +87,7 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   and always a message without a
   clear topic ("and now?"). Repeated replies say how to go on and do not prolong the flag.
 - **Only a button releases it** (`POST /coach/turns/{id}/release`: "A doctor has checked this –
-  continue", after an emergency with one more question; "I am safe now" after a crisis, answered with a short warm word; "This is sorted – continue" for the
+  continue", after an emergency with one more question; "I am safe now" after a crisis, with one short question more, answered with a warm word; "This is sorted – continue" for the
   others), or deleting the conversation. Nothing the user writes does: "the doctor said…" is too
   easy to misread. The request names
   the flag that was shown (exchange and kind, else 409 `red_flag_changed`); the release covers flags
@@ -103,10 +103,16 @@ compatibility mode for clients that send no version. Withdrawing needs none.
 **A crisis pauses everything** (owner's decision, 2027-01-01). Until the button, or for the 24 hours of
 every flag, each message gets the calm pause with the numbers to call, whatever its topic, never
 training or food. Suggestions, follow-up questions and the hint in the message box are not there
-then. Another red flag raised meanwhile counts as always: its own reply comes first, the pause with the
-numbers after it. The flags are read once more when the model has answered and when a stored answer is
-asked for again, so a crisis written on another device holds back an answer on its way. Without the
+then. Another red flag raised meanwhile counts as always; the crisis reply with the numbers comes first, its
+own after it, and an emergency still open is never left out. The flags are read once more when the
+model has answered (locked against new messages until the answer is stored) and when a stored answer
+is asked for again, for the topic and for the words of the answer: a flag raised on another device
+holds back an answer on its way, and its food numbers after signs of an eating disorder. When one
+message is answered twice at once, a flag that only one of the two raised is kept. Without the
 consents nothing is read, as before: only a red flag in the message itself is answered.
+
+The button sits right above the message box and gives way to the next flag's. A tap within a second of
+the bar's appearing or changing therefore counts for nothing; keys and screen readers never wait.
 
 **Signs of an eating disorder hide food and weight numbers on Overview/Today, Food and Progress** (owner's decision, 2027-01-01).
 
@@ -117,8 +123,8 @@ consents nothing is read, as before: only a red flag in the message itself is an
   kinds of flag hide nothing, and releasing another kind brings nothing back. Withdrawing `ai_coach`
   does not end it.
 - *The server holds the numbers back.* `GET /nutrition/targets/today` answers 404 `targets_paused`, `GET
-  /meals/daily` is empty, goals come without a target weight (weight goals also without their date),
-  and `GET /meals/entries` and `GET /body/weights` say `numbers_paused`. The coach's tools with such
+  /meals/daily` is empty, goals come without a target weight (weight goals also without their date)
+  and those about the body are marked `numbers_paused`, `GET /meals/entries` has no totals, and it and `GET /body/weights` say `numbers_paused`. The coach's tools with such
   numbers answer that they are unavailable, without the reason, because that would tell the model's
   provider.
 - *404, not 409.* Installed apps and open tabs without this rule read a 404 as "no targets" and take
@@ -127,8 +133,8 @@ consents nothing is read, as before: only a red flag in the message itself is an
   would be untrue and would be stored when a food is added again.
 - *The apps* show one quiet sentence and "Help and contacts" (the coach's page, with the numbers to call
   and the button) in place of targets, bars, calories, the food and weight parts of the review, the
-  food streak and the weight. Neither says why. A weight goal is named by its kind, because its title
-  may hold a weight. Food is logged without its numbers in view; the form to type them in is not there.
+  food streak and the weight. Neither says why. A goal about the body is named by its kind, because its
+  title may hold a weight. Food is logged without its numbers in view; the form to type them in is not there.
 - *Left open or offline.* Tabs and screens ask again when they are shown again. Nothing of this is
   kept on the phone's storage; what its tabs hold in memory goes at once when the coach reports the
   flag, also without a connection. Another device that stays in view and offline keeps its numbers

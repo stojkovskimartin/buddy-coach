@@ -1,6 +1,6 @@
 import { ApiError, NetworkError, type ChatReply, type CoachTurn, type Consents } from "@buddy/api-client";
 import { formatDate } from "@buddy/shared";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -363,6 +363,11 @@ describe("the coach page", () => {
 
   const EMERGENCY = { turn_id: "turn-1", safety_category: "emergency" as const };
   const RELEASE = "A doctor has checked this – continue";
+  /** A tap more than a second after the bar appeared or changed: one before that counts for nothing. */
+  const tap = async (button: HTMLElement) => {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1050)));
+    await userEvent.click(button);
+  };
 
   it("keeps the release button of a red flag after a reload, and asks once more after an emergency", async () => {
     const releaseRedFlag = vi.fn(async () => null);
@@ -370,7 +375,7 @@ describe("the coach page", () => {
     show(fakeApi([], { coachConversation, releaseRedFlag }));
     const numbers = "In an emergency call 144 (Switzerland) or 112 (Europe).";
     expect(await screen.findByText(numbers)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: RELEASE }));
+    await tap(screen.getByRole("button", { name: RELEASE }));
     expect(screen.getByText(numbers)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Yes, a doctor has examined me" })).toHaveAccessibleDescription(
       /^Continue only if a doctor has really examined you/,
@@ -381,8 +386,8 @@ describe("the coach page", () => {
     expect(releaseRedFlag).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "A doctor has checked this – continue" })).toHaveFocus();
 
-    await userEvent.click(screen.getByRole("button", { name: RELEASE }));
-    await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await tap(screen.getByRole("button", { name: RELEASE }));
+    await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     expect(releaseRedFlag).toHaveBeenCalledWith(EMERGENCY);
     await waitFor(() => expect(screen.queryByText(/The coach pauses/)).not.toBeInTheDocument());
     expect(screen.getByRole("status")).toHaveTextContent("The coach continues.");
@@ -421,7 +426,8 @@ describe("the coach page", () => {
       await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/^In an emergency call/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "I am safe now" }));
+    await tap(screen.getByRole("button", { name: "I am safe now" }));
+    await tap(screen.getByRole("button", { name: "Yes, I am safe" }));
     expect(releaseRedFlag).toHaveBeenCalledWith(flag);
     // A warm word instead of "The coach continues", gone with the next message.
     const warm = "Thank you for telling me. I am glad you are safe. Take all the time you need; I am here.";
@@ -448,14 +454,15 @@ describe("the coach page", () => {
     expect(within(bar).getByText(ALL_NUMBERS)).toBeInTheDocument();
     expect(screen.getAllByText(/144/)).toHaveLength(1); // said once, here and nowhere else
 
-    await userEvent.click(screen.getByRole("button", { name: "I am safe now" }));
+    await tap(screen.getByRole("button", { name: "I am safe now" }));
+    await tap(screen.getByRole("button", { name: "Yes, I am safe" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(crisis);
     const doctor = await screen.findByRole("button", { name: RELEASE });
     expect(doctor).toBeEnabled();
     expect(screen.getByText(/^In an emergency call 144/)).toBeInTheDocument();
-    await userEvent.click(doctor);
+    await tap(doctor);
     expect(releaseRedFlag).toHaveBeenCalledTimes(1); // asks first
-    await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(EMERGENCY);
     await waitFor(() => expect(screen.queryByText(/^In an emergency call/)).not.toBeInTheDocument());
   });
@@ -468,8 +475,8 @@ describe("the coach page", () => {
     show(fakeApi([], { coachConversation, releaseRedFlag }));
     const said = "The coach pauses until a doctor has checked this.";
     const release = async () => {
-      await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
-      await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+      await tap(await screen.findByRole("button", { name: RELEASE }));
+      await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
       await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(said));
       return screen.getByRole("status").firstElementChild;
     };
@@ -489,12 +496,12 @@ describe("the coach page", () => {
     await screen.findByRole("button", { name: "Should I take creatine?" });
     expect(screen.queryByRole("button", { name: RELEASE })).not.toBeInTheDocument();
     await ask("my chest hurts");
-    await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
-    await userEvent.click(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
+    await tap(await screen.findByRole("button", { name: RELEASE }));
+    await tap(screen.getByRole("button", { name: "Yes, a doctor has examined me" }));
     const sorted = await screen.findByRole("button", { name: "This is sorted – continue" });
     expect(screen.queryByText(/In an emergency call/)).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("The coach pauses some topics until this is sorted.");
-    await userEvent.click(sorted);
+    await tap(sorted);
     expect(releaseRedFlag).toHaveBeenLastCalledWith({ turn_id: "turn-0", safety_category: "eating_disorder" }); // no second question
   });
 
@@ -505,9 +512,36 @@ describe("the coach page", () => {
       throw new ApiError(500, "internal_error", "Something went wrong on our side.");
     });
     show(fakeApi([], { coachConversation, releaseRedFlag }));
-    await userEvent.click(await screen.findByRole("button", { name: RELEASE }));
+    await tap(await screen.findByRole("button", { name: RELEASE }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong on our side.");
     expect(screen.getByRole("button", { name: RELEASE })).toBeEnabled();
+  });
+
+  it("asks once more after a crisis, and ignores a tap meant for what was there before", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "mental_health" as const };
+    const releaseRedFlag = vi.fn(async () => null);
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag }));
+    show(fakeApi([], { coachConversation, releaseRedFlag }));
+    const safe = await screen.findByRole("button", { name: "I am safe now" });
+    await userEvent.click(safe); // the bar has just appeared
+    expect(safe).toBeInTheDocument();
+    await tap(safe);
+    expect(screen.getByText(/^Are you really safe now\?/)).toBeInTheDocument();
+    expect(screen.getByText(/^In immediate danger call 144/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, I am safe" })); // a double tap
+    expect(releaseRedFlag).not.toHaveBeenCalled();
+    await tap(screen.getByRole("button", { name: "Yes, I am safe" }));
+    expect(releaseRedFlag).toHaveBeenCalledWith(flag);
+  });
+
+  it("never makes a keyboard or a screen reader wait", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "mental_health" as const };
+    const releaseRedFlag = vi.fn(async () => null);
+    const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag }));
+    show(fakeApi([], { coachConversation, releaseRedFlag }));
+    fireEvent.click(await screen.findByRole("button", { name: "I am safe now" }), { detail: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Yes, I am safe" }), { detail: 0 });
+    expect(releaseRedFlag).toHaveBeenCalledWith(flag);
   });
 
   it("says in the language shown when the consent text is outdated", async () => {

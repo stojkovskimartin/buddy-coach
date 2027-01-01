@@ -12,7 +12,6 @@ import {
   goalDateBounds,
   parseOptionalNumber,
   weighedToday,
-  weightGoalPaused,
 } from "@buddy/shared";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
@@ -204,7 +203,7 @@ function GoalsCard({
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
 
-  const named = goals.map((g) => (weightGoalPaused(g) ? { ...g, title: t.goalTypes[g.goal_type] } : g));
+  const named = goals.map((g) => (g.numbers_paused ? { ...g, title: t.goalTypes[g.goal_type] } : g));
   const active = named.filter((g) => g.status === "active");
   const done = named.filter((g) => g.status !== "active");
   const hasPrimary = active.some((g) => g.priority === "primary");
@@ -274,12 +273,12 @@ function GoalsCard({
             <li key={goal.id} className={goal.priority === "primary" && goal.status === "active" ? "primary" : ""}>
               <strong>{goal.title}</strong>
               <span className="muted">
-                {!weightGoalPaused(goal) && t.goalTypes[goal.goal_type]}
+                {!goal.numbers_paused && t.goalTypes[goal.goal_type]}
                 {goal.priority === "primary" && t.dashboard.mainGoal}
                 {goal.status !== "active" && t.dashboard.status[goal.status]}
                 {goal.status === "active" && goal.target_date && t.dashboard.daysToGo(daysUntil(goal.target_date))}
               </span>
-              {editing === goal.id && !weightGoalPaused(goal) ? (
+              {editing === goal.id && !goal.numbers_paused ? (
                 <div id={editId(goal)} className="drawer">
                   <GoalForm
                     goal={goal}
@@ -313,7 +312,7 @@ function GoalsCard({
                 <div className="actions">
                   {goal.status === "active" ? (
                     <>
-                      {!weightGoalPaused(goal) && (
+                      {!goal.numbers_paused && (
                         <button
                           type="button"
                           className="secondary small-button"

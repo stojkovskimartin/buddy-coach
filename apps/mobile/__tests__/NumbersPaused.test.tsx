@@ -35,14 +35,18 @@ describe("while the app hides food numbers", () => {
     const api = fakeApi({
       getTodayTargets: jest.fn().mockResolvedValue("paused"),
       listWeights: jest.fn().mockResolvedValue(WEIGHTS),
-      listGoals: jest.fn().mockResolvedValue([goal({ title: "Lose 5 kg", goal_type: "lose_weight", sport: null })]),
+      listGoals: jest.fn().mockResolvedValue([
+        goal({ title: "Lose 5 kg", goal_type: "lose_weight", sport: null, numbers_paused: true }),
+        goal({ id: "g2", title: "Down to 68 kg", goal_type: "recomposition", priority: "secondary", numbers_paused: true }),
+      ]),
     });
     await render(<App {...appProps(api, true)} />);
     expect(await screen.findByText(QUIET)).toBeTruthy();
     expect(await screen.findByText("Lose weight")).toBeTruthy();
+    expect(screen.getByText("Recomposition")).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("header", { name: "Weight" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Log weight" })).toBeNull();
-    expect(screen.queryByText(/5 kg|78\.4|79\.5|eating|because/i)).toBeNull();
+    expect(screen.queryByText(/\d kg|78\.4|79\.5|eating|because/i)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Help and contacts" }));
     expect(screen.getByRole("tab", { name: "Coach" })).toBeSelected();
   });
@@ -57,7 +61,7 @@ describe("while the app hides food numbers", () => {
     await render(<App {...appProps(api, true)} />);
     await fireEvent.press(await screen.findByRole("tab", { name: "Progress" }));
     expect(await screen.findByText(QUIET)).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Training" })).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Training" })).toBeTruthy();
     expect(screen.queryByText(/Food logging/)).toBeNull();
     expect(screen.queryByText(/78\.4|79\.5|since 1 Nov/)).toBeNull();
     expect(numbers()).toHaveLength(0);
@@ -83,6 +87,20 @@ describe("while the app hides food numbers", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Help and contacts" }));
     expect(screen.getByRole("tab", { name: "Coach" })).toBeSelected();
+  });
+
+  it("does not open the camera again by itself", async () => {
+    const api = fakeApi({ chat: jest.fn().mockResolvedValue(reply({ escalated: true, flag: FLAG })) });
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Scan barcode" })); // on Today
+    expect(await screen.findByRole("button", { name: "Fake camera" })).toBeTruthy();
+    await openTab("Coach");
+    await fireEvent.changeText(screen.getByLabelText("Your message"), "a message");
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Send" })));
+    expect(await screen.findByRole("button", { name: "I am safe now" })).toBeTruthy(); // the flag is there
+    await openTab("Food");
+    expect(await screen.findByLabelText("Search food")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Fake camera" })).toBeNull();
   });
 
   it("drops what the other tabs loaded before, also when they cannot load again", async () => {

@@ -19,6 +19,7 @@ export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"] | null;
         {rows.map(({ key, label, unit }) => {
           const target = targets?.[key];
           const amount = eaten?.[key];
+          if (amount === null) return null; // held back by the server
           return (
             <div key={key}>
               <dt>{label}</dt>
@@ -39,7 +40,7 @@ export function DayTotals({ eaten, targets }: { eaten: MealDay["totals"] | null;
           );
         })}
       </dl>
-      {eaten && targets && aboveTarget(eaten.kcal, targets.kcal) && <p className="muted small">{t.food.above}</p>}
+      {eaten && eaten.kcal !== null && targets && aboveTarget(eaten.kcal, targets.kcal) && <p className="muted small">{t.food.above}</p>}
     </>
   );
 }

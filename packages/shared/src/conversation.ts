@@ -80,6 +80,22 @@ export function flagNumbers(flag: {
   return emergency ? "emergencyNumbers" : null;
 }
 
+/** How long a tap counts as meant for what was there before. */
+const SETTLE_MS = 1000;
+
+/** For the button that releases a red flag: it appears, or changes its meaning, right where somebody may
+ * be tapping already. `early` tells a tap within a second of that (`changed`); `now` is a clock nobody
+ * can set. Taps only: a keyboard or a screen reader chooses the button itself. */
+export function tapGuard(now: () => number) {
+  let since = now();
+  return {
+    changed: () => {
+      since = now();
+    },
+    early: () => now() - since < SETTLE_MS,
+  };
+}
+
 /** Whether these red flags make the app hide food and body-weight numbers. The server decides what it
  * sends; with this an app drops at once what it loaded before. */
 export function hidesFoodNumbers(flag: { safety_category: string; also?: readonly string[] } | null): boolean {

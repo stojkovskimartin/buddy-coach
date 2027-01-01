@@ -226,6 +226,38 @@ async def test_logging_goes_on_and_nothing_stored_changes(client: httpx.AsyncCli
     assert (await _get(client, headers, "/meals/entries"))["totals"]["kcal"] == 520
 
 
+async def test_goals_about_the_body_are_marked_so_that_no_title_names_a_weight(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    for goal_type, title in [
+        ("recomposition", "Down to 68 kg"),
+        ("maintain_weight", "Stay at 79 kg"),
+        ("strength", "Squat 100 kg"),
+    ]:
+        goal = {"goal_type": goal_type, "title": title, "priority": "secondary"}
+        await _post(client, headers, "/goals", goal)
+
+    async def marked() -> set[str]:
+        goals = await _get(client, headers, "/goals")
+        return {g["goal_type"] for g in goals if g["numbers_paused"]}
+
+    assert await marked() == set()
+    await _say(client, headers, SIGN)
+    assert await marked() == {"lose_weight", "recomposition", "maintain_weight"}
+    # The mark would tell of the flag: the export has the goals as they are stored.
+    exported = await _get(client, headers, "/privacy/export")
+    assert "numbers_paused" not in json.dumps(exported)
+
+
+async def test_a_paused_day_has_no_totals(client: httpx.AsyncClient) -> None:
+    headers = await _athlete(client)
+    assert (await _get(client, headers, "/meals/entries"))["totals"]["kcal"] == 260
+    await _say(client, headers, SIGN)
+    totals = (await _get(client, headers, "/meals/entries"))["totals"]
+    assert totals == {"kcal": None, "protein_g": None, "carbs_g": None, "fat_g": None}
+
+
 async def test_a_race_keeps_its_date(client: httpx.AsyncClient) -> None:
     headers = await _athlete(client)
     race = {

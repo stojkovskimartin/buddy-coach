@@ -99,7 +99,10 @@ function LoggedIn() {
   /** Counts how often the coach said that the app hides food numbers: what the other tabs loaded before
    * then goes at once, also when they cannot load again (ADR-0021). */
   const [numbersRun, setNumbersRun] = useState(0);
-  const hideNumbers = useCallback(() => setNumbersRun((n) => n + 1), []);
+  const hideNumbers = useCallback(() => {
+    setNumbersRun((n) => n + 1);
+    setMealAction(null); // the Food tab starts anew: the camera must not open again by itself
+  }, []);
   const openCoach = () => setTab("coach");
   const { t } = useI18n();
   useReminders((kind) => {

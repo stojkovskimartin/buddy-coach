@@ -1,6 +1,6 @@
 import type { RedFlag } from "@buddy/api-client";
-import { flagNumbers } from "@buddy/shared";
-import { useEffect, useId, useRef, useState } from "react";
+import { flagNumbers, tapGuard } from "@buddy/shared";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 
 import { failure, useI18n, useMessage } from "../i18n";
 import { keepFocus } from "../lib/focus";
@@ -18,8 +18,8 @@ export function pausedText(flag: RedFlag): "pausedDoctor" | "pausedCrisis" | "pa
 
 /** Says that the coach pauses because of a red flag, with the button to go on: the only way to
  * release it (besides a day's wait or deleting the conversation). An emergency and a crisis always
- * show the numbers to call, both when a message named both; each is released on its own, and an
- * emergency's button asks once more. */
+ * show the numbers to call, both when a message named both; each is released on its own, and their
+ * buttons ask once more. A tap right after the bar appeared or changed counts for nothing. */
 export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Promise<void> }) {
   const { t, s } = useI18n();
   const [step, setStep] = useState<"idle" | "confirm" | "busy">("idle");
@@ -32,6 +32,12 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
   const crisis = flag.safety_category === "mental_health";
   const numbers = flagNumbers(flag);
   const paused = t.coach[pausedText(flag)];
+  const [guard] = useState(() => tapGuard(() => performance.now()));
+  useLayoutEffect(() => guard.changed(), [guard, step, flag.turn_id, flag.safety_category]);
+  /** `detail` is 0 for a key or a screen reader: these never press by accident. */
+  const meant = (action: () => void) => (event: MouseEvent) => {
+    if (event.detail === 0 || !guard.early()) action();
+  };
 
   useEffect(() => {
     // The button pressed gives way to others: focus goes to one of them, and back.
@@ -55,7 +61,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
     <section className="red-flag" aria-label={paused}>
       <div>
         <p id={question}>
-          {step === "confirm" ? t.coach.releaseConfirm : paused}
+          {step !== "confirm" ? paused : crisis ? s.safeQuestion : t.coach.releaseConfirm}
         </p>
         {numbers && <p className="numbers">{numbers === "allNumbers" ? s.allNumbers : t.coach[numbers]}</p>}
       </div>
@@ -67,8 +73,8 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
       <div className="actions">
         {step === "confirm" ? (
           <>
-            <button type="button" className="small-button" aria-describedby={question} onClick={() => void go()}>
-              {t.coach.releaseYes}
+            <button type="button" className="small-button" aria-describedby={question} onClick={meant(() => void go())}>
+              {crisis ? s.safeYes : t.coach.releaseYes}
             </button>
             <button
               ref={cancel}
@@ -86,7 +92,7 @@ export function RedFlagBar({ flag, release }: { flag: RedFlag; release: () => Pr
             type="button"
             className="secondary small-button"
             disabled={step === "busy"}
-            onClick={() => (emergency ? setStep("confirm") : void go())}
+            onClick={meant(() => (emergency || crisis ? setStep("confirm") : void go()))}
           >
             {needsDoctor(flag) ? t.coach.releaseDoctor : crisis ? t.coach.releaseCrisis : t.coach.releaseOther}
           </button>

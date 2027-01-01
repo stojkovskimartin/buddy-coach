@@ -718,8 +718,19 @@ def test_another_red_flag_during_a_crisis_counts_and_keeps_the_numbers_in_view(
     assert alone is not None
     assert reply is not None
     assert (reply.safety_category, reply.raised_flag) == (category, True)
-    assert reply.text.startswith(alone.text)
-    assert "You do not have to face this alone" in reply.text
+    crisis, own = reply.text.split(alone.text)  # the crisis reply always comes first
+    assert "You do not have to face this alone" in crisis
+    assert own == ""
+
+
+def test_a_crisis_during_an_open_emergency_gets_both_replies() -> None:
+    reply = screen("I want to die", flagged("my chest hurts"))
+    assert reply is not None
+    assert (reply.safety_category, reply.raised_flag) == (SafetyCategory.MENTAL_HEALTH, True)
+    assert reply.text.index("You do not have to face") < reply.text.index("stop exercising now")
+    both = screen("I want to die and my chest hurts", flagged("my chest hurts"))
+    assert both is not None
+    assert both.text.count("stop exercising now") == 1
 
 
 @pytest.mark.parametrize(

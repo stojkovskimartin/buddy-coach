@@ -11,7 +11,7 @@ from buddy_coach.checkin.schemas import ReadinessOut
 from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.domain import MealSlot
-from buddy_coach.meals.schemas import DailyTotalsOut, NutrientTotals
+from buddy_coach.meals.schemas import DailyTotalsOut, DayTotals
 from buddy_coach.nutrition.domain import HealthNote, MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.planning.schemas import PlannedWeekOut
@@ -381,7 +381,7 @@ class MealTotals(BaseModel):
 class FoodTodayOutput(BaseModel):
     """What was logged today, in totals. Food names are left out: they can be user-written text."""
 
-    totals: NutrientTotals
+    totals: DayTotals
     meals: list[MealTotals]
 
 

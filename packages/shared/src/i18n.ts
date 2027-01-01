@@ -214,7 +214,10 @@ export interface SharedText {
   helpContacts: string;
   /** A search for food without a hit while there is no form to type one in. */
   nothingFound: string;
-  /** After "I am safe now". */
+  /** Asked once more after "I am safe now", and its answer. */
+  safeQuestion: string;
+  safeYes: string;
+  /** After that answer. */
   safeAgain: string;
   mealLabel: Record<Meal, string>;
   rangeLabel: Record<RangeDays, string>;
@@ -368,6 +371,8 @@ const en: SharedText = {
   numbersPaused: "Some numbers are not shown for now. Everything you log is kept.",
   helpContacts: "Help and contacts",
   nothingFound: "Nothing found. Try other words.",
+  safeQuestion: "Are you really safe now? You can leave this open for as long as you need.",
+  safeYes: "Yes, I am safe",
   safeAgain: "Thank you for telling me. I am glad you are safe. Take all the time you need; I am here.",
   mealLabel: MEAL_LABEL,
   rangeLabel: { 28: "4 weeks", 90: "3 months", 365: "1 year" },
@@ -855,6 +860,8 @@ const mk: SharedText = {
   numbersPaused: "Некои бројки засега не се прикажуваат. Сè што внесуваш останува зачувано.",
   helpContacts: "Помош и контакти",
   nothingFound: "Ништо не е најдено. Пробај со други зборови.",
+  safeQuestion: "Дали навистина си на безбедно? Можеш да го оставиш ова отворено колку што ти треба.",
+  safeYes: "Да, на безбедно сум",
   safeAgain: "Ти благодарам што ми кажа. Мило ми е што си на безбедно. Земи си време колку што ти треба; тука сум.",
   mealLabel: { breakfast: "Појадок", lunch: "Ручек", dinner: "Вечера", snack: "Ужина" },
   rangeLabel: { 28: "4 недели", 90: "3 месеци", 365: "1 година" },
@@ -1369,6 +1376,8 @@ const de: SharedText = {
   numbersPaused: "Einige Zahlen werden im Moment nicht angezeigt. Alles, was du einträgst, bleibt gespeichert.",
   helpContacts: "Hilfe und Kontakte",
   nothingFound: "Nichts gefunden. Versuch es mit anderen Wörtern.",
+  safeQuestion: "Bist du wirklich in Sicherheit? Du kannst das hier offen lassen, so lange du es brauchst.",
+  safeYes: "Ja, ich bin in Sicherheit",
   safeAgain: "Danke, dass du es mir sagst. Ich bin froh, dass du in Sicherheit bist. Nimm dir alle Zeit, die du brauchst; ich bin da.",
   mealLabel: { breakfast: "Frühstück", lunch: "Mittagessen", dinner: "Abendessen", snack: "Snack" },
   rangeLabel: { 28: "4 Wochen", 90: "3 Monate", 365: "1 Jahr" },

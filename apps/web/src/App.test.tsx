@@ -6127,7 +6127,7 @@ describe("web app", () => {
       totals: { kcal: 495, protein_g: 14.4, carbs_g: 89.2, fat_g: 6.1 },
       numbers_paused: true,
     };
-    const weightGoal = { ...GOAL, goal_type: "lose_weight" as const, title: "Lose 5 kg", target_weight_kg: null, target_date: null };
+    const weightGoal = { ...GOAL, goal_type: "lose_weight" as const, title: "Lose 5 kg", target_weight_kg: null, target_date: null, numbers_paused: true };
     /** As the server answers: it has no targets, daily totals or target weight to give. */
     const pausedApi = (overrides: Partial<CoachApi> = {}) =>
       fakeApi({
@@ -6141,10 +6141,13 @@ describe("web app", () => {
           trend: [{ day: "2026-11-01", weight_kg: 79.5 }, { day: "2026-11-19", weight_kg: 78.4 }],
           numbers_paused: true,
         })),
-        listGoals: vi.fn(async () => [weightGoal]),
+        listGoals: vi.fn(async () => [
+          weightGoal,
+          { ...weightGoal, id: "g-r", goal_type: "recomposition" as const, title: "Down to 68 kg" },
+        ]),
         ...overrides,
       });
-    const nothingToSee = () => expect(document.body.textContent).not.toMatch(/kcal|78[.,]4|79[.,]5|5 kg|\b495\b/);
+    const nothingToSee = () => expect(document.body.textContent).not.toMatch(/kcal|78[.,]4|79[.,]5|\d kg|\b495\b/);
 
     afterEach(() => vi.unstubAllGlobals());
 
@@ -6154,6 +6157,7 @@ describe("web app", () => {
       expect(screen.getByRole("link", { name: "Help and contacts" })).toHaveAttribute("href", "/coach");
       const goals = screen.getByRole("region", { name: "Your goals" });
       expect(await within(goals).findByText("Lose weight")).toBeInTheDocument();
+      expect(within(goals).getByText("Recomposition")).toBeInTheDocument();
       expect(within(goals).queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Weight" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument();
@@ -6198,6 +6202,22 @@ describe("web app", () => {
       nothingToSee();
       await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
       await waitFor(() => expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ kcal: expect.any(Number) })));
+    });
+
+    it.each([
+      ["typing a food in", "Type in a food instead", "Calories (kcal)"],
+      ["correcting an entry", "Edit Oat flakes", "Calories (kcal)"],
+    ])("takes them off a food page left open while %s", async (_, button, field) => {
+      const api = pausedApi();
+      vi.mocked(api.getTodayTargets).mockResolvedValueOnce(null);
+      vi.mocked(api.getMealDay).mockResolvedValueOnce({ ...day, numbers_paused: false });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: button }));
+      expect(screen.getByLabelText(field)).toBeInTheDocument();
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(await screen.findByText(QUIET)).toBeInTheDocument();
+      expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+      nothingToSee();
     });
 
     it("recognises food on a photo without its numbers", async () => {

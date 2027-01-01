@@ -2432,7 +2432,7 @@ export interface components {
              */
             exported_at: string;
             /** Goals */
-            goals: components["schemas"]["GoalOut"][];
+            goals: components["schemas"]["GoalRecord"][];
             /** Meals */
             meals: components["schemas"]["MealEntryOut"][];
             /** Photos */
@@ -2469,6 +2469,20 @@ export interface components {
             form: number;
             /** Load */
             load: number;
+        };
+        /**
+         * DayTotals
+         * @description Sums of a day; null while the app shows food without its numbers.
+         */
+        DayTotals: {
+            /** Carbs G */
+            carbs_g: number | null;
+            /** Fat G */
+            fat_g: number | null;
+            /** Kcal */
+            kcal: number | null;
+            /** Protein G */
+            protein_g: number | null;
         };
         /**
          * DeleteAccountIn
@@ -2648,9 +2662,49 @@ export interface components {
         };
         /**
          * GoalOut
-         * @description A stored goal.
+         * @description A goal as the apps get it.
          */
         GoalOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Event Distance Km */
+            event_distance_km: number | null;
+            goal_type: components["schemas"]["GoalType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Numbers Paused
+             * @description True while the app does not show the numbers of this goal about the body: its title may name a weight, so show the kind of goal instead
+             * @default false
+             */
+            numbers_paused?: boolean;
+            priority: components["schemas"]["GoalPriority"];
+            sport: components["schemas"]["Sport"] | null;
+            status: components["schemas"]["GoalStatus"];
+            /** Target Date */
+            target_date: string | null;
+            /** Target Weight Kg */
+            target_weight_kg: number | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * GoalPriority
+         * @description A user has at most one active primary goal.
+         * @enum {string}
+         */
+        GoalPriority: "primary" | "secondary";
+        /**
+         * GoalRecord
+         * @description A stored goal (for the data export).
+         */
+        GoalRecord: {
             /**
              * Created At
              * Format: date-time
@@ -2674,12 +2728,6 @@ export interface components {
             /** Title */
             title: string;
         };
-        /**
-         * GoalPriority
-         * @description A user has at most one active primary goal.
-         * @enum {string}
-         */
-        GoalPriority: "primary" | "secondary";
         /**
          * GoalStatus
          * @description Lifecycle of a goal.
@@ -2944,7 +2992,7 @@ export interface components {
              * @default false
              */
             numbers_paused?: boolean;
-            totals: components["schemas"]["NutrientTotals"];
+            totals: components["schemas"]["DayTotals"];
         };
         /**
          * MealEntryEdit
@@ -3178,20 +3226,6 @@ export interface components {
          * @enum {string}
          */
         Nutrient: "vitamin_d" | "vitamin_b12" | "vitamin_c" | "folate" | "iron" | "calcium" | "magnesium" | "zinc" | "potassium" | "fibre";
-        /**
-         * NutrientTotals
-         * @description Sums of a day (or of any set of entries).
-         */
-        NutrientTotals: {
-            /** Carbs G */
-            carbs_g: number;
-            /** Fat G */
-            fat_g: number;
-            /** Kcal */
-            kcal: number;
-            /** Protein G */
-            protein_g: number;
-        };
         /**
          * PasswordAndCodeIn
          * @description The current password and a code from the authenticator app (or a recovery code).

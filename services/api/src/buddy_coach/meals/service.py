@@ -25,12 +25,12 @@ from buddy_coach.meals.models import MealEntry
 from buddy_coach.meals.repository import MealRepository
 from buddy_coach.meals.schemas import (
     DailyTotalsOut,
+    DayTotals,
     MealCopyIn,
     MealDayOut,
     MealEntryEdit,
     MealEntryIn,
     MealEntryOut,
-    NutrientTotals,
 )
 
 FUTURE_TOLERANCE = timedelta(hours=1)
@@ -199,7 +199,7 @@ class MealService:
         return MealDayOut(
             day=day,
             entries=[MealEntryOut.model_validate(e) for e in entries],
-            totals=NutrientTotals(
+            totals=DayTotals(
                 kcal=_round(sum(e.kcal for e in entries)),
                 protein_g=_round(sum(e.protein_g for e in entries)),
                 carbs_g=_round(sum(e.carbs_g for e in entries)),
