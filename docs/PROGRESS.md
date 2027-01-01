@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2027-01-01, 20:15
+Last update: 2027-01-01, 21:35
 
 ## How to run it
 
@@ -195,7 +195,7 @@ pull request numbers.
 | #153 | German texts in Swiss spelling (ss), on web and phone; the food and race searches find a word typed with ß too; a test that failed in January (Macedonian "јануари") | +6 frontend (web 6) |
 | #157 | Which watch, scale or app connects how, with terms and the text for the Garmin application ([providers.md](providers.md)); draft data protection impact assessment ([privacy-assessment.md](privacy-assessment.md)), not reviewed by a lawyer; the apps say that Garmin has to approve the app first | – |
 
-Totals: backend 3462 tests, frontend 1605 tests (shared 242, client 95, web 535, mobile 733), e2e 81; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3465 tests, frontend 1606 tests (shared 243, client 95, web 535, mobile 733), e2e 81; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
