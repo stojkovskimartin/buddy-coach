@@ -16,10 +16,11 @@ import pytest
 from fastapi import BackgroundTasks, FastAPI
 from sqlalchemy import text
 
+from buddy_coach.core.errors import AuthenticationError
 from buddy_coach.core.mail import CapturingMailer, Outbox
 from buddy_coach.core.security import TokenType, create_token, sha256_hex
 from buddy_coach.identity.domain import MfaMethod
-from buddy_coach.identity.service import IdentityService, InvalidPasswordError
+from buddy_coach.identity.service import IdentityService
 from tests.support import (
     DEFAULT_PASSWORD,
     RecordingEventBus,
@@ -250,7 +251,7 @@ async def test_an_account_is_not_blocked_with_the_old_password_during_a_reset(
     blocking = asyncio.create_task(InFlight(app, block).run_now())
     await _until_waiting_or_done(app, blocking)
     await reset.finish()
-    with pytest.raises(InvalidPasswordError):
+    with pytest.raises(AuthenticationError):  # the reset ended this session
         await asyncio.wait_for(blocking, 20)
     assert (await _login(client, NEW_PASSWORD)).status_code == 200
 
