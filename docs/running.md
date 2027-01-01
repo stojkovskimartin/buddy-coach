@@ -328,7 +328,7 @@ Docker database running): `pnpm e2e`. Setup and options: [testing.md](testing.md
   your computer's Wi-Fi address (e.g. `http://192.168.1.20:8000`), then run
   `pnpm --filter @buddy/mobile start` and scan the QR code. Details: [apps/mobile/README.md](../apps/mobile/README.md).
   Health sync, also while the app is closed (ADR-0030), needs an installed build instead of Expo Go, built
-  again after its native modules change.
+  again after its native modules change. So do the reminders (ADR-0036), with their real icon and texts.
 
 ## Versions
 

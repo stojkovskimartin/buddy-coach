@@ -608,6 +608,26 @@ export const de: Messages = {
       "Das Löschen des Kontos konnte wegen eines Serverfehlers nicht abgeschlossen werden, daher wurdest du abgemeldet. " +
       "Melde dich an, um zu prüfen: Falls das Konto noch existiert, lösche es in den Einstellungen erneut.",
   },
+  reminders: {
+    title: "Erinnerungen",
+    text:
+      "Buddy Coach kann dich auf diesem Smartphone erinnern. Das Smartphone macht das selbst: Nichts wird an uns " +
+      "oder andere gesendet. Die Uhrzeit kann sich um ein paar Minuten verschieben. Wenn du die App 7 Tage lang " +
+      "nicht öffnest, pausieren die Erinnerungen, bis du sie wieder öffnest.",
+    labels: { checkin: "Check-in am Morgen", evening: "Abendrückblick" },
+    earlier: (label) => `${label}: 15 Minuten früher`,
+    later: (label) => `${label}: 15 Minuten später`,
+    missing: "Für Erinnerungen brauchst du die neueste Version der installierten App. Alles andere funktioniert wie bisher.",
+    refused:
+      "Dein Smartphone erlaubt Buddy Coach keine Mitteilungen. Du kannst sie in den Einstellungen des " +
+      "Smartphones unter Buddy Coach und Mitteilungen (oder Benachrichtigungen) erlauben.",
+    openSettings: "Einstellungen des Smartphones öffnen",
+    failed: "Die Erinnerung konnte nicht gesetzt werden. Versuche es noch einmal.",
+    notification: {
+      checkin: { title: "Guten Morgen", body: "Dein Check-in ist bereit, wann immer du magst." },
+      evening: { title: "Guten Abend", body: "Dein Tag ist in der App zusammengefasst, falls du reinschauen magst." },
+    },
+  },
   progress: {
     title: "Fortschritt",
     period: "Zeitraum",

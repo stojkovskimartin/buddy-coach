@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { RemindersCard } from "../components/RemindersCard";
 import { SecurityCard } from "../components/SecurityCard";
 import { Button, Card, Choices, ErrorBanner, Field, InfoBanner, Switch } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -25,7 +26,7 @@ import { THEMES, TOUCH_TARGET, font, radius, space, setTheme, themed, useTheme }
 import { setUnits, useUnits } from "../units";
 
 /**
- * The phone's Settings, like the web's: language, theme, the health-data, AI coach and food-photo
+ * The phone's Settings, like the web's: language, theme, this phone's reminders, the health-data, AI coach and food-photo
  * consents, the account's security, a copy of all data, deleting the account and the privacy
  * notice. Opened from Today, from the profile and from the consent screen (so data can be
  * downloaded or the account deleted without agreeing). `onClose` goes back to where it was opened.
@@ -46,6 +47,7 @@ export function SettingsScreen({
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const units = useUnits();
+  const { healthConsent } = useSession();
   const heading = useRef<ComponentRef<typeof Text>>(null);
 
   // The screen replaces the one it was opened from: the screen reader starts at its heading.
@@ -83,6 +85,7 @@ export function SettingsScreen({
           />
           <Text style={styles.muted}>{s.unitsNote}</Text>
         </Card>
+        {healthConsent !== false && <RemindersCard />}
         <PrivacyCard onConversationCleared={onConversationCleared} />
         <SecurityCard />
         <ExportCard />

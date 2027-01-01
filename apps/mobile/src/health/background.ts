@@ -8,6 +8,7 @@ import type { TokenStore } from "@buddy/api-client";
 import { AppState } from "react-native";
 
 import type { CreateApi } from "../lib/session";
+import { forgetReminders } from "../lib/reminders";
 import { phoneTokenStore } from "../lib/tokenStore";
 import {
   HealthSync,
@@ -52,7 +53,7 @@ export async function syncInBackground(
   const api = createApi(
     tokens,
     () => {
-      ended = forgetConnection(state, source).catch(() => undefined);
+      ended = Promise.allSettled([forgetConnection(state, source), forgetReminders()]).then(() => undefined);
     },
     bgFetch,
   );
