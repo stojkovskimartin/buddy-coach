@@ -18,7 +18,15 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
 }
 
 
-@router.get("/targets/today", response_model=TargetsOut, responses=_NOT_FOUND)
+@router.get(
+    "/targets/today",
+    response_model=TargetsOut,
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "description": "No profile yet, or no targets for now (targets_paused)"
+        }
+    },
+)
 async def targets_today(current: CurrentUserDep, service: NutritionServiceDep) -> TargetsOut:
     """Today's calories and macros from the athlete's profile, main goal and workouts."""
     return await service.targets_today(current.id)

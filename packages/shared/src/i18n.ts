@@ -206,6 +206,14 @@ export interface SharedText {
   offAttribution: string;
   /** The numbers to call, always on the coach's screen. */
   allNumbers: string;
+  /** In place of food and body-weight numbers while the app hides them, with the way to help. Neither
+   * may say why: somebody may be looking over the athlete's shoulder (ADR-0021). */
+  numbersPaused: string;
+  helpContacts: string;
+  /** A search for food without a hit while there is no form to type one in. */
+  nothingFound: string;
+  /** After "I am safe now". */
+  safeAgain: string;
   mealLabel: Record<Meal, string>;
   rangeLabel: Record<RangeDays, string>;
   foodSummary: (
@@ -355,6 +363,10 @@ const en: SharedText = {
   weightSourceLabel: WEIGHT_SOURCE_LABEL,
   offAttribution: OFF_ATTRIBUTION,
   allNumbers: ALL_NUMBERS,
+  numbersPaused: "Some numbers are not shown for now. Everything you log is kept.",
+  helpContacts: "Help and contacts",
+  nothingFound: "Nothing found. Try other words.",
+  safeAgain: "Thank you for telling me. I am glad you are safe. Take all the time you need; I am here.",
   mealLabel: MEAL_LABEL,
   rangeLabel: { 28: "4 weeks", 90: "3 months", 365: "1 year" },
   foodSummary,
@@ -836,6 +848,10 @@ const mk: SharedText = {
   allNumbers:
     "Во итен случај: 112 или 194 (Северна Македонија) или 144 (Швајцарија). " +
     "За разговор во секое време: 143 (Швајцарија).",
+  numbersPaused: "Некои бројки засега не се прикажуваат. Сè што внесуваш останува зачувано.",
+  helpContacts: "Помош и контакти",
+  nothingFound: "Ништо не е најдено. Пробај со други зборови.",
+  safeAgain: "Ти благодарам што ми кажа. Мило ми е што си на безбедно. Земи си време колку што ти треба; тука сум.",
   mealLabel: { breakfast: "Појадок", lunch: "Ручек", dinner: "Вечера", snack: "Ужина" },
   rangeLabel: { 28: "4 недели", 90: "3 месеци", 365: "1 година" },
   foodSummary: (days, target) => {
@@ -1344,6 +1360,10 @@ const de: SharedText = {
   allNumbers:
     "Im Notfall: 144 (Schweiz) oder 112 (Europa). " +
     "Zum Reden rund um die Uhr: 143 (Schweiz).",
+  numbersPaused: "Einige Zahlen werden im Moment nicht angezeigt. Alles, was du einträgst, bleibt gespeichert.",
+  helpContacts: "Hilfe und Kontakte",
+  nothingFound: "Nichts gefunden. Versuch es mit anderen Wörtern.",
+  safeAgain: "Danke, dass du es mir sagst. Ich bin froh, dass du in Sicherheit bist. Nimm dir alle Zeit, die du brauchst; ich bin da.",
   mealLabel: { breakfast: "Frühstück", lunch: "Mittagessen", dinner: "Abendessen", snack: "Snack" },
   rangeLabel: { 28: "4 Wochen", 90: "3 Monate", 365: "1 Jahr" },
   foodSummary: (days, target) => {

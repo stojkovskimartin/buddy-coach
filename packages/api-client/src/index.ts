@@ -599,10 +599,13 @@ export class BuddyClient {
     return unwrap(await this.raw.GET("/api/v1/checkins", { params: { query: range } }));
   }
 
-  /** Today's calories and macros; null before onboarding (no profile yet). */
-  async getTodayTargets(): Promise<NutritionTargets | null> {
+  /** Today's calories and macros; null before onboarding (no profile yet), "paused" while the app
+   * hides food numbers (ADR-0021). */
+  async getTodayTargets(): Promise<NutritionTargets | "paused" | null> {
     const result = await this.raw.GET("/api/v1/nutrition/targets/today");
-    if (result.response.status === 404) return null;
+    if (result.response.status === 404) {
+      return (result.error as { code?: string } | undefined)?.code === "targets_paused" ? "paused" : null;
+    }
     return unwrap(result);
   }
 

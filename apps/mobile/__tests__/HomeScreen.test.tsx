@@ -19,7 +19,7 @@ describe("HomeScreen", () => {
     const api = fakeApi({
       listGoals: jest.fn().mockResolvedValue([
         goal({ target_date: isoInDays(10) }),
-        goal({ id: "g2", title: "Lose 3 kg", goal_type: "lose_weight", priority: "secondary" }),
+        goal({ id: "g2", title: "Lose 3 kg", goal_type: "lose_weight", target_weight_kg: 76, priority: "secondary" }),
       ]),
     });
     await render(<App {...appProps(api, true)} />);

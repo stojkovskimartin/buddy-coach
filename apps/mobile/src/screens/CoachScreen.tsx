@@ -1,5 +1,5 @@
 import { ApiError, newMessageId, type ChatReply, type RedFlag } from "@buddy/api-client";
-import { daySeparator, flagNumbers, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
+import { daySeparator, flagNumbers, hidesFoodNumbers, newestOnly, withStoredTurns, type ChatTurn } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   AccessibilityInfo,
@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConsentCard } from "../components/ConsentCard";
 import { pausedText, RedFlagBar } from "../components/RedFlagBar";
-import { Button, ErrorBanner } from "../components/ui";
+import { Button, ErrorBanner, InfoBanner } from "../components/ui";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { announce, useAnnounced, useMoveFocus } from "../lib/a11y";
@@ -47,7 +47,12 @@ const MAX_MESSAGE_LENGTH = 2000;
 
 /** The conversation with the coach, like the web's: the stored one page by page, day by day, what
  * is sent now, "Try again" under the same id for a message without an answer, and deleting it all. */
-export function CoachScreen() {
+export function CoachScreen({
+  onHideNumbers,
+}: {
+  /** A red flag is in force that makes the app hide food numbers. */
+  onHideNumbers?: () => void;
+} = {}) {
   const colors = useColors();
   const styles = useStyles();
   const { api } = useSession();
@@ -82,6 +87,12 @@ export function CoachScreen() {
   const [flag, setFlag] = useState<RedFlag | null>(null);
   /** Call before a request; the function it returns ignores an answer older than the one shown. */
   const [flagRequest] = useState(() => newestOnly(setFlag));
+  const hidesNumbers = hidesFoodNumbers(flag);
+  useEffect(() => {
+    if (hidesNumbers) onHideNumbers?.();
+  }, [hidesNumbers, onHideNumbers]);
+  /** The coach's warm word after "I am safe now", until the next message. */
+  const [safe, setSafe] = useState(false);
 
   const load = useCallback(async () => {
     const showFlag = flagRequest();
@@ -113,6 +124,7 @@ export function CoachScreen() {
   const loadErrorText = loadError ? `${t.coach.notLoaded} ${errorMessage(loadError.error, locale)}` : null;
   const clear = useClearConversation(() => {
     setTurns([]);
+    setSafe(false);
     setHasMore(false);
     setLoadError(null);
     flagRequest()(null);
@@ -154,6 +166,7 @@ export function CoachScreen() {
     const settle = (changes: Partial<Turn>) =>
       setTurns((all) => all.map((other) => (other.id === id ? { ...other, ...changes } : other)));
     follow.current = true;
+    setSafe(false);
     setTurns((all) => [...all.filter((other) => other.id !== id), turn]);
     if (!again) {
       setMessage("");
@@ -279,7 +292,7 @@ export function CoachScreen() {
         onScrollEndDrag={stopped}
         onMomentumScrollEnd={stopped}
         ListEmptyComponent={
-          allowed && loading !== "first" ? (
+          allowed && loading !== "first" && flag === null ? (
             <View style={styles.suggestions}>
               <Text style={styles.muted}>{t.coach.intro}</Text>
               {t.coach.suggestions.map((prompt) => (
@@ -335,6 +348,8 @@ export function CoachScreen() {
             <Text accessibilityLiveRegion="polite" style={styles.muted}>
               {t.coach.thinking}
             </Text>
+          ) : safe ? (
+            <InfoBanner message={s.safeAgain} />
           ) : allowed && flag === null && !clear.busy && !typing ? (
             (() => {
               const lastTurn = turns[turns.length - 1];
@@ -376,7 +391,11 @@ export function CoachScreen() {
               const showFlag = flagRequest();
               const next = await api.releaseRedFlag(bar);
               // The bar disappears or changes; on Android too nothing else would say so.
-              AccessibilityInfo.announceForAccessibility(t.coach[next ? pausedText(next) : "released"]);
+              const crisis = bar.safety_category === "mental_health";
+              const paused = next ? t.coach[pausedText(next)] : crisis ? "" : t.coach.released;
+              if (crisis) announce(s.safeAgain); // Android reads it where it is shown
+              if (paused) AccessibilityInfo.announceForAccessibility(paused);
+              setSafe(crisis);
               showFlag(next);
             }}
           />
@@ -407,7 +426,7 @@ export function CoachScreen() {
       <View style={styles.composer}>
         <TextInput
           accessibilityLabel={t.coach.message}
-          placeholder={t.coach.placeholder}
+          placeholder={flag ? undefined : t.coach.placeholder}
           placeholderTextColor={colors.muted}
           maxLength={MAX_MESSAGE_LENGTH}
           multiline

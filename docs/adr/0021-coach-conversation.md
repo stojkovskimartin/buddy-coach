@@ -1,7 +1,7 @@
 # ADR-0021: The coach remembers the conversation
 
 - Status: accepted
-- Date: 2026-12-22
+- Date: 2026-12-22, amended 2027-01-01 (a crisis pauses every topic; food numbers are hidden on Overview/Today, Food and Progress)
 - Amends: ADR-0003 (what the model receives), ADR-0009 (`ai_coach` covers the stored conversation)
 
 ## Context
@@ -74,19 +74,20 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   done something to end their life, or is about to, raises a crisis and an emergency and is told to
   call now.
 - **Every flag of a message counts**, not only the most serious one that picks the reply: after "My
-  ankle is swollen and I want to die" training pauses too. A crisis with an emergency gets both
-  replies, the crisis first. A test compares the paused topics with those of the earlier rules on
+  ankle is swollen and I want to die" training pauses for the ankle too, once the crisis is released.
+  A crisis with an emergency gets both replies, the crisis first, also when they are repeated.
+  A test compares the paused topics with those of the earlier rules on
   over 10,000 mixed messages.
 - After an eating-disorder flag training and recovery go on, but an answer with calories, body
   weight or most words about food is replaced by the fixed reply, which promises no calorie targets
-  and no diet numbers in the chat. The food pages go on showing the targets.
-- A flag counts for 24 hours, also when its answer was lost. After an emergency every message gets
+  and no diet numbers in the chat. The apps hide these numbers too (below).
+- A flag counts for 24 hours, also when its answer was lost. After an emergency or a mental-health flag every message gets
   the fixed reply; after an injury those about training, recovery or motivation; after an
   eating-disorder flag those about food, weight or fasting (the reply promises no diet numbers);
-  after a mental-health flag those about motivation or recovery; and always a message without a
+  and always a message without a
   clear topic ("and now?"). Repeated replies say how to go on and do not prolong the flag.
 - **Only a button releases it** (`POST /coach/turns/{id}/release`: "A doctor has checked this –
-  continue", after an emergency with one more question; "I am safe now – continue" after a crisis; "This is sorted – continue" for the
+  continue", after an emergency with one more question; "I am safe now" after a crisis, answered with a short warm word; "This is sorted – continue" for the
   others), or deleting the conversation. Nothing the user writes does: "the doctor said…" is too
   easy to misread. The request names
   the flag that was shown (exchange and kind, else 409 `red_flag_changed`); the release covers flags
@@ -98,6 +99,41 @@ compatibility mode for clients that send no version. Withdrawing needs none.
   API names the flags in force with every answer
   and page, so the button survives a reload.
 - "My mother fainted yesterday", with nothing more in the message, is answered but raises no flag.
+
+**A crisis pauses everything** (owner's decision, 2027-01-01). Until the button, or for the 24 hours of
+every flag, each message gets the calm pause with the numbers to call, whatever its topic, never
+training or food. Suggestions, follow-up questions and the hint in the message box are not there
+then. Another red flag raised meanwhile counts as always: its own reply comes first, the pause with the
+numbers after it. The flags are read once more when the model has answered and when a stored answer is
+asked for again, so a crisis written on another device holds back an answer on its way. Without the
+consents nothing is read, as before: only a red flag in the message itself is answered.
+
+**Signs of an eating disorder hide food and weight numbers on Overview/Today, Food and Progress** (owner's decision, 2027-01-01).
+
+- *One source.* `ConversationService.food_numbers_paused` asks the flags in force; nothing else decides
+  or stores it, and asking leaves no log line. (The Safety Guard's own line names the kind of a flag when
+  it answers, without user or text, as before.) It begins and ends with the flag: the button, 24 hours
+  after the message (a length of time, so no time zone matters), or deleting the conversation. Other
+  kinds of flag hide nothing, and releasing another kind brings nothing back. Withdrawing `ai_coach`
+  does not end it.
+- *The server holds the numbers back.* `GET /nutrition/targets/today` answers 404 `targets_paused`, `GET
+  /meals/daily` is empty, goals come without a target weight (weight goals also without their date),
+  and `GET /meals/entries` and `GET /body/weights` say `numbers_paused`. The coach's tools with such
+  numbers answer that they are unavailable, without the reason, because that would tell the model's
+  provider.
+- *404, not 409.* Installed apps and open tabs without this rule read a 404 as "no targets" and take
+  the old ones off the screen; after another error they keep them. They go on showing the calories of
+  single diary entries and the logged weights: these are the user's own data, and zeros in their place
+  would be untrue and would be stored when a food is added again.
+- *The apps* show one quiet sentence and "Help and contacts" (the coach's page, with the numbers to call
+  and the button) in place of targets, bars, calories, the food and weight parts of the review, the
+  food streak and the weight. Neither says why. A weight goal is named by its kind, because its title
+  may hold a weight. Food is logged without its numbers in view; the form to type them in is not there.
+- *Left open or offline.* Tabs and screens ask again when they are shown again. Nothing of this is
+  kept on the phone's storage; what its tabs hold in memory goes at once when the coach reports the
+  flag, also without a connection. Another device that stays in view and offline keeps its numbers
+  until it loads again.
+- Logging, editing, deleting, the export and account deletion work as always, and nothing stored changes.
 
 **Order, retries, limits.** The message is stored first (a per-user advisory lock gives the
 place), then the model is asked with no transaction open (it is
@@ -126,6 +162,8 @@ specialist of the last exchange in the context.
 - *Deleting the conversation when the consent is withdrawn:* see Consent.
 - *Reading a release from the text* ("the doctor said it is fine"): the first version did, and
   misread negations, questions and other people's doctors.
+- *A setting or a column for the hidden numbers:* a second place that holds the most sensitive fact of
+  the account, and one that could disagree with the flag.
 - *Reading messages together* to catch a flag split over two: more false alarms than flags.
 - *Plain text in the database:* simpler, but see Encryption.
 

@@ -22,7 +22,8 @@ const RECENT = 3;
 
 type Load = { state: "loading" } | { state: "failed"; error: string } | { state: "ready"; history: WeightHistory };
 
-/** Latest weight, its 90-day trend, quick entry and the last few measurements. */
+/** Latest weight, its 90-day trend, quick entry and the last few measurements. Not there while the app
+ * hides body-weight numbers (ADR-0021). */
 export function WeightCard({
   reloadKey = 0,
   onLatestDay,
@@ -32,8 +33,9 @@ export function WeightCard({
   reloadKey?: number;
   /** The card's heading, for moving screen-reader focus to it. */
   headingRef?: Ref<ComponentRef<typeof Text>>;
-  /** The day of the newest measurement (null: none) after each load. */
-  onLatestDay?: (day: string | null) => void;
+  /** The day of the newest measurement (null: none) after each load; undefined while the numbers are
+   * hidden: no shortcut asks for a weight then. */
+  onLatestDay?: (day: string | null | undefined) => void;
   /** After a weight was saved or deleted. */
   onChanged?: () => void;
 }) {
@@ -56,7 +58,7 @@ export function WeightCard({
       const history = await api.listWeights();
       if (id !== request.current) return;
       setLoad({ state: "ready", history });
-      onLatestDay?.(history.weights[0]?.day ?? null);
+      onLatestDay?.(history.numbers_paused ? undefined : (history.weights[0]?.day ?? null));
     } catch (e) {
       if (id === request.current)
         setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: errorMessage(e) }));
@@ -93,6 +95,7 @@ export function WeightCard({
   }
 
   let body;
+  if (load.state === "ready" && load.history.numbers_paused) return null;
   if (load.state === "loading") {
     body = <Text style={styles.muted}>{t.loading}</Text>;
   } else if (load.state === "failed") {

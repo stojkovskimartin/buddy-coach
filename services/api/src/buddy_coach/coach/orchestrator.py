@@ -16,12 +16,18 @@ from buddy_coach.coach.domain import (
     Turn,
     context_turns,
 )
-from buddy_coach.coach.follow_up import blocking_flag, breaks_food_pause, stays_in_force
+from buddy_coach.coach.follow_up import (
+    blocking_flag,
+    breaks_food_pause,
+    in_force,
+    stays_in_force,
+)
 from buddy_coach.coach.llm import LLMError, LLMProvider, Message
 from buddy_coach.coach.routing import IntentRouter
 from buddy_coach.coach.safety import (
     SafetyCategory,
     SafetyGuard,
+    SafetyVerdict,
     safety_language,
     text_language,
 )
@@ -121,18 +127,40 @@ class HeadCoach:
         """The Safety Guard's fixed reply to a red flag, in the message or together with the
         conversation before it; None when coaching may go on."""
         verdict = self._guard.check_input(message, language)
-        raised = stays_in_force(message, verdict.category)
         if verdict.allowed:
-            flag = blocking_flag(message, self._router.topics(message), earlier, self._guard)
-            if flag is SafetyCategory.NONE:
-                return None
-            verdict = self._guard.escalate_again(flag, language)
+            return self.pause(message, language, earlier)
+        raised = stays_in_force(message, verdict.category)
+        text = verdict.message or ""
+        if verdict.category is not SafetyCategory.MENTAL_HEALTH and in_force(
+            SafetyCategory.MENTAL_HEALTH, earlier, self._guard
+        ):  # during a crisis its numbers to call go with every reply
+            crisis = self._guard.escalate_again(SafetyCategory.MENTAL_HEALTH, verdict.language)
+            text = f"{text}\n\n{crisis.message}"
+        return self._fixed(verdict, text, raised=raised)
+
+    def pause(self, message: str, language: str, earlier: Conversation) -> CoachReply | None:
+        """The fixed reply to a message that raises no red flag itself while one of the
+        conversation before it is in force; None when none holds it back."""
+        flag = blocking_flag(message, self._router.topics(message), earlier, self._guard)
+        if flag is SafetyCategory.NONE:
+            return None
+        verdict = self._guard.escalate_again(flag, language)
+        text = verdict.message or ""
+        if flag is SafetyCategory.MENTAL_HEALTH and in_force(
+            SafetyCategory.EMERGENCY, earlier, self._guard
+        ):  # a crisis and a symptom: both replies
+            emergency = self._guard.escalate(SafetyCategory.EMERGENCY, language)
+            text = f"{text}\n\n{emergency.message}"
+        return self._fixed(verdict, text, raised=False)
+
+    @staticmethod
+    def _fixed(verdict: SafetyVerdict, text: str, *, raised: bool) -> CoachReply:
         logger.info(
             "coach_escalated_input",
             extra={"category": verdict.category, "raised_flag": raised},
         )
         return CoachReply(
-            text=verdict.message or "",
+            text=text,
             agent=AgentName.HEAD_COACH,
             safety_category=verdict.category,
             raised_flag=raised,

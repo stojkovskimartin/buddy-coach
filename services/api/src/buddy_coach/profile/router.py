@@ -7,8 +7,10 @@ import uuid
 from fastapi import APIRouter, status
 
 from buddy_coach.identity.deps import CurrentUserDep
+from buddy_coach.nutrition.deps import FoodNumbersPausedDep
 from buddy_coach.profile.deps import ProfileServiceDep
-from buddy_coach.profile.domain import GoalStatus
+from buddy_coach.profile.domain import WEIGHT_GOALS, GoalStatus
+from buddy_coach.profile.models import Goal
 from buddy_coach.profile.schemas import (
     GoalIn,
     GoalOut,
@@ -47,19 +49,37 @@ async def patch_profile(
     return ProfileOut.model_validate(await service.update_profile(current.id, body))
 
 
+def _goal(goal: Goal, paused: bool) -> GoalOut:
+    """The goal; while the app hides food numbers without a target weight, and a weight goal
+    without its date too. Only the answer leaves them out: what is stored stays."""
+    shown = GoalOut.model_validate(goal)
+    if not paused:
+        return shown
+    hidden = {"target_weight_kg": None}
+    if goal.goal_type in WEIGHT_GOALS:
+        hidden["target_date"] = None
+    return shown.model_copy(update=hidden)
+
+
 @router.get("/goals", response_model=list[GoalOut], tags=["goals"])
 async def list_goals(
-    current: CurrentUserDep, service: ProfileServiceDep, status: GoalStatus | None = None
+    current: CurrentUserDep,
+    service: ProfileServiceDep,
+    paused: FoodNumbersPausedDep,
+    status: GoalStatus | None = None,
 ) -> list[GoalOut]:
-    """List the caller's goals, newest first."""
+    """List the caller's goals, newest first. Target weights, and the dates of weight goals, are
+    null while the app hides food numbers."""
     goals = await service.list_goals(current.id, status)
-    return [GoalOut.model_validate(goal) for goal in goals]
+    return [_goal(goal, paused) for goal in goals]
 
 
 @router.post("/goals", response_model=GoalOut, status_code=status.HTTP_201_CREATED, tags=["goals"])
-async def create_goal(body: GoalIn, current: CurrentUserDep, service: ProfileServiceDep) -> GoalOut:
+async def create_goal(
+    body: GoalIn, current: CurrentUserDep, service: ProfileServiceDep, paused: FoodNumbersPausedDep
+) -> GoalOut:
     """Create a goal."""
-    return GoalOut.model_validate(await service.create_goal(current.id, body))
+    return _goal(await service.create_goal(current.id, body), paused)
 
 
 @router.patch(
@@ -72,9 +92,13 @@ async def create_goal(body: GoalIn, current: CurrentUserDep, service: ProfileSer
     },
 )
 async def update_goal(
-    goal_id: uuid.UUID, body: GoalUpdate, current: CurrentUserDep, service: ProfileServiceDep
+    goal_id: uuid.UUID,
+    body: GoalUpdate,
+    current: CurrentUserDep,
+    service: ProfileServiceDep,
+    paused: FoodNumbersPausedDep,
 ) -> GoalOut:
     """Change a goal's status, or correct an active goal's title, sport, targets and date (only
     the fields sent). Fields of an achieved or abandoned goal are refused (409
     `goal_not_active`)."""
-    return GoalOut.model_validate(await service.update_goal(current.id, goal_id, body))
+    return _goal(await service.update_goal(current.id, goal_id, body), paused)

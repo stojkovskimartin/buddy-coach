@@ -148,6 +148,9 @@ class MealDayOut(BaseModel):
     day: date
     entries: list[MealEntryOut]
     totals: NutrientTotals
+    numbers_paused: bool = Field(
+        default=False, description="True while the app shows food without its numbers"
+    )
 
 
 class DailyTotalsOut(NutrientTotals):

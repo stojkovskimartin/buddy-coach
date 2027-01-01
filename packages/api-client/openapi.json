@@ -2345,6 +2345,12 @@
             "title": "Entries",
             "type": "array"
           },
+          "numbers_paused": {
+            "default": false,
+            "description": "True while the app shows food without its numbers",
+            "title": "Numbers Paused",
+            "type": "boolean"
+          },
           "totals": {
             "$ref": "#/components/schemas/NutrientTotals"
           }
@@ -5397,6 +5403,12 @@
       "WeightHistoryOut": {
         "description": "Measurements in a range (newest first) and the trend (oldest first).",
         "properties": {
+          "numbers_paused": {
+            "default": false,
+            "description": "True while the app does not show body-weight numbers",
+            "title": "Numbers Paused",
+            "type": "boolean"
+          },
           "trend": {
             "description": "Mean of the measured days in the 7 days up to each day; one value per day",
             "items": {
@@ -8064,7 +8076,7 @@
     },
     "/api/v1/goals": {
       "get": {
-        "description": "List the caller's goals, newest first.",
+        "description": "List the caller's goals, newest first. Target weights, and the dates of weight goals, are\nnull while the app hides food numbers.",
         "operationId": "list_goals_api_v1_goals_get",
         "parameters": [
           {
@@ -8712,7 +8724,7 @@
     },
     "/api/v1/meals/daily": {
       "get": {
-        "description": "Calories and macros per day with entries (default: the last 28 days). Max 366 days.",
+        "description": "Calories and macros per day with entries (default: the last 28 days). Max 366 days.\nEmpty while the app hides food numbers (`numbers_paused` of GET /meals/entries).",
         "operationId": "daily_totals_api_v1_meals_daily_get",
         "parameters": [
           {
@@ -9142,7 +9154,7 @@
             "description": "No current health-data consent (consent_required, purpose health_data)"
           },
           "404": {
-            "description": "No profile yet (complete onboarding first)"
+            "description": "No profile yet, or no targets for now (targets_paused)"
           }
         },
         "security": [

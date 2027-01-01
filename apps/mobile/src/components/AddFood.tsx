@@ -47,6 +47,7 @@ export interface Prefill {
 export function AddFood({
   title,
   day,
+  quiet,
   meal,
   onMeal,
   recent,
@@ -61,6 +62,8 @@ export function AddFood({
   title: string;
   /** The day shown. */
   day: string;
+  /** Without food numbers in view, so the form to type them in is not there either (ADR-0021). */
+  quiet: boolean;
   meal: Meal;
   onMeal: (meal: Meal) => void;
   /** Foods used lately, to add again as they were. */
@@ -220,7 +223,7 @@ export function AddFood({
           (await foodByBarcode(code, fetch)) ??
           (code.length === 13 && code.startsWith("0") ? await foodByBarcode(code.slice(1), fetch) : null),
       );
-      if (!found) throw new LocalizedError(t.food.noBarcode);
+      if (!found) throw new LocalizedError(quiet ? s.nothingFound : t.food.noBarcode);
       setResults(null);
       setPicked({ food: found, focus: !isTyping() });
     });
@@ -262,7 +265,7 @@ export function AddFood({
       <InfoBanner message={added} />
       <MealChoice value={meal} onChange={onMeal} />
       <ErrorBanner message={error} />
-      {manual ? (
+      {manual && !quiet ? (
         <ManualFood
           key={prefill?.id ?? 0}
           initial={manual === "empty" ? undefined : manual}
@@ -325,7 +328,7 @@ export function AddFood({
           )}
           {results?.length === 0 && (
             <Text accessibilityLiveRegion="polite" style={styles.muted}>
-              {t.food.noMatch}
+              {quiet ? s.nothingFound : t.food.noMatch}
             </Text>
           )}
           {results?.map((f) => (
@@ -333,8 +336,8 @@ export function AddFood({
               <Text style={styles.body}>
                 {f.name}{" "}
                 <Text style={styles.muted}>
-                  {f.barcode === null ? `· ${t.food.common} ` : f.brand ? `· ${f.brand} ` : ""}·{" "}
-                  {Math.round(f.per100g.kcal)} {t.food.per100g}
+                  {f.barcode === null ? `· ${t.food.common} ` : f.brand ? `· ${f.brand} ` : ""}
+                  {!quiet && `· ${Math.round(f.per100g.kcal)} ${t.food.per100g}`}
                 </Text>
               </Text>
               <Pressable
@@ -367,7 +370,7 @@ export function AddFood({
                 value={grams}
                 onChangeText={setGrams}
               />
-              {preview && (
+              {preview && !quiet && (
                 <Text style={styles.muted}>
                   {t.food.preview(
                     num(Math.round(preview.kcal)),
@@ -381,17 +384,19 @@ export function AddFood({
               <Button label={t.food.addTo(s.mealLabel[meal])} busy={busy} disabled={!preview} onPress={add} />
             </View>
           )}
-          <Pressable
-            ref={typeInstead}
-            accessibilityRole="button"
-            onPress={() => {
-              tasks.current += 1;
-              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty");
-            }}
-            style={styles.linkButton}
-          >
-            <Text style={styles.link}>{t.food.typeInstead}</Text>
-          </Pressable>
+          {!quiet && (
+            <Pressable
+              ref={typeInstead}
+              accessibilityRole="button"
+              onPress={() => {
+                tasks.current += 1;
+                setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty");
+              }}
+              style={styles.linkButton}
+            >
+              <Text style={styles.link}>{t.food.typeInstead}</Text>
+            </Pressable>
+          )}
           <Text style={styles.muted}>
             {t.food.tableSource} {s.offAttribution}
           </Text>

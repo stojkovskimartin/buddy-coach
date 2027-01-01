@@ -6,11 +6,15 @@ import { Link } from "react-router-dom";
 import { failure, useI18n, type TextPick } from "../i18n";
 import { useSession } from "../lib/session";
 import { DayTotals } from "./DayTotals";
+import { NumbersPaused } from "./NumbersPaused";
+
+/** What the day's brief takes over; "paused" while the app hides food numbers. */
+export type FoodSummary = { eatenKcal: number | null; targetKcal: number | null } | "paused";
 
 type Load =
   | { state: "loading" }
   | { state: "failed"; error: TextPick }
-  | { state: "ready"; targets: NutritionTargets | null; day: MealDay | null };
+  | { state: "ready"; targets: NutritionTargets | "paused" | null; day: MealDay | null };
 
 /** What was eaten today against the calorie and macro targets, with the reasons behind them. Reloads when the tab is shown
  * again and when `version` changes (something on the page moved the targets). */
@@ -19,7 +23,7 @@ export function TargetsCard({
   onSummary,
 }: {
   version: number;
-  onSummary?: (summary: { eatenKcal: number | null; targetKcal: number | null } | null) => void;
+  onSummary?: (summary: FoodSummary | null) => void;
 }) {
   const { api } = useSession();
   const i18n = useI18n();
@@ -43,10 +47,11 @@ export function TargetsCard({
       loaded.set();
       readyRef.current = true;
       setLoad({ state: "ready", targets, day });
-      onSummary?.({
-        eatenKcal: day ? day.totals.kcal : null,
-        targetKcal: targets ? targets.kcal : null,
-      });
+      onSummary?.(
+        targets === "paused"
+          ? targets
+          : { eatenKcal: day ? day.totals.kcal : null, targetKcal: targets ? targets.kcal : null },
+      );
     } catch (e) {
       // A failed background refresh keeps the numbers on screen.
       if (id === request.current && !readyRef.current) {
@@ -82,6 +87,12 @@ export function TargetsCard({
           {t.tryAgain}
         </button>
       </>
+    );
+  } else if (load.targets === "paused") {
+    return (
+      <section className="card">
+        <NumbersPaused />
+      </section>
     );
   } else if (!load.targets) {
     body = <p className="muted">{s.noTargets}</p>;
