@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2027-01-01, 02:47
+Last update: 2027-01-01, 03:10
 
 ## How to run it
 
@@ -190,6 +190,7 @@ pull request numbers.
 | #151 | Findings of an audit of the website. Races: the months of all 49 were checked on 31 Dec 2026, 33 at the organiser, 16 only elsewhere, and the distances where a page gives one (not Comrades and the open race in Hamburg); the source stands above each in `races.ts` (Cape Town in May and a World Marathon Major from 2027, Ohrid 105 km, IRONMAN South Africa in Mossel Bay in April, IRONMAN Brazil in June, World Triathlon Hamburg in September, Noosa in October, Šamorín 100 km); "Set as goal" leaves the date empty and required, with the month as a hint; places are named and found in English, German and Macedonian. The review averages the diary of completed days only. "Done as planned" starts its length before now, not before the athlete's midnight. The phone counts workouts the server rejects as skipped; the web says how many activities of a file were left out and why; GPX and TCX files are no longer called FIT files; a login from before the device list is an unknown device. German: sore muscles, "Streng", nouns with a capital inside a sentence, "von 28 Tagen". 320 px: no broken button words, no sideways scrolling on the privacy and connections pages, the device list and the units switch fit | +16 frontend (shared 12, web 2, mobile 2) |
 | #152 | Limits for activity files and a gap in the red flags. FIT: at most 500 files in a chain, 500,000 messages and 1,000 messages about the file itself, and only the values that are used are kept, so a hostile 10 MB file adds at most some 45 MB of memory. A file is given up after 20 s of processor time instead of 8 s, so a recording of 2.3 days (8 MB, about 7 s) fits; meanwhile other requests take about 300 ms and single stalls of the event loop last up to about 32 ms. One upload at a time per account and four on the server, refused before the file is read (`upload_running`, `uploads_busy`); a file has 180 s to arrive (`upload_too_slow`). Too large is a reason of its own (`fit_too_large`: export the activity alone) in English, German and Macedonian, no longer "damaged". Red flags, five languages: a large quantity directly before a medicine counts beside anything else ("my vitamins and 30 painkillers"). No migration | +15 API, +1 frontend (shared 1) |
 | #153 | German texts in Swiss spelling (ss), on web and phone; the food and race searches find a word typed with ß too; a test that failed in January (Macedonian "јануари") | +6 frontend (web 6) |
+| #157 | Which watch, scale or app connects how, with terms and the text for the Garmin application ([providers.md](providers.md)); draft data protection impact assessment ([privacy-assessment.md](privacy-assessment.md)), not reviewed by a lawyer; the apps say that Garmin has to approve the app first | – |
 
 Totals: backend 3237 tests, frontend 1527 tests (shared 228, client 95, web 517, mobile 687), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 

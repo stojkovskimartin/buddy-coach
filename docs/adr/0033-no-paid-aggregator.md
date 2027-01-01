@@ -26,7 +26,7 @@ Checked on the web on 2026-12-30 and 31; prices are the vendors' own pages:
   1,000 users.
 - Garmin's terms are reported to forbid passing its data to third-party products without written approval, to
   ask for an AI transparency statement in the privacy policy and to forbid training models on the data.
-  We have not read the agreement itself.
+  Read on 2027-01-01: [providers.md](../providers.md) lists the clauses.
 - **Terra** is reported to have lost its Garmin access in September 2026 and to have sued Garmin in November.
   An aggregator therefore does not secure Garmin, the vendor we would need it for most.
 - Vendors' own rules (Strava, Withings, WHOOP on AI and on passing data on) also apply to data that comes
@@ -39,7 +39,8 @@ Checked on the web on 2026-12-30 and 31; prices are the vendors' own pages:
    has to sign. Before any code: read the agreement for its rules on AI and on data processors.
 3. Until those rules are clear, Garmin data follows the strictest rule we have: it never reaches a model
    (as Withings).
-4. COROS, Suunto and Huawei stay with the phone health stores and files.
+4. COROS, Suunto, Huawei, Oura and Google Health stay with the phone health stores and files. Oura's API data
+   may not go to a language model, and Google asks for a paid yearly assessment above 100 users.
 
 ## Consequences
 

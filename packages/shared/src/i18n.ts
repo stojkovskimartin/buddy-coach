@@ -768,7 +768,7 @@ const mk: SharedText = {
   },
   unavailableReason: {
     garmin:
-      "Garmin го отвора пристапот до сметките само за одобрени деловни партнери. Користи ја " +
+      "Garmin мора да ја одобри оваа апликација пред да може да се поврзат сметки. Дотогаш користи ја " +
       "здравствената апликација на телефонот или прикачи датотеки од часовникот (.fit).",
     strava:
       "Условите на Strava API забрануваат нејзините податоци да се користат со вештачка интелигенција, " +
@@ -1283,7 +1283,7 @@ const de: SharedText = {
   },
   unavailableReason: {
     garmin:
-      "Garmin gibt Kontozugang nur für zugelassene Geschäftspartner frei. Nutze die Gesundheits-App auf dem Smartphone oder lade Uhr-Dateien (.fit) hoch.",
+      "Garmin muss diese App zulassen, bevor Konten verbunden werden können. Nutze bis dahin die Gesundheits-App auf dem Smartphone oder lade Uhr-Dateien (.fit) hoch.",
     strava:
       "Die Strava-API-Bedingungen verbieten die Nutzung von Strava-Daten mit KI, wozu auch dein Coach gehört. Strava-Trainings kommen über die Smartphone-Gesundheits-App oder Uhr-Dateien herein.",
     oura:
