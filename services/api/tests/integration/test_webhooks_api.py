@@ -39,7 +39,7 @@ pytestmark = pytest.mark.integration
 
 URL = "/api/v1/integrations"
 REDIRECT = "http://localhost:5173/connections/callback"
-START = datetime.now(UTC)  # sessions, and so "last seen", follow the real clock
+START = datetime.now(UTC)  # of each test (see ``clock``)
 WHOOP_SECRET = "whoop-test-secret"
 POLAR_SECRET = "polar-test-secret"
 WITHINGS_SECRET = "withings-test-token"
@@ -112,7 +112,7 @@ class FakeWithings:
 
 @dataclass
 class Clock:
-    now: datetime = START
+    now: datetime
 
     def __call__(self) -> datetime:
         return self.now
@@ -125,7 +125,11 @@ def fake() -> FakeWithings:
 
 @pytest.fixture
 def clock() -> Clock:
-    return Clock()
+    """Starts with each test, not with the import: sessions, and so "last seen", follow the real
+    clock, which is far ahead late in a long run."""
+    global START
+    START = datetime.now(UTC)
+    return Clock(START)
 
 
 @pytest.fixture(autouse=True)
