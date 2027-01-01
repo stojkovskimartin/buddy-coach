@@ -1163,7 +1163,7 @@ const DE_START: typeof START_TEXT = {
   goOn: "Weiter",
   movementTitle: "Dein normaler Tag",
   movementText:
-    "Wie viel du dich außerhalb des Trainings bewegst, beeinflusst deinen Energiebedarf. Dazu zählen Gehen " +
+    "Wie viel du dich ausserhalb des Trainings bewegst, beeinflusst deinen Energiebedarf. Dazu zählen Gehen " +
     "und Erledigungen sowie der Arbeitsweg, sofern du ihn nicht als Training einträgst. Trainings kommen extra dazu.",
   movementQuestion: "Was passt am besten zu deinem normalen Tag?",
   movementSkip:
@@ -1233,9 +1233,9 @@ const de: SharedText = {
   readinessNote: "Eine Trainingsempfehlung anhand deiner Antworten, kein medizinischer Rat.",
   newBaseline: {
     hrv_ms:
-      "Die Herzfrequenzvariabilität kommt jetzt aus einer anderen Quelle. Nach 7 Check-ins fließt sie wieder in die Bereitschaft ein.",
+      "Die Herzfrequenzvariabilität kommt jetzt aus einer anderen Quelle. Nach 7 Check-ins fliesst sie wieder in die Bereitschaft ein.",
     resting_hr:
-      "Der Ruhepuls kommt jetzt aus einer anderen Quelle. Nach 3 Check-ins fließt er wieder in die Bereitschaft ein.",
+      "Der Ruhepuls kommt jetzt aus einer anderen Quelle. Nach 3 Check-ins fliesst er wieder in die Bereitschaft ein.",
   },
   painNote:
     "Du hast Schmerzen angegeben. Wenn sie anhalten, wende dich an eine Ärztin, einen Arzt oder eine Physiotherapie. " +
@@ -1245,7 +1245,7 @@ const de: SharedText = {
     factors.length === 0 ? null : `Senkt den Wert: ${factors.map((f) => DE_FACTORS[f] ?? f).join(", ")}.`,
   sleepHoursError: "Gib 0 bis 16 Stunden ein.",
   energyGoalText: { lose: "Abnehmen", maintain: "Gewicht halten", gain: "Zunehmen" },
-  macroLabels: { protein_g: "Eiweiß", carbs_g: "Kohlenhydrate", fat_g: "Fett" },
+  macroLabels: { protein_g: "Eiweiss", carbs_g: "Kohlenhydrate", fat_g: "Fett" },
   brokenTitle: "Diese Seite konnte nicht angezeigt werden",
   brokenText: "Hier ist etwas schiefgelaufen. Deine gespeicherten Daten sind nicht betroffen.",
   noTargets: "Vervollständige dein Profil, um deine heutigen Kalorien- und Makroziele zu sehen.",
@@ -1335,10 +1335,10 @@ const de: SharedText = {
   mealLabel: { breakfast: "Frühstück", lunch: "Mittagessen", dinner: "Abendessen", snack: "Snack" },
   rangeLabel: { 28: "4 Wochen", 90: "3 Monate", 365: "1 Jahr" },
   foodSummary: (days, target) => {
-    const goal = target ? ` (heutiges Ziel: ${deNumber(target.kcal)} kcal, ${target.protein_g} g Eiweiß)` : "";
+    const goal = target ? ` (heutiges Ziel: ${deNumber(target.kcal)} kcal, ${target.protein_g} g Eiweiss)` : "";
     return `${deDays(days.length)} eingetragen · Ø ${deNumber(
       average(days.map((d) => d.kcal)) ?? 0,
-    )} kcal und ${average(days.map((d) => d.protein_g))} g Eiweiß${goal}`;
+    )} kcal und ${average(days.map((d) => d.protein_g))} g Eiweiss${goal}`;
   },
   trainingSummary: (today, ratio) => {
     const load = ratio !== null ? ` · Belastungsverhältnis ${deNumber(ratio)}` : "";
@@ -1419,7 +1419,7 @@ const de: SharedText = {
     }
     if (window.foodDays > 0 && window.avgKcal !== null && window.avgProteinG !== null) {
       parts.push(
-        `${deDays(window.foodDays)} eingetragen (Ø ${deNumber(window.avgKcal)} kcal, ${window.avgProteinG} g Eiweiß)`,
+        `${deDays(window.foodDays)} eingetragen (Ø ${deNumber(window.avgKcal)} kcal, ${window.avgProteinG} g Eiweiss)`,
       );
     }
     const weightChange = de.trendChangeText(window.trend, units);
@@ -1456,7 +1456,7 @@ const de: SharedText = {
       "Die Datei konnte nicht gelesen werden: Sie ist keine FIT-, GPX- oder TCX-Datei oder beschädigt. Exportiere sie erneut von deiner Uhr.",
     fit_no_activity: "Die Datei enthält keine Aktivität. Lade die Datei eines aufgezeichneten Trainings hoch.",
     not_found: "Nicht gefunden.",
-    payload_too_large: "Die Datei ist zu groß.",
+    payload_too_large: "Die Datei ist zu gross.",
     forbidden: "Du hast dafür keine Berechtigung.",
     invalid_password: "Das Passwort ist falsch.",
     consent_required: "Dafür wird deine Einwilligung benötigt.",
@@ -1593,7 +1593,7 @@ const de: SharedText = {
     title: "Rennen weltweit",
     intro: "Entdecke Marathons, Halbmarathons, Trail-Ultras und Triathlons weltweit und setze eines als Ausdauerziel.",
     disclaimer:
-      "Unabhängiger Katalog ohne Verbindung zu oder Empfehlung durch Veranstalter (einschließlich IRONMAN® / 70.3®). " +
+      "Unabhängiger Katalog ohne Verbindung zu oder Empfehlung durch Veranstalter (einschliesslich IRONMAN® / 70.3®). " +
       "Bei Mehrfachdistanz-Festivals ist die Hauptdistanz angegeben. Prüfe offizielle Termine, Regeln und Strecken auf der Website des Events.",
     searchLabel: "Rennen suchen",
     searchPlaceholder: "Stadt, Land oder Rennname",
