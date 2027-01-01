@@ -23,6 +23,23 @@ jest.mock("expo-background-task", () => ({
   unregisterTaskAsync: jest.fn(async () => undefined),
 }));
 
+// The phone schedules nothing in tests and allows everything; the reminder tests look at the calls.
+jest.mock("expo-notifications", () => ({
+  SchedulableTriggerInputTypes: { CALENDAR: "calendar", DATE: "date" },
+  AndroidImportance: { NONE: 2, DEFAULT: 5 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ status: "granted" })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: "granted" })),
+  scheduleNotificationAsync: jest.fn(async () => "id"),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
+  dismissAllNotificationsAsync: jest.fn(async () => undefined),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+}));
+
 // The camera never opens in tests: pressing the fake camera "scans" globalThis.fakeBarcode.
 jest.mock("expo-camera", () => {
   const { Pressable } = jest.requireActual("react-native");

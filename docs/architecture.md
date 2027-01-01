@@ -124,6 +124,10 @@ The phone syncs when the app opens or comes back and, once switched on, while it
 lock or permission, the session and the consent, and then runs the same `HealthSync`. Both share one turn
 and one token store, so there is never a second sync or a second refresh of the same token.
 
+Reminders (the morning check-in, the evening wrap-up) are scheduled by the phone alone (ADR-0036,
+`lib/reminders.ts` in the phone app): no server, no push token. The choices, their times and the day of the
+last check-in stay on the phone and are deleted with the session.
+
 Smart scales take the same phone path to `POST /body/weights/import`, or come straight from a
 connected Withings account (`integrations`, ADR-0008); the newest weight becomes the profile's
 weight, so targets and the coach always use it.

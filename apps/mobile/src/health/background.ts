@@ -8,6 +8,7 @@ import type { TokenStore } from "@buddy/api-client";
 import { AppState } from "react-native";
 
 import type { CreateApi } from "../lib/session";
+import { forgetReminders } from "../lib/reminders";
 import { phoneTokenStore } from "../lib/tokenStore";
 import {
   HealthSync,
@@ -52,7 +53,7 @@ export async function syncInBackground(
   const api = createApi(
     tokens,
     () => {
-      ended = forgetConnection(state, source).catch(() => undefined);
+      ended = Promise.allSettled([forgetConnection(state, source), forgetReminders()]).then(() => undefined);
     },
     bgFetch,
   );
@@ -83,12 +84,16 @@ export async function syncInBackground(
       if (!(await source.canReadInBackground())) return false;
       if (!(await tokens.get())) {
         await forgetConnection(state, source);
+        await forgetReminders();
         return false;
       }
       // Also renews the access token first of all, while the phone has just given the app its time.
       const { consents } = await api.getConsents();
       if (!consents.some((c) => c.purpose === "health_data" && c.granted && c.current)) {
-        if (!controller.signal.aborted) await sync.endBackground();
+        if (!controller.signal.aborted) {
+          await sync.endBackground();
+          await forgetReminders(); // ADR-0036
+        }
         return false;
       }
       return stillAllowed();

@@ -41,6 +41,9 @@ Expo SDK 58 (React Native 0.88), TypeScript, the shared typed client `@buddy/api
   confirmation tick, which removes the stored tokens and returns to the login screen (a server
   error logs out and says to log in to check); the privacy notice in the browser. Everything in
   English and Macedonian.
+- **Reminders** (in Settings) – the morning check-in and the evening wrap-up, off at first, each with its
+  own time. The phone schedules them by itself (ADR-0036): nothing is sent, the text is neutral, the time
+  may shift by some minutes, and 7 days after the app was last opened they pause. Off after logging out.
 - **Consent screen** – shown while the health-data consent is missing: agree, open Settings
   (download the data, delete the account, read the privacy notice) or log out.
 - **Food** – the food diary of a day, today or up to 365 days back, against today's targets, with
@@ -115,6 +118,8 @@ syncing needs the installed app. To test health sync, build the app once:
 The switch "Sync while the app is closed" needs a build made after it was added (new native modules, an
 iPhone entitlement and an Android permission).
 
+Reminders also need a build made after they were added; an older one shows their switches disabled.
+
 Limits of this version: while the app is closed the phone decides if and when it syncs, an iPhone only while
 it is unlocked, and not after the app was swiped away; a workout
 deleted in Apple Health or Health Connect stays in Buddy Coach; Health Connect can read at most
@@ -133,7 +138,8 @@ Health Connect after its session was already synced are not picked up.
   so tokens never travel in clear text. Plain http is only accepted in development.
 - No health data is stored on the device: only the sync position (an opaque cursor), whether
   sync is connected, whether sleep and recovery and the sync while the app is closed were chosen (all
-  forgotten at logout) and the last sync time.
+  forgotten at logout) and the last sync time. For the reminders also their times and the day of the last
+  check-in, without its answers (forgotten at logout too).
 - `EXPO_PUBLIC_*` values are bundled into the app: never put secrets there.
 
 ## Tests
