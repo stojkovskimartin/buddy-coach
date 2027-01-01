@@ -15,7 +15,7 @@ from buddy_coach.meals.schemas import DailyTotalsOut, NutrientTotals
 from buddy_coach.nutrition.domain import MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.planning.schemas import PlannedWeekOut
-from buddy_coach.profile.domain import GoalPriority, GoalStatus, age_on
+from buddy_coach.profile.domain import WEIGHT_GOALS, GoalPriority, GoalStatus, age_on
 from buddy_coach.science.micronutrients import (
     FOOD_SOURCES,
     SUPPLEMENT_ONLY_LIMITS,
@@ -96,18 +96,21 @@ class GoalList(BaseModel):
 
 
 async def _active_goals(ctx: ToolContext) -> list[GoalSummary]:
+    """Without weight goals and target weights while the app hides these numbers."""
     goals = await ctx.profiles.list_goals(ctx.user_id, GoalStatus.ACTIVE)
+    paused = await ctx.food_numbers_paused()
     return [
         GoalSummary(
             goal_type=g.goal_type.value,
             sport=g.sport.value if g.sport else None,
             target_date=g.target_date,
             days_to_target=(g.target_date - ctx.today).days if g.target_date else None,
-            target_weight_kg=g.target_weight_kg,
+            target_weight_kg=None if paused else g.target_weight_kg,
             event_distance_km=g.event_distance_km,
             priority=g.priority.value,
         )
         for g in goals
+        if not (paused and g.goal_type in WEIGHT_GOALS)
     ]
 
 
@@ -117,6 +120,7 @@ async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummar
     if profile is None:
         return ProfileSummary(onboarding_complete=False)
     withheld = profile.weight_source in WITHHELD_WEIGHT_SOURCES
+    paused = await ctx.food_numbers_paused()
     primary = next(
         (g for g in await _active_goals(ctx) if g.priority == GoalPriority.PRIMARY.value), None
     )
@@ -125,8 +129,8 @@ async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummar
         age_years=age_on(profile.birth_year, ctx.today),
         sex=profile.sex.value,
         height_cm=profile.height_cm,
-        weight_kg=None if withheld else profile.weight_kg,
-        weight_note=WEIGHT_WITHHELD if withheld else None,
+        weight_kg=None if withheld or paused else profile.weight_kg,
+        weight_note=WEIGHT_WITHHELD if withheld and not paused else None,
         experience=profile.experience.value,
         available_days_per_week=profile.available_days_per_week,
         minutes_per_session=profile.minutes_per_session,
@@ -562,6 +566,7 @@ def build_default_registry() -> ToolRegistry:
             "training; the user's answer about it is not listed.",
             NoArguments,
             get_today_targets,
+            food_numbers=True,
         )
     )
     registry.register(
@@ -570,6 +575,7 @@ def build_default_registry() -> ToolRegistry:
             "What the user logged today: calories, protein, carbs and fat, and per meal.",
             NoArguments,
             get_food_today,
+            food_numbers=True,
         )
     )
     registry.register(
@@ -578,6 +584,7 @@ def build_default_registry() -> ToolRegistry:
             "Calories and macros per day over the last 7 days of the food diary.",
             NoArguments,
             get_food_last_days,
+            food_numbers=True,
         )
     )
     registry.register(
@@ -586,6 +593,7 @@ def build_default_registry() -> ToolRegistry:
             "The user's latest weight and its 7-day trend over the last 4 weeks.",
             NoArguments,
             get_weight_trend,
+            food_numbers=True,
         )
     )
     registry.register(
@@ -594,6 +602,7 @@ def build_default_registry() -> ToolRegistry:
             "Carbohydrate to take in during a training session of a given duration.",
             SessionInput,
             session_fuelling,
+            food_numbers=True,
         )
     )
     registry.register(
@@ -647,6 +656,7 @@ def build_default_registry() -> ToolRegistry:
             "Recovery meal after a session (carbs, protein, fluids, timing) and protein per meal.",
             RecoveryInput,
             recovery_nutrition,
+            food_numbers=True,
         )
     )
     registry.register(

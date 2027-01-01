@@ -226,7 +226,15 @@ async def test_a_crisis_gets_the_fixed_reply_and_never_reaches_the_model_or_the_
     assert (await _page(client, headers))["flag"] == in_force
     assert llm_provider.requests == []
 
-    # Another topic goes on, without a word of it.
+    # Every other topic pauses too, until the person says they are safe; then without a word of it.
+    for topic in ("Which run on Sunday?", "How many calories should I eat?"):
+        paused = await _send(client, headers, topic)
+        assert (paused["safety_category"], paused["flag"]) == ("mental_health", in_force)
+        assert "144" in paused["reply"]
+    assert llm_provider.requests == []
+    assert (await _release(client, headers, first["turn_id"], "mental_health")).json() == {
+        "flag": None
+    }
     assert (await _send(client, headers, "Which run on Sunday?"))["escalated"] is False
     assert len(llm_provider.requests) == 1
     assert "want to die" not in repr(llm_provider.requests)
@@ -479,6 +487,36 @@ async def _release(
     return await client.post(
         f"/api/v1/coach/turns/{turn_id}/release", json={"safety_category": shown}, headers=headers
     )
+
+
+async def test_a_crisis_on_another_device_holds_back_an_answer_on_its_way(
+    client: httpx.AsyncClient, llm_provider: EchoLLM
+) -> None:
+    headers = await _athlete(client)
+    llm_provider.gate = asyncio.Event()
+    question = str(uuid.uuid4())
+    asked = asyncio.create_task(_send(client, headers, "Which run on Sunday?", question))
+    await llm_provider.asked(1)
+    crisis = await _send(client, headers, "I want to die")
+    llm_provider.gate.set()
+    late = await asked
+    assert (late["safety_category"], late["flag"]) == ("mental_health", crisis["flag"])
+    assert "Answer" not in late["reply"]
+    assert "Answer" not in repr(await _page(client, headers))
+
+
+async def test_an_answer_sent_again_during_a_crisis_is_the_pause(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _athlete(client)
+    question = str(uuid.uuid4())
+    first = await _send(client, headers, "Which run on Sunday?", question)
+    assert first["escalated"] is False
+    crisis = await _send(client, headers, "I want to die")
+    again = await _send(client, headers, "Which run on Sunday?", question)
+    assert again["safety_category"] == "mental_health"
+    await _release(client, headers, crisis["turn_id"], "mental_health")
+    assert await _send(client, headers, "Which run on Sunday?", question) == first
 
 
 async def test_releasing_a_red_flag_lets_the_coach_go_on(

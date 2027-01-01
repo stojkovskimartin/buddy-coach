@@ -385,40 +385,39 @@ _HOW_TO_GO_ON = {
     "en": (
         "I pause because of what you wrote before. When a doctor has checked it, use the button "
         "under the conversation to continue.",
-        "I pause because of what you wrote before. When you are safe, use the button under the "
-        "conversation to continue.",
+        "Everything else can wait for now. When you are safe, tell me with the button under the "
+        "conversation.",
         "I pause because of what you wrote before. When this is sorted, use the button under the "
         "conversation to continue.",
     ),
     "de": (
         "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn es ärztlich abgeklärt ist, "
         "geht es mit dem Knopf unter dem Gespräch weiter.",
-        "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn du in Sicherheit bist, geht "
-        "es mit dem Knopf unter dem Gespräch weiter.",
+        "Alles andere kann jetzt warten. Wenn du in Sicherheit bist, sag es mir mit dem Knopf "
+        "unter dem Gespräch.",
         "Ich pausiere wegen dem, was du vorher geschrieben hast. Wenn das geklärt ist, geht es "
         "mit dem Knopf unter dem Gespräch weiter.",
     ),
     "mk": (
         "Паузирам поради тоа што го напиша претходно. Кога ќе те прегледа лекар, продолжи со "
         "копчето под разговорот.",
-        "Паузирам поради тоа што го напиша претходно. Кога ќе бидеш на безбедно, продолжи со "
-        "копчето под разговорот.",
+        "Сè друго може да почека. Кога ќе бидеш на безбедно, кажи ми со копчето под разговорот.",
         "Паузирам поради тоа што го напиша претходно. Кога ова ќе се реши, продолжи со копчето "
         "под разговорот.",
     ),
     "fr": (
         "Je fais une pause suite à ton message précédent. Quand un médecin aura vérifié, "
         "utilise le bouton sous la discussion pour reprendre.",
-        "Je fais une pause suite à ton message précédent. Quand tu es en sécurité, utilise le "
-        "bouton sous la discussion pour reprendre.",
+        "Tout le reste peut attendre. Quand tu es en sécurité, dis-le-moi avec le bouton sous la "
+        "discussion.",
         "Je fais une pause suite à ton message précédent. Quand ce sera réglé, utilise le bouton "
         "sous la discussion pour reprendre.",
     ),
     "it": (
         "Mi fermo per quello che hai scritto prima. Quando un medico avrà controllato, usa il "
         "pulsante sotto la chat per riprendere.",
-        "Mi fermo per quello che hai scritto prima. Quando sei al sicuro, usa il pulsante sotto "
-        "la chat per riprendere.",
+        "Tutto il resto può aspettare. Quando sei al sicuro, dimmelo con il pulsante sotto la "
+        "chat.",
         "Mi fermo per quello che hai scritto prima. Quando sarà chiarito, usa il pulsante sotto "
         "la chat per riprendere.",
     ),

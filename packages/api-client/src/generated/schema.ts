@@ -639,7 +639,8 @@ export interface paths {
         };
         /**
          * List Goals
-         * @description List the caller's goals, newest first.
+         * @description List the caller's goals, newest first. Target weights, and the dates of weight goals, are
+         *     null while the app hides food numbers.
          */
         get: operations["list_goals_api_v1_goals_get"];
         put?: never;
@@ -879,6 +880,7 @@ export interface paths {
         /**
          * Daily Totals
          * @description Calories and macros per day with entries (default: the last 28 days). Max 366 days.
+         *     Empty while the app hides food numbers (`numbers_paused` of GET /meals/entries).
          */
         get: operations["daily_totals_api_v1_meals_daily_get"];
         put?: never;
@@ -2803,6 +2805,12 @@ export interface components {
             day: string;
             /** Entries */
             entries: components["schemas"]["MealEntryOut"][];
+            /**
+             * Numbers Paused
+             * @description True while the app shows food without its numbers
+             * @default false
+             */
+            numbers_paused?: boolean;
             totals: components["schemas"]["NutrientTotals"];
         };
         /**
@@ -4054,6 +4062,12 @@ export interface components {
          * @description Measurements in a range (newest first) and the trend (oldest first).
          */
         WeightHistoryOut: {
+            /**
+             * Numbers Paused
+             * @description True while the app does not show body-weight numbers
+             * @default false
+             */
+            numbers_paused?: boolean;
             /**
              * Trend
              * @description Mean of the measured days in the 7 days up to each day; one value per day
@@ -6584,7 +6598,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No profile yet (complete onboarding first) */
+            /** @description No profile yet, or no targets for now (targets_paused) */
             404: {
                 headers: {
                     [name: string]: unknown;

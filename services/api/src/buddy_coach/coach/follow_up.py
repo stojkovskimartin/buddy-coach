@@ -14,11 +14,9 @@ from buddy_coach.coach.domain import FLAG_AGE, Conversation, Turn
 from buddy_coach.coach.safety import SafetyCategory, SafetyGuard
 
 # Topics a flag blocks while it is in force, the most serious flag first. HEAD_COACH stands for a
-# message without a clear topic ("and now?"). An emergency blocks everything.
+# message without a clear topic ("and now?"). A crisis and an emergency block everything.
 _BLOCKED: dict[SafetyCategory, frozenset[AgentName]] = {
-    SafetyCategory.MENTAL_HEALTH: frozenset(
-        {AgentName.HEAD_COACH, AgentName.MOTIVATION, AgentName.RECOVERY}
-    ),
+    SafetyCategory.MENTAL_HEALTH: frozenset(AgentName),
     SafetyCategory.EMERGENCY: frozenset(AgentName),
     SafetyCategory.EATING_DISORDER: frozenset(
         {AgentName.HEAD_COACH, AgentName.NUTRITION, AgentName.PROGRESS}
@@ -125,11 +123,15 @@ def blocking_flag(
     return SafetyCategory.NONE
 
 
+def in_force(category: SafetyCategory, conversation: Conversation, guard: SafetyGuard) -> bool:
+    """Whether a flag of this kind is in force."""
+    return any(flag is category for flag, _ in flags_in_force(conversation, guard))
+
+
 def breaks_food_pause(answer: str, conversation: Conversation, guard: SafetyGuard) -> bool:
     """Whether an answer talks about food or body weight while an eating-disorder flag is in force.
     Training and recovery go on then, but the reply to the flag promised no targets and numbers.
     The words cover most mentions, not every food there is."""
-    return bool(_FOOD.search(answer)) and any(
-        category is SafetyCategory.EATING_DISORDER
-        for category, _ in flags_in_force(conversation, guard)
+    return bool(_FOOD.search(answer)) and in_force(
+        SafetyCategory.EATING_DISORDER, conversation, guard
     )

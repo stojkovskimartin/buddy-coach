@@ -19,6 +19,7 @@ from buddy_coach.meals.schemas import (
     MealEntryIn,
     MealEntryOut,
 )
+from buddy_coach.nutrition.deps import FoodNumbersPausedDep
 
 router = APIRouter(prefix="/meals", tags=["meals"])
 
@@ -39,10 +40,12 @@ async def log_meal(
 async def meal_day(
     current: CurrentUserDep,
     service: MealServiceDep,
+    paused: FoodNumbersPausedDep,
     day: Annotated[date | None, Query()] = None,
 ) -> MealDayOut:
     """One day of the diary (default: today in the athlete's time zone) with its totals."""
-    return await service.day(current.id, day or await service.today(current.id))
+    shown = await service.day(current.id, day or await service.today(current.id))
+    return shown.model_copy(update={"numbers_paused": paused})
 
 
 @router.post(
@@ -99,10 +102,13 @@ async def recent_foods(current: CurrentUserDep, service: MealServiceDep) -> list
 async def daily_totals(
     current: CurrentUserDep,
     service: MealServiceDep,
+    paused: FoodNumbersPausedDep,
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> list[DailyTotalsOut]:
-    """Calories and macros per day with entries (default: the last 28 days). Max 366 days."""
+    """Calories and macros per day with entries (default: the last 28 days). Max 366 days.
+    Empty while the app hides food numbers (`numbers_paused` of GET /meals/entries)."""
     end = end or await service.today(current.id)
     start = start or end - timedelta(days=27)
-    return await service.daily_totals(current.id, start, end)
+    totals = await service.daily_totals(current.id, start, end)
+    return [] if paused else totals
