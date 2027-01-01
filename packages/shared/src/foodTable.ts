@@ -234,7 +234,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   281: ["Banane", "Bananen;Bananenscheiben"],
   282: ["Brombeeren", "Brombeere"],
   283: ["Heidelbeeren", "Blaubeeren;Heidelbeere;Blaubeere"],
-  288: ["Kirschen", "Kirsche;Süßkirschen"],
+  288: ["Kirschen", "Kirsche;Süsskirschen"],
   293: ["Datteln (getrocknet)", "Datteln;Dattel"],
   297: ["Grapefruit", "Pampelmuse"],
   307: ["Trauben", "Weintrauben;rote Trauben;grüne Trauben"],
@@ -256,14 +256,14 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   1206: ["Tomate", "Tomaten;Kirschtomaten;Cherrytomaten"],
   1107: ["Gurke", "Salatgurke;Gurken;Gurkenscheiben"],
   1126: ["Kopfsalat", "Blattsalat;Salat;grüner Salat;Römersalat"],
-  1137: ["Zwiebel", "Zwiebeln;rote Zwiebel;weiße Zwiebel"],
+  1137: ["Zwiebel", "Zwiebeln;rote Zwiebel;weisse Zwiebel"],
   1143: ["Frühlingszwiebel", "Lauchzwiebel;Frühlingszwiebeln"],
   1080: ["Karotte", "Möhre;Karotten;Möhren;Rüebli"],
   1082: ["Gekochte Karotten", "gekochte Möhren;gedünstete Karotten"],
   1155: ["Paprika", "Gemüsepaprika;rote Paprika;gelbe Paprika;grüne Paprika"],
   1067: ["Brokkoli", "Broccoli"],
   1087: ["Blumenkohl"],
-  1072: ["Weißkohl", "Kohl;Weißkraut"],
+  1072: ["Weisskohl", "Kohl;Weisskraut"],
   1186: ["Sauerkraut"],
   1096: ["Krautsalat", "Coleslaw"],
   1193: ["Spinat", "Blattspinat"],
@@ -282,7 +282,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   1168: ["Salzkartoffeln", "gekochte Kartoffeln;Kartoffeln;Kartoffel"],
   1163: ["Ofenkartoffel", "Folienkartoffel;Backkartoffel"],
   1176: ["Kartoffelpüree", "Kartoffelbrei;Kartoffelstock"],
-  1200: ["Süßkartoffel", "Süßkartoffeln"],
+  1200: ["Süsskartoffel", "Süsskartoffeln"],
   838: ["Pommes frites", "Pommes"],
   1179: ["Kartoffelsalat"],
   1145: ["Zwiebelringe", "frittierte Zwiebelringe"],
@@ -290,7 +290,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   1246: ["Grüne Oliven"],
   1253: ["Gewürzgurke", "Essiggurke;Saure Gurke;Cornichons"],
   // grains
-  636: ["Reis", "weißer Reis;Basmatireis;Jasminreis"],
+  636: ["Reis", "weisser Reis;Basmatireis;Jasminreis"],
   634: ["Vollkornreis", "Naturreis;brauner Reis"],
   646: ["Nudeln", "Pasta;Spaghetti;Penne;Fusilli;Tagliatelle;Makkaroni"],
   647: ["Vollkornnudeln", "Vollkornpasta;Vollkornspaghetti"],
@@ -299,8 +299,8 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   497: ["Bulgur"],
   495: ["Buchweizen"],
   433: ["Haferbrei", "Porridge;Haferflockenbrei"],
-  427: ["Polenta", "Maisgrieß"],
-  417: ["Weißbrot", "Brot;Toast;Toastbrot;Brötchen"],
+  427: ["Polenta", "Maisgriess"],
+  417: ["Weissbrot", "Brot;Toast;Toastbrot;Brötchen"],
   419: ["Vollkornbrot", "Vollkorntoast"],
   409: ["Roggenbrot"],
   395: ["Baguette"],
@@ -315,7 +315,7 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   632: ["Salzbrezeln", "Brezeln;Brezel"],
   // legumes & nuts
   676: ["Kidneybohnen", "rote Bohnen"],
-  675: ["Weiße Bohnen"],
+  675: ["Weisse Bohnen"],
   674: ["Schwarze Bohnen"],
   695: ["Kichererbsen"],
   703: ["Linsen"],
@@ -395,15 +395,15 @@ export const FOOD_DE: Readonly<Record<number, readonly [name: string, moreDe?: s
   917: ["Gemüsesuppe"],
   928: ["Hühnersuppe", "Hühnernudelsuppe"],
   // sauces
-  1216: ["Tomatensoße", "Tomatensauce"],
-  942: ["Pastasoße", "Pastasauce;Nudelsoße"],
+  1216: ["Tomatensosse", "Tomatensauce"],
+  942: ["Pastasosse", "Pastasauce;Nudelsosse"],
   1214: ["Tomatenmark"],
   1231: ["Ketchup", "Tomatenketchup"],
-  941: ["Sojasoße", "Sojasauce"],
+  941: ["Sojasosse", "Sojasauce"],
   // sweets
   1005: ["Honig"],
   1006: ["Marmelade", "Konfitüre;Erdbeermarmelade"],
-  1026: ["Zucker", "weißer Zucker"],
+  1026: ["Zucker", "weisser Zucker"],
   955: ["Vollmilchschokolade", "Milchschokolade;Schokolade"],
   960: ["Zartbitterschokolade", "dunkle Schokolade"],
   1010: ["Schokoladenpudding", "Schokopudding"],
@@ -463,8 +463,8 @@ function singular(word: string): string {
 
 function rawWords(text: string): string[] {
   // Latin and Cyrillic letters by range: the phone's engine may lack \p{L}.
-  // "ф'стаци" is one word, with any apostrophe or none.
-  return text.toLowerCase().replace(/['\u2018\u2019\u02bc`]/g, "").match(/[a-z\u00df-\u024f\u0400-\u04ff]+/g) ?? [];
+  // "ф'стаци" is one word, with any apostrophe or none; "Weißbrot" is the table's "Weissbrot".
+  return text.toLowerCase().replace(/ß/g, "ss").replace(/['\u2018\u2019\u02bc`]/g, "").match(/[a-z\u00df-\u024f\u0400-\u04ff]+/g) ?? [];
 }
 
 function words(text: string): string[] {
@@ -530,6 +530,7 @@ function latin(text: string): string[] {
       .replace(/['\u2018\u2019\u02bc`]/g, "")
       .replace(/ć/g, "k")
       .replace(/đ/g, "g")
+      .replace(/ß/g, "ss")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[а-џ]/g, (letter) => LATIN[letter] ?? letter)

@@ -164,7 +164,7 @@ describe("Macedonian", () => {
   it("shows the quick actions and today's training in Macedonian", async () => {
     renderIn("/", api(), true, "mk");
     const group = await screen.findByRole("group", { name: "Брзи акции" });
-    expect(screen.getByText(/^(понеделник|вторник|среда|четврток|петок|сабота|недела), \d+ [а-ш]+$/)).toBeInTheDocument();
+    expect(screen.getByText(/^(понеделник|вторник|среда|четврток|петок|сабота|недела), \d+ [а-шј]+$/)).toBeInTheDocument();
     expect(within(group).getByRole("link", { name: "Внеси оброк" })).toBeInTheDocument();
     expect(within(group).getByRole("link", { name: "Внеси тренинг" })).toBeInTheDocument();
     expect(await within(group).findByRole("button", { name: "Внеси тежина" })).toBeInTheDocument();

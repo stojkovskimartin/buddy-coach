@@ -12,7 +12,7 @@ describe("refusal translations", () => {
   });
 
   it("says what to do with a file that is too large to read", () => {
-    expect(REFUSAL_DE.fit_too_large).toContain("zu groß");
+    expect(REFUSAL_DE.fit_too_large).toContain("zu gross");
     expect(REFUSAL_MK.fit_too_large).toContain("преголема");
   });
 

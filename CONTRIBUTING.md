@@ -36,4 +36,5 @@ A PR is merged when an independent reviewer approved it and every finding is fix
 - **Types everywhere:** `mypy --strict` for Python, `strict` TypeScript. No `Any` without a comment explaining why.
 - **Errors:** raise domain errors (`buddy_coach.core.errors`), never return `None` for failure. The API maps them to RFC 9457 problem details.
 - **Security:** no secrets in code, validate all input with Pydantic or Zod, least privilege for agents and services.
+- **Language:** German texts use Swiss spelling (ss, never ß); a test checks it.
 - **Patterns only where they earn their place:** prefer simple functions and clear names over abstraction for its own sake.

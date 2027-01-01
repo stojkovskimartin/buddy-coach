@@ -1,6 +1,6 @@
 # ADR-0033: Direct vendor APIs, no paid aggregator
 
-- Status: proposed (the product owner decides)
+- Status: accepted (2027-01-01)
 - Date: 2026-12-31
 - Relates to: ADR-0007 (phone health stores), ADR-0008 (direct account connections)
 
@@ -32,7 +32,7 @@ Checked on the web on 2026-12-30 and 31; prices are the vendors' own pages:
 - Vendors' own rules (Strava, Withings, WHOOP on AI and on passing data on) also apply to data that comes
   through an aggregator.
 
-## Proposed decision
+## Decision
 
 1. No paid aggregator. Phone health stores first, then direct accounts, then files.
 2. Garmin next, through a direct "Starter" application. The owner applies, because an organisation or person
