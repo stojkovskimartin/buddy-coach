@@ -21,10 +21,14 @@ MFA_RESET_GRACE = timedelta(days=7)
 # reset with the e-mailed code alone remove two-step login after this wait, during which notices
 # go to both addresses and a login with the second factor cancels it (owner decision, ADR-0018).
 MFA_RECOVERY_WAIT = timedelta(days=7)
-# An unconfirmed backup address goes with the nightly clean-up once its code is long gone;
+# After a change of the account's address the old one stays reserved for the account this long, and
+# a password reset with a code sent to it brings it back; the account cannot change its address
+# again meanwhile, so nobody can push the owner's address out of reach (ADR-0037).
+EMAIL_UNDO_WINDOW = timedelta(days=7)
+# An unconfirmed backup or new address goes with the nightly clean-up once its code is long gone;
 # unconfirmed authenticator enrolments go after a day; cancelled and completed recoveries stay
 # this long for the export, then go too.
-UNCONFIRMED_BACKUP_TTL = CODE_TTL + timedelta(days=1)
+UNCONFIRMED_ADDRESS_TTL = CODE_TTL + timedelta(days=1)
 UNCONFIRMED_TOTP_TTL = timedelta(days=1)
 CLOSED_RECOVERY_RETENTION = timedelta(days=90)
 # A refresh token's row goes this long after the token expired, never sooner, also when it was
@@ -46,6 +50,9 @@ class CodePurpose(StrEnum):
     # A reset code sent to the backup address: its own code, so the server knows which inbox
     # proved itself (the backup inbox never removes or recovers two-step login, ADR-0018).
     RESET_BACKUP = "reset_bk"
+    EMAIL = "email"  # confirms a new address of the account; sent to that address
+    # A reset code sent to the address the account had before a change: using it undoes the change.
+    UNDO = "undo"
 
 
 class MfaPurpose(StrEnum):
@@ -55,6 +62,8 @@ class MfaPurpose(StrEnum):
     RESET = "reset"
     # A reset proven with the code sent to the backup address: it cannot start a recovery.
     RESET_BACKUP = "reset_bk"
+    # A reset proven with the code sent to the previous address: it also undoes the change.
+    UNDO = "undo"
 
 
 class MfaMethod(StrEnum):
@@ -78,6 +87,7 @@ class AttemptAction(StrEnum):
     MFA_MANAGE = "mfa_manage"
     MFA_RECOVERY = "mfa_recovery"
     BACKUP_EMAIL = "backup_email"
+    EMAIL_CHANGE = "email_change"
     EXPORT_ARCHIVE = "export_archive"
     COACH_MESSAGE = "coach_message"
     COACH_RED_FLAG = "coach_red_flag"
@@ -112,6 +122,8 @@ LIMITS: dict[AttemptAction, tuple[Limit, Limit]] = {
     # Adding, confirming and removing the backup address (each also needs the password or a
     # mailed code).
     AttemptAction.BACKUP_EMAIL: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
+    # Asking for a new address of the account and confirming it.
+    AttemptAction.EMAIL_CHANGE: (Limit(10, _QUARTER), Limit(5, _QUARTER)),
     # Starting a recovery after a lost phone (each start mails both addresses).
     AttemptAction.MFA_RECOVERY: (Limit(10, _HOUR), Limit(3, _HOUR)),
     # The ZIP data export decrypts every photo of the account (ADR-0019).

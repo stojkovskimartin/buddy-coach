@@ -116,6 +116,71 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             'If this was not you, choose "Forgot password" in the app at once and check that '
             "your e-mail accounts are safe.\n",
         ),
+        "email_code": (
+            "Your Buddy Coach code",
+            "Someone (probably you) wants to make this address the e-mail address of a "
+            "Buddy Coach account. Enter this code in the app to confirm it:\n\n"
+            "    {code}\n\n"
+            "The code is valid for {minutes} minutes. Once it is confirmed, you log in "
+            "with this address.\n\n"
+            "If this was not you, ignore this e-mail; nothing changes.\n",
+        ),
+        "email_taken": (
+            "This address cannot be used for Buddy Coach",
+            "Someone (probably you) wanted to make this address the e-mail address of a "
+            "Buddy Coach account. That is not possible: another account uses it, someone "
+            "is signing up with it, or it belonged to another account until a few days "
+            "ago.\n\n"
+            "Choose another address, or log in to the other account if it is yours.\n\n"
+            "If this was not you, ignore this e-mail; nothing has changed.\n",
+        ),
+        "email_asked": (
+            "Buddy Coach security notice",
+            "Someone asked to change the e-mail address of your Buddy Coach account to "
+            "{new}. Nothing changes until the code sent there is entered in the app.\n\n"
+            'If this was not you, choose "Forgot password" in the app at once and set a '
+            "new password: that stops the change and logs out every device. Whoever "
+            "asked knew your password.\n",
+        ),
+        "email_changed": (
+            "Buddy Coach security notice",
+            "The e-mail address of your Buddy Coach account was changed from {old} to "
+            "{new}. From now on you log in with the new address. Every other device was "
+            "logged out.\n\n"
+            'If this was not you, choose "Forgot password" in the app before {when} and '
+            "enter the previous address ({old}). With the code sent there you get that "
+            "address back, set a new password and log out every device.\n",
+        ),
+        "email_undo": (
+            "Your Buddy Coach password reset code",
+            "Until a few days ago this was the e-mail address of your Buddy Coach "
+            "account. With this code you make it the account's address again and choose "
+            "a new password:\n\n"
+            "    {code}\n\n"
+            "The code is valid for {minutes} minutes. It logs you out on every device.\n\n"
+            "If you changed the address yourself and want to keep the new one, do not "
+            'use this code: choose "Forgot password" with the new address.\n\n'
+            "If you did not ask for this, ignore this e-mail; nothing changes.\n",
+        ),
+        "email_undone": (
+            "Buddy Coach security notice",
+            "The change of the e-mail address of your Buddy Coach account was undone "
+            "with a code sent to the previous address. That address is the account's "
+            "address again, and a new password was set. Every device was logged out, and "
+            "a backup e-mail address added since the change was removed.\n\n"
+            "If this was not you, check that your e-mail accounts are safe, then choose "
+            '"Forgot password" in the app with the previous address.\n',
+        ),
+        "email_reserved": (
+            "Your Buddy Coach sign-up",
+            "Someone (probably you) tried to create a Buddy Coach account with this "
+            "e-mail address. Until a few days ago it belonged to another account, and it "
+            "stays reserved for that account until {when}. After that you can sign up "
+            "with it.\n\n"
+            'If that account is yours and you did not change its address, choose "Forgot '
+            'password" in the app and enter this address to get it back.\n\n'
+            "If this was not you, ignore this e-mail; nothing has changed.\n",
+        ),
     },
     "de": {
         "verify": (
@@ -235,6 +300,80 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App und prüfe, "
             "ob deine E-Mail-Konten sicher sind.\n",
         ),
+        "email_code": (
+            "Dein Buddy-Coach-Code",
+            "Jemand (wahrscheinlich du) möchte diese Adresse als E-Mail-Adresse eines "
+            "Buddy-Coach-Kontos verwenden. Gib diesen Code in der App ein, um sie zu "
+            "bestätigen:\n\n"
+            "    {code}\n\n"
+            "Der Code ist {minutes} Minuten gültig. Sobald die Adresse bestätigt ist, "
+            "meldest du dich damit an.\n\n"
+            "Falls du das nicht warst, ignoriere diese E-Mail; nichts wird geändert.\n",
+        ),
+        "email_taken": (
+            "Diese Adresse ist für Buddy Coach nicht verfügbar",
+            "Jemand (wahrscheinlich du) wollte diese Adresse als E-Mail-Adresse eines "
+            "Buddy-Coach-Kontos verwenden. Das ist nicht möglich: Ein anderes Konto "
+            "nutzt sie, jemand registriert sich gerade damit, oder sie gehörte bis vor "
+            "wenigen Tagen zu einem anderen Konto.\n\n"
+            "Wähle eine andere Adresse oder melde dich beim anderen Konto an, falls es "
+            "deines ist.\n\n"
+            "Falls du das nicht warst, ignoriere diese E-Mail; nichts wurde geändert.\n",
+        ),
+        "email_asked": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Jemand möchte die E-Mail-Adresse deines Buddy-Coach-Kontos auf {new} "
+            "ändern. Bis der dorthin gesendete Code in der App eingegeben wird, ändert "
+            "sich nichts.\n\n"
+            "Falls du das nicht warst, wähle sofort „Passwort vergessen“ in der App und "
+            "lege ein neues Passwort fest: Das stoppt die Änderung und meldet alle "
+            "Geräte ab. Wer das angefordert hat, kannte dein Passwort.\n",
+        ),
+        "email_changed": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die E-Mail-Adresse deines Buddy-Coach-Kontos wurde von {old} auf {new} "
+            "geändert. Ab jetzt meldest du dich mit der neuen Adresse an. Alle anderen "
+            "Geräte wurden abgemeldet.\n\n"
+            "Falls du das nicht warst, wähle vor {when} „Passwort vergessen“ in der App "
+            "und gib die bisherige Adresse ein ({old}). Mit dem dorthin gesendeten Code "
+            "erhältst du diese Adresse zurück, legst ein neues Passwort fest und meldest "
+            "alle Geräte ab.\n",
+        ),
+        "email_undo": (
+            "Dein Code zum Zurücksetzen des Passworts",
+            "Bis vor wenigen Tagen war dies die E-Mail-Adresse deines "
+            "Buddy-Coach-Kontos. Mit diesem Code machst du sie wieder zur Adresse des "
+            "Kontos und legst ein neues Passwort fest:\n\n"
+            "    {code}\n\n"
+            "Der Code ist {minutes} Minuten gültig. Damit wirst du auf allen Geräten "
+            "abgemeldet.\n\n"
+            "Falls du die Adresse selbst geändert hast und die neue behalten möchtest, "
+            "verwende diesen Code nicht: Wähle „Passwort vergessen“ mit der neuen "
+            "Adresse.\n\n"
+            "Falls du dies nicht angefordert hast, ignoriere diese E-Mail; nichts wird "
+            "geändert.\n",
+        ),
+        "email_undone": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die Änderung der E-Mail-Adresse deines Buddy-Coach-Kontos wurde mit einem "
+            "Code rückgängig gemacht, der an die vorherige Adresse gesendet wurde. Diese "
+            "ist wieder die Adresse des Kontos, und ein neues Passwort wurde festgelegt. "
+            "Alle Geräte wurden abgemeldet, und eine seit der Änderung hinzugefügte "
+            "Backup-E-Mail-Adresse wurde entfernt.\n\n"
+            "Falls du das nicht warst, prüfe, ob deine E-Mail-Konten sicher sind, und "
+            "wähle dann „Passwort vergessen“ in der App mit der vorherigen Adresse.\n",
+        ),
+        "email_reserved": (
+            "Deine Registrierung bei Buddy Coach",
+            "Jemand (wahrscheinlich du) hat versucht, ein Buddy-Coach-Konto mit dieser "
+            "E-Mail-Adresse zu erstellen. Bis vor wenigen Tagen gehörte sie zu einem "
+            "anderen Konto und bleibt bis {when} für dieses reserviert. Danach kannst du "
+            "dich damit registrieren.\n\n"
+            "Falls jenes Konto deines ist und du die Adresse nicht geändert hast, wähle "
+            "„Passwort vergessen“ in der App und gib diese Adresse ein, um sie "
+            "zurückzuerhalten.\n\n"
+            "Falls du das nicht warst, ignoriere diese E-Mail; nichts wurde geändert.\n",
+        ),
     },
     "mk": {
         "verify": (
@@ -344,6 +483,68 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Ако тоа не беше ти, веднаш избери „Заборавена лозинка“ во апликацијата и провери "
             "дали твоите сметки за е-пошта се безбедни.\n",
         ),
+        "email_code": (
+            "Твојот код за Buddy Coach",
+            "Некој (најверојатно ти) сака оваа адреса да биде е-пошта на сметка на Buddy "
+            "Coach. Внеси го овој код во апликацијата за да ја потврдиш:\n\n"
+            "    {code}\n\n"
+            "Кодот важи {minutes} минути. Откако ќе се потврди, се најавуваш со оваа "
+            "адреса.\n\n"
+            "Ако тоа не беше ти, игнорирај ја пораката; ништо не се менува.\n",
+        ),
+        "email_taken": (
+            "Оваа адреса не може да се користи за Buddy Coach",
+            "Некој (најверојатно ти) сакаше оваа адреса да биде е-пошта на сметка на "
+            "Buddy Coach. Тоа не е можно: ја користи друга сметка, некој токму се "
+            "регистрира со неа или до пред неколку дена беше на друга сметка.\n\n"
+            "Избери друга адреса или најави се на другата сметка ако е твоја.\n\n"
+            "Ако тоа не беше ти, игнорирај ја пораката; ништо не е променето.\n",
+        ),
+        "email_asked": (
+            "Безбедносно известување од Buddy Coach",
+            "Некој побара е-поштата на твојата сметка на Buddy Coach да се смени во "
+            "{new}. Ништо не се менува додека во апликацијата не се внесе кодот испратен "
+            "таму.\n\n"
+            "Ако тоа не беше ти, веднаш избери „Заборавена лозинка“ во апликацијата и "
+            "постави нова лозинка: тоа ја запира промената и ги одјавува сите уреди. Тој "
+            "што го побарал ова ја знаел твојата лозинка.\n",
+        ),
+        "email_changed": (
+            "Безбедносно известување од Buddy Coach",
+            "Е-поштата на твојата сметка на Buddy Coach е сменета од {old} во {new}. "
+            "Отсега се најавуваш со новата адреса. Сите други уреди се одјавени.\n\n"
+            "Ако тоа не беше ти, пред {when} избери „Заборавена лозинка“ во апликацијата "
+            "и внеси ја претходната адреса ({old}). Со кодот испратен таму ја враќаш таа "
+            "адреса, поставуваш нова лозинка и ги одјавуваш сите уреди.\n",
+        ),
+        "email_undo": (
+            "Код за нова лозинка за Buddy Coach",
+            "До пред неколку дена ова беше е-поштата на твојата сметка на Buddy Coach. "
+            "Со овој код повторно ја правиш адреса на сметката и избираш нова лозинка:\n\n"
+            "    {code}\n\n"
+            "Кодот важи {minutes} минути. Со него се одјавуваш на сите уреди.\n\n"
+            "Ако ти ја смени адресата и сакаш да ја задржиш новата, не го "
+            "користи овој код: избери „Заборавена лозинка“ со новата адреса.\n\n"
+            "Ако не си го побарал(а) ова, игнорирај ја пораката; ништо не се менува.\n",
+        ),
+        "email_undone": (
+            "Безбедносно известување од Buddy Coach",
+            "Промената на е-поштата на твојата сметка на Buddy Coach е поништена со код "
+            "испратен на претходната адреса. Таа повторно е адреса на сметката и е "
+            "поставена нова лозинка. Сите уреди се одјавени, а резервната е-пошта "
+            "додадена по промената е отстранета.\n\n"
+            "Ако тоа не беше ти, провери дали твоите сметки за е-пошта се безбедни, а "
+            "потоа избери „Заборавена лозинка“ во апликацијата со претходната адреса.\n",
+        ),
+        "email_reserved": (
+            "Твојата регистрација на Buddy Coach",
+            "Некој (најверојатно ти) се обиде да направи сметка на Buddy Coach со оваа "
+            "е-пошта. До пред неколку дена таа беше на друга сметка и останува "
+            "резервирана за неа до {when}. Потоа можеш да се регистрираш со неа.\n\n"
+            "Ако таа сметка е твоја и не си ја сменил(а) адресата, избери „Заборавена "
+            "лозинка“ во апликацијата и внеси ја оваа адреса за да ја вратиш.\n\n"
+            "Ако тоа не беше ти, игнорирај ја пораката; ништо не е променето.\n",
+        ),
     },
 }
 
@@ -388,12 +589,16 @@ def _mail(
     left: int = 0,
     when: str = "",
     backup: str = "",
+    new: str = "",
+    old: str = "",
 ) -> MailMessage:
     subject, body = _TEXTS[locale][kind]
     return MailMessage(
         to=to,
         subject=subject,
-        body=body.format(code=code, minutes=_MINUTES, left=left, when=when, backup=backup),
+        body=body.format(
+            code=code, minutes=_MINUTES, left=left, when=when, backup=backup, new=new, old=old
+        ),
     )
 
 
@@ -466,3 +671,41 @@ def recovery_cancelled_mail(to: str, locale: MailLocale) -> MailMessage:
 def recovery_completed_mail(to: str, locale: MailLocale) -> MailMessage:
     """A recovery removed two-step login and set a new password."""
     return _mail("recovery_completed", to, locale)
+
+
+def email_code_mail(to: str, code: str, locale: MailLocale) -> MailMessage:
+    """The code that confirms a new address of an account; sent to that address."""
+    return _mail("email_code", to, locale, code)
+
+
+def email_taken_mail(to: str, locale: MailLocale) -> MailMessage:
+    """Sent instead of that code when the address is another account's or reserved for one."""
+    return _mail("email_taken", to, locale)
+
+
+def email_change_asked_mail(to: str, new: str, locale: MailLocale) -> MailMessage:
+    """Someone asked for another address (``new``, masked); says how to stop it."""
+    return _mail("email_asked", to, locale, new=new)
+
+
+def email_changed_mail(
+    to: str, new: str, old: str, undo_until: datetime, locale: MailLocale
+) -> MailMessage:
+    """The address was changed (both masked); says how and until when to undo it."""
+    return _mail("email_changed", to, locale, new=new, old=old, when=mail_time(undo_until))
+
+
+def email_undo_mail(to: str, code: str, locale: MailLocale) -> MailMessage:
+    """The reset code for the previous address: it also undoes the change."""
+    return _mail("email_undo", to, locale, code)
+
+
+def email_undone_mail(to: str, locale: MailLocale) -> MailMessage:
+    """A change of the address was undone and a new password set."""
+    return _mail("email_undone", to, locale)
+
+
+def email_reserved_mail(to: str, until: datetime, locale: MailLocale) -> MailMessage:
+    """Sent instead of a code when someone signs up with an address reserved for the account that
+    had it."""
+    return _mail("email_reserved", to, locale, when=mail_time(until))

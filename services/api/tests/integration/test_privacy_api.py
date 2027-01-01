@@ -197,7 +197,14 @@ async def _two_athletes(app: FastAPI, client: httpx.AsyncClient) -> tuple[Athlet
         headers=a.headers,
     )
     assert confirmed.status_code == 204, confirmed.text
-    a.recovery_codes = codes[2:]
+    # A new address waiting for its code (identity_email_changes).
+    moving = await client.put(
+        "/api/v1/users/me/email",
+        json={"email": "a.new@example.com", "password": PASSWORD, "code": codes[2]},
+        headers=a.headers,
+    )
+    assert moving.status_code == 202, moving.text
+    a.recovery_codes = codes[3:]
     waiting = await client.post(login, json={"email": "a@example.com", "password": PASSWORD})
     assert waiting.json()["status"] == "mfa_required"
     # A recovery after a lost phone (identity_mfa_recoveries); the login stays waiting.
@@ -399,11 +406,17 @@ async def test_the_export_has_every_section_and_no_secrets(
         "email": "a@example.com",
         "created_at": data["account"]["created_at"],
         "email_verified_at": data["account"]["email_verified_at"],
-        "two_factor": {"totp": True, "recovery_codes_left": 8},
+        "two_factor": {"totp": True, "recovery_codes_left": 7},
         "backup_email": {
             "email": "a.backup@example.com",
             "verified_at": data["account"]["backup_email"]["verified_at"],
             "created_at": data["account"]["backup_email"]["created_at"],
+        },
+        "email_change": {
+            "new_email": "a.new@example.com",
+            "requested_at": data["account"]["email_change"]["requested_at"],
+            "old_email": None,
+            "changed_at": None,
         },
         "mfa_recoveries": [
             {

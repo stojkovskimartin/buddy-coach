@@ -1244,6 +1244,31 @@ describe("BuddyClient", () => {
       expect(await api.calls[3]?.json()).toEqual({ password: "long-password", code: "abcde-fghij" });
     });
 
+    it("asks for another address and confirms it with the session", async () => {
+      const api = fakeApi({
+        "PUT /api/v1/users/me/email": () => json(202, { status: "check_email" }),
+        "POST /api/v1/users/me/email/verify": () => new Response(null, { status: 204 }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+
+      await client.requestEmailChange("n@example.org", "long-password");
+      await client.requestEmailChange("n@example.org", "long-password", "123456");
+      await client.confirmEmailChange("234567");
+
+      expect(api.calls.every((call) => call.headers.get("Authorization") === "Bearer access-1")).toBe(true);
+      expect(await api.calls[0]?.json()).toEqual({ email: "n@example.org", password: "long-password" });
+      expect(await api.calls[1]?.json()).toEqual({ email: "n@example.org", password: "long-password", code: "123456" });
+      expect(await api.calls[2]?.json()).toEqual({ code: "234567" });
+    });
+
+    it("refuses a wrong code for the new address", async () => {
+      const api = fakeApi({
+        "POST /api/v1/users/me/email/verify": () => json(400, { code: "invalid_code", detail: "x" }),
+      });
+      const client = new BuddyClient({ baseUrl: BASE, tokens: memoryTokenStore(tokens(1)), fetch: api.fetch });
+      await expect(client.confirmEmailChange("000000")).rejects.toMatchObject({ code: "invalid_code" });
+    });
+
     it("reports a wrong backup code", async () => {
       const api = fakeApi({
         "POST /api/v1/users/me/backup-email/verify": () => json(400, { code: "invalid_code", detail: "x" }),

@@ -40,6 +40,7 @@ from buddy_coach.identity.schemas import (
     AccessTokenOut,
     BackupEmailIn,
     CheckEmailOut,
+    EmailChangeIn,
     EmailCodeIn,
     EmailRequest,
     LoginOut,
@@ -429,7 +430,65 @@ router.include_router(web)
 @router.get("/users/me", response_model=UserOut, tags=["users"])
 async def me(current: CurrentUserDep, service: ServiceDep) -> UserOut:
     """Return the authenticated account."""
-    return UserOut.model_validate(await service.get_user(current.id))
+    return await service.account(current.id)
+
+
+@router.put(
+    "/users/me/email",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CheckEmailOut,
+    responses={
+        **INVALID_CODE,
+        status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Changed less than 7 days ago (email_changed_recently)"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Already the account's address (email_same)"
+        },
+        **TOO_MANY,
+    },
+    tags=["users"],
+)
+async def request_email_change(
+    body: EmailChangeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> CheckEmailOut:
+    """Ask for another address of the account (the password, and a code from the app or a recovery
+    code while two-step login is on). A code goes to the new address; until it is confirmed at
+    ``/users/me/email/verify`` nothing changes. The answer is the same for an address that is
+    taken: only its inbox tells. The current addresses get a notice."""
+    await limiter.check(AttemptAction.EMAIL_CHANGE, ip, str(current.id))
+    await service.request_email_change(
+        current.id, body.email, body.password, body.code, mail_locale(None, accept_language)
+    )
+    return CheckEmailOut()
+
+
+@router.post(
+    "/users/me/email/verify",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**INVALID_CODE, **TOO_MANY},
+    tags=["users"],
+)
+async def confirm_email_change(
+    body: EmailCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> None:
+    """Change the address with the code sent to the new one. Every other session ends; for 7 days
+    a password reset with the previous address brings it back."""
+    await limiter.check(AttemptAction.EMAIL_CHANGE, ip, str(current.id))
+    await service.confirm_email_change(
+        current.id, current.session_id, body.code, mail_locale(None, accept_language)
+    )
 
 
 @router.get("/users/me/sessions", response_model=list[SessionOut], tags=["users"])

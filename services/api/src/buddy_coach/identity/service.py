@@ -1,5 +1,6 @@
 """Identity use cases: register with e-mail verification, login, refresh with rotation, logout,
-password reset by code (ADR-0011) and the second factor (ADR-0017)."""
+password reset by code (ADR-0011), the second factor (ADR-0017) and the change of the address
+(ADR-0037)."""
 
 from __future__ import annotations
 
@@ -51,13 +52,14 @@ from buddy_coach.identity.domain import (
     CODE_MAX_ATTEMPTS,
     CODE_RESEND_COOLDOWN,
     CODE_TTL,
+    EMAIL_UNDO_WINDOW,
     EXPIRED_SESSION_RETENTION,
     LONGEST_WINDOW,
     MFA_MAX_ATTEMPTS,
     MFA_RECOVERY_WAIT,
     MFA_RESET_GRACE,
     REFRESH_RECOVERY_WINDOW,
-    UNCONFIRMED_BACKUP_TTL,
+    UNCONFIRMED_ADDRESS_TTL,
     UNCONFIRMED_TOTP_TTL,
     CodePurpose,
     MfaMethod,
@@ -71,6 +73,13 @@ from buddy_coach.identity.mails import (
     backup_removed_mail,
     backup_set_mail,
     backup_verify_mail,
+    email_change_asked_mail,
+    email_changed_mail,
+    email_code_mail,
+    email_reserved_mail,
+    email_taken_mail,
+    email_undo_mail,
+    email_undone_mail,
     mfa_disabled_mail,
     mfa_enabled_mail,
     password_reset_mail,
@@ -81,7 +90,7 @@ from buddy_coach.identity.mails import (
     reset_mail,
     verify_mail,
 )
-from buddy_coach.identity.models import MfaChallenge, RefreshToken, User
+from buddy_coach.identity.models import EmailChange, MfaChallenge, RefreshToken, User
 from buddy_coach.identity.repository import IdentityRepository
 from buddy_coach.identity.schemas import (
     AccountRecord,
@@ -89,6 +98,8 @@ from buddy_coach.identity.schemas import (
     BackupEmailStatus,
     ClientKind,
     CurrentUser,
+    EmailChangeRecord,
+    EmailChangeStatus,
     MfaStatusOut,
     RecoveryRecord,
     RecoveryStatus,
@@ -96,6 +107,7 @@ from buddy_coach.identity.schemas import (
     SessionRecord,
     TokenPair,
     TwoFactorRecord,
+    UserOut,
 )
 from buddy_coach.identity.totp import (
     looks_like_totp,
@@ -183,6 +195,21 @@ class BackupEmailSameError(ValidationFailedError):
 
     code = "backup_email_same"
     title = "Same address"
+
+
+class EmailSameError(ValidationFailedError):
+    """The new address is the account's address already."""
+
+    code = "email_same"
+    title = "Same address"
+
+
+class EmailChangedRecentlyError(ConflictError):
+    """The address was changed less than EMAIL_UNDO_WINDOW ago: a second change now would let
+    someone who took over the account put the owner's own address out of reach."""
+
+    code = "email_changed_recently"
+    title = "Address changed recently"
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,6 +308,13 @@ class IdentityService:
         if existing is not None:
             await self._register_existing(existing, password_hash, before_commit, locale)
             return
+        # After the accounts, never before: a change committed in between is then seen here.
+        reserved = await self._repo.change_from(normalised, clock.utcnow() - EMAIL_UNDO_WINDOW)
+        if reserved is not None and reserved.changed_at is not None:
+            await self._look_up_code_anyway(CodePurpose.VERIFY)
+            until = reserved.changed_at + EMAIL_UNDO_WINDOW
+            self._send(email_reserved_mail(normalised, until, locale))
+            return
         try:
             user = await self._repo.add_user(normalised, password_hash)  # flushes
         except IntegrityError:  # a concurrent sign-up with the same address won
@@ -340,9 +374,20 @@ class IdentityService:
             self._send(verify_mail(user.email, code, locale))
 
     async def forgot_password(self, email: str, locale: MailLocale = "en") -> None:
-        """Send a reset code if the address has an account (at most one per minute). Says
+        """Send a reset code if the address has an account (at most one per minute); the address
+        an account had until a change of the last days gets a code that undoes the change. Says
         nothing either way."""
-        user = await self._repo.get_user_by_email(normalise_email(email))
+        # Locked: a change of the address either voids this code or is seen here.
+        user = await self._repo.get_user_by_email(normalise_email(email), lock=True)
+        if user is None:
+            moved = await self._account_moved_from(normalise_email(email))
+            if moved is not None and moved[0].is_active:
+                user = moved[0]
+                code = await self._new_code_after_cooldown(user.id, CodePurpose.UNDO)
+                await self._session.commit()
+                if code:
+                    self._send(email_undo_mail(normalise_email(email), code, locale))
+                return
         if user is None or not user.is_active:
             await self._look_up_code_anyway(CodePurpose.RESET)
             return
@@ -373,8 +418,13 @@ class IdentityService:
         After a recovery's wait (``start_recovery``) the reset removes it too. Both need the
         code sent to the account's own address: a code from the backup address always leaves
         two-step login to the second factor. Every reset sends a notice to the account's
-        addresses."""
+        addresses. With the address the account had until a recent change, the reset also undoes
+        that change (``_reset_and_undo``)."""
         user = await self._repo.get_user_by_email(normalise_email(email), lock=True)
+        if user is None:
+            moved = await self._account_moved_from(normalise_email(email))
+            if moved is not None and moved[0].is_active:
+                return await self._reset_and_undo(*moved, code, new_password, locale)
         if user is None or not user.is_active:
             await self._look_up_code_anyway(CodePurpose.RESET)
             raise InvalidCodeError(INVALID_CODE)
@@ -429,17 +479,26 @@ class IdentityService:
         """Finish a password reset with the second factor: sets the password kept on the
         challenge and logs out every device. Raises MfaExpiredError or InvalidCodeError."""
         challenge, user = await self._open_challenge(
-            mfa_token, (MfaPurpose.RESET, MfaPurpose.RESET_BACKUP)
+            mfa_token, (MfaPurpose.RESET, MfaPurpose.RESET_BACKUP, MfaPurpose.UNDO)
         )
+        undo = None
+        if challenge.purpose == MfaPurpose.UNDO.value:
+            undo = await self._repo.get_email_change(user.id)
+            if undo is None or not self._undo_open(undo):
+                raise MfaExpiredError(MFA_EXPIRED)
         left = await self._prove_for_challenge(challenge, method, code)
         new_hash = challenge.new_password_hash
         if new_hash is None:  # never stored without one; refuse rather than guess
             raise MfaExpiredError(MFA_EXPIRED)
         cancelled = await self._cancel_open_recovery(user.id)
+        replaced = await self._put_address_back(user, undo) if undo is not None else None
         await self._apply_reset(user, new_hash)
         await self._session.commit()
         logger.info("password_reset", extra={"user_id": str(user.id)})
-        await self._password_reset_notice(user, locale)
+        if replaced is not None:
+            await self._undone_notice(user, replaced, locale)
+        else:
+            await self._password_reset_notice(user, locale)
         await self._after_second_factor(user, left, cancelled, locale)
 
     def mfa_subject(self, mfa_token: str) -> uuid.UUID | None:
@@ -480,7 +539,7 @@ class IdentityService:
         challenge, user = await self._open_challenge(mfa_token, None)  # TOTP row locked first
         if not await self._repo.has_confirmed_totp(user.id):
             raise MfaExpiredError(MFA_EXPIRED)
-        if challenge.purpose == MfaPurpose.RESET_BACKUP.value:
+        if challenge.purpose in (MfaPurpose.RESET_BACKUP.value, MfaPurpose.UNDO.value):
             raise RecoveryNeedsAccountAddressError(
                 "Ask for a reset code to the account's own address to start this."
             )
@@ -586,9 +645,7 @@ class IdentityService:
         backup = await self._repo.get_backup_email(user_id)
         removed = backup.email if backup is not None and backup.verified_at is not None else None
         if backup is not None:
-            await self._repo.delete_backup_email(user_id)
-            await self._repo.delete_code(user_id, CodePurpose.BACKUP)
-            await self._repo.delete_code(user_id, CodePurpose.RESET_BACKUP)
+            await self._forget_backup_email(user_id)
         await self._session.commit()
         if backup is not None:
             logger.info("backup_email_removed", extra={"user_id": str(user_id)})
@@ -596,6 +653,119 @@ class IdentityService:
                 if address:
                     self._send(backup_removed_mail(address, locale))
         await self._after_second_factor(user, proof.left if proof else None, cancelled, locale)
+
+    async def account(self, user_id: uuid.UUID) -> UserOut:
+        """The account as its owner sees it, with a change of the address that waits for its code
+        or can still be undone."""
+        user = await self.get_user(user_id)
+        change = await self._repo.get_email_change(user_id)
+        status = None
+        if change is not None and (change.changed_at is None or self._undo_open(change)):
+            status = EmailChangeStatus(
+                new_address=mask_email(change.new_email),
+                undo_until=change.changed_at + EMAIL_UNDO_WINDOW if change.changed_at else None,
+            )
+        return UserOut(
+            id=user.id,
+            email=user.email,
+            is_active=user.is_active,
+            created_at=user.created_at,
+            email_change=status,
+        )
+
+    async def request_email_change(
+        self,
+        user_id: uuid.UUID,
+        email: str,
+        password: str,
+        code: str | None,
+        locale: MailLocale = "en",
+    ) -> None:
+        """Ask for another address of the account (the password, and a code from the app or a
+        recovery code while two-step login is on). Nothing changes until ``confirm_email_change``;
+        the account's addresses get a notice. An address of another account, or reserved for one,
+        gets a mail that says so instead of the code, and the answer is the same: only its inbox
+        tells. Raises InvalidPasswordError, EmailSameError, EmailChangedRecentlyError or
+        InvalidCodeError."""
+        user = await self._user_with_password(user_id, password)
+        normalised = normalise_email(email)
+        if normalised == user.email:
+            raise EmailSameError("This is already the address of the account.")
+        change = await self._repo.get_email_change(user_id)
+        if change is not None and self._undo_open(change):
+            raise EmailChangedRecentlyError("The address was changed less than 7 days ago.")
+        proof = await self._prove_if_enabled(user_id, code)
+        cancelled = proof is not None and await self._cancel_open_recovery(user_id)
+        now = clock.utcnow()
+        taken = await self._repo.address_in_use(normalised, now - EMAIL_UNDO_WINDOW)
+        # Stored and given a code also when it is taken: the same work and the same status.
+        await self._repo.put_email_change(user_id, normalised, now)
+        new_code = await self._new_code(user_id, CodePurpose.EMAIL)
+        await self._session.commit()
+        logger.info("email_change_requested", extra={"user_id": str(user_id)})
+        masked = mask_email(normalised)
+        await self._notify(user, lambda to: email_change_asked_mail(to, masked, locale))
+        self._send(
+            email_taken_mail(normalised, locale)
+            if taken
+            else email_code_mail(normalised, new_code, locale)
+        )
+        await self._after_second_factor(user, proof.left if proof else None, cancelled, locale)
+
+    async def confirm_email_change(
+        self,
+        user_id: uuid.UUID,
+        session_id: uuid.UUID | None,
+        code: str,
+        locale: MailLocale = "en",
+    ) -> None:
+        """Change the address with the code sent to the new one. Every other session ends, codes
+        and waiting steps from before stop working (the previous inbox may have them), and an open
+        recovery is cancelled. The previous address and the confirmed backup address get a notice;
+        for EMAIL_UNDO_WINDOW a reset with the previous address undoes it. Raises
+        InvalidCodeError, also when another account took the address in the meantime."""
+        user = await self._repo.lock_user(user_id)  # lock order: account, TOTP, the rest
+        await self._repo.get_totp(user_id)
+        change = await self._repo.get_email_change(user_id)
+        if user is None or not user.is_active or change is None or change.changed_at is not None:
+            raise InvalidCodeError(INVALID_CODE)
+        if not await self._use_code(user_id, CodePurpose.EMAIL, code):
+            await self._session.commit()  # the counted attempt
+            raise InvalidCodeError(INVALID_CODE)
+        now = clock.utcnow()
+        old, new = user.email, change.new_email
+        if await self._repo.address_in_use(
+            new, now - EMAIL_UNDO_WINDOW
+        ) or not await self._repo.set_user_email(user_id, new):
+            await self._session.commit()  # the code is used up; asking again tells the inbox
+            raise InvalidCodeError(INVALID_CODE)
+        user.email_verified_at = now
+        change.old_email = old
+        change.changed_at = now
+        cancelled = await self._cancel_open_recovery(user_id)
+        backup = await self._repo.get_backup_email(user_id)
+        told = [old]
+        if backup is not None and backup.email == new:  # no second address any more
+            await self._forget_backup_email(user_id)
+        elif backup is not None and backup.verified_at is not None:
+            told.append(backup.email)
+        await self._repo.delete_code(user_id, CodePurpose.RESET)
+        await self._repo.delete_code(user_id, CodePurpose.RESET_BACKUP)
+        await self._repo.delete_challenges(user_id)
+        if session_id is None:
+            await self._repo.revoke_all_for_user(user_id, now, "revoked")
+        else:
+            session_id = await self._repo.session_of(user_id, session_id)
+            await self._repo.revoke_other_sessions(user_id, session_id, now)
+        await self._session.commit()
+        logger.info("email_changed", extra={"user_id": str(user_id)})
+        for address in told:
+            self._send(
+                email_changed_mail(
+                    address, mask_email(new), mask_email(old), now + EMAIL_UNDO_WINDOW, locale
+                )
+            )
+        await self._after_second_factor(user, None, cancelled, locale)
 
     async def start_totp(self, user_id: uuid.UUID, password: str) -> tuple[str, str]:
         """Make a new authenticator secret (replacing an unconfirmed one) after checking the
@@ -660,7 +830,6 @@ class IdentityService:
         """Turn two-step login off with the password and a code from the app (or a recovery
         code); every refresh token is revoked, so every device logs in again. Raises
         InvalidPasswordError, MfaNotEnabledError or InvalidCodeError."""
-        await self._repo.lock_user(user_id)  # lock order: the account first
         user = await self._user_with_password(user_id, password)
         left = await self._prove_for_change(user_id, code)  # locks the TOTP row first
         await self._cancel_open_recovery(user_id)  # nothing left to recover
@@ -976,10 +1145,11 @@ class IdentityService:
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord:
         """The account (email, creation time, whether two-step login is on, the backup address,
-        the recoveries' dates and the login sessions), for the data export; never a secret, a token
-        or a code."""
+        a change of the address, the recoveries' dates and the login sessions), for the data
+        export; never a secret, a token or a code."""
         user = await self.get_user(user_id)
         backup = await self._repo.get_backup_email(user_id, lock=False)
+        change = await self._repo.get_email_change(user_id)
         return AccountRecord(
             email=user.email,
             created_at=user.created_at,
@@ -992,6 +1162,14 @@ class IdentityService:
                 email=backup.email, verified_at=backup.verified_at, created_at=backup.created_at
             )
             if backup is not None
+            else None,
+            email_change=EmailChangeRecord(
+                new_email=change.new_email,
+                requested_at=change.requested_at,
+                old_email=change.old_email,
+                changed_at=change.changed_at,
+            )
+            if change is not None
             else None,
             mfa_recoveries=[
                 RecoveryRecord(
@@ -1039,16 +1217,18 @@ class IdentityService:
         return await self._repo.delete_if_unverified(user_id)
 
     async def purge_expired_records(self, now: datetime) -> int:
-        """Delete expired codes and challenges, ended attempt windows, backup addresses and
-        authenticator enrolments left unconfirmed, long-closed recoveries and refresh tokens that
+        """Delete expired codes and challenges, ended attempt windows, backup addresses, new
+        addresses and authenticator enrolments left unconfirmed, changes of address past their
+        undo window, long-closed recoveries and refresh tokens that
         expired (revoked or not); commits. Returns how many rows."""
         removed = await self._repo.purge_expired(
             now,
             now - LONGEST_WINDOW,
-            now - UNCONFIRMED_BACKUP_TTL,
+            now - UNCONFIRMED_ADDRESS_TTL,
             now - UNCONFIRMED_TOTP_TTL,
             now - CLOSED_RECOVERY_RETENTION,
             now - EXPIRED_SESSION_RETENTION,
+            now - EMAIL_UNDO_WINDOW,
         )
         await self._session.commit()
         return removed
@@ -1079,6 +1259,87 @@ class IdentityService:
         await self._session.commit()
         if code:
             self._send(verify_mail(user.email, code, locale))
+
+    def _undo_open(self, change: EmailChange) -> bool:
+        """Whether the address was changed, and recently enough to be changed back."""
+        return (
+            change.changed_at is not None and clock.utcnow() - change.changed_at < EMAIL_UNDO_WINDOW
+        )
+
+    async def _account_moved_from(self, old_email: str) -> tuple[User, EmailChange] | None:
+        """The account (locked) that had this address until a change that can still be undone."""
+        since = clock.utcnow() - EMAIL_UNDO_WINDOW
+        change = await self._repo.change_from(old_email, since)
+        if change is None:
+            return None
+        user = await self._repo.lock_user(change.user_id)
+        change = await self._repo.change_from(old_email, since)  # it may just have been undone
+        return (user, change) if user is not None and change is not None else None
+
+    async def _reset_and_undo(
+        self, user: User, change: EmailChange, code: str, new_password: str, locale: MailLocale
+    ) -> MfaChallengeIssued | None:
+        """A password reset with the code sent to the address the account had before a change:
+        that address comes back too. Two-step login is judged as it was at the change: turned on
+        at least MFA_RESET_GRACE before it, the second factor must finish this
+        (``complete_reset``); turned on later, it may be a stranger's and is removed."""
+        if not await self._use_code(user.id, CodePurpose.UNDO, code):
+            await self._session.commit()  # the counted attempt
+            raise InvalidCodeError(INVALID_CODE)
+        new_hash = hash_password(new_password)
+        factor = await self._repo.get_totp(user.id)
+        confirmed_at = factor.confirmed_at if factor is not None else None
+        if (
+            confirmed_at is not None
+            and change.changed_at is not None
+            and change.changed_at - confirmed_at >= MFA_RESET_GRACE
+        ):
+            challenge = await self._new_challenge(user.id, MfaPurpose.UNDO, new_hash)
+            await self._session.commit()
+            return challenge
+        if factor is not None:
+            await self._cancel_open_recovery(user.id)  # nothing left to recover
+            await self._repo.delete_second_factor(user.id)
+        replaced = await self._put_address_back(user, change)
+        await self._apply_reset(user, new_hash)
+        await self._session.commit()
+        await self._undone_notice(user, replaced, locale)
+        if confirmed_at is not None:
+            logger.info("mfa_removed_by_reset", extra={"user_id": str(user.id)})
+            await self._notify(user, lambda to: mfa_disabled_mail(to, locale))
+        return None
+
+    async def _put_address_back(self, user: User, change: EmailChange) -> str:
+        """Undo a change of the address; returns the address it replaces. A backup address added
+        or confirmed since the change was asked for goes too: it could be a stranger's, and it
+        gets reset codes. No commit."""
+        replaced = user.email
+        if change.old_email is None or not await self._repo.set_user_email(
+            user.id, change.old_email
+        ):  # only if the reservation ended at this very moment
+            raise InvalidCodeError(INVALID_CODE)
+        user.email_verified_at = clock.utcnow()
+        backup = await self._repo.get_backup_email(user.id)
+        if backup is not None and (
+            max(backup.created_at, backup.verified_at or backup.created_at) >= change.requested_at
+            or backup.email == change.old_email
+        ):
+            await self._forget_backup_email(user.id)
+        await self._repo.delete_code(user.id, CodePurpose.RESET)
+        await self._repo.delete_code(user.id, CodePurpose.RESET_BACKUP)
+        await self._repo.delete_email_change(user.id)
+        return replaced
+
+    async def _undone_notice(self, user: User, replaced: str, locale: MailLocale) -> None:
+        logger.info("email_change_undone", extra={"user_id": str(user.id)})
+        await self._notify(user, lambda to: email_undone_mail(to, locale))
+        self._send(email_undone_mail(replaced, locale))
+
+    async def _forget_backup_email(self, user_id: uuid.UUID) -> None:
+        """Delete the backup address and the codes sent to it. No commit."""
+        await self._repo.delete_backup_email(user_id)
+        await self._repo.delete_code(user_id, CodePurpose.BACKUP)
+        await self._repo.delete_code(user_id, CodePurpose.RESET_BACKUP)
 
     async def _look_up_code_anyway(self, purpose: CodePurpose) -> None:
         """The database read a real account would cost, so timing tells little."""
@@ -1123,16 +1384,21 @@ class IdentityService:
         return False
 
     async def _apply_reset(self, user: User, new_hash: str) -> None:
-        """Set the new password: the address counts as verified, every refresh token and every
-        waiting second-factor challenge goes. No commit."""
+        """Set the new password: the address counts as verified; every refresh token, every
+        waiting second-factor challenge and a new address waiting for its code go. No commit."""
         now = clock.utcnow()
         user.password_hash = new_hash
         user.email_verified_at = user.email_verified_at or now
         await self._repo.delete_code(user.id, CodePurpose.VERIFY)
+        await self._repo.delete_code(user.id, CodePurpose.EMAIL)
+        await self._repo.delete_email_change(user.id, waiting_only=True)
         await self._repo.delete_challenges(user.id)
         await self._repo.revoke_all_for_user(user.id, now, "reset")
 
     async def _user_with_password(self, user_id: uuid.UUID, password: str) -> User:
+        """The account, locked (the password or the address may be changing at this moment).
+        Raises InvalidPasswordError."""
+        await self._repo.lock_user(user_id)
         user = await self.get_user(user_id)
         if not verify_password(password, user.password_hash):
             raise InvalidPasswordError("The password is incorrect.")

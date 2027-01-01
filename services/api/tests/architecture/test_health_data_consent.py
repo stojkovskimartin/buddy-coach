@@ -61,6 +61,9 @@ OPEN = {
     ("PUT", f"{V1}/users/me/backup-email"),
     ("POST", f"{V1}/users/me/backup-email/verify"),
     ("POST", f"{V1}/users/me/backup-email/remove"),
+    # Another address for the account (ADR-0037).
+    ("PUT", f"{V1}/users/me/email"),
+    ("POST", f"{V1}/users/me/email/verify"),
     # Giving the consent again must always be possible.
     ("GET", f"{V1}/privacy/consents"),
     ("PUT", f"{V1}/privacy/consents/{{purpose}}"),

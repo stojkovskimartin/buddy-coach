@@ -150,6 +150,8 @@ export type SharedErrorCode =
   | "mfa_already_enabled"
   | "mfa_not_enabled"
   | "backup_email_same"
+  | "email_same"
+  | "email_changed_recently"
   | "workout_synced"
   | "goal_not_active"
   | "recovery_needs_account_address"
@@ -448,6 +450,8 @@ const en: SharedText = {
     mfa_already_enabled: "",
     mfa_not_enabled: "",
     backup_email_same: "",
+    email_same: "",
+    email_changed_recently: "",
     workout_synced: "",
     goal_not_active: "",
     recovery_needs_account_address: "",
@@ -967,6 +971,8 @@ const mk: SharedText = {
     mfa_already_enabled: "Најавата во два чекора е веќе вклучена.",
     mfa_not_enabled: "Најавата во два чекора е исклучена.",
     backup_email_same: "Резервната адреса мора да се разликува од адресата на сметката.",
+    email_same: "Ова веќе е адресата на сметката.",
+    email_changed_recently: "Адресата е сменета пред помалку од 7 дена.",
     workout_synced:
       "Тренинг од часовник или апликација не може да се менува: следната синхронизација би ја вратила промената.",
     goal_not_active: "Најпрвин врати ја целта меѓу активните, па потоа измени ја.",
@@ -1470,6 +1476,8 @@ const de: SharedText = {
     mfa_already_enabled: "Die zweistufige Anmeldung ist bereits aktiviert.",
     mfa_not_enabled: "Die zweistufige Anmeldung ist ausgeschaltet.",
     backup_email_same: "Die Backup-Adresse muss sich von der Kontoadresse unterscheiden.",
+    email_same: "Das ist bereits die Adresse des Kontos.",
+    email_changed_recently: "Die Adresse wurde vor weniger als 7 Tagen geändert.",
     workout_synced:
       "Ein Training von einer Uhr oder App kann nicht geändert werden: Die nächste Synchronisierung würde die Änderung überschreiben.",
     goal_not_active: "Reaktiviere das Ziel zuerst, bevor du es bearbeitest.",

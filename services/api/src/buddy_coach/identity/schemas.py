@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from buddy_coach.identity.domain import CODE_DIGITS, MfaMethod
 
@@ -223,6 +223,11 @@ class PasswordAndOptionalCodeIn(BaseModel):
     )
 
 
+class EmailChangeIn(BackupEmailIn):
+    """Change the account's address: the password, and a code from the app or a recovery code
+    while two-step login is on."""
+
+
 class EmailCodeIn(BaseModel):
     """A 6-digit code from an e-mail."""
 
@@ -255,15 +260,26 @@ class MfaStatusOut(BaseModel):
     recovery: RecoveryStatus | None = None
 
 
+class EmailChangeStatus(BaseModel):
+    """A change of the account's address. Without ``undo_until`` it waits for the code sent to
+    ``new_address``."""
+
+    new_address: str = Field(description="Masked, like a***@example.com")
+    undo_until: datetime | None = Field(
+        default=None,
+        description="Done: until then a password reset with the previous address brings that one "
+        "back, and the address cannot be changed again",
+    )
+
+
 class UserOut(BaseModel):
     """Account data safe to return to its owner."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     email: EmailStr
     is_active: bool
     created_at: datetime
+    email_change: EmailChangeStatus | None = None
 
 
 class SessionOut(BaseModel):
@@ -300,6 +316,16 @@ class BackupEmailRecord(BaseModel):
     created_at: datetime
 
 
+class EmailChangeRecord(BaseModel):
+    """A change of the account's address in the data export: waiting for its code, or done and
+    still reversible."""
+
+    new_email: str
+    requested_at: datetime
+    old_email: str | None
+    changed_at: datetime | None
+
+
 class RecoveryRecord(BaseModel):
     """A recovery after a lost phone in the data export: its dates only."""
 
@@ -331,6 +357,7 @@ class AccountRecord(BaseModel):
     email_verified_at: datetime | None
     two_factor: TwoFactorRecord
     backup_email: BackupEmailRecord | None = None
+    email_change: EmailChangeRecord | None = None
     mfa_recoveries: list[RecoveryRecord] = Field(default_factory=list)
     sessions: list[SessionRecord] = Field(default_factory=list)
 
