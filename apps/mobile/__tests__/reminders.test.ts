@@ -175,6 +175,17 @@ describe("when the phone refuses", () => {
     expect((await readReminders()).checkin.on).toBe(false);
   });
 
+  it("still switches one off when it then refuses the other", async () => {
+    await setReminder("checkin", ON);
+    await setReminder("evening", { on: true, minutes: 20 * 60 });
+    phone.scheduleNotificationAsync.mockRejectedValueOnce(new Error("denied"));
+    await setReminder("checkin", { ...ON, on: false });
+    const { checkin, evening } = await readReminders();
+    expect([checkin.on, evening.on]).toEqual([false, true]);
+    await refreshReminders();
+    expect(ids().every((id) => id!.startsWith("evening:"))).toBe(true);
+  });
+
   it("asks only when told to, for alerts and sound and nothing critical", async () => {
     Platform.OS = "ios";
     phone.getPermissionsAsync.mockResolvedValueOnce({ status: "undetermined" } as never);

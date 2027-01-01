@@ -61,6 +61,10 @@ function load(): Native | null {
   return native;
 }
 
+// Now, while the app's code loads: only then can a missing module be caught. Later, React Native's
+// `require` reports it as a fatal error, which ends the app, instead of throwing it to us.
+load();
+
 export function remindersAvailable(): boolean {
   return load() !== null;
 }
@@ -175,7 +179,8 @@ export async function remindersAllowed(ask = false): Promise<boolean> {
   return channel?.importance !== phone.AndroidImportance.NONE;
 }
 
-/** Saves and schedules one reminder; when the phone refuses, the choice stays as it was. */
+/** Saves and schedules one reminder; when the phone refuses, the choice stays as it was. Switching
+ * off always holds once the phone has taken the reminders back, also if it then refuses the other. */
 export function setReminder(kind: ReminderKind, reminder: Reminder): Promise<void> {
   return inTurn(async () => {
     const before = await read();
@@ -184,6 +189,8 @@ export function setReminder(kind: ReminderKind, reminder: Reminder): Promise<voi
     try {
       await schedule(next);
     } catch (error) {
+      const takenBack = !reminder.on && (await clear(load()!).then(() => true, () => false));
+      if (takenBack) return; // the other one is tried again when the app is next opened
       await write(before);
       await schedule(before).catch(() => undefined);
       throw error;

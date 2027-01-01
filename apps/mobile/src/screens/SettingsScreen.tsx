@@ -26,9 +26,9 @@ import { THEMES, TOUCH_TARGET, font, radius, space, setTheme, themed, useTheme }
 import { setUnits, useUnits } from "../units";
 
 /**
- * The phone's Settings, like the web's: language, theme, this phone's reminders, the health-data, AI coach and food-photo
- * consents, the account's security, a copy of all data, deleting the account and the privacy
- * notice. Opened from Today, from the profile and from the consent screen (so data can be
+ * The phone's Settings, like the web's: language, theme, this phone's reminders, the health-data,
+ * AI coach and food-photo consents, the account's security, a copy of all data, deleting the account
+ * and the privacy notice. Opened from Today, from the profile and from the consent screen (so data can be
  * downloaded or the account deleted without agreeing). `onClose` goes back to where it was opened.
  */
 export function SettingsScreen({

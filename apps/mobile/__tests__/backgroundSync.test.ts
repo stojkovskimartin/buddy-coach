@@ -129,7 +129,9 @@ describe("syncInBackground", () => {
   it("is off without a session", async () => {
     const { api, data, nothingRead, run, tokens, source } = phone();
     await tokens.set(null);
+    await AsyncStorage.setItem(REMINDERS_KEY, JSON.stringify({ checkin: { on: true, minutes: 450 } }));
     await run();
+    expect(await AsyncStorage.getItem(REMINDERS_KEY)).toBeNull();
     nothingRead();
     expect(api.getConsents).not.toHaveBeenCalled();
     expect(data.size).toBe(0);
@@ -156,7 +158,9 @@ describe("syncInBackground", () => {
       const { data, nothingRead, run, source } = phone(ON, {
         getConsents: jest.fn().mockResolvedValue(withoutHealthConsent(change)),
       });
+      await AsyncStorage.setItem(REMINDERS_KEY, JSON.stringify({ checkin: { on: true, minutes: 450 } }));
       await run();
+      expect(await AsyncStorage.getItem(REMINDERS_KEY)).toBeNull();
       nothingRead();
       expect(data.has(NAME("background"))).toBe(false);
       expect(data.get(NAME("connected"))).toBe("true"); // the open app goes on once it is given again
