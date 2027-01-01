@@ -144,7 +144,8 @@ export interface paths {
          * Reset Password
          * @description Set a new password with the code from the e-mail; logs out every device (and clears this
          *     browser's session cookie). The address counts as confirmed. With two-step login the answer
-         *     is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.
+         *     is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``. The long code sent
+         *     to the previous address after a change of the address also undoes that change.
          */
         post: operations["reset_password_api_v1_auth_password_reset_post"];
         delete?: never;
@@ -1460,6 +1461,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Request Email Change
+         * @description Ask for another address of the account (the password, and a code from the app or a recovery
+         *     code while two-step login is on). A code goes to the new address; until it is confirmed at
+         *     ``/users/me/email/verify`` nothing changes. The answer is the same for an address that is
+         *     taken: only its inbox tells. The current addresses get a notice.
+         */
+        put: operations["request_email_change_api_v1_users_me_email_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Email Change
+         * @description Change the address with the code sent to the new one, from a session that has not ended.
+         *     Every other session ends; for 7 days the code sent to the previous address undoes it.
+         */
+        post: operations["confirm_email_change_api_v1_users_me_email_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/mfa": {
         parameters: {
             query?: never;
@@ -1843,6 +1888,7 @@ export interface components {
             created_at: string;
             /** Email */
             email: string;
+            email_change?: components["schemas"]["EmailChangeRecord"] | null;
             /** Email Verified At */
             email_verified_at: string | null;
             /** Mfa Recoveries */
@@ -2477,6 +2523,60 @@ export interface components {
          * @enum {string}
          */
         DietType: "everything" | "vegetarian" | "vegan" | "pescetarian" | "halal" | "kosher";
+        /**
+         * EmailChangeIn
+         * @description Change the account's address: the password, and a code from the app or a recovery code
+         *     while two-step login is on.
+         */
+        EmailChangeIn: {
+            /**
+             * Code
+             * @description Needed while two-step login is on
+             */
+            code?: string | null;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /**
+         * EmailChangeRecord
+         * @description A change of the account's address in the data export: waiting for its code, or done and
+         *     still reversible.
+         */
+        EmailChangeRecord: {
+            /** Changed At */
+            changed_at: string | null;
+            /** New Email */
+            new_email: string;
+            /** Old Email */
+            old_email: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+        };
+        /**
+         * EmailChangeStatus
+         * @description A change of the account's address. Without ``undo_until`` it waits for the code sent to
+         *     ``new_address``.
+         */
+        EmailChangeStatus: {
+            /**
+             * New Address
+             * @description Masked, like a***@example.com
+             */
+            new_address: string;
+            /**
+             * Undo Until
+             * @description Done: until then a password reset with the previous address brings that one back, and the address cannot be changed again
+             */
+            undo_until?: string | null;
+        };
         /**
          * EmailCodeIn
          * @description A 6-digit code from an e-mail.
@@ -3790,7 +3890,7 @@ export interface components {
         ResetPasswordRequest: {
             /**
              * Code
-             * @description The 6-digit code from the e-mail
+             * @description The 6-digit code from the e-mail, or the long one (like abcde-fghij) sent to the previous address after a change, which also undoes the change
              */
             code: string;
             /**
@@ -4091,6 +4191,7 @@ export interface components {
              * Format: email
              */
             email: string;
+            email_change?: components["schemas"]["EmailChangeStatus"] | null;
             /**
              * Id
              * Format: uuid
@@ -7647,6 +7748,114 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    request_email_change_api_v1_users_me_email_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckEmailOut"];
+                };
+            };
+            /** @description Wrong, expired or used-up code (invalid_code) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password (invalid_password) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Changed less than 7 days ago (email_changed_recently) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already the account's address (email_same) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too_many_attempts (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_email_change_api_v1_users_me_email_verify_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "accept-language"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

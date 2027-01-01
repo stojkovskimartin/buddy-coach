@@ -601,6 +601,8 @@ export const de: Messages = {
     newPassword: "Neues Passwort",
     save: "Neues Passwort speichern",
     resent: "Falls ein Konto existiert, ist ein neuer Code unterwegs.",
+    haveCode: "Ich habe bereits einen Code",
+    haveCodeText: (email) => `Gib den Code aus der E-Mail an ${email} zusammen mit deinem neuen Passwort ein.`,
     done: "Dein Passwort wurde geändert und jedes Gerät wurde abgemeldet. Melde dich mit dem neuen Passwort an.",
   },
   mfa: {
@@ -674,6 +676,23 @@ export const de: Messages = {
       "die zweistufige Anmeldung. Falls du das nicht warst, brich den Vorgang ab und ändere dein Passwort.",
     recoveryCancel: "Anfrage abbrechen",
     recoveryCancelled: "Die Anfrage wurde abgebrochen.",
+    emailTitle: "E-Mail-Adresse",
+    emailChange: "E-Mail-Adresse ändern",
+    emailPending: (address) => `${address}: wartet auf den gesendeten Bestätigungscode.`,
+    emailUndo: (date) =>
+      `Vor Kurzem geändert. Bis zum ${date} macht der an die vorherige Adresse gesendete Code das rückgängig; ` +
+      "danach kannst du die Adresse wieder ändern.",
+    emailText:
+      "Wir senden einen Code an die neue Adresse. Sobald du ihn eingegeben hast, meldest du dich mit dieser Adresse an, " +
+      "und deine anderen Geräte werden abgemeldet. Während 7 Tagen kann ein an die jetzige Adresse " +
+      "gesendeter Code die Änderung rückgängig machen; das schaltet auch die zweistufige Anmeldung aus, falls sie " +
+      "weniger als 7 Tage vor der Änderung oder danach aktiviert wurde.",
+    emailNew: "Neue E-Mail-Adresse",
+    emailCodeText:
+      "Gib den 6-stelligen Code ein, den wir an die neue Adresse gesendet haben. Falls die Adresse nicht verwendet " +
+      "werden kann, steht das in der E-Mail dort.",
+    emailEnterCode: "Code für die neue Adresse eingeben",
+    emailDone: "Deine E-Mail-Adresse wurde geändert. Melde dich ab jetzt mit der neuen an.",
     backupTitle: "Backup-E-Mail",
     backupText:
       "Erhält ebenfalls Sicherheitshinweise und Passwort-Reset-Codes. Sie wird nie zur Anmeldung genutzt und ersetzt nie " +
@@ -789,7 +808,9 @@ export const de: Messages = {
     what: [
       "Dein Konto: E-Mail-Adresse und dein Passwort nur als Hash. Mit zweistufiger Anmeldung auch der Schlüssel " +
         "deiner Authenticator-App (verschlüsselt) und deine Wiederherstellungscodes (nur als Hashes). Bei einer " +
-        "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Bei einer " +
+        "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Eine neue, " +
+        "noch nicht bestätigte E-Mail-Adresse etwa einen Tag; nach einer Änderung während 7 Tagen auch die vorherige, " +
+        "damit du sie rückgängig machen kannst. Bei einer " +
         "Anfrage zum Entfernen der zweistufigen Anmeldung nach Verlust des Smartphones die Daten dieser Anfrage.",
       "Dein Profil und deine Ziele: Geburtsjahr, Geschlecht, Grösse, Gewicht, wie viel du dich an einem normalen Tag " +
         "bewegst, Erfahrung, Trainingszeit, Coach-Stil.",

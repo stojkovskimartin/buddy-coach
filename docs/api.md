@@ -50,16 +50,22 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    `{status: "ok"}`; turned on more recently, or once an open recovery's `eligible_at` has passed,
    the reset removes two-step login instead. A confirmed backup address gets a code of its own;
    with two-step login on, that code always answers `mfa_required`.
+8. Another e-mail address (ADR-0037): `PUT /users/me/email` `{email, password, code?}` → 202
+   `{status: "check_email"}`, the same for an address in use (its inbox tells); then
+   `POST /users/me/email/verify` `{code}` → 204. Every other session ends. For 7 days
+   `POST /auth/password/reset` with the previous address and the long code (`abcde-fghij`) from the notice sent
+   there also brings that address back (two-step login that was on for 7 days at the change answers
+   `mfa_required`); `POST /auth/password/forgot` with it sends the code again. Meanwhile the address cannot be changed again (409 `email_changed_recently`).
 
 Mails are plain text in English, German or Macedonian: the `locale` field (`en`, `de` or `mk`), else the
 request's `Accept-Language`, else English.
 
 **Attempt limits** (per IP address and per account, in fixed windows): login 30 / 10 per 15 min,
 register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
-hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min,
+hour, reset 30 / 10 per 15 min and 20 per account per day (a long code counts per IP address only), `POST /account/delete` 10 / 5 per 15 min,
 second-factor codes (`/auth/mfa`, `/auth/web/mfa`, `/auth/password/reset/mfa`) 30 / 10 per 15 min
 and 20 wrong codes per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min,
-the backup address (`/users/me/backup-email*`) 10 / 5 per 15 min, starting a recovery 10 / 3 per hour,
+the backup address (`/users/me/backup-email*`) 10 / 5 per 15 min, the account's address (`/users/me/email*`) 10 / 5 per 15 min, starting a recovery 10 / 3 per hour,
 the ZIP export (`/privacy/export.zip`) 10 / 3 per hour, messages to the coach (`/coach/chat`) 120 / 30 per 15 min and 200
 per account per day (red flags have their own, 400 / 100 and 200, and are answered beyond it, and stored only when they raise a new flag). Over a limit: 429
 `too_many_attempts` with `Retry-After` (seconds) and `retry_after` in the body, until the window
@@ -123,7 +129,9 @@ such refusal so the apps can show their consent screen.
 | POST | `/auth/web/mfa` | Web: finish a login with the second factor; same answer and cookie |
 | POST | `/auth/web/session/refresh` | Web: rotate the session cookie, get a new access token |
 | POST | `/auth/web/session/logout` | Web: revoke the session and clear the cookie |
-| GET | `/users/me` | The current account |
+| GET | `/users/me` | The current account; `email_change` (`{new_address, undo_until}`, the address masked) while a change waits for its code (`undo_until` null) or can be undone |
+| PUT | `/users/me/email` | Ask for another address (`{email, password, code?}`, the code while two-step login is on; 202, a code goes to it; 409 `email_changed_recently`, 422 `email_same`) |
+| POST | `/users/me/email/verify` | Change it with the mailed code (`{code}`; 204); every other session ends. 401 from a session that has ended |
 | GET | `/users/me/sessions` | The account's login sessions, newest first: `{id, client_kind, created_at, expires_at, is_current}`. `id` stays the same while the session's tokens rotate, so `is_current` also holds for a token issued before another tab's refresh; `created_at` is the last login or refresh; `client_kind` is `web`, `mobile`, or `app` for a login from before the kind was stored (not known) |
 | DELETE | `/users/me/sessions/{id}` | Log out one session (204; 404 when it is unknown, expired, ended or another account's) |
 | DELETE | `/users/me/sessions` | Log out every session but the caller's (204), one just being refreshed or logged in too; 409 for an access token without `sid` |
@@ -196,7 +204,7 @@ such refusal so the apps can show their consent screen.
 | DELETE | `/coach/conversation` | Delete the whole conversation (204); needs no consent |
 | GET | `/privacy/consents` | Per purpose (`health_data`, `ai_coach`, `food_photos_ai`) `{purpose, granted, current, changed_at}` (`current`: granted for the purpose's current version; `changed_at` null when never decided), and `ai_recipient`: who receives the coach's task context (`none: answers come from the app itself`, `none: a model on this server`, `Anthropic (USA)`, the host name of an OpenAI-compatible server, or `the AI provider this server uses` when its URL has none; never the URL itself) |
 | PUT | `/privacy/consents/{purpose}` | `{granted, version?}` → the purpose's new state. Giving consent needs the `version` of the text the user was shown; missing or not the current one: 409 `consent_text_outdated`, nothing is recorded. Every purpose can be given and withdrawn; without `health_data` the endpoints listed under "Health-data consent" answer 403 |
-| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at, two_factor, backup_email, mfa_recoveries, and `sessions`: every login session still stored, ended ones too, with client_kind, first_used_at, last_used_at, expires_at, ended_at), `profile` (with `locale` and `weight_source`), `goals`, `checkins` (with the source of each device value), `recovery` (device values per day and source), `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `coach` (the conversation, as in `GET /coach/conversation`), `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at, needs_reauth, provider_user_id, imports, runs), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
+| GET | `/privacy/export` | Everything stored about the account as one JSON file (`Content-Disposition: attachment; filename="buddy-coach-export-<date>.json"`): `account` (email, created_at, email_verified_at, two_factor, backup_email, email_change, mfa_recoveries, and `sessions`: every login session still stored, ended ones too, with client_kind, first_used_at, last_used_at, expires_at, ended_at), `profile` (with `locale` and `weight_source`), `goals`, `checkins` (with the source of each device value), `recovery` (device values per day and source), `workouts` (deleted ones too, with `deleted_at`), `weights`, `meals`, `coach` (the conversation, as in `GET /coach/conversation`), `photos` (metadata only: id, kind, day, width, height), `connections` (provider, created_at, last_sync_at, needs_reauth, provider_user_id, imports, runs), `consents` (every decision: purpose, granted, version, changed_at). Never the password hash, refresh tokens or a connection's tokens and sync cursor |
 | GET | `/privacy/export.zip` | The same export with the photos, as one ZIP streamed in pieces (`Content-Type: application/zip`, `Content-Disposition: attachment; filename="buddy-coach-export-<date>.zip"`, `Cache-Control: no-store`): `photos/<kind>/<photo_id>.jpg` for every photo at its original size (1280 px), decrypted, and `data.json` (the JSON export above plus `export_errors`: `[{photo_id}]` for photos whose file is missing or does not decrypt; they are left out). At most 3 per account and 10 per IP address an hour (429 `too_many_attempts`), one at a time per account (429 `export_running`) and two on the server (503 `export_unavailable`). A failure after the first bytes breaks the transfer off. Open without the health-data consent (ADR-0019, ADR-0025) |
 | POST | `/privacy/export/ticket` | For a browser: 204 with a single-use ticket for the ZIP as the cookie `buddy_export` (`HttpOnly; SameSite=Strict; Path=/api/v1/privacy/export/download`, 30 seconds). Same limits and refusals as `/privacy/export.zip`, and counts as one export (ADR-0025) |
 | GET | `/privacy/export/download` | The same ZIP for the browser that has the ticket, without an `Authorization` header; open it as a page, so the browser saves it to disk. The ticket is used up; without a valid one 410 `export_ticket_expired` |
@@ -228,6 +236,8 @@ All errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457
 | `mfa_already_enabled` | 409 | Two-step login is already on (turn it off to set up another app) |
 | `mfa_not_enabled` | 409 | Two-step login is off: nothing to turn off or renew |
 | `backup_email_same` | 422 | The backup address is the account's own address |
+| `email_same` | 422 | The new address is the account's address already |
+| `email_changed_recently` | 409 | The address was changed less than 7 days ago and can still be changed back |
 | `workout_synced` | 409 | A workout from a device or app cannot be edited (feedback and delete still work) |
 | `goal_not_active` | 409 | An achieved or abandoned goal's fields cannot be changed: reactivate it first |
 | `recovery_needs_account_address` | 403 | A reset step proven with the backup address's code cannot start a recovery |

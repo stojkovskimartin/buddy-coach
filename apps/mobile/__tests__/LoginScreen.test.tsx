@@ -228,6 +228,20 @@ describe("LoginScreen", () => {
       return api;
     }
 
+    it("takes the long code of an earlier e-mail without asking for a new one", async () => {
+      const api = await openForgot();
+      await fireEvent.press(screen.getByRole("button", { name: "I already have a code" }));
+      expect(await screen.findByText(/Enter the code from the e-mail to ana@example.com/)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("New password"), "new-long-password");
+      await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "abcde-fghi");
+      expect(screen.getByRole("button", { name: "Set new password" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), "abcde-fghij");
+      await fireEvent.press(screen.getByRole("button", { name: "Set new password" }));
+
+      expect(api.resetPassword).toHaveBeenCalledWith("ana@example.com", "abcde-fghij", "new-long-password");
+      expect(api.forgotPassword).not.toHaveBeenCalled();
+    });
+
     async function enterCodeAndPassword(code: string, password: string) {
       await fireEvent.changeText(screen.getByLabelText("Code from the e-mail"), code);
       await fireEvent.changeText(screen.getByLabelText("New password"), password);

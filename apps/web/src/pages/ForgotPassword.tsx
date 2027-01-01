@@ -5,10 +5,10 @@ import { failure, useI18n, useMessage } from "../i18n";
 import { useSession } from "../lib/session";
 import {
   addressFailure,
-  CodeField,
   PasswordField,
   RESEND_WAIT_SECONDS,
   ResendButton,
+  ResetCodeField,
   retryAfter,
   useCountdown,
 } from "./AuthParts";
@@ -32,7 +32,8 @@ export function ForgotPassword({
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [email, setEmail] = useState(initialEmail);
-  const [sent, setSent] = useState(false);
+  /** Where the code comes from: just asked for, or from an e-mail of before. */
+  const [code, setCode] = useState<"sent" | "had" | null>(null);
   const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
@@ -43,7 +44,7 @@ export function ForgotPassword({
     setBusy(true);
     try {
       await api.forgotPassword(email, locale);
-      setSent(true);
+      setCode("sent");
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
@@ -53,7 +54,7 @@ export function ForgotPassword({
     }
   }
 
-  if (sent) return <ResetPassword email={email} onBack={onBack} onDone={() => onDone(email)} />;
+  if (code) return <ResetPassword email={email} justSent={code === "sent"} onBack={onBack} onDone={() => onDone(email)} />;
 
   return (
     <>
@@ -73,6 +74,9 @@ export function ForgotPassword({
           {busy ? t.login.busy : wait > 0 ? t.verify.retryIn(wait) : t.reset.send}
         </button>
       </form>
+      <button type="button" className="ghost" disabled={!email.trim()} onClick={() => setCode("had")}>
+        {t.reset.haveCode}
+      </button>
       <button type="button" className="ghost" onClick={onBack}>
         {t.verify.back}
       </button>
@@ -81,7 +85,17 @@ export function ForgotPassword({
 }
 
 /** The code from the e-mail and the new password, under the same rules as at sign-up. */
-function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () => void; onDone: () => void }) {
+function ResetPassword({
+  email,
+  justSent,
+  onBack,
+  onDone,
+}: {
+  email: string;
+  justSent: boolean;
+  onBack: () => void;
+  onDone: () => void;
+}) {
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [code, setCode] = useState("");
@@ -90,7 +104,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   const [status, setStatus] = useMessage();
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
-  const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
+  const [resendWait, startResendWait] = useCountdown(justSent ? RESEND_WAIT_SECONDS : 0);
   /** The e-mailed code was right (and is used up); with two-step login the app's code comes next. */
   const [challenge, setChallenge] = useState<MfaRequired | null>(null);
 
@@ -151,11 +165,11 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   return (
     <>
       <h1>{t.verify.title}</h1>
-      <p className="muted">{t.reset.sent(email)}</p>
+      <p className="muted">{justSent ? t.reset.sent(email) : t.reset.haveCodeText(email)}</p>
       <form onSubmit={submit} aria-label={t.reset.form}>
         {/* Lets password managers save the new password for this account. */}
         <input type="email" autoComplete="username" value={email} readOnly hidden />
-        <CodeField value={code} onChange={setCode} />
+        <ResetCodeField value={code} onChange={setCode} />
         <PasswordField label={t.reset.newPassword} value={password} onChange={setPassword} isNew />
         {error && (
           <p role="alert" className="error">

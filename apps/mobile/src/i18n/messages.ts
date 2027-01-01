@@ -83,6 +83,8 @@ const en = {
     newPassword: "New password",
     save: "Set new password",
     resent: "If the address has an account, a new code is on its way.",
+    haveCode: "I already have a code",
+    haveCodeText: (email: string) => `Enter the code from the e-mail to ${email} with your new password.`,
     done: "Your password is changed and every device was logged out. Log in with the new password.",
   },
   mfa: {
@@ -154,6 +156,21 @@ const en = {
       "removes two-step login. If this was not you, cancel it and change your password.",
     recoveryCancel: "Cancel the request",
     recoveryCancelled: "The request was cancelled.",
+    emailTitle: "E-mail address",
+    emailChange: "Change the e-mail address",
+    emailPending: (address: string) => `${address}: waiting for the code we sent there.`,
+    emailUndo: (date: string) =>
+      `Changed a short time ago. Until ${date} the code we sent to the previous address undoes it; after that you ` +
+      "can change the address again.",
+    emailText:
+      "We send a code to the new address. Once you have entered it, you log in with that address and your other " +
+      "devices are logged out. For 7 days a code sent to the current address can undo the change; that also turns " +
+      "off two-step login if it was turned on less than 7 days before the change, or after it.",
+    emailNew: "New e-mail address",
+    emailCodeText:
+      "Enter the 6-digit code we sent to the new address. If the address cannot be used, the e-mail there says so.",
+    emailEnterCode: "Enter the code for the new address",
+    emailDone: "Your e-mail address was changed. From now on, log in with the new one.",
     backupTitle: "Backup e-mail",
     backupText:
       "Gets the security notices and password reset codes too. It is never used to log in and never " +
@@ -848,6 +865,8 @@ const mk: Messages = {
     newPassword: "Нова лозинка",
     save: "Постави нова лозинка",
     resent: "Ако адресата има сметка, нов код е на пат.",
+    haveCode: "Веќе имам код",
+    haveCodeText: (email) => `Внеси го кодот од пораката до ${email} заедно со новата лозинка.`,
     done: "Лозинката е сменета и сите уреди се одјавени. Најави се со новата лозинка.",
   },
   mfa: {
@@ -925,6 +944,22 @@ const mk: Messages = {
       "ја отстранува најавата во два чекора. Ако тоа не беше ти, откажи го и смени ја лозинката.",
     recoveryCancel: "Откажи го барањето",
     recoveryCancelled: "Барањето е откажано.",
+    emailTitle: "Е-пошта",
+    emailChange: "Смени ја е-поштата",
+    emailPending: (address) => `${address}: го чека кодот што го испративме таму.`,
+    emailUndo: (date) =>
+      `Сменета неодамна. До ${date} кодот испратен на претходната адреса ја поништува промената; ` +
+      "потоа повторно можеш да ја смениш.",
+    emailText:
+      "Испраќаме код на новата адреса. Откако ќе го внесеш, се најавуваш со таа адреса, а другите уреди се " +
+      "одјавуваат. 7 дена код испратен на сегашната адреса може да ја поништи промената; тоа ја исклучува и " +
+      "најавата во два чекора ако е вклучена помалку од 7 дена пред промената или по неа.",
+    emailNew: "Нова е-пошта",
+    emailCodeText:
+      "Внеси го кодот од 6 цифри што го испративме на новата адреса. Ако адресата не може да се користи, тоа пишува " +
+      "во пораката таму.",
+    emailEnterCode: "Внеси го кодот за новата адреса",
+    emailDone: "Твојата е-пошта е сменета. Отсега најавувај се со новата.",
     backupTitle: "Резервна е-пошта",
     backupText:
       "Добива и безбедносни известувања и кодови за нова лозинка. Со неа никогаш не се најавува и никогаш " +

@@ -172,6 +172,23 @@ class BackupEmail(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class EmailChange(Base):
+    """A change of the account's address (ADR-0037), at most one per account. Until the code sent
+    to ``new_email`` is entered it only waits, without ``old_email`` and ``changed_at``. Afterwards
+    ``old_email`` stays reserved for the account for ``EMAIL_UNDO_WINDOW``."""
+
+    __tablename__ = "identity_email_changes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("identity_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    new_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Not unique: a row past its window may still wait for the clean-up.
+    old_email: Mapped[str | None] = mapped_column(String(320), index=True, nullable=True)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class MfaRecovery(Base):
     """A recovery after losing the phone and the recovery codes: from ``eligible_at`` a password
     reset with the e-mailed code alone removes two-step login (ADR-0018). At most one is open

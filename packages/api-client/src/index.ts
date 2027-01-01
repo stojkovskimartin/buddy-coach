@@ -466,6 +466,22 @@ export class BuddyClient {
     if (!result.response.ok) unwrap(result);
   }
 
+  /** Ask for another address of the account (the password, and a code while two-step login is on).
+   * The answer is the same for an address in use; the code sent there goes to `confirmEmailChange`. */
+  async requestEmailChange(email: string, password: string, code?: string): Promise<void> {
+    unwrap(
+      await this.raw.PUT("/api/v1/users/me/email", {
+        body: { email, password, ...(code ? { code } : {}) },
+      }),
+    );
+  }
+
+  /** Change the address with the code sent to the new one; every other session ends. */
+  async confirmEmailChange(code: string): Promise<void> {
+    const result = await this.raw.POST("/api/v1/users/me/email/verify", { body: { code } });
+    if (!result.response.ok) unwrap(result);
+  }
+
   /** Whether a session exists: for the web app, a silent refresh with the session cookie (on
    * load); for the phone app, a refresh with the stored tokens. `unavailable` when the server
    * could not answer (offline, a server error): the session may still exist, so try again. */

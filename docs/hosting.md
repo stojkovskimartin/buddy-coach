@@ -346,6 +346,7 @@ The last line should say `Backup uploaded: buddy-....tar.age`, and the file appe
 bucket under `daily/`. `systemctl list-timers 'buddy-*'` shows the next runs (clean-up at 02:30,
 backup at 03:15, server time UTC). The clean-up removes meal photos, messages to the coach and device sleep values past their retention period
 and photo folders and rows of deleted accounts, and background jobs finished more than 14 days ago.
+It also deletes the dumps made before deploys once they are 14 days old (step 12).
 
 `buddy-sync.timer` starts the sync of connected accounts every hour; it does nothing until you turn
 the automatic sync on (step 12). `journalctl -u buddy-sync.service` shows how many accounts were
@@ -427,7 +428,7 @@ rm -f backup.tar db.dump photos.tar
 ```
 
 It pulls the latest `main`, saves a database dump in `infra/production/backups/` (the five
-newest are kept), rebuilds, restarts (database changes run as the API starts), checks the API
+newest are kept, each at most 14 days, see below), rebuilds, restarts (database changes run as the API starts), checks the API
 and the HTTPS page, and encrypts photo files stored before encryption at rest or under the previous media key
 (`encrypt-photos: 0 encrypted, 0 reencrypted, ...` once all are). If a photo file opens with no
 configured key, the deploy ends with "PROBLEM" after the new version has started: see step 4 of
@@ -547,6 +548,23 @@ key ids, and check that last night's backup exists.
 
 From then on never go back to a version before media key ids
 (`git log --oneline --grep "rotate the media key"`): it cannot read photos and secrets under the new id.
+
+### The dumps made before a deploy
+
+They exist only to go back to the previous version ("When a deploy fails"). The nightly clean-up
+(02:30) deletes those older than 14 days, so what someone deleted leaves the server too:
+
+- After 14 days of working, going back with a dump would throw away two weeks of everyone's entries;
+  a fault is then fixed with a new version instead. So the newest dump goes as well.
+- Only while the clean-up's jobs fail (the API is down, or its database does not answer) does the
+  newest dump stay, whatever its age: the running version may not work, and then it is the way
+  back. That the jobs ran shows only that the API's container and the database work, not the website or
+  the certificate: open the site after each deploy, and do not leave a broken one for two weeks. `journalctl -u buddy-maintenance.service` says "Kept ..." each night; once the version
+  works, the next night deletes it.
+- They are **not encrypted** (folder `700`, files `600`, never copied off the server). The server holds
+  only the public `age` key, so an encrypted dump would need your private key from the password
+  manager in the middle of a failed deploy, and would protect little: the database itself lies
+  unencrypted on the same disk.
 
 ### When a deploy fails
 

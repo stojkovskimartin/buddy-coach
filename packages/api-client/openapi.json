@@ -48,6 +48,16 @@
             "title": "Email",
             "type": "string"
           },
+          "email_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailChangeRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email_verified_at": {
             "anyOf": [
               {
@@ -1509,6 +1519,114 @@
         ],
         "title": "DietType",
         "type": "string"
+      },
+      "EmailChangeIn": {
+        "description": "Change the account's address: the password, and a code from the app or a recovery code\nwhile two-step login is on.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed while two-step login is on",
+            "title": "Code"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "EmailChangeIn",
+        "type": "object"
+      },
+      "EmailChangeRecord": {
+        "description": "A change of the account's address in the data export: waiting for its code, or done and\nstill reversible.",
+        "properties": {
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "new_email": {
+            "title": "New Email",
+            "type": "string"
+          },
+          "old_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Email"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_email",
+          "requested_at",
+          "old_email",
+          "changed_at"
+        ],
+        "title": "EmailChangeRecord",
+        "type": "object"
+      },
+      "EmailChangeStatus": {
+        "description": "A change of the account's address. Without ``undo_until`` it waits for the code sent to\n``new_address``.",
+        "properties": {
+          "new_address": {
+            "description": "Masked, like a***@example.com",
+            "title": "New Address",
+            "type": "string"
+          },
+          "undo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Done: until then a password reset with the previous address brings that one back, and the address cannot be changed again",
+            "title": "Undo Until"
+          }
+        },
+        "required": [
+          "new_address"
+        ],
+        "title": "EmailChangeStatus",
+        "type": "object"
       },
       "EmailCodeIn": {
         "description": "A 6-digit code from an e-mail.",
@@ -4796,8 +4914,8 @@
         "description": "Set a new password with the code from the reset e-mail.",
         "properties": {
           "code": {
-            "description": "The 6-digit code from the e-mail",
-            "pattern": "^\\s*[0-9]{6}\\s*$",
+            "description": "The 6-digit code from the e-mail, or the long one (like abcde-fghij) sent to the previous address after a change, which also undoes the change",
+            "pattern": "^\\s*([0-9]{6}|[A-Za-z2-7]{5}[\\s-]?[A-Za-z2-7]{5})\\s*$",
             "title": "Code",
             "type": "string"
           },
@@ -5364,6 +5482,16 @@
             "format": "email",
             "title": "Email",
             "type": "string"
+          },
+          "email_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailChangeStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -6628,7 +6756,7 @@
     },
     "/api/v1/auth/password/reset": {
       "post": {
-        "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed. With two-step login the answer\nis ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.",
+        "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed. With two-step login the answer\nis ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``. The long code sent\nto the previous address after a change of the address also undoes that change.",
         "operationId": "reset_password_api_v1_auth_password_reset_post",
         "parameters": [
           {
@@ -10473,6 +10601,142 @@
           }
         ],
         "summary": "Verify Backup Email",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/email": {
+      "put": {
+        "description": "Ask for another address of the account (the password, and a code from the app or a recovery\ncode while two-step login is on). A code goes to the new address; until it is confirmed at\n``/users/me/email/verify`` nothing changes. The answer is the same for an address that is\ntaken: only its inbox tells. The current addresses get a notice.",
+        "operationId": "request_email_change_api_v1_users_me_email_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckEmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "403": {
+            "description": "Wrong password (invalid_password)"
+          },
+          "409": {
+            "description": "Changed less than 7 days ago (email_changed_recently)"
+          },
+          "422": {
+            "description": "Already the account's address (email_same)"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Email Change",
+        "tags": [
+          "auth",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/email/verify": {
+      "post": {
+        "description": "Change the address with the code sent to the new one, from a session that has not ended.\nEvery other session ends; for 7 days the code sent to the previous address undoes it.",
+        "operationId": "confirm_email_change_api_v1_users_me_email_verify_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "accept-language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Wrong, expired or used-up code (invalid_code)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "too_many_attempts (Retry-After)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Email Change",
         "tags": [
           "auth",
           "users"
