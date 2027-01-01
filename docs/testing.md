@@ -138,6 +138,24 @@ Sync while the app is closed needs an installed build too, and cannot be tried o
 - Swiped away: iPhones stop until the app is opened; note what each Android phone does.
 - Battery use of the app after some days, in the phone's settings.
 
+Reminders (Settings; ADR-0036) need an installed build for the real icon and texts:
+
+- Off at first, and nothing is asked before one is switched on. Refused: the switch stays off, the button
+  opens the phone's settings, and after allowing it there the hint is gone. Android 13 or newer asks too.
+- Two minutes before its time, close the app and lock the phone: the reminder comes (on Android maybe some
+  minutes late), with a readable icon and a text that gives nothing away. With the app open nothing comes.
+- A tap opens Today at the check-in: app closed, in the background on another tab, and logged out (after the
+  login). With Settings open, Settings stays.
+- Check in before the time: no check-in reminder that day, the next one tomorrow.
+- Another language: the next reminder and Android's "Reminders" category are in it.
+- Another time zone set by hand with the app closed: note whether the iPhone follows by itself; Android is
+  right after opening the app. Restart the phone: the reminders still come.
+- Log out, or let the session end: nothing comes any more, and another account finds both switched off.
+- 320 pt with the largest text, light and dark, VoiceOver and TalkBack: the switch, "15 minutes later" and the
+  new time are read out.
+- After each native build, `aapt2 dump permissions app.apk` (Android SDK) lists no `c2dm`, badge or exact-alarm
+  permission, and the iPhone app has no `aps-environment` entitlement.
+
 The guided start, with a new account on the phone (and once in Macedonian at 320 pt with large text):
 
 - Each step begins at its top; VoiceOver and TalkBack go to its heading and read it.

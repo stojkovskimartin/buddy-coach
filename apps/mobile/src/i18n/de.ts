@@ -15,7 +15,7 @@ export const de: Messages = {
   tryAgain: "Erneut versuchen",
   delete: "Löschen",
   cancel: "Abbrechen",
-  close: "Schließen",
+  close: "Schliessen",
   units: { kg: "kg", g: "g", kcal: "kcal" },
   language: "Sprache",
   theme: "Design",
@@ -33,7 +33,7 @@ export const de: Messages = {
     haveAccount: "Ich habe ein Konto",
     newAccount: "Konto erstellen",
     consent:
-      "Ich willige ein, dass Buddy Coach meine Gesundheitsdaten (Körpermaße, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
+      "Ich willige ein, dass Buddy Coach meine Gesundheitsdaten (Körpermasse, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
       "und Wohlbefinden; selbst eingetragen oder von verbundenen Geräten und Konten) verarbeitet, um mich zu coachen. Die Datenschutzerklärung findest du in der Web-App.",
   },
   consentScreen: {
@@ -42,7 +42,7 @@ export const de: Messages = {
       "Du hast früher zugestimmt. Der Text hat sich seitdem geändert, daher fragen wir erneut: Er nennt jetzt auch Herzfrequenzwerte " +
       "und Daten aus den Geräten und Konten, die du verbindest.",
     text:
-      "Buddy Coach verarbeitet Gesundheitsdaten: deine Körpermaße, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
+      "Buddy Coach verarbeitet Gesundheitsdaten: deine Körpermasse, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
       "und Wohlbefinden, selbst eingetragen oder von den Geräten und Konten, die du verbindest. " +
       "Dafür braucht die App deine ausdrückliche Einwilligung; ohne sie wird nichts angezeigt, gespeichert oder synchronisiert " +
       "und der Coach pausiert.",
@@ -58,7 +58,7 @@ export const de: Messages = {
   verify: {
     title: "Prüfe dein Postfach",
     sent: (email) =>
-      `Wir haben eine E-Mail an ${email} gesendet. Gib den 6-stelligen Code daraus ein, um abzuschließen. ` +
+      `Wir haben eine E-Mail an ${email} gesendet. Gib den 6-stelligen Code daraus ein, um abzuschliessen. ` +
       "Falls du bereits ein Konto hast, steht es in der E-Mail: geh zurück und melde dich an.",
     unverified: "Deine E-Mail-Adresse ist noch nicht bestätigt. Gib den gesendeten Code ein oder fordere einen neuen an.",
     code: "Code aus der E-Mail",
@@ -205,7 +205,7 @@ export const de: Messages = {
     sex: "Geschlecht",
     male: "Männlich",
     female: "Weiblich",
-    height: "Größe (cm)",
+    height: "Grösse (cm)",
     weight: "Gewicht (kg)",
     experience: "Erfahrung",
     levels: { beginner: "Anfänger", intermediate: "Fortgeschritten", advanced: "Sehr erfahren", elite: "Spitzenniveau" },
@@ -361,7 +361,7 @@ export const de: Messages = {
     date: "Datum (JJJJ-MM-TT)",
     time: "Uhrzeit (HH:MM)",
     more: "Gefühl und Schmerzen",
-    feeling: { question: "Wie hat es sich angefühlt?", low: "Sehr schlecht", high: "Großartig" },
+    feeling: { question: "Wie hat es sich angefühlt?", low: "Sehr schlecht", high: "Grossartig" },
     pain: "Schmerzen während oder danach (kein normaler Muskelkater)",
     save: "Training speichern",
     saved: "Training gespeichert.",
@@ -491,16 +491,16 @@ export const de: Messages = {
     choose: "Auswählen",
     gramsEaten: "Gegessene Gramm",
     preview: (kcal, protein, carbs, fat) =>
-      `${kcal} kcal · Eiweiß ${protein} g · Kohlenhydrate ${carbs} g · Fett ${fat} g`,
+      `${kcal} kcal · Eiweiss ${protein} g · Kohlenhydrate ${carbs} g · Fett ${fat} g`,
     addTo: (meal) => `Zu ${meal} hinzufügen`,
     typeInstead: "Stattdessen selbst eingeben",
     noBarcode: "Kein Lebensmittel mit diesem Barcode bei Open Food Facts. Suche nach dem Namen oder gib es selbst ein.",
     gramsError: "Gib die gegessenen Gramm ein (1–5000).",
-    manualError: "Gib einen Namen, die Gramm (1–5000) und die Kalorien ein; Eiweiß, Kohlenhydrate und Fett sind optional.",
+    manualError: "Gib einen Namen, die Gramm (1–5000) und die Kalorien ein; Eiweiss, Kohlenhydrate und Fett sind optional.",
     foodName: "Lebensmittel",
     forPortion: "Für die gegessene Portion:",
     kcalField: "Kalorien (kcal)",
-    proteinField: "Eiweiß (g)",
+    proteinField: "Eiweiss (g)",
     carbsField: "Kohlenhydrate (g)",
     fatField: "Fett (g)",
     back: "Zurück zur Suche",
@@ -578,7 +578,7 @@ export const de: Messages = {
     exportText:
       "Eine ZIP-Datei mit Konto, Profil, Zielen, Check-ins, Schlaf- und Erholungswerten von deinen Geräten, " +
       "Trainings, Gewichten, Ernährungstagebuch, Coach-Gespräch, verbundenen Konten und Einwilligungen (data.json) sowie allen " +
-      "Fotos in voller Größe. Du kannst sie 3-mal pro Stunde herunterladen. Die App im Teilen-Menü erhält deine Gesundheitsdaten: " +
+      "Fotos in voller Grösse. Du kannst sie 3-mal pro Stunde herunterladen. Die App im Teilen-Menü erhält deine Gesundheitsdaten: " +
       "Wähle eine vertrauenswürdige App wie Dateien oder E-Mail, keinen Chat.",
     exportButton: "Meine Daten herunterladen",
     exporting: "Wird vorbereitet…",
@@ -607,6 +607,26 @@ export const de: Messages = {
     deleteFailed:
       "Das Löschen des Kontos konnte wegen eines Serverfehlers nicht abgeschlossen werden, daher wurdest du abgemeldet. " +
       "Melde dich an, um zu prüfen: Falls das Konto noch existiert, lösche es in den Einstellungen erneut.",
+  },
+  reminders: {
+    title: "Erinnerungen",
+    text:
+      "Buddy Coach kann dich auf diesem Smartphone erinnern. Das Smartphone macht das selbst: Nichts wird an uns " +
+      "oder andere gesendet. Die Uhrzeit kann sich um ein paar Minuten verschieben. Wenn du die App 7 Tage lang " +
+      "nicht öffnest, pausieren die Erinnerungen, bis du sie wieder öffnest.",
+    labels: { checkin: "Check-in am Morgen", evening: "Abendrückblick" },
+    earlier: (label) => `${label}: 15 Minuten früher`,
+    later: (label) => `${label}: 15 Minuten später`,
+    missing: "Für Erinnerungen brauchst du die neueste Version der installierten App. Alles andere funktioniert wie bisher.",
+    refused:
+      "Dein Smartphone erlaubt Buddy Coach keine Mitteilungen. Du kannst sie in den Einstellungen des " +
+      "Smartphones unter Buddy Coach und Mitteilungen (oder Benachrichtigungen) erlauben.",
+    openSettings: "Einstellungen des Smartphones öffnen",
+    failed: "Die Erinnerung konnte nicht gesetzt werden. Versuche es noch einmal.",
+    notification: {
+      checkin: { title: "Guten Morgen", body: "Dein Check-in ist bereit, wann immer du magst." },
+      evening: { title: "Guten Abend", body: "Dein Tag ist in der App zusammengefasst, falls du reinschauen magst." },
+    },
   },
   progress: {
     title: "Fortschritt",
@@ -672,7 +692,7 @@ export const de: Messages = {
     consentTitle: "KI-Coach erlauben?",
     consentText: (recipient) =>
       `Um zu antworten, sendet dein Coach deine Nachricht, die letzten Nachrichten deines Gesprächs und die dafür ` +
-      `nötigen Daten wie Alter, Geschlecht, Größe, Gewicht, Erfahrung, Trainingszeit, Ziele, heutigen Check-in ` +
+      `nötigen Daten wie Alter, Geschlecht, Grösse, Gewicht, Erfahrung, Trainingszeit, Ziele, heutigen Check-in ` +
       `und Bereitschaft, Ernährungsziele, Trainingsbelastung, Ernährungssummen, Gewichtstrend und Gesundheitshinweise ` +
       `für Supplement-Beratung (z. B. Schwangerschaft, Medikamente) an: ${recipient}. Die App fügt keinen Namen, ` +
       `keine E-Mail und keine Lebensmittelnamen hinzu; was du schreibst, wird so gesendet. Das Gespräch wird höchstens ` +

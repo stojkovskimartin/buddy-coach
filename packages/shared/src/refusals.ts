@@ -35,7 +35,7 @@ export const REFUSAL_MK: Readonly<Record<string, string>> = {
  * `REFUSAL_MK`, verified by unit tests.
  */
 export const REFUSAL_DE: Readonly<Record<string, string>> = {
-  macros_over_portion: "Eiweiß, Kohlenhydrate und Fett wiegen zusammen mehr als die Portion.",
+  macros_over_portion: "Eiweiss, Kohlenhydrate und Fett wiegen zusammen mehr als die Portion.",
   energy_over_portion: "Diese Portion kann nicht so viel Energie enthalten. Vielleicht kJ statt kcal eingegeben?",
   energy_over_limit: "Ein Eintrag darf höchstens 10.000 kcal haben.",
   food_in_future: "Essen kann nicht für einen zukünftigen Tag eingetragen werden.",
@@ -52,7 +52,7 @@ export const REFUSAL_DE: Readonly<Record<string, string>> = {
   rest_day: "Ein Ruhetag hat kein Training zum Exportieren.",
   strength_session: "Ein Krafttraining ist kein Radtraining.",
   fit_too_many_sessions: "Die Datei enthält zu viele Einheiten (höchstens 500).",
-  fit_too_large: "Die Datei ist zu groß zum Lesen. Exportiere nur diese eine Aktivität und lade sie hoch.",
+  fit_too_large: "Die Datei ist zu gross zum Lesen. Exportiere nur diese eine Aktivität und lade sie hoch.",
   upload_running: "Deine vorherige Datei wird noch gelesen. Versuch es gleich noch einmal.",
   uploads_busy: "Gerade werden viele Dateien hochgeladen. Versuch es in einer Minute erneut.",
   upload_too_slow: "Der Upload hat zu lange gedauert. Versuch es mit einer besseren Verbindung erneut.",

@@ -9,6 +9,7 @@ import type { TokenStore } from "@buddy/api-client";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import type { MealAction } from "./src/components/TodayCards";
 import { I18nProvider, useI18n } from "./src/i18n";
+import { useReminders, type ReminderKind } from "./src/lib/reminders";
 import { SessionProvider, useSession, type CreateApi } from "./src/lib/session";
 import { CoachScreen } from "./src/screens/CoachScreen";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
@@ -93,6 +94,7 @@ function LoggedIn() {
   const styles = useStyles();
   const [tab, setTab] = useState<Tab>("home");
   const [mealAction, setMealAction] = useState<{ action: MealAction } | null>(null);
+  const [reminder, setReminder] = useState<{ kind: ReminderKind } | null>(null);
   const [coachRun, setCoachRun] = useState(0); // the coach starts anew once Settings deleted its conversation
   /** Counts how often the coach said that the app hides food numbers: what the other tabs loaded before
    * then goes at once, also when they cannot load again (ADR-0021). */
@@ -100,6 +102,10 @@ function LoggedIn() {
   const hideNumbers = useCallback(() => setNumbersRun((n) => n + 1), []);
   const openCoach = () => setTab("coach");
   const { t } = useI18n();
+  useReminders((kind) => {
+    setReminder({ kind }); // a new object each time, like the meal action
+    setTab("home");
+  });
   return (
     <SafeAreaView style={styles.fill} edges={["top", "left", "right", "bottom"]}>
       <View style={[styles.fill, tab !== "home" && styles.hidden]}>
@@ -108,6 +114,7 @@ function LoggedIn() {
             active={tab === "home"}
             numbersRun={numbersRun}
             onOpenCoach={openCoach}
+            reminder={reminder}
             onConversationCleared={() => setCoachRun((n) => n + 1)}
             onLogMeal={(action) => {
               setMealAction({ action }); // a new object each time, so the same action works again

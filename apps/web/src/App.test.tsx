@@ -5380,7 +5380,7 @@ describe("web app", () => {
       renderAt("/connections", fakeApi(), true);
       const unavailable = await screen.findByRole("region", { name: "Not available" });
       expect(within(unavailable).getByText(/Strava's API terms forbid using its data with AI/)).toBeInTheDocument();
-      expect(within(unavailable).getByText(/approved business partners/)).toBeInTheDocument();
+      expect(within(unavailable).getByText(/Garmin has to approve this app/)).toBeInTheDocument();
       expect(within(unavailable).getByText(/Oura's own AI server/)).toBeInTheDocument();
       expect(within(unavailable).queryByRole("button")).toBeNull();
 

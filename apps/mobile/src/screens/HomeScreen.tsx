@@ -37,6 +37,7 @@ import { useI18n } from "../i18n";
 import { LanguageSwitch } from "../i18n/LanguageSwitch";
 import { useMoveFocus } from "../lib/a11y";
 import { useBackButton, useForeground } from "../lib/phone";
+import { checkedInOn, type ReminderKind } from "../lib/reminders";
 import { errorMessage, useSession } from "../lib/session";
 import { font, space, themed, useColors } from "../theme";
 import { ProfileScreen } from "./ProfileScreen";
@@ -52,6 +53,7 @@ export function HomeScreen({
   onLogMeal = () => undefined,
   onConversationCleared,
   numbersRun = 0,
+  reminder = null,
   active = true,
 }: {
   onOpenCoach: () => void;
@@ -61,6 +63,8 @@ export function HomeScreen({
   onConversationCleared?: () => void;
   /** Changes when the coach says that the app hides food numbers: what was loaded before goes. */
   numbersRun?: number;
+  /** The reminder just tapped, a new object each time. */
+  reminder?: { kind: ReminderKind } | null;
   active?: boolean;
 }) {
   const colors = useColors();
@@ -232,6 +236,23 @@ export function HomeScreen({
           ? closeProfile
           : null;
   useBackButton(overlay !== null, active, () => overlay?.());
+
+  useEffect(() => {
+    if (checkin) void checkedInOn(checkin.day).catch(() => undefined);
+  }, [checkin]);
+
+  // A tapped reminder leads to its place on Today, once that is shown: an open form stays open, so
+  // nothing typed in it is lost.
+  const followed = useRef(reminder);
+  const todayShown = active && tried && overlay === null && profile !== null && !profile?.setup_open;
+  useEffect(() => {
+    if (!reminder || followed.current === reminder || !todayShown) return;
+    followed.current = reminder;
+    setTimeout(() => {
+      if (reminder.kind === "checkin") goTo(positions.current.checkin, checkinHeading.current);
+      else goTo(0, titleRef.current);
+    }, 0);
+  }, [reminder, todayShown]);
 
   /** Achieved or abandoned, after the user confirms; the goal then leaves the active list. */
   function changeStatus(goal: Goal, status: "achieved" | "abandoned") {

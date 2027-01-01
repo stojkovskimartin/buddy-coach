@@ -48,6 +48,9 @@ describe("the built-in food table", () => {
     }
     expect(searchFoodTable("Haferbrei", "de").map((f) => f.id)).toContain(433);
     expect(searchFoodTable("Pizza", "de").map((f) => f.id)).toContain(851);
+    expect(FOOD_DE[417]?.[0]).toBe("Weissbrot"); // Swiss spelling, found with either
+    expect(searchFoodTable("Weißbrot", "de").map((f) => f.id)).toContain(417);
+    expect(searchFoodTable("Weissbrot", "de").map((f) => f.id)).toContain(417);
     expect(searchFoodTable("Hähnchenbrust", "en").map((f) => f.id)).toContain(876);
     expect(searchFoodTable("Käsekuchen", "en").map((f) => f.id)).toContain(520);
     // Regression: German "-s" nouns must not collide via English singular() stripping
