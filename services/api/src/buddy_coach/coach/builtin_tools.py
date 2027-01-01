@@ -15,7 +15,15 @@ from buddy_coach.meals.schemas import DailyTotalsOut, DayTotals
 from buddy_coach.nutrition.domain import HealthNote, MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.planning.schemas import PlannedWeekOut
-from buddy_coach.profile.domain import WEIGHT_GOALS, DietType, GoalPriority, GoalStatus, age_on
+from buddy_coach.profile.domain import (
+    WEIGHT_GOALS,
+    BodyArea,
+    DietType,
+    GoalPriority,
+    GoalStatus,
+    GoalType,
+    age_on,
+)
 from buddy_coach.science.micronutrients import (
     FOOD_SOURCES,
     SUPPLEMENT_ONLY_LIMITS,
@@ -29,6 +37,7 @@ from buddy_coach.science.nutrition import (
     Sex,
     session_carbs_g_per_hour,
 )
+from buddy_coach.science.planning import PlanGoal
 from buddy_coach.science.recovery import (
     SessionIntensity,
     post_session_recovery,
@@ -98,10 +107,24 @@ class GoalList(BaseModel):
     goals: list[GoalSummary]
 
 
+async def _hidden_goals(ctx: ToolContext) -> frozenset[GoalType]:
+    """The goals the coach must not work towards: all about weight while the app hides these
+    numbers, and losing weight during a pregnancy and after a birth, also when a doctor has cleared
+    training (ADR-0035)."""
+    if await ctx.food_numbers_paused():
+        return frozenset(WEIGHT_GOALS)
+    profile = await ctx.profiles.find_profile(ctx.user_id)
+    if profile is not None and profile.health.pregnancy_or_birth:
+        return frozenset({GoalType.LOSE_WEIGHT})
+    return frozenset()
+
+
 async def _active_goals(ctx: ToolContext) -> list[GoalSummary]:
-    """Without weight goals and target weights while the app hides these numbers."""
+    """Without the goals the coach must not work towards, and without target weights while the app
+    hides these numbers."""
     goals = await ctx.profiles.list_goals(ctx.user_id, GoalStatus.ACTIVE)
     paused = await ctx.food_numbers_paused()
+    hidden = await _hidden_goals(ctx)
     return [
         GoalSummary(
             goal_type=g.goal_type.value,
@@ -113,7 +136,7 @@ async def _active_goals(ctx: ToolContext) -> list[GoalSummary]:
             priority=g.priority.value,
         )
         for g in goals
-        if not (paused and g.goal_type in WEIGHT_GOALS)
+        if g.goal_type not in hidden
     ]
 
 
@@ -292,11 +315,21 @@ async def get_training_load(ctx: ToolContext, _: NoArguments) -> TrainingLoadSum
     return TrainingLoadSummary.model_validate(load.model_dump(exclude={"days"}))
 
 
-async def get_planned_week(ctx: ToolContext, _: NoArguments) -> PlannedWeekOut:
+class PlannedWeekForCoach(PlannedWeekOut):
+    """The planned week without the injured areas: an empty list would say that there are none."""
+
+    spare_areas: list[BodyArea] = Field(default=[], exclude=True)
+
+
+async def get_planned_week(ctx: ToolContext, _: NoArguments) -> PlannedWeekForCoach:
     """This week's adapted training plan and today's session (planning module), without the injured
-    areas (ADR-0035)."""
-    week = await ctx.planning.current_week(ctx.user_id)
-    return week.model_copy(update={"spare_areas": []})
+    areas and without a goal the coach must not work towards (ADR-0035)."""
+    week = PlannedWeekForCoach.model_validate(
+        (await ctx.planning.current_week(ctx.user_id)).model_dump()
+    )
+    if week.goal.value in await _hidden_goals(ctx):
+        week.goal = PlanGoal.GENERAL_FITNESS
+    return week
 
 
 WEIGHT_DAYS = 28

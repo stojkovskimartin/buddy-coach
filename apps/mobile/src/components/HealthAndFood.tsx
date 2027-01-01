@@ -5,11 +5,12 @@ import {
   DIET_TYPES,
   HEALTH_POINTS,
   MEALS_PER_DAY,
-  clearable,
+  asksClearance,
   foodAnswered,
   healthAnswered,
   healthAnswers,
   healthForm,
+  needsDoctor,
   toggled,
   togglePoint,
   type Allergen,
@@ -116,9 +117,9 @@ export function HealthCheckForm({ profile, guided, onSaved }: Props) {
           ))}
         </>
       )}
-      {(form.points?.length ?? 0) > 0 && !form.cleared && <Caution text={h.seeDoctor} />}
+      {needsDoctor(form) && <Caution text={h.seeDoctor} />}
       {form.points?.includes("chest_pain") && <Caution text={h.chestPain} />}
-      {clearable(form.points).length > 0 && (
+      {asksClearance(form.points) && (
         <Tick
           label={h.cleared}
           example={h.clearedHint}

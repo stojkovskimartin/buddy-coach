@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2027-01-01, 20:15
+Last update: 2027-01-01, 21:35
 
 ## How to run it
 
@@ -196,7 +196,7 @@ pull request numbers.
 | #157 | Which watch, scale or app connects how, with terms and the text for the Garmin application ([providers.md](providers.md)); draft data protection impact assessment ([privacy-assessment.md](privacy-assessment.md)), not reviewed by a lawyer; the apps say that Garmin has to approve the app first | – |
 | #159 | Gaps in the pause of #155 after an independent review. Before an answer goes out, or is given again, its words are checked against the flags as they are by then, so no calories or weight pass after signs of an eating disorder on another device; a flag found by only one of two runs of the same message is kept; a server clock set back ends no pause early. During a crisis its reply comes first next to every other flag, and an open emergency is added to it. "I am safe now" asks once more, and a tap within a second of the button's appearing or changing counts for nothing (keys and screen readers never wait). Goals about the body are marked `numbers_paused`, a paused day has no totals, and the phone's camera no longer opens again by itself. No migration | +9 API, +7 frontend (web 4, mobile 3) |
 
-Totals: backend 3462 tests, frontend 1605 tests (shared 242, client 95, web 535, mobile 733), e2e 81; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3465 tests, frontend 1606 tests (shared 243, client 95, web 535, mobile 733), e2e 81; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

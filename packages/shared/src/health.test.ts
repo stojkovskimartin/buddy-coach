@@ -5,8 +5,10 @@ import {
   BODY_AREAS,
   HEALTH_POINTS,
   HEALTH_TEXT,
+  asksClearance,
   healthAnswers,
   healthForm,
+  needsDoctor,
   togglePoint,
   toggled,
   type HealthForm,
@@ -42,6 +44,17 @@ describe("the form of the health check", () => {
     expect(togglePoint(form, "chest_pain").cleared).toBe(false);
     expect(togglePoint(form, "supervised_only").cleared).toBe(true);
     expect(togglePoint(form, "heart_condition").cleared).toBe(false); // nothing left to clear
+  });
+
+  it("does not offer a clearance while training is only allowed under supervision", () => {
+    const form: HealthForm = { points: ["heart_condition", "supervised_only"], areas: [], cleared: true };
+    expect(asksClearance(form.points)).toBe(false);
+    expect(needsDoctor(form)).toBe(true);
+    const alone = togglePoint(form, "supervised_only");
+    expect(asksClearance(alone.points)).toBe(true);
+    expect(needsDoctor(alone)).toBe(false);
+    expect(needsDoctor({ ...alone, cleared: false })).toBe(true);
+    expect(needsDoctor({ points: [], areas: [], cleared: false })).toBe(false);
   });
 
   it("shows a stored clearance only when it covers all points", () => {
