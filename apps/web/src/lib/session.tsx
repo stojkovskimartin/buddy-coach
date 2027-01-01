@@ -101,7 +101,7 @@ export interface CoachApi {
   clearCoachConversation(): Promise<void>;
   getTodayCheckin(): Promise<Checkin | null>;
   deviceValues(day?: string): Promise<DeviceValues>;
-  getTodayTargets(): Promise<NutritionTargets | null>;
+  getTodayTargets(): Promise<NutritionTargets | "paused" | null>;
   getPlannedWeek(): Promise<PlannedWeek | null>;
   exportPlannedWeek(): Promise<Blob>;
   exportPlannedWorkout(day: string): Promise<Blob>;

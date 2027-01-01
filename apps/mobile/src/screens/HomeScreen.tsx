@@ -7,6 +7,7 @@ import {
   daysUntil,
   setAthleteZone,
   weighedToday,
+  weightGoalPaused,
 } from "@buddy/shared";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
@@ -51,6 +52,7 @@ export function HomeScreen({
   onOpenCoach,
   onLogMeal = () => undefined,
   onConversationCleared,
+  numbersRun = 0,
   reminder = null,
   active = true,
 }: {
@@ -59,6 +61,8 @@ export function HomeScreen({
   onLogMeal?: (action: MealAction) => void;
   /** After Settings deleted the conversation with the coach. */
   onConversationCleared?: () => void;
+  /** Changes when the coach says that the app hides food numbers: what was loaded before goes. */
+  numbersRun?: number;
   /** The reminder just tapped, a new object each time. */
   reminder?: { kind: ReminderKind } | null;
   active?: boolean;
@@ -161,6 +165,13 @@ export function HomeScreen({
     else void load();
     shown.current = true;
   }, [active, load, reload]);
+
+  useEffect(() => {
+    if (numbersRun === 0) return;
+    setGoals([]);
+    setWeighedOn(undefined);
+    void load();
+  }, [numbersRun, load]);
 
   // Cancel any in-flight profile load on unmount (e.g. logout) so it never re-applies the old zone.
   useEffect(
@@ -289,7 +300,9 @@ export function HomeScreen({
     );
   }
 
-  const primary = goals.find((g) => g.priority === "primary");
+  // The title of a weight goal may name a weight: the kind of goal stands in for it.
+  const named = goals.map((g) => (weightGoalPaused(g) ? { ...g, title: t.home.goalTypes[g.goal_type] } : g));
+  const primary = named.find((g) => g.priority === "primary");
   const starting = profile === null || profile?.setup_open === true;
 
   /** Under Today and under the guided start. */
@@ -460,12 +473,15 @@ export function HomeScreen({
           />
           {profile && (
             <TargetsCard
+              key={numbersRun}
               reloadKey={reloads + workoutChanges + targetChanges}
               onSayMovement={() => setEditingProfile("movement")}
+              onHelp={onOpenCoach}
             />
           )}
           <View onLayout={(e) => (positions.current.weight = e.nativeEvent.layout.y)}>
             <WeightCard
+              key={numbersRun}
               reloadKey={reloads}
               onLatestDay={setWeighedOn}
               onChanged={weightChanged}
@@ -477,12 +493,12 @@ export function HomeScreen({
             <Card>
               <Text style={styles.label}>{t.home.mainGoal}</Text>
               <Text style={styles.heading}>{primary.title}</Text>
-              <Text style={styles.body}>{t.home.goalTypes[primary.goal_type]}</Text>
+              {!weightGoalPaused(primary) && <Text style={styles.body}>{t.home.goalTypes[primary.goal_type]}</Text>}
               {primary.target_date && <Countdown date={primary.target_date} />}
               {goalActions(primary)}
             </Card>
           )}
-          {goals
+          {named
             .filter((g) => g !== primary)
             .map((g) => (
               <Card key={g.id}>

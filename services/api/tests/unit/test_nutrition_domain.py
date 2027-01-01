@@ -154,12 +154,22 @@ class FakeTraining:
         return []
 
 
+class FakePause:
+    """The app shows food numbers."""
+
+    async def food_numbers_paused(self, user_id: uuid.UUID) -> bool:
+        return False
+
+
 async def test_targets_use_the_athletes_day_and_birthday() -> None:
     # 03:00 UTC on 1 Jan is still 31 Dec in New York: the athlete born in 1998 is 28, not 29.
     athlete = _athlete(None, timezone="America/New_York")
     training = FakeTraining()
     service = NutritionService(
-        FakeAthletes(athlete), training, now=lambda: datetime(2027, 1, 1, 3, 0, tzinfo=UTC)
+        FakeAthletes(athlete),
+        training,
+        now=lambda: datetime(2027, 1, 1, 3, 0, tzinfo=UTC),
+        pause=FakePause(),
     )
     out = await service.targets_today(uuid.uuid4())
     assert out.day == date(2026, 12, 31)

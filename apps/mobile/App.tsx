@@ -1,6 +1,6 @@
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -96,6 +96,11 @@ function LoggedIn() {
   const [mealAction, setMealAction] = useState<{ action: MealAction } | null>(null);
   const [reminder, setReminder] = useState<{ kind: ReminderKind } | null>(null);
   const [coachRun, setCoachRun] = useState(0); // the coach starts anew once Settings deleted its conversation
+  /** Counts how often the coach said that the app hides food numbers: what the other tabs loaded before
+   * then goes at once, also when they cannot load again (ADR-0021). */
+  const [numbersRun, setNumbersRun] = useState(0);
+  const hideNumbers = useCallback(() => setNumbersRun((n) => n + 1), []);
+  const openCoach = () => setTab("coach");
   const { t } = useI18n();
   useReminders((kind) => {
     setReminder({ kind }); // a new object each time, like the meal action
@@ -107,8 +112,9 @@ function LoggedIn() {
         <ErrorBoundary>
           <HomeScreen
             active={tab === "home"}
+            numbersRun={numbersRun}
+            onOpenCoach={openCoach}
             reminder={reminder}
-            onOpenCoach={() => setTab("coach")}
             onConversationCleared={() => setCoachRun((n) => n + 1)}
             onLogMeal={(action) => {
               setMealAction({ action }); // a new object each time, so the same action works again
@@ -119,17 +125,17 @@ function LoggedIn() {
       </View>
       <View style={[styles.fill, tab !== "food" && styles.hidden]}>
         <ErrorBoundary>
-          <FoodScreen active={tab === "food"} start={mealAction} />
+          <FoodScreen key={numbersRun} active={tab === "food"} start={mealAction} onHelp={openCoach} numbersRun={numbersRun} />
         </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "progress" && styles.hidden]}>
         <ErrorBoundary>
-          <ProgressScreen active={tab === "progress"} />
+          <ProgressScreen key={numbersRun} active={tab === "progress"} onHelp={openCoach} />
         </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "coach" && styles.hidden]}>
         <ErrorBoundary key={coachRun}>
-          <CoachScreen />
+          <CoachScreen onHideNumbers={hideNumbers} />
         </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "connections" && styles.hidden]}>

@@ -253,9 +253,14 @@ describe("BuddyClient", () => {
       reasons: [],
     };
     let onboarded = false;
+    let paused = false;
     const api = fakeApi({
       "GET /api/v1/nutrition/targets/today": () =>
-        onboarded ? json(200, targets) : json(404, { code: "not_found", detail: "No profile." }),
+        paused
+          ? json(404, { code: "targets_paused", detail: "There are no targets for now." })
+          : onboarded
+            ? json(200, targets)
+            : json(404, { code: "not_found", detail: "No profile." }),
     });
     const client = new BuddyClient({
       baseUrl: BASE,
@@ -265,7 +270,9 @@ describe("BuddyClient", () => {
 
     expect(await client.getTodayTargets()).toBeNull();
     onboarded = true;
-    expect((await client.getTodayTargets())?.kcal).toBe(2700);
+    expect(await client.getTodayTargets()).toMatchObject({ kcal: 2700 });
+    paused = true;
+    expect(await client.getTodayTargets()).toBe("paused");
   });
 
   it("imports workouts in one batch", async () => {

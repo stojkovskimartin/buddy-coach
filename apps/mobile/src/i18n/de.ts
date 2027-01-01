@@ -670,10 +670,10 @@ export const de: Messages = {
     important: "Wichtig",
     pausedDoctor: "Der Coach pausiert, bis eine Ärztin oder ein Arzt dies abgeklärt hat.",
     pausedOther: "Der Coach pausiert einige Themen, bis dies geklärt ist.",
-    pausedCrisis: "Der Coach pausiert einige Themen, während du auf dich achtest.",
+    pausedCrisis: "Der Coach pausiert, während du auf dich achtest.",
     releaseDoctor: "Ärztlich abgeklärt – fortfahren",
     releaseOther: "Das ist geklärt – fortfahren",
-    releaseCrisis: "Ich bin jetzt in Sicherheit – fortfahren",
+    releaseCrisis: "Ich bin jetzt in Sicherheit",
     releaseConfirm:
       "Fahre nur fort, wenn dich wirklich eine Ärztin oder ein Arzt deswegen untersucht hat. Wenn es wiederkommt, stoppe und hol Hilfe.",
     releaseYes: "Ja, ich wurde ärztlich untersucht",

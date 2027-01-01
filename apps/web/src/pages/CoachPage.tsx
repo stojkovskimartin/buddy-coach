@@ -52,6 +52,8 @@ export function CoachPage() {
   const [refused, setRefused] = useState(false);
   /** What a button that is gone now did, for screen readers. */
   const [done, setDone] = useState<{ text: "cleared" | "released" | ReturnType<typeof pausedText> } | null>(null);
+  /** The coach's warm word after "I am safe now", until the next message. */
+  const [safe, setSafe] = useState(false);
   const doneCount = useRef(0);
   // Unknown (still loading or failed): show the message box; a refusal brings the card.
   const allowed = !refused && (consents === null || findConsent(consents, "ai_coach")?.current === true);
@@ -127,6 +129,7 @@ export function CoachPage() {
       setTurns((all) => all.map((other) => (other.id === id ? { ...other, ...changes } : other)));
     follow.current = true;
     setDone(null);
+    setSafe(false);
     setTurns((all) => [...all.filter((other) => other.id !== id), turn]);
     if (!again) {
       setMessage("");
@@ -181,6 +184,7 @@ export function CoachPage() {
 
   function cleared() {
     setTurns([]);
+    setSafe(false);
     setDone({ text: "cleared" });
     setHasMore(false);
     setLoadError(null);
@@ -249,7 +253,7 @@ export function CoachPage() {
             {loading === "earlier" ? t.loading : t.coach.loadEarlier}
           </button>
         )}
-        {empty && !loadError && allowed && (
+        {empty && !loadError && allowed && flag === null && (
           <div className="suggestions">
             {t.coach.suggestions.map((text) => (
               <button
@@ -272,6 +276,7 @@ export function CoachPage() {
         </div>
         {allowed &&
           flag === null &&
+          !safe &&
           !busy &&
           !clearing &&
           (() => {
@@ -294,9 +299,14 @@ export function CoachPage() {
             );
           })()}
       </div>
-      <p role="status" className="visually-hidden">
+      <p role="status" className={safe ? "notice" : "visually-hidden"}>
+        {safe && s.safeAgain}
         {/* A new element per release: the next pause may have the same words and is still announced. */}
-        {done && <span key={doneCount.current}>{t.coach[done.text]}</span>}
+        {done && (
+          <span key={doneCount.current} className="visually-hidden">
+            {t.coach[done.text]}
+          </span>
+        )}
       </p>
       {bar && (
         <RedFlagBar
@@ -307,7 +317,9 @@ export function CoachPage() {
             const next = await api.releaseRedFlag(bar);
             showFlag(next);
             doneCount.current += 1;
-            setDone({ text: next ? pausedText(next) : "released" });
+            const crisis = bar.safety_category === "mental_health";
+            setSafe(crisis);
+            setDone(next ? { text: pausedText(next) } : crisis ? null : { text: "released" });
             keepFocus(input.current);
           }}
         />
@@ -319,7 +331,7 @@ export function CoachPage() {
           ref={input}
           aria-label={t.coach.message}
           maxLength={2000}
-          placeholder={t.coach.placeholder}
+          placeholder={flag ? undefined : t.coach.placeholder}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />

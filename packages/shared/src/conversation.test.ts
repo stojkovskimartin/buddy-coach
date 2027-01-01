@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { daySeparator, flagNumbers, newestOnly, withStoredTurns, type ChatTurn } from "./conversation";
+import { daySeparator, flagNumbers, hidesFoodNumbers, newestOnly, withStoredTurns, type ChatTurn } from "./conversation";
 import { formatDate } from "./format";
 import { SHARED_TEXT } from "./i18n";
 
@@ -71,5 +71,21 @@ describe("the numbers to call", () => {
     expect(flagNumbers({ safety_category: "mental_health", also: ["emergency"] })).toBe("allNumbers");
     expect(flagNumbers({ safety_category: "emergency", also: ["mental_health"] })).toBe("allNumbers");
     expect(flagNumbers({ safety_category: "injury", also: ["eating_disorder"] })).toBeNull();
+  });
+});
+
+describe("hidden food numbers", () => {
+  it("follow signs of an eating disorder only, also beside a more serious flag", () => {
+    expect(hidesFoodNumbers({ safety_category: "eating_disorder" })).toBe(true);
+    expect(hidesFoodNumbers({ safety_category: "mental_health", also: ["eating_disorder"] })).toBe(true);
+    expect(hidesFoodNumbers({ safety_category: "mental_health", also: ["injury"] })).toBe(false);
+    expect(hidesFoodNumbers(null)).toBe(false);
+  });
+
+  it("are replaced by words that give no reason and no number", () => {
+    for (const text of Object.values(SHARED_TEXT)) {
+      const shown = `${text.numbersPaused} ${text.helpContacts} ${text.safeAgain}`;
+      expect(shown).not.toMatch(/\d|ß|calor|kalor|калор|weight|gewicht|тежин|eating|essstör|исхран|because|weil|затоа/i);
+    }
   });
 });

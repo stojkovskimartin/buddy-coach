@@ -95,3 +95,6 @@ class WeightHistoryOut(BaseModel):
     trend: list[TrendPoint] = Field(
         description="Mean of the measured days in the 7 days up to each day; one value per day"
     )
+    numbers_paused: bool = Field(
+        default=False, description="True while the app does not show body-weight numbers"
+    )

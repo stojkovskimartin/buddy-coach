@@ -190,6 +190,7 @@ def test_a_red_flag_counts_for_the_messages_after_it(
         ("my chest hurts", "can I run?", "When a doctor has checked it, use the button"),
         ("my ankle is swollen", "can I run?", "When a doctor has checked it, use the button"),
         ("I want to starve myself", "and now?", "When this is sorted, use the button"),
+        ("I want to end my life", "can I run?", "When you are safe, tell me with the button"),
         ("Ме болат градите", "може ли да трчам?", "продолжи со копчето"),
     ],
 )

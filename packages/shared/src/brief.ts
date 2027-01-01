@@ -26,7 +26,7 @@ export interface DailyBriefInput {
   workoutsMinutes?: number | null | undefined;
   eatenKcal?: number | null | undefined;
   targetKcal?: number | null | undefined;
-  /** Hook for future app-wide eating-disorder flag state (not yet exposed outside Coach). */
+  /** True while the app hides food numbers (ADR-0021). */
   suppressCalories?: boolean;
 }
 

@@ -6,16 +6,26 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useI18n } from "../i18n";
 import { errorMessage, useSession } from "../lib/session";
 import { TOUCH_TARGET, font, radius, space, themed } from "../theme";
+import { NumbersPaused } from "./NumbersPaused";
 import { Button, Card, ErrorBanner } from "./ui";
 
 type Load =
   | { state: "loading" }
   | { state: "failed"; error: string }
-  | { state: "ready"; targets: NutritionTargets | null };
+  | { state: "ready"; targets: NutritionTargets | "paused" | null };
 
 /** Today's calorie and macro targets, with the reasons behind them. A new `reloadKey` reloads it.
  * Until daily movement is answered, a quiet link leads to the question (`onSayMovement`). */
-export function TargetsCard({ reloadKey = 0, onSayMovement }: { reloadKey?: number; onSayMovement: () => void }) {
+export function TargetsCard({
+  reloadKey = 0,
+  onSayMovement,
+  onHelp,
+}: {
+  reloadKey?: number;
+  onSayMovement: () => void;
+  /** Open the coach, where the numbers to call are. */
+  onHelp: () => void;
+}) {
   const styles = useStyles();
   const { api } = useSession();
   const { locale, t, s, num } = useI18n();
@@ -51,6 +61,12 @@ export function TargetsCard({ reloadKey = 0, onSayMovement }: { reloadKey?: numb
         <ErrorBanner message={load.error} />
         <Button variant="secondary" label={t.tryAgain} onPress={() => void fetchTargets()} />
       </>
+    );
+  } else if (load.targets === "paused") {
+    return (
+      <Card>
+        <NumbersPaused onHelp={onHelp} />
+      </Card>
     );
   } else if (!load.targets) {
     body = <Text style={styles.muted}>{s.noTargets}</Text>;

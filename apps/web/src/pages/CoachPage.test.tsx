@@ -421,8 +421,22 @@ describe("the coach page", () => {
       await screen.findByText(/^In immediate danger call 144 .* 112 .* at any time: 143/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/^In an emergency call/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "I am safe now – continue" }));
+    await userEvent.click(screen.getByRole("button", { name: "I am safe now" }));
     expect(releaseRedFlag).toHaveBeenCalledWith(flag);
+    // A warm word instead of "The coach continues", gone with the next message.
+    const warm = "Thank you for telling me. I am glad you are safe. Take all the time you need; I am here.";
+    expect(await screen.findByText(warm)).toBeVisible();
+    expect(screen.queryByText("The coach continues.")).not.toBeInTheDocument();
+    await ask("hello");
+    await waitFor(() => expect(screen.queryByText(warm)).not.toBeInTheDocument());
+  });
+
+  it("offers no topic while the coach pauses", async () => {
+    const flag = { turn_id: "turn-1", safety_category: "mental_health" as const };
+    show(fakeApi([], { coachConversation: vi.fn(async () => ({ turns: [], has_more: false, flag })) }));
+    expect(await screen.findByRole("button", { name: "I am safe now" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Should I take creatine?" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Your message" })).not.toHaveAttribute("placeholder");
   });
 
   it("releases a crisis and an emergency of the same message one by one, with one line of numbers", async () => {
@@ -430,11 +444,11 @@ describe("the coach page", () => {
     const releaseRedFlag = vi.fn().mockResolvedValueOnce(EMERGENCY).mockResolvedValue(null);
     const coachConversation = vi.fn(async () => ({ turns: [turn(1)], has_more: false, flag: crisis }));
     show(fakeApi([], { coachConversation, releaseRedFlag }));
-    const bar = await screen.findByRole("region", { name: /^The coach pauses some topics while/ });
+    const bar = await screen.findByRole("region", { name: /^The coach pauses while/ });
     expect(within(bar).getByText(ALL_NUMBERS)).toBeInTheDocument();
     expect(screen.getAllByText(/144/)).toHaveLength(1); // said once, here and nowhere else
 
-    await userEvent.click(screen.getByRole("button", { name: "I am safe now – continue" }));
+    await userEvent.click(screen.getByRole("button", { name: "I am safe now" }));
     expect(releaseRedFlag).toHaveBeenLastCalledWith(crisis);
     const doctor = await screen.findByRole("button", { name: RELEASE });
     expect(doctor).toBeEnabled();
