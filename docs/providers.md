@@ -14,14 +14,14 @@ No paid aggregator (ADR-0033).
 | Apple Watch and apps that write to Apple Health | Phone app | – | Free | Our consent |
 | Samsung, Pixel/Fitbit, Xiaomi and others with Health Connect | Phone app | – | Free | Our consent |
 | WHOOP | Direct and phone app | Built | Free; a member's own subscription | No training on it; see `hosting.md`, step 14 |
-| Withings scales, sleep | Direct and phone app | Built | Free; 10 users until their review | Never to a model without their agreement |
+| Withings scales, sleep | Direct and phone app | Built | Free; 10 users until their review | Never to a model without their agreement; whether targets calculated from such a weight may is an open question (`hosting.md`, step 14) |
 | Polar | Direct and phone app | Built | Free | Our consent |
 | **Garmin** | Phone app, `.fit` files | **Apply now** (below) | No fee now, 30 days' notice before one (10.1); "limited" users, 1,000 according to the press | Not in the public agreement: ask |
 | Suunto | Phone app, files | Application, judged by fit | Free according to Suunto; for companies and services, not personal use | Not published: ask |
 | COROS | Phone app, files | Application; for established platforms according to the press | Not published | Ask |
 | Huawei | iPhone only (Apple Health), files | Application | Not checked again | Ask |
-| Oura | Phone app | Not built | Free up to 10 users, then their approval | API data not to a language model; only through Oura's own AI server (4(d)) |
-| Fitbit/Google without the phone app | – | Not built | No API fee, but above 100 users a yearly security assessment of about USD 500–4,500 | Google's limited-use rules |
+| Oura | Phone app | Not built | Free now, a fee is possible (3(h)); above 10 users their approval, according to others | API data not to a language model; only through Oura's own AI server (4(d)) |
+| Fitbit/Google without the phone app | – | Not built | No API fee, but above 100 users a verification and a yearly security assessment of about USD 500–4,500 | Google's limited-use rules |
 | Strava | Files | Not possible | – | Its terms forbid use with AI |
 
 ## Apply to Garmin
@@ -29,8 +29,8 @@ No paid aggregator (ADR-0033).
 What the agreement with Garmin International asks (form FRM-0952 Rev. B, read through a summary, so read it
 yourself; the version for the reopened programme is shown only after approval and may differ):
 
-- A person of legal age accepts it, for themselves or for a company (preamble); New York law (16.12). According to
-  the press the form is meant for "commercial entities": say openly if you apply as an individual.
+- A person of legal age accepts it, for themselves or for a company (preamble); New York law (16.12). Garmin's
+  page names individual developers and startups, the press "commercial entities": say openly who applies.
 - No fee now, 30 days' notice before one (10.1). Garmin may end it with 30 days' notice (9.2).
 - It does not mention AI. The version of Garmin China asks for an AI transparency statement and explicit
   consent, and the press reports a ban on training models for the new programme. We train nothing, have the
