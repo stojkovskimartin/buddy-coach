@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -88,7 +89,17 @@ def mailer() -> CapturingMailer:
 
 
 @pytest.fixture
+async def clear_of_quarter_hour() -> None:
+    """Attempt limits count in fixed windows that end every 15 minutes (``identity.limits``). A
+    test that starts just before such an end would see its count begin again: wait for the next."""
+    left = 900 - time.time() % 900
+    if left < 10:
+        await asyncio.sleep(left)
+
+
+@pytest.fixture
 async def app(
+    clear_of_quarter_hour: None,
     database_url: str,
     event_bus: RecordingEventBus,
     llm_provider: LLMProvider,

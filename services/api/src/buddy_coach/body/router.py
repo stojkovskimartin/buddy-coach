@@ -18,6 +18,7 @@ from buddy_coach.body.schemas import (
     WeightSourceOut,
 )
 from buddy_coach.identity.deps import CurrentUserDep
+from buddy_coach.nutrition.deps import FoodNumbersPausedDep
 
 router = APIRouter(prefix="/body/weights", tags=["body"])
 
@@ -53,13 +54,15 @@ async def weight_sources(current: CurrentUserDep, service: BodyServiceDep) -> li
 async def weight_history(
     current: CurrentUserDep,
     service: BodyServiceDep,
+    paused: FoodNumbersPausedDep,
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
 ) -> WeightHistoryOut:
     """Weights and their 7-day trend in a date range (default: the last 90 days). Max 366 days."""
     end = end or await service.today(current.id)
     start = start or end - timedelta(days=89)
-    return await service.history(current.id, start, end)
+    history = await service.history(current.id, start, end)
+    return history.model_copy(update={"numbers_paused": paused})
 
 
 @router.delete("/{weight_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND)

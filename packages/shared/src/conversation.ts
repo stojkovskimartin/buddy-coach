@@ -80,6 +80,12 @@ export function flagNumbers(flag: {
   return emergency ? "emergencyNumbers" : null;
 }
 
+/** Whether these red flags make the app hide food and body-weight numbers. The server decides what it
+ * sends; with this an app drops at once what it loaded before. */
+export function hidesFoodNumbers(flag: { safety_category: string; also?: readonly string[] } | null): boolean {
+  return flag !== null && [flag.safety_category, ...(flag.also ?? [])].includes("eating_disorder");
+}
+
 /** For a value that several requests bring: call it before a request, and the function it returns
  * shows the answer unless a later request was answered first. */
 export function newestOnly<T>(show: (value: T) => void): () => (value: T) => void {

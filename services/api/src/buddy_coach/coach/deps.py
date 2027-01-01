@@ -83,8 +83,10 @@ async def get_tool_context(
     planning: PlanningServiceDep,
     clock: Annotated[Clock, Depends(get_clock)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> ToolContext:
     """Per-request tool context for the authenticated user, on their local calendar day."""
+    conversation = ConversationService(session, settings, now=clock)
     return ToolContext(
         user_id=current.id,
         today=local_date(clock(), await profiles.timezone_for(current.id)),
@@ -96,6 +98,7 @@ async def get_tool_context(
         meals=meals,
         planning=planning,
         end_transaction=session.commit,  # the tools only read
+        food_numbers_paused=lambda: conversation.food_numbers_paused(current.id),
     )
 
 

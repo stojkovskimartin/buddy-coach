@@ -41,6 +41,7 @@ export function PhotoRecognition({
   meal,
   onMeal,
   addedRows,
+  quiet,
   onAdd,
   onAdded,
   onFind,
@@ -48,6 +49,8 @@ export function PhotoRecognition({
   onClose,
 }: {
   photoId: string;
+  /** Food is added without its numbers in view (ADR-0021), so none can be typed in either. */
+  quiet: boolean;
   /** Moves the screen reader to the panel when it opens. */
   takeFocus: boolean;
   /** The status's `provider_label`. */
@@ -311,11 +314,13 @@ export function PhotoRecognition({
                 <Text accessibilityLiveRegion="polite" style={styles.muted}>
                   {item
                     ? assumed.toLowerCase() === name.toLowerCase()
-                      ? r.estimate(text(item.values))
-                      : r.estimateAs(assumed, text(item.values))
+                      ? !quiet && r.estimate(text(item.values))
+                      : quiet
+                        ? assumed
+                        : r.estimateAs(assumed, text(item.values))
                     : known
                       ? t.food.gramsError
-                      : r.noValues}
+                      : !quiet && r.noValues}
                 </Text>
                 {known && (
                   <Button
@@ -332,13 +337,15 @@ export function PhotoRecognition({
                   disabled={adding || !name}
                   onPress={() => onFind(index, name, query, row.grams)}
                 />
-                <Button
-                  variant="secondary"
-                  label={r.type}
-                  accessibilityLabel={r.typeEntry(spokenName)}
-                  disabled={adding}
-                  onPress={() => onType(index, name, query, row.grams)}
-                />
+                {!quiet && (
+                  <Button
+                    variant="secondary"
+                    label={r.type}
+                    accessibilityLabel={r.typeEntry(spokenName)}
+                    disabled={adding}
+                    onPress={() => onType(index, name, query, row.grams)}
+                  />
+                )}
               </View>
             );
           })}
@@ -352,7 +359,7 @@ export function PhotoRecognition({
                 disabled={ready.length === 0}
                 onPress={() => void add(ready)}
               />
-              {ready.length > 0 && (
+              {ready.length > 0 && !quiet && (
                 <Text style={styles.muted}>{`${r.total}: ${lowerFirst(r.estimate(text(sum)))}`}</Text>
               )}
               {open.length > ready.length && <Text style={styles.muted}>{r.skipped(open.length - ready.length)}</Text>}

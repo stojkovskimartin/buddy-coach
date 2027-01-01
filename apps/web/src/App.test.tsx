@@ -6097,4 +6097,127 @@ describe("web app", () => {
     expect(await screen.findByText("Rest day")).toBeInTheDocument();
     expect(screen.getByText("Build · week load 300 · rested due to pain")).toBeInTheDocument();
   });
+
+  describe("while the app hides food numbers", () => {
+    const QUIET = "Some numbers are not shown for now. Everything you log is kept.";
+    const day: MealDay = {
+      day: "2026-11-19",
+      entries: [mealOf("Oat flakes"), mealOf("Rice", { id: "m2", source: "food_table" })],
+      totals: { kcal: 495, protein_g: 14.4, carbs_g: 89.2, fat_g: 6.1 },
+      numbers_paused: true,
+    };
+    const weightGoal = { ...GOAL, goal_type: "lose_weight" as const, title: "Lose 5 kg", target_weight_kg: null, target_date: null };
+    /** As the server answers: it has no targets, daily totals or target weight to give. */
+    const pausedApi = (overrides: Partial<CoachApi> = {}) =>
+      fakeApi({
+        getTodayTargets: vi.fn(async () => "paused" as const),
+        getMealDay: vi.fn(async () => day),
+        getMealDayBefore: vi.fn(async (): Promise<MealDay> => ({
+          day: "2026-11-18", entries: [mealOf("Soup", { meal: "dinner", kcal: 210 })], totals: ZERO,
+        })),
+        listWeights: vi.fn(async () => ({
+          weights: [weightOf(78.4)],
+          trend: [{ day: "2026-11-01", weight_kg: 79.5 }, { day: "2026-11-19", weight_kg: 78.4 }],
+          numbers_paused: true,
+        })),
+        listGoals: vi.fn(async () => [weightGoal]),
+        ...overrides,
+      });
+    const nothingToSee = () => expect(document.body.textContent).not.toMatch(/kcal|78[.,]4|79[.,]5|5 kg|\b495\b/);
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("shows none on the overview, only one quiet sentence and the way to help", async () => {
+      renderAt("/", pausedApi(), true);
+      expect(await screen.findByText(QUIET)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Help and contacts" })).toHaveAttribute("href", "/coach");
+      const goals = screen.getByRole("region", { name: "Your goals" });
+      expect(await within(goals).findByText("Lose weight")).toBeInTheDocument();
+      expect(within(goals).queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Weight" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Log weight" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/eating|disorder|because/i)).not.toBeInTheDocument();
+      nothingToSee();
+    });
+
+    it("takes them off an overview left open", async () => {
+      const api = pausedApi();
+      vi.mocked(api.getTodayTargets).mockResolvedValueOnce({
+        day: "2026-11-19", goal: "maintain", kcal: 2450, protein_g: 158, carbs_g: 290, fat_g: 70,
+        maintenance_kcal: 2450, floor_applied: false, training_kcal_estimated: true, reasons: [],
+      });
+      renderAt("/", api, true);
+      expect(await screen.findByText("495 of 2,450 kcal")).toBeInTheDocument();
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(await screen.findByText(QUIET)).toBeInTheDocument();
+      nothingToSee();
+    });
+
+    it("logs and corrects food without a number of it, also when only the diary says so", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
+      const getTodayTargets = vi.fn(async () => Promise.reject(new Error("down")));
+      const api = pausedApi({ getTodayTargets });
+      renderAt("/food", api, true);
+      expect(await screen.findByText(QUIET)).toBeInTheDocument();
+      expect(await screen.findByText(/Soup/)).toBeInTheDocument(); // "same as yesterday"
+      expect(screen.queryByText("Type in a food instead")).not.toBeInTheDocument();
+      nothingToSee();
+
+      await userEvent.click(screen.getByRole("button", { name: "Edit Oat flakes" })); // a typed-in food
+      const form = screen.getByRole("form", { name: "Edit Oat flakes" });
+      expect(within(form).queryByLabelText("Calories (kcal)")).not.toBeInTheDocument();
+      await userEvent.clear(within(form).getByLabelText("Grams eaten"));
+      await userEvent.type(within(form).getByLabelText("Grams eaten"), "100");
+      await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+      expect(api.editMeal).toHaveBeenCalledWith("m-Oat flakes", { grams: 100 });
+
+      await userEvent.type(screen.getByLabelText("Search food"), "rice");
+      await userEvent.click(screen.getByRole("button", { name: "Search" }));
+      await userEvent.click((await screen.findAllByRole("button", { name: /^Choose / }))[0]!);
+      nothingToSee();
+      await userEvent.click(screen.getByRole("button", { name: /^Add to / }));
+      await waitFor(() => expect(api.logMeal).toHaveBeenCalledWith(expect.objectContaining({ kcal: expect.any(Number) })));
+    });
+
+    it("recognises food on a photo without its numbers", async () => {
+      const api = pausedApi({
+        recognitionStatus: vi.fn(async () => ({ enabled: true, provider_label: "dev" })),
+        listPhotos: vi.fn(async () => [photoOf("p1")]),
+        getConsents: vi.fn(async () => consents(GIVEN, GIVEN, "x", GIVEN)),
+      });
+      renderAt("/food", api, true);
+      await userEvent.click(await screen.findByRole("button", { name: "Recognise the food on meal photo 1" }));
+      expect(await screen.findByRole("heading", { name: "Pasta with tomato sauce" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Add all|^Add 2/ })).toBeEnabled();
+      nothingToSee();
+    });
+
+    it("leaves food and weight out of the progress page, and keeps the training", async () => {
+      // Even if the server still sent them.
+      const listDailyTotals = vi.fn(async () => [{ day: "2026-11-18", kcal: 495, protein_g: 140, carbs_g: 280, fat_g: 70 }]);
+      renderAt("/progress", pausedApi({ listDailyTotals }), true);
+      expect(await screen.findByText(QUIET)).toBeInTheDocument();
+      expect(screen.getByText(/Fitness 31.2/)).toBeInTheDocument();
+      for (const title of ["Weight", "Food"]) {
+        expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument();
+      }
+      expect(screen.queryByText(/Food diary|Food logg/)).not.toBeInTheDocument();
+      expect(document.querySelectorAll('[aria-labelledby="p-consistency"] strong')).toHaveLength(2);
+      nothingToSee();
+    });
+
+    it("takes them off a progress page left open", async () => {
+      const api = pausedApi({
+        listWeights: vi.fn<CoachApi["listWeights"]>()
+          .mockResolvedValueOnce({ weights: [weightOf(78.4)], trend: [{ day: "2026-11-19", weight_kg: 78.4 }] })
+          .mockResolvedValue({ weights: [], trend: [], numbers_paused: true }),
+      });
+      vi.mocked(api.getTodayTargets).mockResolvedValueOnce(null);
+      renderAt("/progress", api, true);
+      expect(await screen.findByRole("heading", { name: "Weight" })).toBeInTheDocument();
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(await screen.findByText(QUIET)).toBeInTheDocument();
+      nothingToSee();
+    });
+  });
 });

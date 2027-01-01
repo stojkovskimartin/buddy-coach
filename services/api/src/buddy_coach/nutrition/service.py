@@ -68,6 +68,20 @@ class WeightLog(Protocol):
     ) -> WeightHistoryOut: ...
 
 
+class NumbersPause(Protocol):
+    """What the nutrition module needs from the coach module."""
+
+    async def food_numbers_paused(self, user_id: uuid.UUID) -> bool: ...
+
+
+class TargetsPausedError(NotFoundError):
+    """There are no targets for now. A 404 like the one before onboarding, because apps without
+    this rule then take the targets off the screen; they would keep them after another error."""
+
+    code = "targets_paused"
+    title = "Targets paused"
+
+
 class NutritionService:
     """Read-only for now: no transactions. Targets are computed on every read, so an edited or
     deleted workout counts at once."""
@@ -77,20 +91,25 @@ class NutritionService:
         athletes: AthleteLookup,
         training: TrainingLog,
         now: Clock,
+        pause: NumbersPause,
         intakes: IntakeLog | None = None,
         weights: WeightLog | None = None,
     ) -> None:
         self._athletes = athletes
         self._training = training
         self._now = now
+        self._pause = pause
         self._intakes = intakes
         self._weights = weights
 
     async def targets_today(
         self, user_id: uuid.UUID, without: Collection[WeightSource] = ()
     ) -> TargetsOut:
-        """Today's targets (the athlete's day); NotFoundError before onboarding. ``without``
+        """Today's targets (the athlete's day); NotFoundError before onboarding,
+        TargetsPausedError while the app hides food numbers (ADR-0021). ``without``
         excludes weight sources from adaptive maintenance (e.g. Withings for AI coach calls)."""
+        if await self._pause.food_numbers_paused(user_id):
+            raise TargetsPausedError("There are no targets for now.")
         athlete = await self._athletes.athlete_snapshot(user_id)
         if athlete is None:
             raise NotFoundError(ONBOARDING_NEEDED)

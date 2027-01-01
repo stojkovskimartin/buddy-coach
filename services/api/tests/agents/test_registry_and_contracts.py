@@ -70,3 +70,28 @@ def test_every_agent_is_told_about_a_safe_start_and_that_allergies_are_unknown(
     assert "You do not know the user's allergies" in usual
     assert "safe start" not in usual
     assert "nothing hard, no strength training" in system_prompt(contract, None, safe_start=True)
+
+
+def test_every_tool_with_food_numbers_is_marked() -> None:
+    """These are unavailable while the app hides food numbers; the profile and the goals leave
+    the weights out themselves. A new tool belongs in one of the two lists."""
+    tools = build_default_registry()._tools.values()
+    assert {tool.name for tool in tools if tool.food_numbers} == {
+        "get_today_targets",
+        "get_food_today",
+        "get_food_last_days",
+        "get_weight_trend",
+        "session_fuelling",
+        "recovery_nutrition",
+    }
+    assert {tool.name for tool in tools if not tool.food_numbers} == {
+        "get_profile_summary",
+        "list_goals",
+        "get_planned_week",
+        "get_training_load",
+        "get_today_readiness",
+        "calculate_session_load",
+        "check_weekly_ramp",
+        "supplement_guidance",
+        "micronutrient_reference",
+    }

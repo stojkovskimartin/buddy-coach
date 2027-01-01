@@ -240,10 +240,11 @@ describe("CoachScreen", () => {
       }),
     );
     // One line with every number, once: not again beside "not a doctor". (Its buttons show digits only.)
-    expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "I am safe now" })).toBeTruthy();
     expect(screen.getAllByText(/\b144\b./)).toHaveLength(1);
     expect(screen.getByText(NUMBERS)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "I am safe now – continue" }));
+    await fireEvent.press(screen.getByRole("button", { name: "I am safe now" }));
+    expect(await screen.findByText(/^Thank you for telling me\. I am glad you are safe\./)).toBeTruthy();
     await fireEvent.press(await screen.findByRole("button", { name: "A doctor has checked this – continue" }));
     expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
     expect(releaseRedFlag).toHaveBeenCalledTimes(1); // asks first
@@ -258,7 +259,7 @@ describe("CoachScreen", () => {
     await openCoach(
       fakeApi({ coachConversation: jest.fn().mockResolvedValue({ turns: [], has_more: false, flag }) }),
     );
-    expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "I am safe now" })).toBeTruthy();
     expect(screen.getByText(NUMBERS)).toHaveStyle({ fontWeight: "700" });
   });
 
@@ -648,7 +649,7 @@ describe("CoachScreen", () => {
         const row = screen.getByRole("button", { name: "Call 143" }).parent!;
         expect(StyleSheet.flatten(row.props.style).flexWrap).toBeUndefined(); // one row
         expect(screen.queryByText("Call")).toBeNull();
-        expect(screen.getByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "I am safe now" })).toBeTruthy();
         expect(box()).toBe(60);
         // The conversation keeps a height; a drag or a tap in it closes the keyboard.
         const list = screen.getByTestId("conversation");
@@ -680,7 +681,7 @@ describe("CoachScreen", () => {
         await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1));
         await ask("second");
         await waitFor(() => expect(messages()).toHaveLength(2));
-        expect(await screen.findByRole("button", { name: "I am safe now – continue" })).toBeTruthy();
+        expect(await screen.findByRole("button", { name: "I am safe now" })).toBeTruthy();
         expect(dismiss).toHaveBeenCalledTimes(1);
       });
     });

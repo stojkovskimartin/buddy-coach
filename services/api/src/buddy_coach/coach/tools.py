@@ -26,6 +26,8 @@ from buddy_coach.workouts.schemas import LoadOut
 
 logger = logging.getLogger(__name__)
 
+TOOL_UNAVAILABLE = "Tool is temporarily unavailable."
+
 
 class CheckinReader(Protocol):
     """Reads saved check-ins (implemented by the check-in module)."""
@@ -83,6 +85,11 @@ async def _nothing() -> None:
     """There is no transaction to end."""
 
 
+async def _not_paused() -> bool:
+    """Food numbers are shown."""
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class ToolContext:
     """What a tool may use. Tools never see the user's email or name.
@@ -101,6 +108,8 @@ class ToolContext:
     planning: PlannedWeekReader
     end_transaction: Callable[[], Awaitable[None]] = _nothing
     """Called before every model call, so no database transaction waits for the model."""
+    food_numbers_paused: Callable[[], Awaitable[bool]] = _not_paused
+    """Whether calorie, macro and body-weight numbers are hidden in the app now (ADR-0021)."""
 
 
 ToolHandler = Callable[[ToolContext, Any], Awaitable[BaseModel]]
@@ -114,6 +123,8 @@ class Tool:
     description: str
     input_model: type[BaseModel]
     handler: ToolHandler
+    food_numbers: bool = False
+    """It answers food or body-weight numbers: unavailable while the app hides them."""
 
     def spec(self) -> ToolSpec:
         """The tool as the LLM sees it."""
@@ -173,15 +184,16 @@ class ToolRegistry:
                 call.name, ok=False, content=_error(f"Invalid arguments: {exc.errors()}")
             )
         try:
+            if tool.food_numbers and await ctx.food_numbers_paused():
+                # Not why: the model's provider must not learn it.
+                return ToolOutcome(call.name, ok=False, content=_error(TOOL_UNAVAILABLE))
             result = await tool.handler(ctx, arguments)
         except (DomainError, ValueError) as exc:
             return ToolOutcome(call.name, ok=False, content=_error(str(exc)))
         except Exception:
             # Infrastructure failures must not crash the chat; the model gets a generic error.
             logger.exception("tool_failed", extra={"tool": call.name})
-            return ToolOutcome(
-                call.name, ok=False, content=_error("Tool is temporarily unavailable.")
-            )
+            return ToolOutcome(call.name, ok=False, content=_error(TOOL_UNAVAILABLE))
         return ToolOutcome(call.name, ok=True, content=result.model_dump_json())
 
 

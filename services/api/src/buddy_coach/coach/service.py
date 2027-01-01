@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.coach.contracts import AgentName
 from buddy_coach.coach.domain import FLAG_AGE, MAX_TURNS, Conversation, Reply, Turn
-from buddy_coach.coach.follow_up import flags_in_force, open_flags
+from buddy_coach.coach.follow_up import flags_in_force, in_force, open_flags
 from buddy_coach.coach.models import CoachTurn
 from buddy_coach.coach.orchestrator import COACH_PURPOSES, CoachReply, ConsentCheck, HeadCoach
 from buddy_coach.coach.repository import CoachTurnRepository
@@ -91,6 +91,11 @@ class ConversationService:
     async def flags(self, user_id: uuid.UUID) -> list[tuple[SafetyCategory, Turn]]:
         """The red flags in force, the most serious first, each with the exchange that raised it."""
         return flags_in_force(await self._last_day(user_id), self._guard)
+
+    async def food_numbers_paused(self, user_id: uuid.UUID) -> bool:
+        """Whether calorie, macro and body-weight numbers are hidden in the whole app: while an
+        eating-disorder flag is in force. The one place that decides it; nothing else stores it."""
+        return in_force(SafetyCategory.EATING_DISORDER, await self._last_day(user_id), self._guard)
 
     async def release(self, user_id: uuid.UUID, turn_id: uuid.UUID, shown: SafetyCategory) -> None:
         """The user says the red flag they were ``shown`` on an exchange is dealt with. It and the
@@ -395,13 +400,15 @@ class CoachChat:
         gets the Safety Guard's reply, anything else is refused (ConsentRequiredError). A message
         already answered gives its answer again and counts against no limit. When the model
         fails, the message stays stored without an answer and can be sent again under its id.
+        The red flags are checked once more before an answer goes out: another device may have
+        raised one since.
         """
         user_id = ctx.user_id
         if not await self._consented(user_id):
             return Answer(await self._coach.reply(message, ctx, self._consents))
         known = await self._conversation.find(user_id, turn_id)
         if known is not None and known.reply is not None and known.message == message:
-            return await self._stored(user_id, known, known.reply)
+            return await self._stored(ctx, known, known.reply)
 
         language = await self._coach.language_of(message, ctx)
         earlier = await self._conversation.earlier(user_id, turn_id)
@@ -420,19 +427,28 @@ class CoachChat:
         await self._count_message(AttemptAction.COACH_MESSAGE)
         turn = await self._conversation.begin(user_id, turn_id, message, language)
         if turn.reply is not None:  # answered by the same request sent twice
-            return await self._stored(user_id, turn, turn.reply)
+            return await self._stored(ctx, turn, turn.reply)
         reply = await self._coach.answer(message, language, ctx, self._consents, earlier)
+        if not reply.raised_flag:
+            since = await self._conversation.earlier(user_id, turn_id)
+            reply = self._coach.pause(message, language, since) or reply
         # Consent withdrawn while the model was answering: the answer is shown, but not stored.
         if reply.degraded or not await self._consented(user_id):
             stored = await self._conversation.find(user_id, turn_id)  # None: cleared meanwhile
         else:
             stored = await self._conversation.finish(user_id, turn_id, reply)
             if stored is not None and stored.reply and stored.reply.text != reply.text:
-                return await self._stored(user_id, stored, stored.reply)
+                return await self._stored(ctx, stored, stored.reply)
         return Answer(reply, stored, await self._conversation.flags(user_id))
 
-    async def _stored(self, user_id: uuid.UUID, turn: Turn, reply: Reply) -> Answer:
-        return Answer(_as_coach_reply(reply), turn, await self._conversation.flags(user_id))
+    async def _stored(self, ctx: ToolContext, turn: Turn, reply: Reply) -> Answer:
+        """A stored answer sent again, unless a red flag holds it back by now."""
+        shown = _as_coach_reply(reply)
+        if not reply.raised_flag:
+            language = await self._coach.language_of(turn.message, ctx)
+            earlier = await self._conversation.earlier(ctx.user_id, turn.id)
+            shown = self._coach.pause(turn.message, language, earlier) or shown
+        return Answer(shown, turn, await self._conversation.flags(ctx.user_id))
 
     async def _consented(self, user_id: uuid.UUID) -> bool:
         for purpose in COACH_PURPOSES:

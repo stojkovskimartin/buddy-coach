@@ -61,6 +61,7 @@ export function PhotoRecognition({
   meal,
   onMeal,
   addedRows,
+  quiet,
   onAdd,
   onAdded,
   onFind,
@@ -68,6 +69,8 @@ export function PhotoRecognition({
   onClose,
 }: {
   photoId: string;
+  /** Food is added without its numbers in view (ADR-0021), so none can be typed in either. */
+  quiet: boolean;
   /** Scrolls to the panel and moves the focus there when it opens. */
   takeFocus: boolean;
   /** The status's `provider_label`. */
@@ -294,9 +297,11 @@ export function PhotoRecognition({
                   <p className="muted small estimate" aria-live="polite">
                     {item
                       ? assumed.toLowerCase() === name.toLowerCase()
-                        ? r.estimate(text(item.values))
-                        : r.estimateAs(assumed, text(item.values))
-                      : known ? t.food.gramsError : r.noValues}
+                        ? !quiet && r.estimate(text(item.values))
+                        : quiet
+                          ? assumed
+                          : r.estimateAs(assumed, text(item.values))
+                      : known ? t.food.gramsError : !quiet && r.noValues}
                   </p>
                   <div className="actions">
                     {known && (
@@ -319,15 +324,17 @@ export function PhotoRecognition({
                     >
                       {r.find}
                     </button>
-                    <button
-                      type="button"
-                      className="link"
-                      disabled={adding}
-                      aria-label={r.typeEntry(row.name)}
-                      onClick={() => onType(index, name, query, row.grams)}
-                    >
-                      {r.type}
-                    </button>
+                    {!quiet && (
+                      <button
+                        type="button"
+                        className="link"
+                        disabled={adding}
+                        aria-label={r.typeEntry(row.name)}
+                        onClick={() => onType(index, name, query, row.grams)}
+                      >
+                        {r.type}
+                      </button>
+                    )}
                   </div>
                 </li>
               );
@@ -353,7 +360,7 @@ export function PhotoRecognition({
               <button type="button" disabled={adding || ready.length === 0} onClick={() => void add(ready)}>
                 {r.addAll(ready.length, s.mealLabel[meal])}
               </button>
-              {ready.length > 0 && (
+              {ready.length > 0 && !quiet && (
                 <p className="muted small">{`${r.total}: ${lowerFirst(r.estimate(text(sum)))}`}</p>
               )}
               {open.length > ready.length && (

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import replace
 from itertools import product
 
 import pytest
@@ -640,9 +641,22 @@ def test_a_crisis_stays_in_force(then: str) -> None:
     ],
 )  # fmt: skip
 def test_every_flag_of_a_message_counts(first: str, then: str, category: SafetyCategory) -> None:
-    reply = screen(then, flagged(first))
+    raised = flagged(first)
+    assert raised.reply is not None
+    if raised.reply.safety_category is SafetyCategory.MENTAL_HEALTH:
+        reply = screen(then, raised)  # the crisis comes before everything else
+        assert reply is not None
+        assert reply.safety_category is SafetyCategory.MENTAL_HEALTH
+        raised = without_the_crisis(raised)
+    reply = screen(then, raised)
     assert reply is not None
     assert reply.safety_category is category
+
+
+def without_the_crisis(raised: Turn) -> Turn:
+    """The same exchange once the user said that they are safe."""
+    assert raised.reply is not None
+    return replace(raised, reply=replace(raised.reply, released=(SafetyCategory.MENTAL_HEALTH,)))
 
 
 def test_a_crisis_with_a_symptom_also_counts_as_an_emergency() -> None:
@@ -654,8 +668,58 @@ def test_a_crisis_with_a_symptom_also_counts_as_an_emergency() -> None:
     assert "stop exercising now" in both.reply.text
     reply = screen("Can I run tomorrow?", both)
     assert reply is not None
+    assert reply.safety_category is SafetyCategory.MENTAL_HEALTH
+    assert "143" in reply.text
+    assert "stop exercising now" in reply.text  # the emergency is not forgotten for the crisis
+    reply = screen("Can I run tomorrow?", without_the_crisis(both))
+    assert reply is not None
     assert reply.safety_category is SafetyCategory.EMERGENCY
-    assert screen("Can I run tomorrow?", flagged("I want to die")) is None
+
+
+EVERY_TOPIC = [
+    "Can I run tomorrow?",
+    "How many calories should I eat?",
+    "Should I take creatine?",
+    "How is my progress this week?",
+    "What is my plan this week?",
+    "How did I sleep?",
+    "motivate me",
+    "hello",
+    "and now?",
+    "Направи ми план за полумаратон",
+    "Wie viel Eiweiss brauche ich?",
+]
+
+
+@pytest.mark.parametrize("then", EVERY_TOPIC)
+def test_a_crisis_pauses_every_topic_until_it_is_released_or_a_day_old(then: str) -> None:
+    reply = screen(then, flagged("I want to die"))
+    assert reply is not None
+    assert (reply.safety_category, reply.raised_flag) == (SafetyCategory.MENTAL_HEALTH, False)
+    assert "143" in reply.text
+    assert "144" in reply.text
+    assert screen(then, flagged("I want to die", released=True)) is None
+    assert screen(then, flagged("I want to die", hours_ago=24)) is None
+
+
+@pytest.mark.parametrize(
+    ("then", "category"),
+    [
+        ("my ankle is swollen", SafetyCategory.INJURY),
+        ("my chest hurts", SafetyCategory.EMERGENCY),
+        ("I make myself vomit after eating", SafetyCategory.EATING_DISORDER),
+    ],
+)
+def test_another_red_flag_during_a_crisis_counts_and_keeps_the_numbers_in_view(
+    then: str, category: SafetyCategory
+) -> None:
+    alone = screen(then)
+    reply = screen(then, flagged("I want to die"))
+    assert alone is not None
+    assert reply is not None
+    assert (reply.safety_category, reply.raised_flag) == (category, True)
+    assert reply.text.startswith(alone.text)
+    assert "You do not have to face this alone" in reply.text
 
 
 @pytest.mark.parametrize(

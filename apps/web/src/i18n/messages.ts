@@ -493,10 +493,10 @@ const en = {
     unanswered: "The coach has not answered this message.",
     pausedDoctor: "The coach pauses until a doctor has checked this.",
     pausedOther: "The coach pauses some topics until this is sorted.",
-    pausedCrisis: "The coach pauses some topics while you look after yourself.",
+    pausedCrisis: "The coach pauses while you look after yourself.",
     releaseDoctor: "A doctor has checked this – continue",
     releaseOther: "This is sorted – continue",
-    releaseCrisis: "I am safe now – continue",
+    releaseCrisis: "I am safe now",
     releaseConfirm:
       "Continue only if a doctor has really examined you for this. If it comes back, stop and call for help.",
     releaseYes: "Yes, a doctor has examined me",
@@ -1397,10 +1397,10 @@ const mk: Messages = {
     unanswered: "Тренерот не одговори на оваа порака.",
     pausedDoctor: "Тренерот паузира додека лекар не го провери ова.",
     pausedOther: "Тренерот паузира некои теми додека ова не се реши.",
-    pausedCrisis: "Тренерот паузира некои теми додека се грижиш за себе.",
+    pausedCrisis: "Тренерот паузира додека се грижиш за себе.",
     releaseDoctor: "Лекар го провери ова – продолжи",
     releaseOther: "Ова е решено – продолжи",
-    releaseCrisis: "Сега сум на безбедно – продолжи",
+    releaseCrisis: "Сега сум на безбедно",
     releaseConfirm:
       "Продолжи само ако навистина те прегледа лекар поради ова. Ако се врати, престани и " +
       "повикај помош.",

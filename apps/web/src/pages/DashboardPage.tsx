@@ -12,6 +12,7 @@ import {
   goalDateBounds,
   parseOptionalNumber,
   weighedToday,
+  weightGoalPaused,
 } from "@buddy/shared";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
@@ -23,7 +24,7 @@ import { dayPart } from "../lib/greeting";
 import { keepFocus, losesFocus } from "../lib/focus";
 import { useSession } from "../lib/session";
 import { CheckinCard } from "./CheckinCard";
-import { TargetsCard } from "./TargetsCard";
+import { TargetsCard, type FoodSummary } from "./TargetsCard";
 import { PlannedSessionCard, QuickActions, SessionCard } from "./TodayCards";
 import { WeightCard } from "./WeightCard";
 
@@ -54,9 +55,8 @@ export function DashboardPage() {
   const [primarySport, setPrimarySport] = useState<string | null>(null);
   const [plannedWeek, setPlannedWeek] = useState<PlannedWeek | null>(null);
   const [workoutSummary, setWorkoutSummary] = useState<{ count: number; totalMin: number } | null>(null);
-  const [targetSummary, setTargetSummary] = useState<{ eatenKcal: number | null; targetKcal: number | null } | null>(
-    null,
-  );
+  const [targetSummary, setTargetSummary] = useState<FoodSummary | null>(null);
+  const eating = targetSummary === "paused" ? null : targetSummary;
   const workoutLogged = useCallback(() => {
     setHasWorkoutToday(null);
     setSessionVersion((v) => v + 1);
@@ -70,8 +70,9 @@ export function DashboardPage() {
     plannedSession: plannedWeek?.today_session ?? null,
     workoutsCount: workoutSummary?.count ?? null,
     workoutsMinutes: workoutSummary?.totalMin ?? null,
-    eatenKcal: targetSummary?.eatenKcal ?? null,
-    targetKcal: targetSummary?.targetKcal ?? null,
+    eatenKcal: eating?.eatenKcal ?? null,
+    targetKcal: eating?.targetKcal ?? null,
+    suppressCalories: targetSummary === "paused",
   });
 
   useEffect(() => {
@@ -195,10 +196,17 @@ function GoalsCard({
 
   useEffect(() => {
     void load();
+    // A tab left open: the numbers of a weight goal may be held back by now.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
 
-  const active = goals.filter((g) => g.status === "active");
-  const done = goals.filter((g) => g.status !== "active");
+  const named = goals.map((g) => (weightGoalPaused(g) ? { ...g, title: t.goalTypes[g.goal_type] } : g));
+  const active = named.filter((g) => g.status === "active");
+  const done = named.filter((g) => g.status !== "active");
   const hasPrimary = active.some((g) => g.priority === "primary");
   const shown = tab === "active" ? active : done;
 
@@ -266,12 +274,12 @@ function GoalsCard({
             <li key={goal.id} className={goal.priority === "primary" && goal.status === "active" ? "primary" : ""}>
               <strong>{goal.title}</strong>
               <span className="muted">
-                {t.goalTypes[goal.goal_type]}
+                {!weightGoalPaused(goal) && t.goalTypes[goal.goal_type]}
                 {goal.priority === "primary" && t.dashboard.mainGoal}
                 {goal.status !== "active" && t.dashboard.status[goal.status]}
                 {goal.status === "active" && goal.target_date && t.dashboard.daysToGo(daysUntil(goal.target_date))}
               </span>
-              {editing === goal.id ? (
+              {editing === goal.id && !weightGoalPaused(goal) ? (
                 <div id={editId(goal)} className="drawer">
                   <GoalForm
                     goal={goal}
@@ -305,24 +313,26 @@ function GoalsCard({
                 <div className="actions">
                   {goal.status === "active" ? (
                     <>
-                      <button
-                        type="button"
-                        className="secondary small-button"
-                        disabled={busy}
-                        aria-label={t.dashboard.editGoal(goal.title)}
-                        ref={(button) => {
-                          if (button && focusEdit.current === goal.id) {
-                            focusEdit.current = null;
-                            button.focus();
-                          }
-                        }}
-                        onClick={() => {
-                          setConfirming(null);
-                          setEditing(goal.id);
-                        }}
-                      >
-                        {t.dashboard.edit}
-                      </button>
+                      {!weightGoalPaused(goal) && (
+                        <button
+                          type="button"
+                          className="secondary small-button"
+                          disabled={busy}
+                          aria-label={t.dashboard.editGoal(goal.title)}
+                          ref={(button) => {
+                            if (button && focusEdit.current === goal.id) {
+                              focusEdit.current = null;
+                              button.focus();
+                            }
+                          }}
+                          onClick={() => {
+                            setConfirming(null);
+                            setEditing(goal.id);
+                          }}
+                        >
+                          {t.dashboard.edit}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="secondary small-button"

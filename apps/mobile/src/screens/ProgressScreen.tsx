@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { BarChart, LineChart } from "../components/Charts";
+import { NumbersPaused } from "../components/NumbersPaused";
 import { PhotoStrip } from "../components/PhotoStrip";
 import { Card, ErrorBanner } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -28,7 +29,7 @@ import { useUnits } from "../units";
 interface Data {
   weights: WeightHistory;
   food: DailyTotals[];
-  targets: NutritionTargets | null;
+  targets: NutritionTargets | "paused" | null;
   load: TrainingLoad;
   checkins: Checkin[];
   /** The period these results are for, so charts never mix a new period with old data. */
@@ -39,7 +40,14 @@ interface Data {
 
 /** Weight, food, training and readiness over 4 weeks, 3 months or a year. Loads when first shown
  * and again each time the tab is shown. */
-export function ProgressScreen({ active = true }: { active?: boolean }) {
+export function ProgressScreen({
+  active = true,
+  onHelp = () => undefined,
+}: {
+  active?: boolean;
+  /** Open the coach, where the numbers to call are. */
+  onHelp?: () => void;
+}) {
   const styles = useStyles();
   const { api } = useSession();
   const { t, s } = useI18n();
@@ -106,18 +114,21 @@ export function ProgressScreen({ active = true }: { active?: boolean }) {
       </View>
       <ErrorBanner message={error} />
       {!shown && !error && <Text style={styles.muted}>{t.loading}</Text>}
-      {shown && <Sections data={shown} />}
+      {shown && <Sections data={shown} onHelp={onHelp} />}
     </ScrollView>
   );
 }
 
-function Sections({ data }: { data: Data }) {
+function Sections({ data, onHelp }: { data: Data; onHelp: () => void }) {
   const styles = useStyles();
   const { t, s, locale } = useI18n();
   const units = useUnits();
   const unit = weightUnitLabel(units, locale);
   const w = (value: number) => formatWeight(value, locale, units);
-  const { weights, food, targets, load, checkins, days, range, checkinRange } = data;
+  const { weights, targets, load, checkins, days, range, checkinRange } = data;
+  /** The app hides food and body-weight numbers, in the summaries too (ADR-0021). */
+  const quiet = weights.numbers_paused === true || targets === "paused";
+  const food = quiet ? [] : data.food;
   const trend = weights.trend.map((p) => ({ day: p.day, value: displayWeight(p.weight_kg, units) }));
   const measured = weights.weights.map((entry) => ({
     day: entry.day,
@@ -130,7 +141,7 @@ function Sections({ data }: { data: Data }) {
   const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
   const activeTrainingDays = trainingLoadDaysCount(load.days);
   const anchor = reviewAnchorDay(load.today.day, today);
-  const reviewInput = { weights, food, load, checkins, today: anchor };
+  const reviewInput = { weights: quiet ? { trend: [] } : weights, food, load, checkins, today: anchor };
   const prev7 = summarizeWindow(reviewInput, daysBefore(anchor, 7), 7, {
     exactTotalLoad: load.ramp?.last_week_load,
   });
@@ -171,60 +182,70 @@ function Sections({ data }: { data: Data }) {
             days > CHECKIN_RANGE_DAYS,
           )}
         </Text>
-        <Text style={styles.body}>
-          {s.streakFoodLabel}:{" "}
-          {s.streakSummary(currentStreak(foodDays, today), longestStreak(foodDays, today), days)}
-        </Text>
+        {!quiet && (
+          <Text style={styles.body}>
+            {s.streakFoodLabel}:{" "}
+            {s.streakSummary(currentStreak(foodDays, today), longestStreak(foodDays, today), days)}
+          </Text>
+        )}
         <Text style={styles.body}>
           {s.streakTrainingLabel}: {s.trainingDaysSummary(activeTrainingDays, days)}
         </Text>
         <Text style={styles.muted}>{s.trainingDaysNote}</Text>
       </Card>
 
-      <Card>
-        <Text accessibilityRole="header" style={styles.heading}>
-          {t.progress.weight}
-        </Text>
-        {trend.length === 0 ? (
-          <Text style={styles.muted}>{t.progress.noWeights}</Text>
-        ) : (
-          <>
-            <Text style={styles.body}>
-              {s.trendChangeText(weights.trend, units) ??
-                t.progress.latest(w(weights.weights[0]?.weight_kg ?? 0), unit)}
+      {quiet ? (
+        <Card>
+          <NumbersPaused onHelp={onHelp} />
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <Text accessibilityRole="header" style={styles.heading}>
+              {t.progress.weight}
             </Text>
-            <LineChart
-              label={t.progress.weightChart(days)}
-              days={range}
-              unit={unit}
-              series={[
-                { name: t.progress.measured, points: measured, tone: "muted" },
-                { name: t.progress.trend, points: trend, tone: "accent" },
-              ]}
-            />
-          </>
-        )}
-      </Card>
+            {trend.length === 0 ? (
+              <Text style={styles.muted}>{t.progress.noWeights}</Text>
+            ) : (
+              <>
+                <Text style={styles.body}>
+                  {s.trendChangeText(weights.trend, units) ??
+                    t.progress.latest(w(weights.weights[0]?.weight_kg ?? 0), unit)}
+                </Text>
+                <LineChart
+                  label={t.progress.weightChart(days)}
+                  days={range}
+                  unit={unit}
+                  series={[
+                    { name: t.progress.measured, points: measured, tone: "muted" },
+                    { name: t.progress.trend, points: trend, tone: "accent" },
+                  ]}
+                />
+              </>
+            )}
+          </Card>
 
-      <Card>
-        <Text accessibilityRole="header" style={styles.heading}>
-          {t.progress.food}
-        </Text>
-        {food.length === 0 ? (
-          <Text style={styles.muted}>{t.progress.noFood}</Text>
-        ) : (
-          <>
-            <Text style={styles.body}>{s.foodSummary(food, targets)}</Text>
-            <BarChart
-              label={t.progress.kcalChart(days, targets?.kcal ?? null)}
-              days={range}
-              unit={t.units.kcal}
-              target={targets?.kcal ?? null}
-              points={food.map((d) => ({ day: d.day, value: d.kcal }))}
-            />
-          </>
-        )}
-      </Card>
+          <Card>
+            <Text accessibilityRole="header" style={styles.heading}>
+              {t.progress.food}
+            </Text>
+            {food.length === 0 ? (
+              <Text style={styles.muted}>{t.progress.noFood}</Text>
+            ) : (
+              <>
+                <Text style={styles.body}>{s.foodSummary(food, targets)}</Text>
+                <BarChart
+                  label={t.progress.kcalChart(days, targets?.kcal ?? null)}
+                  days={range}
+                  unit={t.units.kcal}
+                  target={targets?.kcal ?? null}
+                  points={food.map((d) => ({ day: d.day, value: d.kcal }))}
+                />
+              </>
+            )}
+          </Card>
+        </>
+      )}
 
       <Card>
         <Text accessibilityRole="header" style={styles.heading}>
