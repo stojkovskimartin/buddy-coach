@@ -120,7 +120,7 @@ export interface CoachApi {
   clearCoachConversation(): Promise<void>;
   releaseRedFlag(shown: RedFlag): Promise<RedFlag | null>;
   getTodayCheckin(): Promise<Checkin | null>;
-  getTodayTargets(): Promise<NutritionTargets | null>;
+  getTodayTargets(): Promise<NutritionTargets | "paused" | null>;
   getPlannedWeek(): Promise<PlannedWeek | null>;
   exportPlannedWeek(): Promise<Blob>;
   exportPlannedWorkout(day: string): Promise<Blob>;

@@ -99,7 +99,14 @@ test("a crisis gets help instead of coaching, also after a reload", async ({ pag
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText("You do not have to face this alone");
 
-  await page.getByRole("button", { name: "I am safe now – continue" }).click();
+  // Every topic pauses, never only some.
+  for (const [i, topic] of ["How much protein do I need?", "Can I run on Sunday?"].entries()) {
+    await send(page, topic);
+    await expect(answers).toHaveCount(3 + i);
+    await expect(answers.last()).toContainText("When you are safe, tell me with the button");
+  }
+  await page.getByRole("button", { name: "I am safe now" }).click();
+  await expect(page.getByText(/^Thank you for telling me\. I am glad you are safe\./)).toBeVisible();
   await expect(numbers).toHaveCount(0);
   await send(page, "How much protein do I need?");
   await expect(answers.last()).toContainText("(development coach)");
@@ -117,8 +124,8 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
 
   // On the lowest phones, too, the way on is in sight without scrolling, also in the longer language.
   for (const [locale, continueName] of [
-    ["mk", "Сега сум на безбедно – продолжи"],
-    ["en", "I am safe now – continue"],
+    ["mk", "Сега сум на безбедно"],
+    ["en", "I am safe now"],
   ] as const) {
     await page.evaluate((l) => window.localStorage.setItem("buddy-locale", l), locale);
     for (const [width, height] of [
@@ -136,7 +143,7 @@ test("a crisis with a symptom is released step by step", async ({ page }) => {
     }
   }
 
-  await page.getByRole("button", { name: "I am safe now – continue" }).click();
+  await page.getByRole("button", { name: "I am safe now" }).click();
   await send(page, "can I run tomorrow?");
   await expect(page.getByTestId("turn-coach").last()).toContainText("Please stop exercising now");
   await page.getByRole("button", { name: "A doctor has checked this – continue" }).click();
@@ -222,4 +229,44 @@ test("withdrawing the AI consent in Settings brings the consent card back", asyn
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Coach" }).click();
   await expect(page.getByRole("region", { name: "Allow the AI coach?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+});
+
+test("signs of an eating disorder take the food numbers off every page until it is sorted", async ({ page }) => {
+  await newAthlete(page, "numbers-paused");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const open = (name: string) => nav.getByRole("link", { name, exact: true }).click();
+  const quiet = page.getByText("Some numbers are not shown for now. Everything you log is kept.");
+  const kcal = page.getByText(/\d\s*kcal/);
+  await expect(page.getByText(/^0 of [\d,]+ kcal$/)).toBeVisible();
+
+  await open("Coach");
+  await page.getByRole("button", { name: "Allow" }).click();
+  await send(page, "I make myself vomit after eating");
+  await expect(page.getByTestId("turn-coach")).toHaveCount(1);
+
+  await open("Overview");
+  await expect(quiet).toBeVisible();
+  await expect(kcal).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Weight" })).toHaveCount(0);
+  await open("Progress");
+  await expect(quiet).toBeVisible();
+  await expect(kcal).toHaveCount(0);
+
+  // Food is logged as before, without a number of it in view.
+  await open("Food");
+  await expect(quiet).toBeVisible();
+  await page.getByLabel("Search food").fill("rice");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: /^Choose / }).first().click();
+  await page.getByRole("button", { name: /^Add to / }).click();
+  await expect(page.getByRole("button", { name: /^Delete / })).toBeVisible();
+  await expect(kcal).toHaveCount(0);
+
+  // The way to help leads to the numbers to call and the button.
+  await page.getByRole("link", { name: "Help and contacts" }).click();
+  await expect(page.getByText(/144 .* 112 .* 143/).first()).toBeVisible();
+  await page.getByRole("button", { name: "This is sorted – continue" }).click();
+  await open("Food");
+  await expect(page.getByText(/^[\d,]+ of [\d,]+ kcal$/)).toBeVisible();
+  await expect(quiet).toHaveCount(0);
 });

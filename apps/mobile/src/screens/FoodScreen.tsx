@@ -32,6 +32,7 @@ import { AddFood, type NewEntry, type Prefill } from "../components/AddFood";
 import { CalendarModal } from "../components/CalendarModal";
 import { DayTotals } from "../components/DayTotals";
 import { MicronutrientsCard } from "../components/MicronutrientsCard";
+import { NumbersPaused } from "../components/NumbersPaused";
 import { EditEntry } from "../components/EditEntry";
 import { MEALS, type Meal } from "../components/MealChoice";
 import { PhotoRecognition } from "../components/PhotoRecognition";
@@ -58,9 +59,15 @@ const copyKey = (foods: readonly MealEntry[], day = "") => `${foods[0]!.id} ${da
 export function FoodScreen({
   active = true,
   start = null,
+  onHelp = () => undefined,
+  numbersRun = 0,
 }: {
   active?: boolean;
   start?: { action: MealAction } | null;
+  /** Open the coach, where the numbers to call are. */
+  onHelp?: () => void;
+  /** Changes when the coach says that the app hides food numbers: what was loaded before goes. */
+  numbersRun?: number;
 }) {
   const styles = useStyles();
   const { api } = useSession();
@@ -72,7 +79,7 @@ export function FoodScreen({
   const [day, setDay] = useState<MealDay | null>(null);
   /** The day before the one shown: its meals are offered for the empty ones. */
   const [before, setBefore] = useState<MealDay | null>(null);
-  const [targets, setTargets] = useState<NutritionTargets | null>(null);
+  const [targets, setTargets] = useState<NutritionTargets | "paused" | null>(null);
   const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** What was done, said once and where the user is: in the diary, or in "Add food" below it. */
@@ -186,6 +193,14 @@ export function FoodScreen({
     void load();
   }, [active, load]);
   const reload = () => latest.current();
+  useEffect(() => {
+    if (numbersRun === 0) return;
+    request.current += 1; // an answer still on its way is older
+    setDay(null);
+    setBefore(null);
+    setTargets(null);
+    if (active) void latest.current(); // else when the tab is shown again
+  }, [numbersRun]); // `active` alone reloads above
   useForeground(() => {
     if (!shownOnce.current) return;
     stale.current = true;
@@ -207,6 +222,8 @@ export function FoodScreen({
   /** The day asked for once it is loaded, never another day's food under its date. */
   const shown = day !== null && day.day === current && (picked || !outdated) ? day : null;
   const canRecognise = canAdd && status?.enabled === true;
+  /** The app hides food numbers: food is logged without them in view (ADR-0021). */
+  const quiet = day?.numbers_paused === true || targets === "paused";
 
   /** Another day ("" = today): what was open belongs to the day left. */
   function show(next: string) {
@@ -500,8 +517,14 @@ export function FoodScreen({
         )}
         {shown && (
           <Card>
-            <DayTotals eaten={shown.totals} targets={targets} />
-            {!isToday && targets && <Text style={styles.muted}>{t.food.todaysTargets}</Text>}
+            {quiet ? (
+              <NumbersPaused onHelp={onHelp} />
+            ) : (
+              <>
+                <DayTotals eaten={shown.totals} targets={targets} />
+                {!isToday && targets && <Text style={styles.muted}>{t.food.todaysTargets}</Text>}
+              </>
+            )}
             {isToday && canRecognise && (
               <View style={styles.photoStart}>
                 <Text accessibilityRole="header" style={styles.label}>
@@ -528,6 +551,7 @@ export function FoodScreen({
               meal={meal}
               onMeal={chooseMeal}
               addedRows={addedRows}
+              quiet={quiet}
               onAdd={async (row, entry) => {
                 await log(entry, recognising.day);
                 setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
@@ -577,7 +601,7 @@ export function FoodScreen({
                     </Text>
                     <Text style={styles.muted}>
                       {same.map((e) => `${e.name} ${num(e.grams)} ${t.units.g}`).join(" · ")}
-                      {` – ${num(Math.round(sumValues(same).kcal))} ${t.units.kcal}`}
+                      {!quiet && ` – ${num(Math.round(sumValues(same).kcal))} ${t.units.kcal}`}
                     </Text>
                     <Button
                       variant="secondary"
@@ -614,6 +638,7 @@ export function FoodScreen({
                       <EditEntry
                         key={e.id}
                         entry={e}
+                        quiet={quiet}
                         onSaved={async () => {
                           await reload();
                           closeEdit(e);
@@ -626,7 +651,8 @@ export function FoodScreen({
                         <Text style={styles.entryText}>
                           {e.name}{" "}
                           <Text style={styles.muted}>
-                            · {num(e.grams)} {t.units.g} · {num(Math.round(e.kcal))} {t.units.kcal}
+                            · {num(e.grams)} {t.units.g}
+                            {!quiet && ` · ${num(Math.round(e.kcal))} ${t.units.kcal}`}
                           </Text>
                         </Text>
                         <View style={styles.entryActions}>
@@ -713,6 +739,7 @@ export function FoodScreen({
             <AddFood
               key={picked}
               day={current}
+              quiet={quiet}
               title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
               meal={meal}
               onMeal={chooseMeal}
@@ -741,7 +768,7 @@ export function FoodScreen({
             />
           </View>
         )}
-        <MicronutrientsCard />
+        {!quiet && <MicronutrientsCard />}
       </ScrollView>
       {showCalendar && today !== null && oldest !== null && (
         <CalendarModal

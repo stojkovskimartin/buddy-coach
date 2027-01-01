@@ -34,6 +34,7 @@ import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
 import { DayTotals } from "./DayTotals";
 import { MicronutrientsCard } from "./MicronutrientsCard";
+import { NumbersPaused } from "./NumbersPaused";
 import { EditEntry } from "./EditEntry";
 import { PhotoStrip, PhotoUpload } from "./Photos";
 import { PhotoRecognition, useRecognitionStatus } from "./Recognition";
@@ -77,7 +78,7 @@ export function FoodPage() {
   const [day, setDay] = useState<MealDay | null>(null);
   /** The day before the one shown: its meals are offered for the empty ones. */
   const [before, setBefore] = useState<MealDay | null>(null);
-  const [targets, setTargets] = useState<NutritionTargets | null>(null);
+  const [targets, setTargets] = useState<NutritionTargets | "paused" | null>(null);
   const [recent, setRecent] = useState<MealEntry[]>([]);
   const [error, setError] = useMessage();
   /** The page was out of sight: the server's today may be another one than it says. */
@@ -310,6 +311,8 @@ export function FoodPage() {
   /** The day asked for once it is loaded, never another day's food under its date. */
   const shown = day !== null && day.day === current ? day : null;
   const canRecognise = canAdd && status?.enabled === true;
+  /** The app hides food numbers: food is logged without them in view (ADR-0021). */
+  const quiet = day?.numbers_paused === true || targets === "paused";
 
   /** Logs a food on the day shown, also today: the server's day may be the next one by now, on a page
    * left open over midnight. After a failure the diary is loaded again, because the server
@@ -377,8 +380,14 @@ export function FoodPage() {
         )}
         {shown && (
           <>
-            <DayTotals eaten={shown.totals} targets={targets} />
-            {!isToday && targets && <p className="muted small">{t.food.todaysTargets}</p>}
+            {quiet ? (
+              <NumbersPaused />
+            ) : (
+              <>
+                <DayTotals eaten={shown.totals} targets={targets} />
+                {!isToday && targets && <p className="muted small">{t.food.todaysTargets}</p>}
+              </>
+            )}
             {isToday && canRecognise && (
               <div className="photo-start" ref={photoStart}>
                 <PhotoUpload
@@ -400,6 +409,7 @@ export function FoodPage() {
                 meal={meal}
                 onMeal={setMeal}
                 addedRows={addedRows}
+                quiet={quiet}
                 onAdd={async (row, entry) => {
                   await log(entry, recognising.day);
                   setAddedRows((rows) => (runs.current === recognising.run ? [...rows, row] : rows));
@@ -447,8 +457,7 @@ export function FoodPage() {
                     <h2>{s.mealLabel[slot]}</h2>
                     <p className="muted small" id={`same-${slot}`}>
                       {same.map((e) => `${e.name} ${formatNumber(e.grams, locale)} ${t.units.g}`).join(" · ")}
-                      {" – "}
-                      {formatNumber(Math.round(sumValues(same).kcal), locale)} {t.units.kcal}
+                      {!quiet && ` – ${formatNumber(Math.round(sumValues(same).kcal), locale)} ${t.units.kcal}`}
                     </p>
                     <button
                       type="button"
@@ -489,6 +498,7 @@ export function FoodPage() {
                         <li key={e.id}>
                           <EditEntry
                             entry={e}
+                            quiet={quiet}
                             onSaved={async () => {
                               await reload();
                               closeEdit(e);
@@ -502,8 +512,8 @@ export function FoodPage() {
                           <span>
                             {e.name}{" "}
                             <span className="muted small entry-values">
-                              {formatNumber(e.grams, locale)} {t.units.g} · {formatNumber(Math.round(e.kcal), locale)}{" "}
-                              {t.units.kcal}
+                              {formatNumber(e.grams, locale)} {t.units.g}
+                              {!quiet && ` · ${formatNumber(Math.round(e.kcal), locale)} ${t.units.kcal}`}
                             </span>
                           </span>
                           <span className="entry-actions">
@@ -575,6 +585,7 @@ export function FoodPage() {
         <AddFood
           key={picked}
           day={current}
+          quiet={quiet}
           title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
           meal={meal}
           onMeal={setMeal}
@@ -592,7 +603,7 @@ export function FoodPage() {
           }
         />
       )}
-      <MicronutrientsCard />
+      {!quiet && <MicronutrientsCard />}
     </main>
   );
 }
@@ -600,6 +611,7 @@ export function FoodPage() {
 function AddFood({
   title,
   day,
+  quiet,
   meal,
   onMeal,
   recent,
@@ -612,6 +624,8 @@ function AddFood({
   title: string;
   /** The day shown ("" while unknown). */
   day: string;
+  /** Without food numbers in view, so the form to type them in is not there either. */
+  quiet: boolean;
   meal: Meal;
   onMeal: (meal: Meal) => void;
   /** Foods used lately, to add again as they were. */
@@ -752,7 +766,7 @@ function AddFood({
     stopSearch();
     void run(async () => {
       const found = await lookup(() => foodByBarcode(code, fetch));
-      if (!found) throw new LocalizedError(({ t }) => t.food.noBarcode);
+      if (!found) throw new LocalizedError(({ t, s }) => (quiet ? s.nothingFound : t.food.noBarcode));
       setResults(null);
       setFood(found);
     });
@@ -816,7 +830,7 @@ function AddFood({
           {error}
         </p>
       )}
-      {manual ? (
+      {manual && !quiet ? (
         <ManualFood
           key={prefill?.id ?? 0}
           initial={manual === "empty" ? undefined : manual}
@@ -885,13 +899,13 @@ function AddFood({
           {searching && <p className="muted">{t.loading}</p>}
           {results && (
             <ul className="entries" aria-label={t.food.results}>
-              {results.length === 0 && <li className="muted">{t.food.noMatch}</li>}
+              {results.length === 0 && <li className="muted">{quiet ? s.nothingFound : t.food.noMatch}</li>}
               {results.map((f) => (
                 <li key={f.barcode ?? f.name}>
                   <span>
                     {f.name}{" "}
                     <span className="muted">
-                      · {f.barcode === null ? `${t.food.common} ` : f.brand ? `${f.brand} ` : ""}· {Math.round(f.per100g.kcal)} {t.food.per100g}
+                      · {f.barcode === null ? `${t.food.common} ` : f.brand ? `${f.brand} ` : ""}{!quiet && `· ${Math.round(f.per100g.kcal)} ${t.food.per100g}`}
                     </span>
                   </span>
                   <button
@@ -921,7 +935,7 @@ function AddFood({
                 {t.food.gramsEaten}
                 <input ref={gramsInput} inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} />
               </label>
-              {preview && (
+              {preview && !quiet && (
                 <p className="muted">
                   {t.food.preview(Math.round(preview.kcal), preview.protein_g, preview.carbs_g, preview.fat_g)}
                 </p>
@@ -932,17 +946,19 @@ function AddFood({
               </button>
             </form>
           )}
-          <button
-            ref={typeInstead}
-            type="button"
-            className="link"
-            onClick={() => {
-              tasks.current += 1;
-              setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty");
-            }}
-          >
-            {t.food.typeInstead}
-          </button>
+          {!quiet && (
+            <button
+              ref={typeInstead}
+              type="button"
+              className="link"
+              onClick={() => {
+                tasks.current += 1;
+                setManual(waiting.current !== null && prefill ? { name: prefill.name, grams: prefill.grams } : "empty");
+              }}
+            >
+              {t.food.typeInstead}
+            </button>
+          )}
           <p className="muted small">
             {t.food.tableSource} {s.offAttribution}
           </p>

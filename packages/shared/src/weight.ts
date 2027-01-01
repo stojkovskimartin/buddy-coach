@@ -17,6 +17,13 @@ export function parseWeightKg(text: string): number | null {
   return Math.round(value * 10) / 10;
 }
 
+/** Whether this is a weight goal whose numbers the server holds back: such a goal always has a
+ * target weight otherwise. The title is the athlete's own and may name a weight, so the apps then
+ * show the kind of goal instead. */
+export function weightGoalPaused(goal: { goal_type: string; target_weight_kg?: number | null }): boolean {
+  return (goal.goal_type === "lose_weight" || goal.goal_type === "gain_weight") && goal.target_weight_kg == null;
+}
+
 /** How the trend moved over the period shown, e.g. "−1.2 kg since 21 Aug". */
 export function trendChangeText(
   trend: readonly { day: string; weight_kg: number }[],

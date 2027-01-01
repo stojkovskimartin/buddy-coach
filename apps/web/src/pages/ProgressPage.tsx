@@ -20,12 +20,13 @@ import { useSession } from "../lib/session";
 import { useUnits } from "../lib/units";
 import { BarChart, LineChart } from "./Charts";
 import { CheckinHistory } from "./CheckinHistory";
+import { NumbersPaused } from "./NumbersPaused";
 import { PhotoStrip } from "./Photos";
 
 interface Data {
   weights: WeightHistory;
   food: DailyTotals[];
-  targets: NutritionTargets | null;
+  targets: NutritionTargets | "paused" | null;
   load: TrainingLoad;
   checkins: Checkin[];
   /** The period these results are for, so charts never mix a new period with old data. */
@@ -82,6 +83,22 @@ export function ProgressPage() {
     void load();
   }, [load]);
 
+  const shownPaused = data && data.weights.numbers_paused === true;
+  useEffect(() => {
+    // A tab left open: loaded again only when the numbers are hidden by now, or not any more.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || shownPaused === null) return;
+      api.getTodayTargets().then(
+        (targets) => {
+          if ((targets === "paused") !== shownPaused) void load();
+        },
+        () => undefined,
+      );
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [api, load, shownPaused]);
+
   /** After a check-in was changed below, the readiness chart shows the new scores. */
   async function refreshCheckins() {
     const id = request.current;
@@ -124,7 +141,10 @@ function Sections({ data }: { data: Data }) {
   const [units] = useUnits();
   const unit = weightUnitLabel(units, locale);
   const w = (value: number) => formatWeight(value, locale, units);
-  const { weights, food, targets, load, checkins, days, range, checkinRange } = data;
+  const { weights, targets, load, checkins, days, range, checkinRange } = data;
+  /** The app hides food and body-weight numbers, in the summaries too (ADR-0021). */
+  const quiet = weights.numbers_paused === true || targets === "paused";
+  const food = quiet ? [] : data.food;
   const trend = weights.trend.map((p) => ({ day: p.day, value: displayWeight(p.weight_kg, units) }));
   const measured = weights.weights.map((entry) => ({
     day: entry.day,
@@ -137,7 +157,7 @@ function Sections({ data }: { data: Data }) {
   const checkinWindow = Math.min(days, CHECKIN_RANGE_DAYS);
   const activeTrainingDays = trainingLoadDaysCount(load.days);
   const anchor = reviewAnchorDay(load.today.day, today);
-  const reviewInput = { weights, food, load, checkins, today: anchor };
+  const reviewInput = { weights: quiet ? { trend: [] } : weights, food, load, checkins, today: anchor };
   const prev7 = summarizeWindow(reviewInput, daysBefore(anchor, 7), 7, {
     exactTotalLoad: load.ramp?.last_week_load,
   });
@@ -174,57 +194,67 @@ function Sections({ data }: { data: Data }) {
             days > CHECKIN_RANGE_DAYS,
           )}
         </p>
-        <p>
-          <strong>{s.streakFoodLabel}:</strong>{" "}
-          {s.streakSummary(currentStreak(foodDays, today), longestStreak(foodDays, today), days)}
-        </p>
+        {!quiet && (
+          <p>
+            <strong>{s.streakFoodLabel}:</strong>{" "}
+            {s.streakSummary(currentStreak(foodDays, today), longestStreak(foodDays, today), days)}
+          </p>
+        )}
         <p>
           <strong>{s.streakTrainingLabel}:</strong> {s.trainingDaysSummary(activeTrainingDays, days)}
         </p>
         <p className="muted small">{s.trainingDaysNote}</p>
       </section>
 
-      <section className="card" aria-labelledby="p-weight">
-        <h2 id="p-weight">{t.progress.weight}</h2>
-        {trend.length === 0 ? (
-          <p className="muted">{t.progress.noWeights}</p>
-        ) : (
-          <>
-            <p>
-              {s.trendChangeText(weights.trend, units) ??
-                t.progress.latest(w(weights.weights[0]?.weight_kg ?? 0), unit)}
-            </p>
-            <LineChart
-              label={t.progress.weightChart(days)}
-              days={range}
-              unit={unit}
-              series={[
-                { name: t.progress.measured, points: measured, tone: "muted" },
-                { name: t.progress.trend, points: trend, tone: "accent" },
-              ]}
-            />
-          </>
-        )}
-      </section>
+      {quiet ? (
+        <section className="card">
+          <NumbersPaused />
+        </section>
+      ) : (
+        <>
+          <section className="card" aria-labelledby="p-weight">
+            <h2 id="p-weight">{t.progress.weight}</h2>
+            {trend.length === 0 ? (
+              <p className="muted">{t.progress.noWeights}</p>
+            ) : (
+              <>
+                <p>
+                  {s.trendChangeText(weights.trend, units) ??
+                    t.progress.latest(w(weights.weights[0]?.weight_kg ?? 0), unit)}
+                </p>
+                <LineChart
+                  label={t.progress.weightChart(days)}
+                  days={range}
+                  unit={unit}
+                  series={[
+                    { name: t.progress.measured, points: measured, tone: "muted" },
+                    { name: t.progress.trend, points: trend, tone: "accent" },
+                  ]}
+                />
+              </>
+            )}
+          </section>
 
-      <section className="card" aria-labelledby="p-food">
-        <h2 id="p-food">{t.progress.food}</h2>
-        {food.length === 0 ? (
-          <p className="muted">{t.progress.noFood}</p>
-        ) : (
-          <>
-            <p>{s.foodSummary(food, targets)}</p>
-            <BarChart
-              label={t.progress.kcalChart(days, targets?.kcal ?? null)}
-              name={t.progress.kcal}
-              days={range}
-              unit={t.units.kcal}
-              target={targets?.kcal ?? null}
-              points={food.map((d) => ({ day: d.day, value: Math.round(d.kcal) }))}
-            />
-          </>
-        )}
-      </section>
+          <section className="card" aria-labelledby="p-food">
+            <h2 id="p-food">{t.progress.food}</h2>
+            {food.length === 0 ? (
+              <p className="muted">{t.progress.noFood}</p>
+            ) : (
+              <>
+                <p>{s.foodSummary(food, targets)}</p>
+                <BarChart
+                  label={t.progress.kcalChart(days, targets?.kcal ?? null)}
+                  name={t.progress.kcal}
+                  days={range}
+                  unit={t.units.kcal}
+                  target={targets?.kcal ?? null}
+                  points={food.map((d) => ({ day: d.day, value: Math.round(d.kcal) }))}
+                />
+              </>
+            )}
+          </section>
+        </>
+      )}
 
       <section className="card" aria-labelledby="p-training">
         <h2 id="p-training">{t.progress.training}</h2>

@@ -19,13 +19,15 @@ import { Button, ErrorBanner, Field } from "./ui";
 
 /** Corrects a diary entry, like the web: meal and grams, and for a typed-in food its name and
  * nutrients too. The nutrients follow the grams (the server works them out) until the user types
- * over one. */
+ * over one. They are not shown while the app hides food numbers (`quiet`). */
 export function EditEntry({
   entry,
+  quiet,
   onSaved,
   onCancel,
 }: {
   entry: MealEntry;
+  quiet: boolean;
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
@@ -90,7 +92,7 @@ export function EditEntry({
         onChangeText={setGrams}
       />
       <MealChoice value={meal} onChange={setMeal} />
-      {manual ? (
+      {quiet ? null : manual ? (
         <>
           {nutrient("kcal", t.food.kcalField)}
           {nutrient("protein_g", t.food.proteinField)}

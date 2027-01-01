@@ -17,12 +17,14 @@ const RECENT = 5;
 
 type Load = { state: "loading" } | { state: "failed"; error: TextPick } | { state: "ready"; history: WeightHistory };
 
-/** Latest weight, its 90-day trend, quick entry and the last few measurements. */
+/** Latest weight, its 90-day trend, quick entry and the last few measurements. Not there while the app
+ * hides body-weight numbers (ADR-0021). */
 export function WeightCard({
   onLatestDay,
   onChanged,
 }: {
-  onLatestDay?: (day: string | null) => void;
+  /** Undefined while the numbers are hidden: no shortcut asks for a weight then. */
+  onLatestDay?: (day: string | null | undefined) => void;
   /** After a weight was saved or deleted. */
   onChanged?: () => void;
 } = {}) {
@@ -44,7 +46,7 @@ export function WeightCard({
       const history = await api.listWeights();
       if (id !== request.current) return;
       setLoad({ state: "ready", history });
-      onLatestDay?.(history.weights[0]?.day ?? null);
+      onLatestDay?.(history.numbers_paused ? undefined : (history.weights[0]?.day ?? null));
     } catch (e) {
       if (id === request.current)
         setLoad((current) => (current.state === "ready" ? current : { state: "failed", error: failure(e) }));
@@ -88,6 +90,7 @@ export function WeightCard({
   }
 
   let body;
+  if (load.state === "ready" && load.history.numbers_paused) return null;
   if (load.state === "loading") {
     body = <p className="muted">{t.loading}</p>;
   } else if (load.state === "failed") {
