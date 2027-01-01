@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2027-01-01, 02:47
+Last update: 2027-01-01, 03:18
 
 ## How to run it
 
@@ -191,6 +191,7 @@ pull request numbers.
 | #152 | Limits for activity files and a gap in the red flags. FIT: at most 500 files in a chain, 500,000 messages and 1,000 messages about the file itself, and only the values that are used are kept, so a hostile 10 MB file adds at most some 45 MB of memory. A file is given up after 20 s of processor time instead of 8 s, so a recording of 2.3 days (8 MB, about 7 s) fits; meanwhile other requests take about 300 ms and single stalls of the event loop last up to about 32 ms. One upload at a time per account and four on the server, refused before the file is read (`upload_running`, `uploads_busy`); a file has 180 s to arrive (`upload_too_slow`). Too large is a reason of its own (`fit_too_large`: export the activity alone) in English, German and Macedonian, no longer "damaged". Red flags, five languages: a large quantity directly before a medicine counts beside anything else ("my vitamins and 30 painkillers"). No migration | +15 API, +1 frontend (shared 1) |
 | #156 | Reminders on the phone [4.3.2] (ADR-0036): morning check-in and evening wrap-up in Settings, off at first, each with its own time. Scheduled by the phone for the next 7 days with `expo-notifications`, without a push server, token or anything sent; neutral texts in English, Macedonian and German. The permission is asked only when one is switched on, with the way to the phone's settings when refused. No check-in reminder on a day whose check-in the phone knows of, none while the app is open; off at logout, an ended session, account deletion and a missing health-data consent. A tap opens Today at its place, after the login. Permissions for push, app-icon numbers and exact alarms are removed; needs a new native build | +33 mobile |
 | #153 | German texts in Swiss spelling (ss), on web and phone; the food and race searches find a word typed with ß too; a test that failed in January (Macedonian "јануари") | +6 frontend (web 6) |
+| #157 | Which watch, scale or app connects how, with terms and the text for the Garmin application ([providers.md](providers.md)); draft data protection impact assessment ([privacy-assessment.md](privacy-assessment.md)), not reviewed by a lawyer; the apps say that Garmin has to approve the app first | – |
 
 Totals: backend 3237 tests, frontend 1560 tests (shared 228, client 95, web 517, mobile 720), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 

@@ -9,7 +9,7 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
 - Onboarding: body data, sport history, injuries and health screening, availability, food habits, device connection, coach style.
 - Daily loop: morning check-in → readiness and today's plan → meal logging (photo, text, barcode, grams) → workout import + feedback (RPE, feeling, pain) → evening summary.
 - Weekly and monthly reviews; adaptive calorie/macro targets; adaptive training plans; motivation (streaks, milestones, nudges).
-- Devices: Apple HealthKit and Android Health Connect first, FIT upload, aggregator for Garmin and others later.
+- Devices: Apple HealthKit and Android Health Connect first, file upload; direct accounts where they are free ([providers.md](providers.md)).
 - Clients: iOS, Android and web (no desktop app, ADR-0006).
 - Safety: hard limits on deficits, weight-change rate and training ramp; red flags escalate to professionals; adults only at launch.
 - Non-functional: secure (health data), reliable, observable, horizontally scalable API, every feature tested.

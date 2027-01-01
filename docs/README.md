@@ -7,6 +7,8 @@ Start with **PROGRESS.md** (what is done, what is next) and **running.md** (how 
 | [PROGRESS.md](PROGRESS.md) | Current status: done, in progress, next, open decisions |
 | [running.md](running.md) | How to run the app and the tests on Windows, macOS and Linux |
 | [hosting.md](hosting.md) | Putting it on one free server: HTTPS, backups, restore drill, updates |
+| [providers.md](providers.md) | Which watch, scale or app connects how, its terms, and the text for the Garmin application |
+| [privacy-assessment.md](privacy-assessment.md) | Draft data protection impact assessment, with the points a lawyer completes |
 | [architecture.md](architecture.md) | How the system is built: layers, modules, requirements |
 | [api.md](api.md) | Every endpoint, the auth flow and error format |
 | [agents.md](agents.md) | The coach agent network: agents, tools, limits, Safety Guard, LLM providers |
