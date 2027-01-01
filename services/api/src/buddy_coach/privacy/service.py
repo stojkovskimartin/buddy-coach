@@ -82,7 +82,9 @@ class Accounts(Erasable, Protocol):
 
     async def export_user(self, user_id: uuid.UUID) -> AccountRecord: ...
 
-    async def deactivate(self, user_id: uuid.UUID, password: str) -> None: ...
+    async def deactivate(
+        self, user_id: uuid.UUID, session_id: uuid.UUID | None, password: str
+    ) -> None: ...
 
     async def reactivate(self, user_id: uuid.UUID) -> None: ...
 
@@ -233,9 +235,11 @@ class PrivacyService:
         if parts:
             yield "".join(parts)
 
-    async def delete_account(self, user_id: uuid.UUID, password: str) -> None:
+    async def delete_account(
+        self, user_id: uuid.UUID, session_id: uuid.UUID | None, password: str
+    ) -> None:
         """Delete the account and all its data. A wrong password changes nothing."""
-        await self._accounts.deactivate(user_id, password)
+        await self._accounts.deactivate(user_id, session_id, password)
         await self._session.commit()
 
         modules: list[Erasable] = [

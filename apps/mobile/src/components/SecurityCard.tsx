@@ -1,4 +1,4 @@
-import type { ClientKind, MfaStatus, Session, TotpSetup } from "@buddy/api-client";
+import type { ClientKind, MfaStatus, Session, TotpSetup, User } from "@buddy/api-client";
 import { formatMoment } from "@buddy/shared";
 import { useCallback, useEffect, useState } from "react";
 import { BackHandler, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -16,6 +16,8 @@ type Step =
   | { kind: "codes"; codes: string[] }
   | { kind: "disable" }
   | { kind: "renew" }
+  | { kind: "email" }
+  | { kind: "emailCode" }
   | { kind: "backup" }
   | { kind: "backupCode" }
   | { kind: "backupRemove" };
@@ -28,7 +30,7 @@ type Step =
  * the password and a code. While it is off, a short nudge says why to turn it on. An open recovery
  * after a lost phone shows its date and a cancel button; the backup address is added with the
  * password (and a code while two-step login is on) and confirmed with the code mailed to it
- * (ADR-0018).
+ * (ADR-0018). The account's own address is changed in the same two steps (ADR-0037).
  */
 export function SecurityCard() {
   const styles = useStyles();
@@ -36,6 +38,7 @@ export function SecurityCard() {
   const { t, locale } = useI18n();
   const s = t.security;
   const [status, setStatus] = useState<MfaStatus | null>(null);
+  const [account, setAccount] = useState<User | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -47,7 +50,9 @@ export function SecurityCard() {
 
   const load = useCallback(async () => {
     try {
-      setStatus(await api.mfaStatus());
+      const [mfa, me] = await Promise.all([api.mfaStatus(), api.me()]);
+      setStatus(mfa);
+      setAccount(me);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -107,6 +112,10 @@ export function SecurityCard() {
   const off = status !== null && !status.totp;
   const backup = status?.backup_email ?? null;
   const needsCode = status?.totp === true;
+  const change = account?.email_change ?? null;
+  const undoUntil = change?.undo_until;
+  const address = step.kind === "email" || step.kind === "backup" ? step.kind : null;
+  const addressCode = step.kind === "emailCode" || step.kind === "backupCode" ? step.kind : null;
 
   return (
     <Card>
@@ -153,6 +162,22 @@ export function SecurityCard() {
         </>
       )}
 
+      {account && step.kind === "idle" && (
+        <View style={styles.section}>
+          <Text style={styles.subheading}>{s.emailTitle}</Text>
+          <Text style={styles.body}>{account.email}</Text>
+          {undoUntil ? (
+            <Text style={styles.label}>{s.emailUndo(formatMoment(new Date(undoUntil), locale))}</Text>
+          ) : (
+            <>
+              {change && <Text style={styles.label}>{s.emailPending(change.new_address)}</Text>}
+              {change && <Button label={s.emailEnterCode} onPress={() => go({ kind: "emailCode" })} />}
+              <Button variant="secondary" label={s.emailChange} onPress={() => go({ kind: "email" })} />
+            </>
+          )}
+        </View>
+      )}
+
       {status && step.kind === "idle" && (
         <View style={styles.section}>
           <Text style={styles.subheading}>{s.backupTitle}</Text>
@@ -172,14 +197,17 @@ export function SecurityCard() {
         </View>
       )}
 
-      {step.kind === "idle" && <ActiveSessions />}
+      {step.kind === "idle" && <ActiveSessions onLogout={load} />}
 
-      {(step.kind === "backup" || step.kind === "backupRemove") && (
+      {(address || step.kind === "backupRemove") && (
         <>
-          <Text style={styles.subheading}>{step.kind === "backup" ? s.backupTitle : s.backupRemove}</Text>
-          {step.kind === "backup" && (
+          <Text style={styles.subheading}>
+            {address === "email" ? s.emailTitle : address === "backup" ? s.backupTitle : s.backupRemove}
+          </Text>
+          {address === "email" && <Text style={styles.body}>{s.emailText}</Text>}
+          {address && (
             <Field
-              label={s.backupEmail}
+              label={address === "email" ? s.emailNew : s.backupEmail}
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
@@ -209,14 +237,17 @@ export function SecurityCard() {
             />
           )}
           <Button
-            variant={step.kind === "backup" ? "primary" : "secondary"}
-            label={step.kind === "backup" ? s.backupSend : s.backupRemove}
+            variant={address ? "primary" : "secondary"}
+            label={address ? s.backupSend : s.backupRemove}
             busy={busy}
-            disabled={!password || (needsCode && !code.trim()) || (step.kind === "backup" && !email.trim())}
+            disabled={!password || (needsCode && !code.trim()) || (address !== null && !email.trim())}
             onPress={() =>
               void run(async () => {
                 const secondFactor = needsCode ? code : undefined;
-                if (step.kind === "backup") {
+                if (address === "email") {
+                  await api.requestEmailChange(email.trim(), password, secondFactor);
+                  go({ kind: "emailCode" });
+                } else if (address === "backup") {
                   await api.setBackupEmail(email.trim(), password, secondFactor);
                   go({ kind: "backupCode" });
                 } else {
@@ -231,9 +262,9 @@ export function SecurityCard() {
         </>
       )}
 
-      {step.kind === "backupCode" && (
+      {addressCode && (
         <>
-          <Text style={styles.body}>{s.backupCodeText}</Text>
+          <Text style={styles.body}>{addressCode === "emailCode" ? s.emailCodeText : s.backupCodeText}</Text>
           <CodeField value={code} onChange={setCode} />
           <Button
             label={s.backupConfirm}
@@ -241,9 +272,10 @@ export function SecurityCard() {
             disabled={code.length !== 6}
             onPress={() =>
               void run(async () => {
-                await api.verifyBackupEmail(code);
+                if (addressCode === "emailCode") await api.confirmEmailChange(code);
+                else await api.verifyBackupEmail(code);
                 go({ kind: "idle" });
-                setInfo(s.backupDone);
+                setInfo(addressCode === "emailCode" ? s.emailDone : s.backupDone);
                 await load();
               })
             }
@@ -393,7 +425,7 @@ function sessionLabel(kind: ClientKind, s: ReturnType<typeof useI18n>["t"]["secu
 }
 
 /** Logged-in devices (active refresh tokens), with remote logout. */
-function ActiveSessions() {
+function ActiveSessions({ onLogout }: { onLogout: () => Promise<void> }) {
   const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -428,6 +460,7 @@ function ActiveSessions() {
     setInfo(null);
     try {
       await task();
+      await onLogout(); // it can also end a waiting change of the address
       setSessions((prev) => (prev ? optimistic(prev) : prev));
       if (await load()) setInfo(doneText);
     } catch (e) {

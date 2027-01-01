@@ -151,6 +151,9 @@ function fakeApi(overrides: Partial<CoachApi> = {}): CoachApi {
     renewRecoveryCodes: vi.fn(async () => RECOVERY_CODES.map((c) => c.replace("a", "b"))),
     startMfaRecovery: vi.fn(async () => "2099-12-21T09:30:00Z"),
     cancelMfaRecovery: vi.fn(async () => undefined),
+    me: vi.fn(async () => ({ id: "u1", email: "athlete@example.com", is_active: true, created_at: "2026-01-01T00:00:00Z" })),
+    requestEmailChange: vi.fn(async () => undefined),
+    confirmEmailChange: vi.fn(async () => undefined),
     setBackupEmail: vi.fn(async () => undefined),
     verifyBackupEmail: vi.fn(async () => undefined),
     removeBackupEmail: vi.fn(async () => undefined),
@@ -2325,6 +2328,25 @@ describe("web app", () => {
       expect(within(login).getByLabelText("Email")).toHaveValue("ana@example.com");
       expect(within(login).getByLabelText("Password")).toHaveValue("");
       expect(window.location.search).toBe(""); // nothing typed ends up in the address
+    });
+
+    it("takes the long code of an earlier e-mail without asking for a new one", async () => {
+      const api = fakeApi();
+      await openForgot(api);
+      await userEvent.click(screen.getByRole("button", { name: "I already have a code" }));
+      const form = await screen.findByRole("form", { name: "Set a new password" });
+      expect(screen.getByText(/Enter the code from the e-mail to ana@example.com/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send a new code" })).toBeEnabled();
+      const code = within(form).getByLabelText("Code from the e-mail");
+      await userEvent.type(code, "abcde-fghi");
+      expect(code).toBeInvalid();
+      await userEvent.type(code, "j");
+      expect(code).toBeValid();
+      await userEvent.type(within(form).getByLabelText("New password"), "new-long-password");
+      await userEvent.click(within(form).getByRole("button", { name: "Set new password" }));
+
+      expect(api.resetPassword).toHaveBeenCalledWith("ana@example.com", "abcde-fghij", "new-long-password");
+      expect(api.forgotPassword).not.toHaveBeenCalled();
     });
 
     it("asks for the app's code when the account has two-step login", async () => {
@@ -5705,6 +5727,52 @@ describe("web app", () => {
       expect(card.getByRole("status")).toHaveTextContent("The backup address is confirmed.");
     });
 
+    it("changes the e-mail address with the password and a code, then the code mailed to the new one", async () => {
+      const me = { id: "u1", email: "old@example.com", is_active: true, created_at: "2026-01-01T00:00:00Z" };
+      const api = fakeApi({
+        mfaStatus: vi.fn(async () => ({ totp: true, recovery_codes_left: 5 })),
+        me: vi
+          .fn()
+          .mockResolvedValueOnce(me)
+          .mockResolvedValueOnce({ ...me, email_change: { new_address: "n***@example.org" } })
+          .mockResolvedValue({
+            ...me,
+            email: "new@example.org",
+            email_change: { new_address: "n***@example.org", undo_until: "2099-12-21T09:30:00Z" },
+          }),
+        confirmEmailChange: vi
+          .fn()
+          .mockRejectedValueOnce(new ApiError(400, "invalid_code", "x"))
+          .mockResolvedValue(undefined),
+      });
+      await openSettings(api);
+      const card = within(await screen.findByRole("region", { name: "Two-step login" }));
+      expect(await card.findByText("old@example.com")).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: "Change the e-mail address" }));
+      const form = card.getByRole("form", { name: "E-mail address" });
+      await userEvent.type(within(form).getByLabelText("New e-mail address"), "new@example.org");
+      await userEvent.type(within(form).getByLabelText("Password"), "long-password-1");
+      await userEvent.type(within(form).getByLabelText("Code from the app or a recovery code"), "123456");
+      await userEvent.click(within(form).getByRole("button", { name: "Send the code" }));
+      expect(api.requestEmailChange).toHaveBeenCalledWith("new@example.org", "long-password-1", "123456");
+
+      // Left and opened again: the change still waits for its code.
+      await userEvent.click(await card.findByRole("button", { name: "Cancel" }));
+      expect(await card.findByText("n***@example.org: waiting for the code we sent there.")).toBeInTheDocument();
+      await userEvent.click(card.getByRole("button", { name: "Enter the code for the new address" }));
+      const codeForm = card.getByRole("form", { name: "E-mail address" });
+      await userEvent.type(within(codeForm).getByLabelText("Code from the e-mail"), "654321");
+      await userEvent.click(within(codeForm).getByRole("button", { name: "Confirm" }));
+      expect(await card.findByRole("alert")).toBeInTheDocument();
+      await userEvent.click(within(codeForm).getByRole("button", { name: "Confirm" }));
+
+      expect(api.confirmEmailChange).toHaveBeenCalledWith("654321");
+      expect(await card.findByText("new@example.org")).toBeInTheDocument();
+      expect(card.getByRole("status")).toHaveTextContent("Your e-mail address was changed.");
+      expect(card.getByText(/the code we sent to the previous address undoes it/)).toBeInTheDocument();
+      expect(card.queryByRole("button", { name: "Change the e-mail address" })).not.toBeInTheDocument();
+    });
+
     it("removes the backup e-mail with the password alone while two-step login is off", async () => {
       const api = fakeApi({
         mfaStatus: vi
@@ -5787,6 +5855,27 @@ describe("web app", () => {
       await openSettings(fakeApi({ listSessions: vi.fn(async () => [old]) }));
       const group = within(await screen.findByRole("group", { name: "Logged-in devices" }));
       expect(await group.findByText("Unknown device (older login)")).toBeInTheDocument();
+    });
+
+    it("no longer asks for the code of an address change that a logout ended", async () => {
+      const session = (id: string, is_current: boolean) => ({
+        id,
+        client_kind: "web" as const,
+        created_at: "2099-12-14T09:30:00Z",
+        expires_at: "2100-01-13T09:30:00Z",
+        is_current,
+      });
+      const account = await fakeApi().me();
+      const me = vi
+        .fn()
+        .mockResolvedValue({ ...account, email_change: { new_address: "n***@example.org" } });
+      const api = fakeApi({ me, listSessions: vi.fn(async () => [session("a", true), session("b", false)]) });
+      await openSettings(api);
+      const waiting = "n***@example.org: waiting for the code we sent there.";
+      expect(await screen.findByText(waiting)).toBeInTheDocument();
+      me.mockResolvedValue(account);
+      await userEvent.click(await screen.findByRole("button", { name: "Log out other devices" }));
+      await waitFor(() => expect(screen.queryByText(waiting)).not.toBeInTheDocument());
     });
 
     it("logs out all other devices and omits success notice if reloading fails", async () => {

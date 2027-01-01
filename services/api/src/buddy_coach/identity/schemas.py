@@ -7,13 +7,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from buddy_coach.identity.domain import CODE_DIGITS, MfaMethod
 
 PASSWORD_MIN_LENGTH = 10
 PASSWORD_MAX_LENGTH = 128
 CODE_PATTERN = rf"^\s*[0-9]{{{CODE_DIGITS}}}\s*$"
+RESET_CODE_PATTERN = rf"^\s*([0-9]{{{CODE_DIGITS}}}|[A-Za-z2-7]{{5}}[\s-]?[A-Za-z2-7]{{5}})\s*$"
 
 MailLanguage = Literal["en", "de", "mk"]
 ClientKind = Literal["web", "mobile", "app"]
@@ -87,7 +88,11 @@ class ResetPasswordRequest(BaseModel):
     """Set a new password with the code from the reset e-mail."""
 
     email: EmailStr
-    code: str = Field(pattern=CODE_PATTERN, description="The 6-digit code from the e-mail")
+    code: str = Field(
+        pattern=RESET_CODE_PATTERN,
+        description="The 6-digit code from the e-mail, or the long one (like abcde-fghij) sent to "
+        "the previous address after a change, which also undoes the change",
+    )
     new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 
@@ -223,6 +228,11 @@ class PasswordAndOptionalCodeIn(BaseModel):
     )
 
 
+class EmailChangeIn(BackupEmailIn):
+    """Change the account's address: the password, and a code from the app or a recovery code
+    while two-step login is on."""
+
+
 class EmailCodeIn(BaseModel):
     """A 6-digit code from an e-mail."""
 
@@ -255,15 +265,26 @@ class MfaStatusOut(BaseModel):
     recovery: RecoveryStatus | None = None
 
 
+class EmailChangeStatus(BaseModel):
+    """A change of the account's address. Without ``undo_until`` it waits for the code sent to
+    ``new_address``."""
+
+    new_address: str = Field(description="Masked, like a***@example.com")
+    undo_until: datetime | None = Field(
+        default=None,
+        description="Done: until then a password reset with the previous address brings that one "
+        "back, and the address cannot be changed again",
+    )
+
+
 class UserOut(BaseModel):
     """Account data safe to return to its owner."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     email: EmailStr
     is_active: bool
     created_at: datetime
+    email_change: EmailChangeStatus | None = None
 
 
 class SessionOut(BaseModel):
@@ -300,6 +321,16 @@ class BackupEmailRecord(BaseModel):
     created_at: datetime
 
 
+class EmailChangeRecord(BaseModel):
+    """A change of the account's address in the data export: waiting for its code, or done and
+    still reversible."""
+
+    new_email: str
+    requested_at: datetime
+    old_email: str | None
+    changed_at: datetime | None
+
+
 class RecoveryRecord(BaseModel):
     """A recovery after a lost phone in the data export: its dates only."""
 
@@ -331,6 +362,7 @@ class AccountRecord(BaseModel):
     email_verified_at: datetime | None
     two_factor: TwoFactorRecord
     backup_email: BackupEmailRecord | None = None
+    email_change: EmailChangeRecord | None = None
     mfa_recoveries: list[RecoveryRecord] = Field(default_factory=list)
     sessions: list[SessionRecord] = Field(default_factory=list)
 

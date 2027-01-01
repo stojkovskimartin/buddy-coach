@@ -72,6 +72,28 @@ export function CodeField({
   );
 }
 
+/** The code of a password reset: six digits, or the long one that undoes a change of the address.
+ * Letters and digits for everybody, so the field tells nothing about the address; without a letter
+ * anything but digits is dropped while typing. */
+export function ResetCodeField({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <label>
+      {t.verify.code}
+      <input
+        autoComplete="one-time-code"
+        autoCapitalize="none"
+        spellCheck={false}
+        pattern="\s*([0-9]{6}|[A-Za-z2-7]{5}[\s\-]?[A-Za-z2-7]{5})\s*"
+        maxLength={16}
+        required
+        value={value}
+        onChange={(e) => onChange(/[a-z]/i.test(e.target.value) ? e.target.value : e.target.value.replace(/\D/g, ""))}
+      />
+    </label>
+  );
+}
+
 /** Asks for a new code; disabled while `wait` seconds remain. */
 export function ResendButton({ wait, onResend }: { wait: number; onResend: () => void }) {
   const { t } = useI18n();

@@ -15,7 +15,7 @@ from buddy_coach.identity.domain import (
     LIMITS,
     MFA_RECOVERY_WAIT,
     MFA_RESET_GRACE,
-    UNCONFIRMED_BACKUP_TTL,
+    UNCONFIRMED_ADDRESS_TTL,
     AttemptAction,
     CodePurpose,
     MfaPurpose,
@@ -61,7 +61,7 @@ def test_the_backup_code_has_its_own_purpose_that_fits_the_column() -> None:
 
 
 def test_stale_rows_are_kept_long_enough() -> None:
-    assert UNCONFIRMED_BACKUP_TTL > CODE_TTL
+    assert UNCONFIRMED_ADDRESS_TTL > CODE_TTL
     assert timedelta(days=90) == CLOSED_RECOVERY_RETENTION
 
 

@@ -40,6 +40,7 @@ from buddy_coach.identity.schemas import (
     AccessTokenOut,
     BackupEmailIn,
     CheckEmailOut,
+    EmailChangeIn,
     EmailCodeIn,
     EmailRequest,
     LoginOut,
@@ -116,8 +117,7 @@ async def _check_mfa_limit(
 ) -> str | None:
     """Second-factor attempts count per IP address and per account named in the token; returns
     that account for ``_count_failure``."""
-    subject = service.mfa_subject(mfa_token)
-    account = str(subject) if subject else None
+    account = await service.mfa_limit_account(mfa_token)
     await limiter.check(AttemptAction.MFA, ip, account)
     return account
 
@@ -261,8 +261,12 @@ async def reset_password(
 ) -> StatusOut | MfaRequiredOut:
     """Set a new password with the code from the e-mail; logs out every device (and clears this
     browser's session cookie). The address counts as confirmed. With two-step login the answer
-    is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``."""
-    await limiter.check(AttemptAction.RESET, ip, normalise_email(body.email))
+    is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``. The long code sent
+    to the previous address after a change of the address also undoes that change."""
+    # A long code counts per IP address only: a count per address would let a stranger use up the
+    # attempts of someone who is undoing a change of theirs.
+    account = None if service.is_undo_code(body.code) else normalise_email(body.email)
+    await limiter.check(AttemptAction.RESET, ip, account)
     challenge = await service.reset_password(
         body.email, body.code, body.new_password, mail_locale(None, accept_language)
     )
@@ -429,7 +433,65 @@ router.include_router(web)
 @router.get("/users/me", response_model=UserOut, tags=["users"])
 async def me(current: CurrentUserDep, service: ServiceDep) -> UserOut:
     """Return the authenticated account."""
-    return UserOut.model_validate(await service.get_user(current.id))
+    return await service.account(current.id)
+
+
+@router.put(
+    "/users/me/email",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CheckEmailOut,
+    responses={
+        **INVALID_CODE,
+        status.HTTP_403_FORBIDDEN: {"description": "Wrong password (invalid_password)"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Changed less than 7 days ago (email_changed_recently)"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Already the account's address (email_same)"
+        },
+        **TOO_MANY,
+    },
+    tags=["users"],
+)
+async def request_email_change(
+    body: EmailChangeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> CheckEmailOut:
+    """Ask for another address of the account (the password, and a code from the app or a recovery
+    code while two-step login is on). A code goes to the new address; until it is confirmed at
+    ``/users/me/email/verify`` nothing changes. The answer is the same for an address that is
+    taken: only its inbox tells. The current addresses get a notice."""
+    await limiter.check(AttemptAction.EMAIL_CHANGE, ip, str(current.id))
+    await service.request_email_change(
+        current.id, body.email, body.password, body.code, mail_locale(None, accept_language)
+    )
+    return CheckEmailOut()
+
+
+@router.post(
+    "/users/me/email/verify",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**INVALID_CODE, **TOO_MANY},
+    tags=["users"],
+)
+async def confirm_email_change(
+    body: EmailCodeIn,
+    current: CurrentUserDep,
+    service: ServiceDep,
+    limiter: AttemptLimiterDep,
+    ip: ClientIpDep,
+    accept_language: AcceptLanguage = None,
+) -> None:
+    """Change the address with the code sent to the new one, from a session that has not ended.
+    Every other session ends; for 7 days the code sent to the previous address undoes it."""
+    await limiter.check(AttemptAction.EMAIL_CHANGE, ip, str(current.id))
+    await service.confirm_email_change(
+        current.id, current.session_id, body.code, mail_locale(None, accept_language)
+    )
 
 
 @router.get("/users/me/sessions", response_model=list[SessionOut], tags=["users"])
@@ -533,7 +595,7 @@ async def verify_backup_email(
 ) -> None:
     """Confirm the backup address with the code sent to it."""
     await limiter.check(AttemptAction.BACKUP_EMAIL, ip, str(current.id))
-    await service.verify_backup_email(current.id, body.code)
+    await service.verify_backup_email(current.id, current.session_id, body.code)
 
 
 @router.post(
@@ -596,7 +658,9 @@ async def confirm_totp(
     shown only this once. Every session of the account ends (refresh tokens revoked): clients
     log in again, now with the second factor."""
     await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
-    codes = await service.confirm_totp(current.id, body.code, mail_locale(None, accept_language))
+    codes = await service.confirm_totp(
+        current.id, current.session_id, body.code, mail_locale(None, accept_language)
+    )
     return RecoveryCodesOut(recovery_codes=codes)
 
 

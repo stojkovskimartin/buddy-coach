@@ -10,7 +10,9 @@ import {
   MIN_PASSWORD_LENGTH,
   RESEND_WAIT_SECONDS,
   ResendButton,
+  ResetCodeField,
   SecondFactor,
+  isResetCode,
   retryAfter,
   useCountdown,
 } from "../components/codeStep";
@@ -305,7 +307,8 @@ export function ForgotPassword({
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [email, setEmail] = useState(initialEmail);
-  const [sent, setSent] = useState(false);
+  /** Where the code comes from: just asked for, or from an e-mail of before. */
+  const [code, setCode] = useState<"sent" | "had" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
@@ -316,7 +319,7 @@ export function ForgotPassword({
     setBusy(true);
     try {
       await api.forgotPassword(address, locale);
-      setSent(true);
+      setCode("sent");
     } catch (e) {
       const seconds = retryAfter(e);
       if (seconds) startWait(seconds);
@@ -326,7 +329,10 @@ export function ForgotPassword({
     }
   }
 
-  if (sent) return <ResetPassword email={address} onBack={onBack} onDone={() => onDone(address)} />;
+  if (code)
+    return (
+      <ResetPassword email={address} justSent={code === "sent"} onBack={onBack} onDone={() => onDone(address)} />
+    );
 
   return (
     <View style={styles.form}>
@@ -350,13 +356,29 @@ export function ForgotPassword({
         disabled={address.length === 0 || wait > 0}
         busy={busy}
       />
+      <Button
+        variant="secondary"
+        label={t.reset.haveCode}
+        disabled={address.length === 0}
+        onPress={() => setCode("had")}
+      />
       <Button variant="secondary" label={t.verify.back} onPress={onBack} />
     </View>
   );
 }
 
 /** The code from the e-mail and the new password, under the same rules as at sign-up. */
-function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () => void; onDone: () => void }) {
+function ResetPassword({
+  email,
+  justSent,
+  onBack,
+  onDone,
+}: {
+  email: string;
+  justSent: boolean;
+  onBack: () => void;
+  onDone: () => void;
+}) {
   const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -366,7 +388,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, startWait] = useCountdown();
-  const [resendWait, startResendWait] = useCountdown(RESEND_WAIT_SECONDS); // a code was just sent
+  const [resendWait, startResendWait] = useCountdown(justSent ? RESEND_WAIT_SECONDS : 0);
   const tooShort = password.length < MIN_PASSWORD_LENGTH;
   /** The e-mailed code was right (and is used up); with two-step login the app's code comes next. */
   const [challenge, setChallenge] = useState<MfaRequired | null>(null);
@@ -429,8 +451,8 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
       <Text accessibilityRole="header" style={styles.title}>
         {t.verify.title}
       </Text>
-      <Text style={styles.subtitle}>{t.reset.sent(email)}</Text>
-      <CodeField value={code} onChange={setCode} />
+      <Text style={styles.subtitle}>{justSent ? t.reset.sent(email) : t.reset.haveCodeText(email)}</Text>
+      <ResetCodeField value={code} onChange={setCode} />
       <Field
         label={t.reset.newPassword}
         secureTextEntry
@@ -449,7 +471,7 @@ function ResetPassword({ email, onBack, onDone }: { email: string; onBack: () =>
       <Button
         label={wait > 0 ? t.verify.retryIn(wait) : t.reset.save}
         onPress={() => void save()}
-        disabled={code.length !== 6 || tooShort || wait > 0}
+        disabled={!isResetCode(code) || tooShort || wait > 0}
         busy={busy}
       />
       <ResendButton wait={resendWait} onResend={() => void resend()} />

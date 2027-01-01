@@ -1,5 +1,5 @@
 """Persistence for users, refresh tokens, e-mail codes, attempt windows, the second factor, the
-backup address and recoveries."""
+backup address, changes of address and recoveries."""
 
 from __future__ import annotations
 
@@ -7,13 +7,25 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, RowMapping, case, delete, func, select, update
+from sqlalchemy import (
+    ColumnElement,
+    RowMapping,
+    case,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from buddy_coach.identity.models import (
     AttemptWindow,
     BackupEmail,
+    EmailChange,
     EmailCode,
     MfaChallenge,
     MfaRecovery,
@@ -116,6 +128,22 @@ class IdentityRepository:
             )
         )
         return result.scalar_one_or_none() or named_id
+
+    async def session_active(
+        self, user_id: uuid.UUID, session_id: uuid.UUID, now: datetime
+    ) -> bool:
+        """Whether a session still has a usable refresh token."""
+        result = await self._session.execute(
+            select(
+                exists().where(
+                    RefreshToken.user_id == user_id,
+                    RefreshToken.session_id == session_id,
+                    RefreshToken.revoked_at.is_(None),
+                    RefreshToken.expires_at > now,
+                )
+            )
+        )
+        return bool(result.scalar_one())
 
     async def session_records(self, user_id: uuid.UUID, ttl: timedelta) -> Sequence[RowMapping]:
         """Every stored session of a user as ``SessionRecord`` fields, the one used last first."""
@@ -314,61 +342,52 @@ class IdentityRepository:
         self,
         codes_before: datetime,
         windows_before: datetime,
-        unconfirmed_backup_before: datetime,
+        unconfirmed_address_before: datetime,
         unconfirmed_totp_before: datetime,
         closed_recoveries_before: datetime,
         sessions_expired_before: datetime,
+        changed_before: datetime,
     ) -> int:
-        """Delete unconfirmed authenticator secrets older than ``unconfirmed_totp_before`` (first,
-        matching the module lock order), expired codes and second-factor challenges, attempt
-        windows that ended, backup addresses never confirmed since before
-        ``unconfirmed_backup_before``, recoveries closed before ``closed_recoveries_before`` and
-        refresh tokens that expired before ``sessions_expired_before``; returns how many rows.
+        """Delete what no longer counts, each thing older than its moment: unconfirmed authenticator
+        secrets, changes of address (done ones free the previous address; unconfirmed ones like
+        unconfirmed backup addresses), codes and second-factor challenges, attempt windows,
+        closed recoveries and expired refresh tokens; returns how many rows.
+
+        Commits after each table, so it never holds one table's rows while it waits for
+        another's and cannot deadlock with a request, whatever the order there.
+
         Being revoked is no reason to delete a refresh token: only its row can tell that it was
         used again."""
-        # Lock order: identity_totp before challenges, backup addresses and recoveries.
-        pending_totp = await self._session.execute(
+        removed = 0
+        for statement in (
             delete(TotpFactor).where(
                 TotpFactor.confirmed_at.is_(None),
                 TotpFactor.created_at < unconfirmed_totp_before,
-            )
-        )
-        codes = await self._session.execute(
-            delete(EmailCode).where(EmailCode.expires_at < codes_before)
-        )
-        challenges = await self._session.execute(
-            delete(MfaChallenge).where(MfaChallenge.expires_at < codes_before)
-        )
-        windows = await self._session.execute(
-            delete(AttemptWindow).where(AttemptWindow.window_start < windows_before)
-        )
-        backups = await self._session.execute(
+            ),
+            delete(EmailChange).where(
+                or_(
+                    EmailChange.changed_at <= changed_before,
+                    EmailChange.changed_at.is_(None)
+                    & (EmailChange.requested_at < unconfirmed_address_before),
+                )
+            ),
+            delete(EmailCode).where(EmailCode.expires_at < codes_before),
+            delete(MfaChallenge).where(MfaChallenge.expires_at < codes_before),
+            delete(AttemptWindow).where(AttemptWindow.window_start < windows_before),
             delete(BackupEmail).where(
                 BackupEmail.verified_at.is_(None),
-                BackupEmail.created_at < unconfirmed_backup_before,
-            )
-        )
-        recoveries = await self._session.execute(
+                BackupEmail.created_at < unconfirmed_address_before,
+            ),
             delete(MfaRecovery).where(
                 func.coalesce(MfaRecovery.cancelled_at, MfaRecovery.completed_at)
                 < closed_recoveries_before
-            )
-        )
-        sessions = await self._session.execute(
-            delete(RefreshToken).where(RefreshToken.expires_at < sessions_expired_before)
-        )
-        return sum(
-            int(getattr(result, "rowcount", 0) or 0)
-            for result in (
-                pending_totp,
-                codes,
-                challenges,
-                windows,
-                backups,
-                recoveries,
-                sessions,
-            )
-        )
+            ),
+            delete(RefreshToken).where(RefreshToken.expires_at < sessions_expired_before),
+        ):
+            result = await self._session.execute(statement)
+            await self._session.commit()
+            removed += int(getattr(result, "rowcount", 0) or 0)
+        return removed
 
     async def get_totp(self, user_id: uuid.UUID) -> TotpFactor | None:
         """The user's authenticator secret (confirmed or waiting), locked for update."""
@@ -507,6 +526,13 @@ class IdentityRepository:
         )
         return result.scalar_one_or_none()
 
+    async def challenge_purpose(self, jti_hash: str) -> str | None:
+        """What a waiting challenge finishes; not locked."""
+        result = await self._session.execute(
+            select(MfaChallenge.purpose).where(MfaChallenge.jti_hash == jti_hash)
+        )
+        return result.scalar_one_or_none()
+
     async def delete_challenges(self, user_id: uuid.UUID) -> None:
         """Delete every waiting challenge of the user (after a password reset)."""
         await self._session.execute(delete(MfaChallenge).where(MfaChallenge.user_id == user_id))
@@ -547,6 +573,74 @@ class IdentityRepository:
     async def delete_backup_email(self, user_id: uuid.UUID) -> None:
         """Remove the user's backup address, if any."""
         await self._session.execute(delete(BackupEmail).where(BackupEmail.user_id == user_id))
+
+    async def address_in_use(self, email: str, changed_after: datetime) -> bool:
+        """Whether an address is an account's (confirmed or still signing up) or reserved for the
+        account that had it until a change after ``changed_after``. One statement, so a change
+        committed meanwhile is seen whole or not at all."""
+        result = await self._session.execute(
+            select(
+                or_(
+                    exists().where(User.email == email),
+                    exists().where(
+                        EmailChange.old_email == email, EmailChange.changed_at > changed_after
+                    ),
+                )
+            )
+        )
+        return bool(result.scalar_one())
+
+    async def get_email_change(self, user_id: uuid.UUID) -> EmailChange | None:
+        """The user's change of address, waiting or done. Not locked: whoever changes one holds
+        the account's row, and the clean-up only takes rows that no longer count."""
+        result = await self._session.execute(
+            select(EmailChange)
+            .where(EmailChange.user_id == user_id)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def change_from(self, old_email: str, changed_after: datetime) -> EmailChange | None:
+        """The change that took an account away from this address after ``changed_after``."""
+        result = await self._session.execute(
+            select(EmailChange)
+            .where(EmailChange.old_email == old_email, EmailChange.changed_at > changed_after)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def put_email_change(self, user_id: uuid.UUID, new_email: str, at: datetime) -> None:
+        """Store an address waiting for its code, replacing the user's earlier change."""
+        values = {
+            "new_email": new_email,
+            "requested_at": at,
+            "old_email": None,
+            "changed_at": None,
+        }
+        await self._session.execute(
+            insert(EmailChange)
+            .values(user_id=user_id, **values)
+            .on_conflict_do_update(index_elements=[EmailChange.user_id], set_=values)
+        )
+
+    async def delete_email_change(self, user_id: uuid.UUID, *, waiting_only: bool = False) -> None:
+        """Forget the user's change of address; with ``waiting_only`` a done one stays."""
+        statement = delete(EmailChange).where(EmailChange.user_id == user_id)
+        if waiting_only:
+            statement = statement.where(EmailChange.changed_at.is_(None))
+        await self._session.execute(statement)
+
+    async def set_user_email(self, user_id: uuid.UUID, email: str) -> bool:
+        """Give the account another address; False (nothing changes) when another account has it,
+        also one that took it at this moment."""
+        try:
+            async with self._session.begin_nested():
+                await self._session.execute(
+                    update(User).where(User.id == user_id).values(email=email)
+                )
+        except IntegrityError:
+            return False
+        return True
 
     async def open_recovery(self, user_id: uuid.UUID, *, lock: bool = True) -> MfaRecovery | None:
         """The user's recovery that is neither cancelled nor completed, locked for update unless
@@ -592,12 +686,13 @@ class IdentityRepository:
         return list(result.scalars().all())
 
     async def erase(self, user_id: uuid.UUID) -> None:
-        """Delete the user's codes, second factor, backup address, recoveries, refresh tokens and
-        the account itself."""
+        """Delete the user's codes, second factor, backup address, change of address, recoveries,
+        refresh tokens and the account itself."""
         await self.lock_user(user_id)
         await self.delete_second_factor(user_id)
         await self._session.execute(delete(MfaRecovery).where(MfaRecovery.user_id == user_id))
         await self.delete_backup_email(user_id)
+        await self.delete_email_change(user_id)
         await self._session.execute(delete(EmailCode).where(EmailCode.user_id == user_id))
         await self._session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
         await self._session.execute(delete(User).where(User.id == user_id))

@@ -29,6 +29,7 @@ function api(overrides: Partial<CoachApi> = {}): CoachApi {
     }),
     restoreSession: vi.fn(async () => "none" as const),
     mfaStatus: vi.fn(async () => ({ totp: false, recovery_codes_left: 0 })),
+    me: async () => ({ id: "u1", email: "athlete@example.com", is_active: true, created_at: "2026-01-01T00:00:00Z" }),
     listSessions: vi.fn(async () => []),
     revokeSession: vi.fn(async () => undefined),
     revokeOtherSessions: vi.fn(async () => undefined),
