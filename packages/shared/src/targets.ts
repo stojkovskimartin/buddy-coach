@@ -68,6 +68,9 @@ export const TARGET_REASON_TEXT = {
   maintenance_capped: () => "The calories burned today are limited to the highest plausible value for a day.",
   safe_minimum: () => "The target is held at a safe minimum and never goes below it.",
   rate_capped: () => "The speed of weight change is limited for safety.",
+  no_weight_loss_now: () =>
+    "During a pregnancy and in the months after a birth nothing is taken off for weight loss. The extra energy for " +
+    "pregnancy or breastfeeding is not included: ask your doctor or midwife how much you need.",
   measured_maintenance: () => "Based on your measured intake and weight trend.",
 };
 

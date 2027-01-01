@@ -47,6 +47,7 @@ import {
   average,
   type Activity,
 } from "./progress";
+import { HEALTH_TEXT, type HealthText } from "./health";
 import { nextMilestone, reachedMilestones } from "./streaks";
 import type { RaceCategory, RaceRegion } from "./races";
 import type { ReviewWindow } from "./review";
@@ -183,6 +184,8 @@ export interface SharedText {
   targetReasons: (reasons: readonly TargetReason[]) => string[];
   dailyMovement: typeof DAILY_MOVEMENT_TEXT;
   start: typeof START_TEXT;
+  /** The health check and the food habits. */
+  health: HealthText;
   importText: (result: { created: number; updated: number; skipped?: number }) => string;
   syncText: (
     result: SyncCounts,
@@ -343,6 +346,7 @@ const en: SharedText = {
   targetReasons: (reasons) => targetReasons(reasons, TARGET_REASON_TEXT, "en", TRAINING_BEYOND_USUAL_TEXT),
   dailyMovement: DAILY_MOVEMENT_TEXT,
   start: START_TEXT,
+  health: HEALTH_TEXT.en,
   importText,
   syncText,
   dataKindLabel: DATA_KIND_LABEL,
@@ -701,6 +705,9 @@ const MK_TARGET_REASON: TargetReasonTexts = {
   maintenance_capped: () => "Потрошените калории за денес се ограничени на највисоката реална вредност за еден ден.",
   safe_minimum: () => "Целта се задржува на безбеден минимум и никогаш не паѓа под него.",
   rate_capped: () => "Брзината на промена на тежината е ограничена заради безбедност.",
+  no_weight_loss_now: () =>
+    "За време на бременост и во месеците по породување ништо не се одзема за слабеење. Дополнителната енергија за бременост " +
+    "или доење не е вклучена: прашај го твојот лекар или бабица колку ти треба.",
   measured_maintenance: () => "Според измерениот внес и трендот на тежината.",
 };
 
@@ -741,6 +748,7 @@ const mk: SharedText = {
   targetReasons: (reasons) => targetReasons(reasons, MK_TARGET_REASON, "mk", MK_TRAINING_BEYOND_USUAL),
   dailyMovement: MK_DAILY_MOVEMENT,
   start: MK_START,
+  health: HEALTH_TEXT.mk,
   importText: (result) => {
     const added =
       mkPlural(result.created) === "one"
@@ -1228,6 +1236,9 @@ const DE_TARGET_REASON: TargetReasonTexts = {
   maintenance_capped: () => "Der heutige Energieverbrauch wurde auf den höchsten realistischen Tageswert begrenzt.",
   safe_minimum: () => "Das Ziel bleibt auf einem sicheren Minimum und fällt nie darunter.",
   rate_capped: () => "Die Geschwindigkeit der Gewichtsveränderung ist aus Sicherheitsgründen begrenzt.",
+  no_weight_loss_now: () =>
+    "Während einer Schwangerschaft und in den Monaten nach einer Geburt wird nichts zum Abnehmen abgezogen. Die zusätzliche Energie für " +
+    "Schwangerschaft oder Stillen ist nicht enthalten: Frage deine Ärztin, deinen Arzt oder deine Hebamme, wie viel du brauchst.",
   measured_maintenance: () => "Basierend auf gemessener Aufnahme und Gewichtstrend.",
 };
 
@@ -1268,6 +1279,7 @@ const de: SharedText = {
   targetReasons: (reasons) => targetReasons(reasons, DE_TARGET_REASON, "de", DE_TRAINING_BEYOND_USUAL),
   dailyMovement: DE_DAILY_MOVEMENT,
   start: DE_START,
+  health: HEALTH_TEXT.de,
   importText: (result) => {
     const added = deCount(result.created, "neues Training", "neue Trainings");
     const parts = [added];

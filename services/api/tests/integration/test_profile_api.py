@@ -666,3 +666,105 @@ async def test_setting_an_active_main_goal_active_again_keeps_it_the_main_goal(
     assert (again.json()["status"], again.json()["priority"]) == ("active", "primary")
     [stored] = (await client.get("/api/v1/goals", headers=headers)).json()
     assert stored["priority"] == "primary"
+
+
+ANSWERS: dict[str, Any] = {
+    "health_points": ["high_blood_pressure", "injury"],
+    "injury_areas": ["knee"],
+    "cleared_points": ["high_blood_pressure"],
+    "diet_type": "vegetarian",
+    "allergies": ["milk", "other"],
+    "meals_per_day": 4,
+}
+
+
+def _answers(profile: dict[str, Any]) -> dict[str, Any]:
+    return {name: profile[name] for name in ANSWERS}
+
+
+async def test_health_and_food_are_not_asked_until_answered_and_nothing_is_an_answer(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _with_profile(client)
+    new = (await client.get(PROFILE, headers=headers)).json()
+    assert _answers(new) == dict.fromkeys(ANSWERS)
+    none = await _patch(client, headers, health_points=[], allergies=[])
+    assert (none.json()["health_points"], none.json()["allergies"]) == ([], [])
+
+
+async def test_health_and_food_stay_when_left_out_and_go_with_null(
+    client: httpx.AsyncClient,
+) -> None:
+    headers = await _with_profile(client)
+    assert _answers((await _patch(client, headers, **ANSWERS)).json()) == ANSWERS
+    # An installed phone app replaces the profile without knowing the fields.
+    assert _answers((await _put_profile(client, headers, weight_kg=77)).json()) == ANSWERS
+    assert _answers((await _patch(client, headers, locale="mk")).json()) == ANSWERS
+    cleared = await _patch(client, headers, **dict.fromkeys(ANSWERS))
+    assert _answers(cleared.json()) == dict.fromkeys(ANSWERS)
+
+
+async def test_a_point_that_comes_back_is_open_again(client: httpx.AsyncClient) -> None:
+    headers = await _with_profile(client)
+    await _patch(client, headers, **ANSWERS)
+    healed = (await _patch(client, headers, health_points=[])).json()
+    assert (healed["injury_areas"], healed["cleared_points"]) == (None, None)
+    again = (await _patch(client, headers, health_points=["high_blood_pressure"])).json()
+    assert again["cleared_points"] is None
+
+
+async def test_lists_are_stored_once_in_order_also_by_put(client: httpx.AsyncClient) -> None:
+    headers = await register_and_login(client)
+    saved = await _put_profile(
+        client,
+        headers,
+        health_points=["injury", "heart_condition", "injury"],
+        cleared_points=["chest_pain"],
+        allergies=["nuts", "gluten", "nuts"],
+    )
+    assert saved.json()["health_points"] == ["heart_condition", "injury"]
+    assert saved.json()["cleared_points"] is None
+    assert saved.json()["allergies"] == ["gluten", "nuts"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"health_points": ["sad"]},
+        {"health_points": "injury"},
+        {"injury_areas": ["my left knee"]},
+        {"diet_type": "raw"},
+        {"allergies": ["strawberries"]},
+        {"meals_per_day": 0},
+        {"meals_per_day": 9},
+    ],
+)
+async def test_unknown_health_and_food_answers_are_refused(
+    client: httpx.AsyncClient, fields: dict[str, Any]
+) -> None:
+    headers = await _with_profile(client)
+    assert (await _patch(client, headers, **fields)).status_code == 422
+    assert (await _put_profile(client, headers, **fields)).status_code == 422
+
+
+async def test_no_goal_to_lose_weight_during_a_pregnancy(client: httpx.AsyncClient) -> None:
+    headers = await _with_profile(client)
+    loss = {"goal_type": "lose_weight", "title": "Lighter", "target_weight_kg": 70}
+    goal = (await _create_goal(client, headers, **loss)).json()
+    url = f"/api/v1/goals/{goal['id']}"
+    await _patch(client, headers, health_points=["pregnancy_birth"])
+
+    refused = await _create_goal(client, headers, **loss)
+    assert (refused.status_code, refused.json()["reason"]) == (422, "no_weight_loss_now")
+    lower = await client.patch(url, json={"target_weight_kg": 65}, headers=headers)
+    assert lower.json()["reason"] == "no_weight_loss_now"
+    assert (await _create_goal(client, headers)).status_code == 201
+    ended = await client.patch(url, json={"status": "abandoned"}, headers=headers)
+    assert ended.status_code == 200
+    back = await client.patch(url, json={"status": "active"}, headers=headers)
+    assert back.json()["reason"] == "no_weight_loss_now"
+    targets = (await client.get("/api/v1/nutrition/targets/today", headers=headers)).json()
+    assert targets["goal"] == "maintain"
+
+    await _patch(client, headers, health_points=[])
+    assert (await client.patch(url, json={"status": "active"}, headers=headers)).status_code == 200

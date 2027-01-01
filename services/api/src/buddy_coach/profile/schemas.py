@@ -12,12 +12,16 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 from buddy_coach.profile.domain import (
     MAX_WEIGHT_KG,
     MIN_WEIGHT_KG,
+    Allergen,
+    BodyArea,
     CoachStyle,
     DailyMovement,
+    DietType,
     ExperienceLevel,
     GoalPriority,
     GoalStatus,
     GoalType,
+    HealthPoint,
     Sex,
     Sport,
 )
@@ -42,9 +46,29 @@ Timezone = Annotated[str, AfterValidator(_known_timezone)]
 Locale = Annotated[str, Field(pattern=r"^[a-z]{2}(-[A-Z]{2})?$")]
 
 
-class ProfileIn(BaseModel):
-    """Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored
-    when they are left out, because installed phone apps do not know them."""
+MealsPerDay = Annotated[int, Field(ge=1, le=8)]
+
+
+class HealthAndFood(BaseModel):
+    """The health check and the food habits (ADR-0035). Null: not asked; an empty list: nothing
+    applies. They hold no free text."""
+
+    health_points: list[HealthPoint] | None = Field(default=None, max_length=len(HealthPoint))
+    """What calls for a doctor's word before training; an open point means a safe start."""
+    injury_areas: list[BodyArea] | None = Field(default=None, max_length=len(BodyArea))
+    """Kept only with the point ``injury``."""
+    cleared_points: list[HealthPoint] | None = Field(default=None, max_length=len(HealthPoint))
+    """The points a doctor has cleared, by the athlete's word. Only points that are given count,
+    and ``supervised_only`` cannot be cleared."""
+    diet_type: DietType | None = None
+    allergies: list[Allergen] | None = Field(default=None, max_length=len(Allergen))
+    meals_per_day: MealsPerDay | None = None
+
+
+class ProfileIn(HealthAndFood):
+    """Create or replace the profile. ``daily_movement``, ``setup_open``, the health check and the
+    food habits keep what is stored when they are left out, because installed phone apps do not
+    know them."""
 
     birth_year: BirthYear
     sex: Sex
@@ -62,9 +86,13 @@ class ProfileIn(BaseModel):
     """True while the guided start is not finished."""
 
 
-class ProfileUpdate(BaseModel):
+CLEARED_WITH_NULL = {"daily_movement", *HealthAndFood.model_fields}
+
+
+class ProfileUpdate(HealthAndFood):
     """Change fields of the profile; only the fields sent are changed. Null clears
-    ``daily_movement`` (not answered) and is refused for every other field."""
+    ``daily_movement``, the health check and the food habits (not answered) and is refused for
+    every other field."""
 
     birth_year: BirthYear | None = None
     sex: Sex | None = None
@@ -83,7 +111,7 @@ class ProfileUpdate(BaseModel):
     def _something_and_no_null(self) -> ProfileUpdate:
         if not self.model_fields_set:
             raise ValueError("Send at least one field to change.")
-        for name in sorted(self.model_fields_set - {"daily_movement"}):
+        for name in sorted(self.model_fields_set - CLEARED_WITH_NULL):
             if getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self

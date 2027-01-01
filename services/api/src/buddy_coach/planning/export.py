@@ -1,7 +1,7 @@
 """Pure stdlib exporters for planned workouts: RFC 5545 ``.ics`` and structured ``.zwo`` XML.
 
 Exports carry only session kind, duration, target RPE, and training phase — never ``user_id``,
-``goal``, ``adapted_for_readiness``, or ``pain_reported``.
+``goal``, ``adapted_for_readiness``, ``pain_reported``, ``safe_start`` or ``spare_areas``.
 """
 
 from __future__ import annotations

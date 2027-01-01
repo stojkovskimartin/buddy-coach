@@ -33,6 +33,7 @@ import { keepFocus, losesFocus } from "../lib/focus";
 import { CameraIcon } from "../lib/icons";
 import { useSession } from "../lib/session";
 import { DayTotals } from "./DayTotals";
+import { AllergyReminder } from "./HealthAndFood";
 import { MicronutrientsCard } from "./MicronutrientsCard";
 import { NumbersPaused } from "./NumbersPaused";
 import { EditEntry } from "./EditEntry";
@@ -378,6 +379,7 @@ export function FoodPage() {
             {error}
           </p>
         )}
+        <AllergyReminder />
         {shown && (
           <>
             {quiet ? (

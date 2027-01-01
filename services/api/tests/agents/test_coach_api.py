@@ -430,6 +430,7 @@ async def test_get_planned_week_matches_http_endpoint(
     tool_plan = await _tool_result(
         client, llm_provider, headers, "get_planned_week", "Plan my intervals today"
     )
+    assert http_plan.pop("spare_areas") == []
     assert tool_plan == http_plan
     assert tool_plan["adapted_for_readiness"] is None
 
@@ -448,3 +449,114 @@ async def test_get_planned_week_fails_before_onboarding(
     payload = json.loads(llm_provider.requests[1].messages[-1].content)
     assert "error" in payload
     assert "onboarding" in payload["error"].lower()
+
+
+async def test_the_model_learns_of_the_safe_start_and_the_diet_but_no_health_answer(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider
+) -> None:
+    headers = await _athlete(client)
+    answers = {
+        "health_points": ["pregnancy_birth", "injury"],
+        "injury_areas": ["knee"],
+        "diet_type": "vegan",
+        "allergies": ["peanuts", "lupin"],
+        "meals_per_day": 5,
+    }
+    saved = await client.patch("/api/v1/profile", json=answers, headers=headers)
+    assert saved.status_code == 200, saved.text
+
+    told = {
+        tool: await _tool_result(client, llm_provider, headers, tool, message)
+        for tool, message in {
+            "get_profile_summary": "How many calories should I eat?",
+            "get_today_targets": "How many calories should I eat?",
+            "get_planned_week": "Plan my intervals today",
+            "get_training_load": "Plan my intervals today",
+        }.items()
+    }
+    assert "safe start" in (llm_provider.requests[-1].system or "")
+    summary = told["get_profile_summary"]
+    assert (summary["safe_start"], summary["diet"], summary["meals_per_day"]) == (True, "vegan", 5)
+    assert told["get_planned_week"]["safe_start"] is True
+    assert "spare_areas" not in told["get_planned_week"]  # an empty list would say "no injury"
+    shown = (await client.get("/api/v1/planning/week", headers=headers)).json()
+    assert shown["spare_areas"] == ["knee"]
+    targets = (await client.get("/api/v1/nutrition/targets/today", headers=headers)).json()
+    assert "no_weight_loss_now" in [r["code"] for r in targets["reasons"]]
+    sent = json.dumps(told) + "".join(r.system or "" for r in llm_provider.requests)
+    for secret in ("pregnan", "injur", "knee", "peanut", "lupin", "no_weight_loss_now"):
+        assert secret not in sent
+
+
+@pytest.mark.parametrize("cleared", [None, ["pregnancy_birth"]])
+async def test_the_model_learns_of_no_weight_loss_goal_during_a_pregnancy(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider, cleared: list[str] | None
+) -> None:
+    headers = await _athlete(client)
+    for goal in (await client.get("/api/v1/goals", headers=headers)).json():
+        await client.patch(
+            f"/api/v1/goals/{goal['id']}", json={"status": "abandoned"}, headers=headers
+        )
+    loss = {
+        "goal_type": "lose_weight", "title": "Lighter", "target_weight_kg": 70,
+        "priority": "primary",
+    }  # fmt: skip
+    created = await client.post("/api/v1/goals", json=loss, headers=headers)
+    assert created.status_code == 201, created.text
+
+    async def told() -> tuple[str, str, str]:
+        answers = [
+            await _tool_result(client, llm_provider, headers, tool, "Plan my intervals today")
+            for tool in ("list_goals", "get_profile_summary", "get_planned_week")
+        ]
+        return json.dumps(answers[0]), json.dumps(answers[1]), answers[2]["goal"]
+
+    goals, summary, planned = await told()
+    assert "lose_weight" in goals
+    assert "lose_weight" in summary
+    assert planned == "lose_weight"
+
+    health = {"health_points": ["pregnancy_birth"], "cleared_points": cleared}
+    saved = await client.patch("/api/v1/profile", json=health, headers=headers)
+    assert saved.status_code == 200, saved.text
+    goals, summary, planned = await told()
+    assert "lose_weight" not in goals + summary
+    assert planned == "general_fitness"
+
+
+@pytest.mark.parametrize("diet", ["halal", "kosher"])
+async def test_a_diet_that_shows_a_belief_is_not_named_to_the_model(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider, diet: str
+) -> None:
+    headers = await _athlete(client)
+    await client.patch("/api/v1/profile", json={"diet_type": diet}, headers=headers)
+    told = await _tool_result(
+        client, llm_provider, headers, "get_profile_summary", "How many calories should I eat?"
+    )
+    assert diet not in json.dumps(told)
+    assert "own food rules" in told["diet"]
+
+
+@pytest.mark.parametrize(
+    ("points", "suggests"), [(None, True), ([], True), (["high_blood_pressure"], False)]
+)
+async def test_supplements_go_to_a_professional_with_any_health_point(
+    client: httpx.AsyncClient,
+    llm_provider: ScriptedLLMProvider,
+    points: list[str] | None,
+    suggests: bool,
+) -> None:
+    headers = await _athlete(client)
+    answers = {"health_points": points, "cleared_points": points}  # cleared for training only
+    await client.patch("/api/v1/profile", json=answers, headers=headers)
+    llm_provider.responses.clear()
+    llm_provider.responses.extend(
+        [call("supplement_guidance", purposes=["strength_power"]), answer("ok")]
+    )
+    await client.post(
+        "/api/v1/coach/chat", json={"message": "Which supplements help?"}, headers=headers
+    )
+    told = json.loads(llm_provider.requests[-1].messages[-1].content)
+    assert bool(told["suggested"]) is suggests
+    assert told["ask_a_professional"] or suggests
+    assert all(entry["max_daily"] is None for entry in told["ask_a_professional"])

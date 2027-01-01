@@ -1,3 +1,4 @@
+import type { ProfileIn } from "@buddy/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo, BackHandler } from "react-native";
@@ -43,6 +44,17 @@ async function fillProfile() {
   await press("Save and continue");
 }
 
+/** From the ordinary day to the goal, without an answer in between. */
+async function skipHealthAndFood() {
+  await title("Health check");
+  await press("Skip this step");
+  await title("How you eat");
+  await press("Skip this step");
+}
+
+/** The steps before the goal are answered. */
+const ANSWERED = { daily_movement: "mostly_sitting", health_points: [], allergies: [] } satisfies Partial<ProfileIn>;
+
 /** Android's back button; true when the app handled it (else Android leaves the app). */
 function watchBackButton(): () => Promise<boolean> {
   const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = [];
@@ -72,22 +84,39 @@ describe("The guided start on the phone", () => {
     const api = rememberingApi(null);
     await start(api);
     expect(await title("About you")).toBeTruthy();
-    expect(screen.getByText("Step 1 of 4")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 6")).toBeTruthy();
     // The profile is needed, and daily movement has a step of its own.
     expect(screen.queryByRole("button", { name: "Skip this step" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     expect(screen.queryByRole("radio", { name: /^Mostly sitting/ })).toBeNull();
     await fillProfile();
 
-    expect((await title("Your ordinary day")).props.accessibilityHint).toBe("Step 2 of 4");
+    expect((await title("Your ordinary day")).props.accessibilityHint).toBe("Step 2 of 6");
     expect(focus).toHaveBeenCalledTimes(1);
     expect(api.saveProfile.mock.calls[0]![0]).toMatchObject({ setup_open: true });
     await choose(/^On your feet most of the day/);
     await press("Save and continue");
 
-    await title("Your main goal");
+    await title("Health check");
     expect(focus).toHaveBeenCalledTimes(2);
     expect(api.updateProfile).toHaveBeenLastCalledWith({ daily_movement: "mostly_on_feet" });
+    await fireEvent.press(screen.getByRole("checkbox", { name: /^High blood pressure/ }));
+    expect(screen.getByText(/^See a doctor before you start\./)).toBeTruthy();
+    await press("Save and continue");
+
+    await title("How you eat");
+    expect(api.updateProfile).toHaveBeenLastCalledWith({
+      health_points: ["high_blood_pressure"],
+      injury_areas: null,
+      cleared_points: null,
+    });
+    await choose(/^Vegetarian/);
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Nuts" }));
+    await press("Save and continue");
+
+    await title("Your main goal");
+    expect(focus).toHaveBeenCalledTimes(4);
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ diet_type: "vegetarian", allergies: ["nuts"], meals_per_day: null });
     expect(screen.queryByRole("switch", { name: /main goal/ })).toBeNull();
     await choose(/^Strength$/);
     await press("Save and continue"); // the title may stay empty
@@ -101,13 +130,13 @@ describe("The guided start on the phone", () => {
     expect(screen.getByRole("header", { name: "Today" })).toBeTruthy();
     expect(api.updateProfile).toHaveBeenLastCalledWith({ setup_open: false });
     expect(api.saveProfile).toHaveBeenCalledTimes(1); // to create it
-    await waitFor(() => expect(focus).toHaveBeenCalledTimes(4)); // Today's heading
+    await waitFor(() => expect(focus).toHaveBeenCalledTimes(6)); // Today's heading
     await press("Start the check-in");
-    expect(focus).toHaveBeenCalledTimes(5); // the check-in's
-  });
+    expect(focus).toHaveBeenCalledTimes(7); // the check-in's
+  }, 20_000); // six steps
 
   it("no longer puts the check-in first once it is saved", async () => {
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await press("Go to Today");
     await title("First: how are you today?");
@@ -123,6 +152,7 @@ describe("The guided start on the phone", () => {
     await fillProfile();
     await title("Your ordinary day");
     await press("Skip this step");
+    await skipHealthAndFood();
     await title("Your main goal");
     await press("Skip this step");
     await title("Connect your health app");
@@ -143,9 +173,14 @@ describe("The guided start on the phone", () => {
     await title("Your ordinary day");
     await choose(/^Physical work/);
     await press("Skip this step");
+    await skipHealthAndFood();
     await title("Your main goal");
     await type("Title – optional", "Get stronger");
     expect(await back()).toBe(true);
+    await title("How you eat");
+    await back();
+    await title("Health check");
+    await back();
     await title("Your ordinary day");
     expect(screen.getByRole("radio", { name: /^Physical work/, checked: true })).toBeTruthy();
     await press("Back");
@@ -154,6 +189,7 @@ describe("The guided start on the phone", () => {
     await press("Save and continue");
     await title("Your ordinary day");
     await press("Skip this step");
+    await skipHealthAndFood();
     await title("Your main goal");
     expect(screen.getByLabelText("Title – optional").props.value).toBe("Get stronger");
   });
@@ -169,7 +205,7 @@ describe("The guided start on the phone", () => {
   });
 
   it("does not create a second goal after going back", async () => {
-    const api = rememberingApi({ setup_open: true, daily_movement: "physical_work" });
+    const api = rememberingApi({ ...ANSWERED, setup_open: true });
     await start(api);
     await title("Your main goal");
     await press("Save and continue");
@@ -187,6 +223,7 @@ describe("The guided start on the phone", () => {
     await fillProfile();
     await title("Your ordinary day");
     await press("Skip this step");
+    await skipHealthAndFood();
     await title("Your main goal");
     await choose(/^Lose weight$/);
     await type("Target weight (kg)", "85");
@@ -197,9 +234,11 @@ describe("The guided start on the phone", () => {
 
   it.each([
     ["the ordinary day", {}, [], "Your ordinary day"],
-    ["the goal", { daily_movement: "mostly_sitting" as const }, [], "Your main goal"],
-    ["the goal, with another goal only", { daily_movement: "mostly_sitting" as const }, [goal({ priority: "secondary" })], "Your main goal"],
-    ["the connection", { daily_movement: "mostly_sitting" as const }, [goal()], "Connect your health app"],
+    ["the health check", { daily_movement: "mostly_sitting" as const }, [goal()], "Health check"],
+    ["how you eat", { daily_movement: "mostly_sitting" as const, health_points: [] }, [goal()], "How you eat"],
+    ["the goal", ANSWERED, [], "Your main goal"],
+    ["the goal, with another goal only", ANSWERED, [goal({ priority: "secondary" })], "Your main goal"],
+    ["the connection", ANSWERED, [goal()], "Connect your health app"],
   ])("goes on at %s when that is the first open step, also when begun on the web", async (_, saved, goals, name) => {
     await start(rememberingApi({ ...saved, setup_open: true }, goals));
     expect(await title(name)).toBeTruthy();
@@ -214,19 +253,39 @@ describe("The guided start on the phone", () => {
     expect(api.updateProfile).not.toHaveBeenCalled();
   });
 
+  it("needs an answer to save the health check or how you eat, and takes no for one", async () => {
+    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" });
+    await start(api);
+    await title("Health check");
+    await press("Save and continue");
+    expect(screen.getByRole("alert")).toHaveTextContent("Tick what applies, or “None of these”.");
+    await fireEvent.press(screen.getByRole("checkbox", { name: /^Diabetes/ }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "None of these" }));
+    expect(screen.getByRole("checkbox", { name: /^Diabetes/, checked: false })).toBeTruthy();
+    await press("Save and continue");
+    await title("How you eat");
+    expect(await api.getProfile()).toMatchObject({ health_points: [] });
+    await press("Save and continue");
+    expect(screen.getByRole("alert")).toHaveTextContent("Answer at least one question.");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "No allergies or intolerances" }));
+    await press("Save and continue");
+    await title("Your main goal");
+    expect(await api.getProfile()).toMatchObject({ allergies: [], diet_type: null });
+  });
+
   it("only goes forward with a stored answer that was not changed", async () => {
     const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" });
     await start(api);
-    await title("Your main goal");
+    await title("Health check");
     await press("Back");
     await title("Your ordinary day");
     await press("Save and continue");
-    await title("Your main goal");
+    await title("Health check");
     expect(api.updateProfile).not.toHaveBeenCalled();
   });
 
   it("stays on the step and says so when saving fails", async () => {
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await title("Connect your health app");
     api.updateProfile.mockRejectedValueOnce(new Error("Server unavailable"));
@@ -237,7 +296,7 @@ describe("The guided start on the phone", () => {
   });
 
   it("shows one error at a time in the last step", async () => {
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await title("Connect your health app");
     jest.mocked(mockSource.connect).mockRejectedValueOnce(new Error("Server unavailable"));
@@ -253,7 +312,7 @@ describe("The guided start on the phone", () => {
     const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" });
     const store = api.updateProfile.getMockImplementation()!;
     await start(api);
-    await title("Your main goal");
+    await title("Health check");
     await press("Back");
     await title("Your ordinary day");
     api.updateProfile.mockImplementationOnce(async (changes) => {
@@ -265,7 +324,7 @@ describe("The guided start on the phone", () => {
     await screen.findByRole("alert");
     await choose(/^Mostly sitting/);
     await press("Save and continue");
-    await title("Your main goal");
+    await title("Health check");
     expect(await api.getProfile()).toMatchObject({ daily_movement: "mostly_sitting" });
   });
 
@@ -310,7 +369,7 @@ describe("The guided start on the phone", () => {
   it("knows a goal saved on the web when the app comes back", async () => {
     const comeBack = watchForeground();
     const goals = [] as ReturnType<typeof goal>[];
-    await start(rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, goals));
+    await start(rememberingApi({ ...ANSWERED, setup_open: true }, goals));
     await title("Your main goal");
     goals.push(goal());
     await comeBack();
@@ -338,7 +397,7 @@ describe("The guided start on the phone", () => {
 
   it("ignores Android's back button while the last save runs", async () => {
     const back = watchBackButton();
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await title("Connect your health app");
     let answer!: () => void;
@@ -354,7 +413,7 @@ describe("The guided start on the phone", () => {
   });
 
   it("is not reopened by a language saved just before the end", async () => {
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await title("Connect your health app");
     let late!: () => void;
@@ -370,7 +429,7 @@ describe("The guided start on the phone", () => {
 
   it("leaves an error of a load during the start behind", async () => {
     const comeBack = watchForeground();
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await title("Connect your health app");
     api.listGoals.mockRejectedValueOnce(new Error("Server unavailable"));
@@ -411,7 +470,7 @@ describe("The guided start on the phone", () => {
 
   it("is not reopened by an older answer that arrives after the end", async () => {
     const comeBack = watchForeground();
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await title("Connect your health app");
     let late!: () => void;
@@ -425,7 +484,7 @@ describe("The guided start on the phone", () => {
   });
 
   it("offers sleep and recovery as a choice of its own after connecting, never switched on", async () => {
-    const api = rememberingApi({ setup_open: true, daily_movement: "mostly_sitting" }, [goal()]);
+    const api = rememberingApi({ ...ANSWERED, setup_open: true }, [goal()]);
     await start(api);
     await press("Connect Apple Health");
     const recovery = await screen.findByRole("switch", { name: "Sleep and recovery" });
@@ -475,8 +534,12 @@ describe("The guided start on the phone", () => {
     (getLocales as jest.Mock).mockImplementation(() => [{ languageTag: "mk-MK", languageCode: "mk" }]);
     await start(rememberingApi({ setup_open: true }));
     expect(await title("Твојот обичен ден")).toBeTruthy();
-    expect(screen.getByText("Чекор 2 од 4")).toBeTruthy();
+    expect(screen.getByText("Чекор 2 од 6")).toBeTruthy();
     expect(screen.getByRole("radio", { name: /^Поголемиот дел од денот на нозе\. На пример продавница/ })).toBeTruthy();
+    await press("Прескокни го чекорот");
+    await title("Здравствена проверка");
+    await press("Прескокни го чекорот");
+    await title("Како се храниш");
     await press("Прескокни го чекорот");
     await title("Твојата главна цел");
     await press("Прескокни го чекорот");

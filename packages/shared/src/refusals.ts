@@ -14,6 +14,8 @@ export const REFUSAL_MK: Readonly<Record<string, string>> = {
   goal_date_past: "Целниот датум мора да биде во иднина.",
   goal_date_far: "Целниот датум може да биде најмногу 3 години однапред.",
   goal_date_reached: "Денот на овој настан веќе дојде, па датумот останува. За следниот настан додај нова цел.",
+  no_weight_loss_now:
+    "За време на бременост и во месеците по породување Buddy Coach не поставува цел за слабеење. Посоветувај се со твојот лекар или бабица.",
   checkin_in_future: "Дневната проверка не може да биде за иден ден.",
   checkin_too_late: "Дневната проверка може да се внесе најмногу 7 дена подоцна.",
   workout_in_future: "Тренингот не може да започне во иднина.",
@@ -46,6 +48,8 @@ export const REFUSAL_DE: Readonly<Record<string, string>> = {
   goal_date_past: "Das Zieldatum muss in der Zukunft liegen.",
   goal_date_far: "Das Zieldatum darf höchstens 3 Jahre in der Zukunft liegen.",
   goal_date_reached: "Der Tag dieses Events ist gekommen, daher bleibt das Datum. Lege für das nächste ein neues Ziel an.",
+  no_weight_loss_now:
+    "Während einer Schwangerschaft und in den Monaten nach einer Geburt setzt Buddy Coach kein Ziel zum Abnehmen. Sprich mit deiner Ärztin, deinem Arzt oder deiner Hebamme.",
   checkin_in_future: "Der Check-in kann nicht für einen zukünftigen Tag gespeichert werden.",
   checkin_too_late: "Der Check-in kann höchstens 7 Tage nachträglich eingetragen werden.",
   workout_in_future: "Ein Training kann nicht in der Zukunft beginnen.",

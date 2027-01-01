@@ -31,17 +31,23 @@ const en = {
     newAccount: "Create an account",
     consent:
       "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep, heart " +
-      "rate values and wellbeing; typed in or from the devices and accounts I connect) to coach me. The privacy notice is in the web app.",
+      "rate values and wellbeing; typed in or from the devices and accounts I connect; if I answer them, a health check, " +
+      "how I eat, which can say something about my beliefs, and my allergies) to coach me. If I allow the AI coach, it gets " +
+      "of these answers only whether my plan is a safe start, that supplements need a professional's advice, my diet and " +
+      "my meals per day. The privacy notice is in the web app.",
   },
   consentScreen: {
     title: "Your consent is needed",
     agreedBefore:
-      "You agreed before. The text has changed since then, so we ask again: it now also names heart rate values " +
-      "and data from the devices and accounts you connect.",
+      "You agreed before. The text has changed since then, so we ask again: it now also names a health check " +
+      "(for example heart, pregnancy, injuries), how you eat and your allergies, and what the AI coach gets of them.",
     text:
       "Buddy Coach works with health data: your body measurements, food, training, sleep, heart rate values " +
-      "and wellbeing, typed in or from the devices and accounts you connect. It " +
-      "needs your explicit consent to process them; without it, nothing is shown, saved or synced and the coach " +
+      "and wellbeing, typed in or from the devices and accounts you connect, and, if you answer them, a health check, " +
+      "how you eat (which can say something about your beliefs) and your allergies. " +
+      "If you answer the health check or how you eat and allow the AI coach, it gets of these answers only: whether your plan is a " +
+      "safe start, that supplements need a professional's advice, your diet and your meals per day. " +
+      "Buddy Coach needs your explicit consent to process them; without it, nothing is shown, saved or synced and the coach " +
       "is paused.",
     kept:
       "Data already stored stays until you delete it. Single entries and connected accounts can be removed, but " +
@@ -788,17 +794,24 @@ const mk: Messages = {
     consent:
       "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
       "тренинг, сон, вредности на пулсот и самочувство; внесени рачно или од уредите и сметките што ќе ги " +
-      "поврзам) за да ме тренира. Политиката за приватност е во веб-апликацијата.",
+      "поврзам; ако одговорам, и здравствена проверка, начинот на исхрана, што може да каже нешто за моите верувања, и " +
+      "алергиите) за да ме тренира. Ако го дозволам AI-тренерот, од овие одговори тој добива само дали мојот план е безбеден " +
+      "почеток, дека за додатоците е потребен стручен совет, мојот начин на исхрана и бројот на оброци дневно. Политиката за приватност е во веб-апликацијата.",
   },
   consentScreen: {
     title: "Потребна е твоја согласност",
     agreedBefore:
       "Веќе се согласи порано. Оттогаш текстот е изменет, затоа прашуваме повторно: сега ги наведува и " +
-      "вредностите на пулсот и податоците од уредите и сметките што ќе ги поврзеш.",
+      "здравствената проверка (на пример срце, бременост, повреди), начинот на исхрана и алергиите, и што од нив " +
+      "добива AI-тренерот.",
     text:
       "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон, вредности на " +
-      "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш. За " +
-      "да ги обработува, му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува и не " +
+      "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш, а ако одговориш, и здравствена " +
+      "проверка, начинот на исхрана (што може да каже нешто за твоите верувања) и алергиите. " +
+      "Ако ги пополниш здравствената проверка или начинот на исхрана и го дозволиш AI-тренерот, од овие одговори тој добива само: " +
+      "дали твојот план е безбеден почеток, дека за додатоците е потребен стручен совет, твојот начин на исхрана и " +
+      "бројот на оброци дневно. " +
+      "За да ги обработува, на Buddy Coach му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува и не " +
       "се синхронизира, а тренерот е паузиран.",
     kept:
       "Податоците што се веќе зачувани остануваат додека не ги избришеш. Поединечни записи и поврзани сметки " +

@@ -12,10 +12,18 @@ from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.domain import MealSlot
 from buddy_coach.meals.schemas import DailyTotalsOut, NutrientTotals
-from buddy_coach.nutrition.domain import MovementNote
+from buddy_coach.nutrition.domain import HealthNote, MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.planning.schemas import PlannedWeekOut
-from buddy_coach.profile.domain import WEIGHT_GOALS, GoalPriority, GoalStatus, age_on
+from buddy_coach.profile.domain import (
+    WEIGHT_GOALS,
+    BodyArea,
+    DietType,
+    GoalPriority,
+    GoalStatus,
+    GoalType,
+    age_on,
+)
 from buddy_coach.science.micronutrients import (
     FOOD_SOURCES,
     SUPPLEMENT_ONLY_LIMITS,
@@ -29,6 +37,7 @@ from buddy_coach.science.nutrition import (
     Sex,
     session_carbs_g_per_hour,
 )
+from buddy_coach.science.planning import PlanGoal
 from buddy_coach.science.recovery import (
     SessionIntensity,
     post_session_recovery,
@@ -87,6 +96,9 @@ class ProfileSummary(BaseModel):
     available_days_per_week: int | None = None
     minutes_per_session: int | None = None
     primary_goal: GoalSummary | None = None
+    safe_start: bool = False
+    diet: str | None = None
+    meals_per_day: int | None = None
 
 
 class GoalList(BaseModel):
@@ -95,10 +107,24 @@ class GoalList(BaseModel):
     goals: list[GoalSummary]
 
 
+async def _hidden_goals(ctx: ToolContext) -> frozenset[GoalType]:
+    """The goals the coach must not work towards: all about weight while the app hides these
+    numbers, and losing weight during a pregnancy and after a birth, also when a doctor has cleared
+    training (ADR-0035)."""
+    if await ctx.food_numbers_paused():
+        return frozenset(WEIGHT_GOALS)
+    profile = await ctx.profiles.find_profile(ctx.user_id)
+    if profile is not None and profile.health.pregnancy_or_birth:
+        return frozenset({GoalType.LOSE_WEIGHT})
+    return frozenset()
+
+
 async def _active_goals(ctx: ToolContext) -> list[GoalSummary]:
-    """Without weight goals and target weights while the app hides these numbers."""
+    """Without the goals the coach must not work towards, and without target weights while the app
+    hides these numbers."""
     goals = await ctx.profiles.list_goals(ctx.user_id, GoalStatus.ACTIVE)
     paused = await ctx.food_numbers_paused()
+    hidden = await _hidden_goals(ctx)
     return [
         GoalSummary(
             goal_type=g.goal_type.value,
@@ -110,12 +136,26 @@ async def _active_goals(ctx: ToolContext) -> list[GoalSummary]:
             priority=g.priority.value,
         )
         for g in goals
-        if not (paused and g.goal_type in WEIGHT_GOALS)
+        if g.goal_type not in hidden
     ]
 
 
+OWN_FOOD_RULES = (
+    "own food rules that are not available to you: suggest vegetarian dishes and do not ask for "
+    "the reason"
+)
+"""In place of halal and kosher, which can show a belief (ADR-0035)."""
+
+
+def _diet(diet: DietType | None) -> str | None:
+    if diet in (DietType.HALAL, DietType.KOSHER):
+        return OWN_FOOD_RULES
+    return diet.value if diet else None
+
+
 async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummary:
-    """Profile and primary goal."""
+    """Profile and primary goal. Of the health check and the food habits only whether the plan is on
+    a safe start, the diet and the meals per day (ADR-0035)."""
     profile = await ctx.profiles.find_profile(ctx.user_id)
     if profile is None:
         return ProfileSummary(onboarding_complete=False)
@@ -135,6 +175,9 @@ async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummar
         available_days_per_week=profile.available_days_per_week,
         minutes_per_session=profile.minutes_per_session,
         primary_goal=primary,
+        safe_start=profile.health.safe_start,
+        diet=_diet(profile.diet_type),
+        meals_per_day=profile.meals_per_day,
     )
 
 
@@ -143,16 +186,17 @@ async def list_goals(ctx: ToolContext, _: NoArguments) -> GoalList:
     return GoalList(goals=await _active_goals(ctx))
 
 
-MOVEMENT_ANSWERS = frozenset(MovementNote) - {MovementNote.ASSUMED}
-"""The athlete's answer about their ordinary day: never sent to the AI provider (ADR-0027)."""
+WITHHELD_REASONS = frozenset({*MovementNote, *HealthNote}) - {MovementNote.ASSUMED}
+"""The athlete's answers about their ordinary day (ADR-0027) and the health check (ADR-0035): never
+sent to the AI provider."""
 
 
 async def get_today_targets(ctx: ToolContext, _: NoArguments) -> TargetsOut:
-    """Today's targets with the numbers the app shows (nutrition module), without the reason that
-    holds the athlete's daily movement and without Withings weights. May use measured_maintenance
-    when enough completed days of meals and weights are logged."""
+    """Today's targets with the numbers the app shows (nutrition module), without the reasons that
+    hold the athlete's daily movement or health and without Withings weights. May use
+    measured_maintenance when enough completed days of meals and weights are logged."""
     targets = await ctx.targets.targets_today(ctx.user_id, without=WITHHELD_WEIGHT_SOURCES)
-    kept = [reason for reason in targets.reasons if reason.code not in MOVEMENT_ANSWERS]
+    kept = [reason for reason in targets.reasons if reason.code not in WITHHELD_REASONS]
     return targets.model_copy(update={"reasons": kept})
 
 
@@ -216,8 +260,12 @@ class RampOutput(BaseModel):
 async def check_weekly_ramp_tool(ctx: ToolContext, args: RampInput) -> RampOutput:
     """Weekly load ramp check by experience level."""
     profile = await ctx.profiles.find_profile(ctx.user_id)
-    experience = profile.experience.value if profile else "beginner"
-    result = check_weekly_ramp(args.last_week_load, args.planned_week_load, experience)
+    result = check_weekly_ramp(
+        args.last_week_load,
+        args.planned_week_load,
+        profile.experience.value if profile else "beginner",
+        safe_start=profile is not None and profile.health.safe_start,
+    )
     return RampOutput(verdict=result.verdict.value, max_allowed_load=result.max_allowed_load)
 
 
@@ -267,9 +315,21 @@ async def get_training_load(ctx: ToolContext, _: NoArguments) -> TrainingLoadSum
     return TrainingLoadSummary.model_validate(load.model_dump(exclude={"days"}))
 
 
-async def get_planned_week(ctx: ToolContext, _: NoArguments) -> PlannedWeekOut:
-    """This week's adapted training plan and today's session (planning module)."""
-    return await ctx.planning.current_week(ctx.user_id)
+class PlannedWeekForCoach(PlannedWeekOut):
+    """The planned week without the injured areas: an empty list would say that there are none."""
+
+    spare_areas: list[BodyArea] = Field(default=[], exclude=True)
+
+
+async def get_planned_week(ctx: ToolContext, _: NoArguments) -> PlannedWeekForCoach:
+    """This week's adapted training plan and today's session (planning module), without the injured
+    areas and without a goal the coach must not work towards (ADR-0035)."""
+    week = PlannedWeekForCoach.model_validate(
+        (await ctx.planning.current_week(ctx.user_id)).model_dump()
+    )
+    if week.goal.value in await _hidden_goals(ctx):
+        week.goal = PlanGoal.GENERAL_FITNESS
+    return week
 
 
 WEIGHT_DAYS = 28
@@ -455,9 +515,9 @@ class SupplementOutput(BaseModel):
 PROFESSIONAL_ONLY_USE = "Only after a blood test and on your doctor's advice."
 
 
-def _entry(item: Supplement) -> SupplementEntry:
+def _entry(item: Supplement, *, professional: bool = False) -> SupplementEntry:
     # Entries that need a doctor never carry a dose the model could pass on as advice.
-    professional = item.requires_professional
+    professional = professional or item.requires_professional
     return SupplementEntry(
         name=item.name,
         evidence=item.evidence.value,
@@ -469,9 +529,18 @@ def _entry(item: Supplement) -> SupplementEntry:
     )
 
 
-async def supplement_guidance(_: ToolContext, args: SupplementInput) -> SupplementOutput:
-    """Evidence-graded supplement options from the curated catalogue."""
+async def supplement_guidance(ctx: ToolContext, args: SupplementInput) -> SupplementOutput:
+    """Evidence-graded supplement options from the curated catalogue. With any point in the health
+    check, cleared for training or not, all of them go to a professional, without saying why."""
     advice = supplement_advice(frozenset(args.purposes), frozenset(args.health_flags))
+    profile = await ctx.profiles.find_profile(ctx.user_id)
+    if profile is not None and profile.health_points:
+        every = (*advice.suggested, *advice.ask_a_professional)
+        return SupplementOutput(
+            suggested=[],
+            ask_a_professional=[_entry(s, professional=True) for s in every],
+            notes=list(advice.notes),
+        )
     return SupplementOutput(
         suggested=[_entry(s) for s in advice.suggested],
         ask_a_professional=[_entry(s) for s in advice.ask_a_professional],
@@ -540,7 +609,9 @@ def build_default_registry() -> ToolRegistry:
     registry.register(
         Tool(
             "get_profile_summary",
-            "The user's profile and primary goal.",
+            "The user's profile and primary goal. `safe_start: true`: only easy, short sessions "
+            "and no strength training until the user says in the profile that a doctor cleared "
+            "them. `diet` and `meals_per_day`: what the user eats; null means not answered.",
             NoArguments,
             get_profile_summary,
         )
@@ -563,7 +634,9 @@ def build_default_registry() -> ToolRegistry:
             "used), same_workout (recorded "
             "twice, counted once), workout_kcal_capped and maintenance_capped (implausibly high, "
             "limited), safe_minimum (never lower). The target includes daily movement outside "
-            "training; the user's answer about it is not listed.",
+            "training; the user's answer about it is not listed. `goal` can be `maintain` although "
+            "the user's own goal is to lose weight: the app then takes nothing off for now, so "
+            "never suggest a deficit.",
             NoArguments,
             get_today_targets,
             food_numbers=True,
@@ -644,7 +717,8 @@ def build_default_registry() -> ToolRegistry:
             "This Monday-based week's adapted training plan and today's session, the exact same "
             "numbers the app shows on Overview/Today. `adapted_for_readiness: null` means there "
             "is no check-in today (not a confirmed green readiness). `pain_reported: true` forces "
-            "today's session to `rest` regardless of readiness. `duration_min: 0` and "
+            "today's session to `rest` regardless of readiness. `safe_start: true`: the week holds "
+            "only easy, short sessions; do not add to it. `duration_min: 0` and "
             "`target_rpe: null` mark a rest day. Loads are in sRPE units. Fails before onboarding.",
             NoArguments,
             get_planned_week,

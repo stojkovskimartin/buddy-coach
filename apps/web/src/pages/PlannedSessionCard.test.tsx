@@ -2,6 +2,7 @@ import { ApiError, type PlannedWeek } from "@buddy/api-client";
 import { setAthleteZone } from "@buddy/shared";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { I18nProvider } from "../i18n";
@@ -47,7 +48,9 @@ function renderCard(
   const view = render(
     <SessionProvider api={api} initiallyLoggedIn>
       <I18nProvider>
-        <PlannedSessionCard version={0} {...props} />
+        <MemoryRouter>
+          <PlannedSessionCard version={0} {...props} />
+        </MemoryRouter>
       </I18nProvider>
     </SessionProvider>,
   );
@@ -156,5 +159,19 @@ describe("PlannedSessionCard downloads", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Rest days have no workout to export.");
     expect(saveFile).not.toHaveBeenCalled();
     expect(screen.getByRole("button", workout)).toBeEnabled();
+  });
+});
+
+describe("PlannedSessionCard during a safe start", () => {
+  it("says why the plan is easy, what to spare and where to change it", async () => {
+    renderCard({ ...WEEK, safe_start: true, spare_areas: ["knee", "back"] });
+    expect(await screen.findByText(/^Safe start because of your health check/)).toHaveTextContent(/Go easy on: knee, back\./);
+    expect(screen.getByRole("link", { name: "Open the health check" })).toHaveAttribute("href", "/onboarding");
+  });
+
+  it("says nothing otherwise", async () => {
+    renderCard({ ...WEEK, safe_start: false, spare_areas: [] });
+    await screen.findByText(/Easy session/);
+    expect(screen.queryByText(/Safe start/)).not.toBeInTheDocument();
   });
 });

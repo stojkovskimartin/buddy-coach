@@ -10,7 +10,7 @@ from buddy_coach.coach.llm import LLMError, LLMRequest, LLMResponse, ScriptedLLM
 from buddy_coach.coach.orchestrator import UNAVAILABLE_MESSAGE, HeadCoach, unavailable_message
 from buddy_coach.coach.safety import SafetyCategory
 from buddy_coach.core.errors import ConsentRequiredError
-from buddy_coach.profile.domain import CoachStyle
+from buddy_coach.profile.domain import CoachStyle, HealthCheck
 from tests.agents.fakes import ALLOWED, FakeConsents, FakeProfiles, answer, call, tool_context
 
 
@@ -61,7 +61,7 @@ async def test_llm_outage_degrades_gracefully() -> None:
 
 
 async def test_llm_outage_uses_macedonian_when_requested() -> None:
-    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="mk")
+    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="mk", health=HealthCheck())
     reply = await HeadCoach(FailingLLM(), build_default_registry()).reply(
         "Како сум денес?", tool_context(FakeProfiles(profile=profile)), ALLOWED
     )
@@ -71,7 +71,7 @@ async def test_llm_outage_uses_macedonian_when_requested() -> None:
 
 
 async def test_coach_style_reaches_the_system_prompt() -> None:
-    profile = SimpleNamespace(coach_style=CoachStyle.STRICT, locale="en")
+    profile = SimpleNamespace(coach_style=CoachStyle.STRICT, locale="en", health=HealthCheck())
     llm = ScriptedLLMProvider.of([answer("Go.")])
     await HeadCoach(llm, build_default_registry()).reply(
         "hello", tool_context(FakeProfiles(profile=profile)), ALLOWED
@@ -80,7 +80,7 @@ async def test_coach_style_reaches_the_system_prompt() -> None:
 
 
 async def test_safety_message_uses_profile_language() -> None:
-    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="de-CH")
+    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="de-CH", health=HealthCheck())
     reply = await HeadCoach(ScriptedLLMProvider.of([]), build_default_registry()).reply(
         "Ich bin beim Laufen in Ohnmacht gefallen",
         tool_context(FakeProfiles(profile=profile)),
@@ -90,7 +90,7 @@ async def test_safety_message_uses_profile_language() -> None:
 
 
 async def test_a_macedonian_red_flag_is_answered_in_macedonian_and_never_reaches_the_llm() -> None:
-    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="de-CH")
+    profile = SimpleNamespace(coach_style=CoachStyle.FRIENDLY, locale="de-CH", health=HealthCheck())
     llm = ScriptedLLMProvider.of([])
     reply = await HeadCoach(llm, build_default_registry()).reply(
         "Ме болат градите после трчање", tool_context(FakeProfiles(profile=profile)), ALLOWED

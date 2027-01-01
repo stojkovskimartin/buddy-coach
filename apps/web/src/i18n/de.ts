@@ -527,11 +527,15 @@ export const de: Messages = {
   consentGate: {
     title: "Deine Einwilligung wird benötigt",
     agreedBefore:
-      "Du hast früher zugestimmt. Der Text hat sich seitdem geändert, daher fragen wir erneut: Er nennt jetzt auch Herzfrequenzwerte " +
-      "und Daten aus den Geräten und Konten, die du verbindest.",
+      "Du hast früher zugestimmt. Der Text hat sich seitdem geändert, daher fragen wir erneut: Er nennt jetzt auch einen " +
+      "Gesundheits-Check (zum Beispiel Herz, Schwangerschaft, Verletzungen), wie du isst und deine Allergien und was der KI-Coach davon erhält.",
     text:
       "Buddy Coach verarbeitet Gesundheitsdaten: deine Körpermasse, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
-      "und Wohlbefinden, selbst eingetragen oder von den Geräten und Konten, die du verbindest. " +
+      "und Wohlbefinden, selbst eingetragen oder von den Geräten und Konten, die du verbindest, und, wenn du antwortest, einen " +
+      "Gesundheits-Check, wie du isst (was etwas über deinen Glauben verraten kann) und deine Allergien. " +
+      "Wenn du den Gesundheits-Check oder deine Essgewohnheiten ausfüllst und den KI-Coach erlaubst, erhält er daraus nur: " +
+      "ob dein Plan ein sicherer Einstieg ist, dass Supplemente fachlichen Rat brauchen, deine Ernährungsweise und " +
+      "deine Mahlzeiten pro Tag. " +
       "Dafür braucht die App deine ausdrückliche Einwilligung; ohne sie wird nichts angezeigt, gespeichert oder synchronisiert " +
       "und der Coach pausiert.",
     kept:
@@ -564,7 +568,10 @@ export const de: Messages = {
     accountDeleted: "Dein Konto und alle zugehörigen Daten wurden gelöscht.",
     consent:
       "Ich willige ein, dass Buddy Coach meine Gesundheitsdaten (Körpermasse, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
-      "und Wohlbefinden; selbst eingetragen oder von verbundenen Geräten und Konten) verarbeitet, um mich zu coachen.",
+      "und Wohlbefinden; selbst eingetragen oder von verbundenen Geräten und Konten; wenn ich antworte, auch ein Gesundheits-Check, wie " +
+      "ich esse, was etwas über meinen Glauben verraten kann, und meine Allergien) verarbeitet, um mich zu coachen. Wenn ich den KI-Coach " +
+      "erlaube, erhält er aus diesen Antworten nur, ob mein Plan ein sicherer Einstieg ist, dass Supplemente fachlichen Rat brauchen, " +
+      "meine Ernährungsweise und meine Mahlzeiten pro Tag.",
     noticeLink: "Datenschutzerklärung lesen",
   },
   verify: {
@@ -789,6 +796,9 @@ export const de: Messages = {
       "Gesundheitsdaten: Körpergewicht, tägliche Check-ins (Schlaf, Muskelkater, Stimmung, Schmerzen, Ruhepuls, " +
         "Herzfrequenzvariabilität), Schlaf- und Pulswerte von Geräten falls eingeschaltet, Trainings, Ernährungstagebuch " +
         "sowie Mahlzeiten-, Fortschritts- und Profilfotos.",
+      "Wenn du antwortest, den Gesundheits-Check (zum Beispiel Herzkrankheit, hoher Blutdruck, Schwangerschaft, eine Verletzung und wo " +
+        "sie ist sowie ob du ärztlich freigegeben bist), wie du isst, was etwas über deinen Glauben verraten kann, deine Allergien und " +
+        "deine Mahlzeiten pro Tag. Jede Frage lässt sich überspringen, und die Antworten kannst du im Profil löschen.",
       "Dein Gespräch mit dem KI-Coach: was du schreibst, die Antworten, wann und in welcher Sprache sowie wann du " +
         "nach einer Warnung fortgefahren bist. Was du schreibst, kann Gesundheitsdaten enthalten.",
       "Deine Einwilligungen und wann du sie erteilt oder widerrufen hast.",
@@ -796,6 +806,8 @@ export const de: Messages = {
     purposesTitle: "Zwecke",
     purposes: [
       "Berechnung deiner Ernährungsziele, Bereitschaft und Trainingsbelastung sowie Anzeige deines Fortschritts.",
+      "Ein lockerer Trainingsplan, solange ein Punkt des Gesundheits-Checks offen ist, kein Abnehmen während einer Schwangerschaft oder " +
+        "nach einer Geburt und eine Erinnerung an deine Allergien dort, wo du Essen einträgst. Lebensmittel werden nie auf Allergene geprüft.",
       "Beantwortung deiner Fragen im KI-Coach und Speicherung deines Gesprächs, nur wenn du es erlaubst.",
       "Erkennung des Essens auf einem Mahlzeitenfoto, nur wenn du es erlaubst und anforderst; du prüfst jedes Ergebnis, " +
         "bevor etwas in dein Tagebuch gelangt.",
@@ -817,7 +829,10 @@ export const de: Messages = {
       `und Bereitschaft, Ernährungsziele, Trainingsbelastung, Ernährungssummen, Gewichtstrend und Gesundheitshinweise für Supplement-Beratung ` +
       `(z. B. Schwangerschaft, Medikamente) gehen an: ${recipient}. Die App fügt keinen Namen, keine E-Mail, keine Kennungen und keine ` +
       `Lebensmittelnamen hinzu. Schlaf- und Pulswerte von Geräten werden nicht gesendet, nur die daraus berechnete Bereitschaft. Gewichte ` +
-      `aus einem verbundenen Withings-Konto werden ebenfalls nicht gesendet. Deine Angabe zur Alltagsbewegung wird nicht gesendet, nur die daraus berechneten Ziele.`,
+      `aus einem verbundenen Withings-Konto werden ebenfalls nicht gesendet. Deine Angabe zur Alltagsbewegung wird nicht gesendet, nur die daraus berechneten Ziele. ` +
+      `Aus dem Gesundheits-Check erhält er nur, ob dein Plan ein sicherer Einstieg ist und dass Supplemente fachlichen Rat brauchen, dazu ` +
+      `deine Ernährungsweise und deine Mahlzeiten pro Tag. Deine Gesundheitsangaben, deine Allergien und die Wörter halal und koscher ` +
+      `werden nicht gesendet (nur, dass du eigene Regeln beim Essen hast).`,
     aiRecipientUnknown: "den KI-Anbieter, den dieser Server nutzt; die App nennt ihn, bevor du den KI-Coach erlaubst",
     photoRecipient: (recipient) =>
       `Lebensmittelerkennung: das gewählte Mahlzeitenfoto, verkleinert und ohne Standort- oder Kameradaten, geht an: ${recipient}. Sonst wird nichts mitgesendet.`,

@@ -19,6 +19,9 @@ MIN_FITNESS_FOR_RATIO = 10.0
 DEFAULT_RESTART_FLOOR_SRPE = 300.0
 ACWR_SWEET_SPOT = (0.8, 1.3)
 MAX_WEEKLY_INCREASE = {"beginner": 0.10, "intermediate": 0.10, "advanced": 0.15, "elite": 0.15}
+SAFE_START_WEEKLY_INCREASE = 0.05
+"""Half of a beginner's, while a point of the health check is open. Our own assumption, for expert
+review."""
 
 
 def srpe_load(duration_min: float, rpe: float) -> float:
@@ -114,14 +117,20 @@ class RampCheck:
     max_allowed_load: float
 
 
+def weekly_increase(experience: str, *, safe_start: bool = False) -> float:
+    """The largest safe step up from one week to the next, as a share of the load."""
+    return SAFE_START_WEEKLY_INCREASE if safe_start else MAX_WEEKLY_INCREASE[experience]
+
+
 def check_weekly_ramp(
     last_week_load: float,
     planned_week_load: float,
     experience: str,
     *,
     restart_floor: float = DEFAULT_RESTART_FLOOR_SRPE,
+    safe_start: bool = False,
 ) -> RampCheck:
-    """Cap the week-on-week load increase by experience level.
+    """Cap the week-on-week load increase by experience level, lower during a safe start.
 
     ``restart_floor`` is the weekly load always allowed after a break, in the same unit as the
     loads (the default suits session-RPE; pass a TRIMP-sized value for TRIMP loads).
@@ -135,7 +144,7 @@ def check_weekly_ramp(
     if experience not in MAX_WEEKLY_INCREASE:
         msg = f"unknown experience level: {experience}"
         raise ValueError(msg)
-    increase = MAX_WEEKLY_INCREASE[experience]
+    increase = weekly_increase(experience, safe_start=safe_start)
     # After a break there is no baseline; allow a modest restart instead of 10% of zero.
     base = max(last_week_load, restart_floor)
     max_allowed = base * (1 + increase)

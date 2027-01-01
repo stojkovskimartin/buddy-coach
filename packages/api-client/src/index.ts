@@ -273,7 +273,7 @@ export function newMessageId(): string {
  * `CURRENT_VERSIONS` in services/api/src/buddy_coach/consent/domain.py.
  */
 export const CONSENT_TEXT_VERSIONS: Record<ConsentPurpose, number> = {
-  health_data: 2,
+  health_data: 3,
   ai_coach: 2,
   food_photos_ai: 1,
 };

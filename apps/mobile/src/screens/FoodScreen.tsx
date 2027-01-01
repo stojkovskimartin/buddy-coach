@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AddFood, type NewEntry, type Prefill } from "../components/AddFood";
 import { CalendarModal } from "../components/CalendarModal";
 import { DayTotals } from "../components/DayTotals";
+import { AllergyReminder } from "../components/HealthAndFood";
 import { MicronutrientsCard } from "../components/MicronutrientsCard";
 import { NumbersPaused } from "../components/NumbersPaused";
 import { EditEntry } from "../components/EditEntry";
@@ -519,6 +520,7 @@ export function FoodScreen({
         )}
         {shown && (
           <Card>
+            <AllergyReminder active={active} />
             {quiet ? (
               <NumbersPaused onHelp={onHelp} />
             ) : (

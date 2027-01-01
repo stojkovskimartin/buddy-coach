@@ -7,8 +7,10 @@ describe("firstOpenStep", () => {
     ["about you without a profile", null, false, 1],
     ["the ordinary day", {}, false, 2],
     ["the ordinary day, also with a goal", { daily_movement: null }, true, 2],
-    ["the goal", { daily_movement: "mostly_sitting" }, false, 3],
-    ["the connection", { daily_movement: "mostly_sitting" }, true, 4],
+    ["the health check, also with a goal", { daily_movement: "mostly_sitting" }, true, 3],
+    ["how you eat, when nothing applies", { daily_movement: "mostly_sitting", health_points: [] }, true, 4],
+    ["the goal", { daily_movement: "mostly_sitting", health_points: [], allergies: [] }, false, 5],
+    ["the connection", { daily_movement: "mostly_sitting", health_points: [], meals_per_day: 3 }, true, 6],
   ])("is %s", (_, profile, hasMainGoal, step) => {
     expect(firstOpenStep(profile, hasMainGoal)).toBe(step);
   });

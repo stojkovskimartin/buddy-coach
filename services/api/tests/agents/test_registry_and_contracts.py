@@ -62,6 +62,16 @@ def test_get_planned_week_permissions_and_limits() -> None:
         assert CONTRACTS[name].max_tool_calls >= len(no_arg)
 
 
+@pytest.mark.parametrize("contract", CONTRACTS.values())
+def test_every_agent_is_told_about_a_safe_start_and_that_allergies_are_unknown(
+    contract: AgentContract,
+) -> None:
+    usual = system_prompt(contract, None)
+    assert "You do not know the user's allergies" in usual
+    assert "safe start" not in usual
+    assert "nothing hard, no strength training" in system_prompt(contract, None, safe_start=True)
+
+
 def test_every_tool_with_food_numbers_is_marked() -> None:
     """These are unavailable while the app hides food numbers; the profile and the goals leave
     the weights out themselves. A new tool belongs in one of the two lists."""

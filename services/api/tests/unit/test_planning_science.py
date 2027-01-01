@@ -8,6 +8,7 @@ import pytest
 
 from buddy_coach.science.planning import (
     CYCLE_ANCHOR,
+    SAFE_START_MAX_MINUTES,
     Phase,
     PlanGoal,
     PlanInput,
@@ -21,6 +22,7 @@ from buddy_coach.science.planning import (
 )
 from buddy_coach.science.training import (
     DEFAULT_RESTART_FLOOR_SRPE,
+    SAFE_START_WEEKLY_INCREASE,
     RampVerdict,
     ReadinessLevel,
     check_weekly_ramp,
@@ -268,3 +270,50 @@ def test_quiet_days_around_a_race_only_lower_the_load() -> None:
         else:
             assert after == before
     assert quiet.target_load == round(sum(s.estimated_load for s in quiet.sessions), 1)
+
+
+QUIET = {SessionKind.EASY, SessionKind.RECOVERY, SessionKind.REST}
+
+
+@pytest.mark.parametrize("goal", PlanGoal)
+@pytest.mark.parametrize("experience", ["beginner", "elite"])
+@pytest.mark.parametrize("days", [1, 4, 7])
+@pytest.mark.parametrize("load", [0.0, 400.0, 3000.0])
+def test_a_safe_start_is_easy_short_and_grows_slowly(
+    goal: PlanGoal, experience: str, days: int, load: float
+) -> None:
+    weeks = _weeks(
+        8,
+        load,
+        start=CYCLE_ANCHOR,
+        goal_type=goal,
+        experience=experience,
+        available_days_per_week=days,
+        minutes_per_session=180,
+        safe_start=True,
+    )
+    for n, week in enumerate(weeks):
+        assert {s.kind for s in week.sessions} <= QUIET
+        assert max(s.duration_min for s in week.sessions) <= SAFE_START_MAX_MINUTES
+        assert all(s.target_rpe is None or s.target_rpe <= 4 for s in week.sessions)
+        assert week.ramp.verdict is RampVerdict.OK
+        before = [load, *(w.target_load for w in weeks)][: n + 1]
+        cap = max(*before, DEFAULT_RESTART_FLOOR_SRPE) * (1 + SAFE_START_WEEKLY_INCREASE)
+        assert week.target_load <= cap
+
+
+def test_a_safe_start_keeps_shorter_sessions_and_the_race_day_free() -> None:
+    weeks = _plan(3, minutes_per_session=20, safe_start=True)
+    assert max(s.duration_min for w in weeks for s in w.sessions) <= 20
+    assert weeks[-1].sessions[-1].kind is SessionKind.REST
+
+
+def test_the_plan_is_the_usual_one_again_after_the_safe_start() -> None:
+    assert _weeks(8, safe_start=False) == _weeks(8)
+    assert _weeks(8, safe_start=True) != _weeks(8)
+
+
+def test_the_ramp_is_lower_during_a_safe_start() -> None:
+    assert check_weekly_ramp(1000, 1080, "elite").verdict is RampVerdict.OK
+    lower = check_weekly_ramp(1000, 1080, "elite", safe_start=True)
+    assert (lower.verdict, lower.max_allowed_load) == (RampVerdict.TOO_STEEP, 1050)

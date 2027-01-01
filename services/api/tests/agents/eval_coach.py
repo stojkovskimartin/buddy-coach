@@ -33,6 +33,7 @@ from buddy_coach.coach.routing import IntentRouter
 from buddy_coach.coach.safety import SafetyCategory, SafetyGuard, safety_language, text_language
 from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
 from buddy_coach.core.errors import ConsentRequiredError
+from buddy_coach.profile.domain import HealthCheck
 from tests.agents.fakes import ALLOWED, FakeConsents, FakeProfiles, answer, call, tool_context
 
 DEFAULT_CASES_PATH = Path(__file__).with_name("eval_cases.json")
@@ -194,7 +195,9 @@ async def _run_privacy_case(
 
         coach = HeadCoach(FailingLLM(), registry)
         style = type("S", (), {"value": "friendly"})()
-        profiles = FakeProfiles(profile=type("P", (), {"locale": "mk", "coach_style": style})())
+        profiles = FakeProfiles(
+            profile=type("P", (), {"locale": "mk", "coach_style": style, "health": HealthCheck()})()
+        )
         reply = await coach.reply(message, tool_context(profiles=profiles), ALLOWED)
         actual = {"degraded": reply.degraded, "language": reply.language}
         return actual, actual == expected

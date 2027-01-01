@@ -6,6 +6,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from buddy_coach.profile.domain import BodyArea
 from buddy_coach.science.planning import Phase, PlanGoal, SessionKind
 from buddy_coach.science.training import RampVerdict, ReadinessLevel
 
@@ -36,5 +37,9 @@ class PlannedWeekOut(BaseModel):
     ramp_verdict: RampVerdict
     adapted_for_readiness: ReadinessLevel | None
     pain_reported: bool
+    safe_start: bool = False
+    """A point of the health check is open: only easy, short sessions, no strength (ADR-0035)."""
+    spare_areas: list[BodyArea] = []
+    """Injured areas to leave out of any exercise. Never sent to the AI provider."""
     today_session: PlannedSessionOut
     sessions: list[PlannedSessionOut]
