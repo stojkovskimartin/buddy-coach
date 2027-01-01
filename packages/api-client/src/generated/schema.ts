@@ -1862,6 +1862,13 @@ export interface components {
          */
         AgentName: "head_coach" | "nutrition" | "training" | "recovery" | "progress" | "motivation";
         /**
+         * Allergen
+         * @description The 14 allergens that the EU (Regulation 1169/2011, Annex II) and Switzerland (LIV, Annex 6)
+         *     have declared on food, and any other, without its name.
+         * @enum {string}
+         */
+        Allergen: "gluten" | "crustaceans" | "eggs" | "fish" | "peanuts" | "soya" | "milk" | "nuts" | "celery" | "mustard" | "sesame" | "sulphites" | "lupin" | "molluscs" | "other";
+        /**
          * AuthorizeOut
          * @description Where to send the browser to sign in at the provider.
          */
@@ -1927,6 +1934,12 @@ export interface components {
             /** Verified */
             verified: boolean;
         };
+        /**
+         * BodyArea
+         * @description Where a current injury is.
+         * @enum {string}
+         */
+        BodyArea: "neck" | "shoulder" | "arm_hand" | "back" | "hip" | "knee" | "lower_leg_foot" | "other";
         /**
          * CallbackIn
          * @description What the provider sent back to the web app's callback page.
@@ -2442,6 +2455,13 @@ export interface components {
             sleep_hours: components["schemas"]["DeviceReadingOut"] | null;
         };
         /**
+         * DietType
+         * @description What the athlete eats. Halal and kosher can show a belief, so the AI
+         *     provider never gets these names.
+         * @enum {string}
+         */
+        DietType: "everything" | "vegetarian" | "vegan" | "pescetarian" | "halal" | "kosher";
+        /**
          * EmailCodeIn
          * @description A 6-digit code from an e-mail.
          */
@@ -2593,6 +2613,19 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HealthNote
+         * @description What the health check changes in the targets. Never sent to the AI provider (ADR-0035).
+         * @enum {string}
+         */
+        HealthNote: "no_weight_loss_now";
+        /**
+         * HealthPoint
+         * @description Points of the health check that call for a doctor's word or for care before training
+         *     (ADR-0035). The topics follow the PAR-Q+, the wording of the apps is our own.
+         * @enum {string}
+         */
+        HealthPoint: "heart_condition" | "chest_pain" | "high_blood_pressure" | "dizziness_fainting" | "insulin_diabetes" | "long_term_illness" | "pregnancy_birth" | "bone_joint" | "injury" | "supervised_only";
         /**
          * HeartValue
          * @description The heart values that are compared with a baseline.
@@ -3182,8 +3215,18 @@ export interface components {
             pain_reported: boolean;
             phase: components["schemas"]["Phase"];
             ramp_verdict: components["schemas"]["RampVerdict"];
+            /**
+             * Safe Start
+             * @default false
+             */
+            safe_start?: boolean;
             /** Sessions */
             sessions: components["schemas"]["PlannedSessionOut"][];
+            /**
+             * Spare Areas
+             * @default []
+             */
+            spare_areas?: components["schemas"]["BodyArea"][];
             /** Target Load */
             target_load: number;
             /**
@@ -3200,25 +3243,37 @@ export interface components {
         };
         /**
          * ProfileIn
-         * @description Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored
-         *     when they are left out, because installed phone apps do not know them.
+         * @description Create or replace the profile. ``daily_movement``, ``setup_open``, the health check and the
+         *     food habits keep what is stored when they are left out, because installed phone apps do not
+         *     know them.
          */
         ProfileIn: {
+            /** Allergies */
+            allergies?: components["schemas"]["Allergen"][] | null;
             /** Available Days Per Week */
             available_days_per_week: number;
             /** Birth Year */
             birth_year: number;
+            /** Cleared Points */
+            cleared_points?: components["schemas"]["HealthPoint"][] | null;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
             daily_movement?: components["schemas"]["DailyMovement"] | null;
+            diet_type?: components["schemas"]["DietType"] | null;
             experience: components["schemas"]["ExperienceLevel"];
+            /** Health Points */
+            health_points?: components["schemas"]["HealthPoint"][] | null;
             /** Height Cm */
             height_cm: number;
+            /** Injury Areas */
+            injury_areas?: components["schemas"]["BodyArea"][] | null;
             /**
              * Locale
              * @default en
              */
             locale?: string;
+            /** Meals Per Day */
+            meals_per_day?: number | null;
             /** Minutes Per Session */
             minutes_per_session: number;
             /**
@@ -3240,21 +3295,32 @@ export interface components {
          * @description The stored profile.
          */
         ProfileOut: {
+            /** Allergies */
+            allergies?: components["schemas"]["Allergen"][] | null;
             /** Available Days Per Week */
             available_days_per_week: number;
             /** Birth Year */
             birth_year: number;
+            /** Cleared Points */
+            cleared_points?: components["schemas"]["HealthPoint"][] | null;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
             daily_movement?: components["schemas"]["DailyMovement"] | null;
+            diet_type?: components["schemas"]["DietType"] | null;
             experience: components["schemas"]["ExperienceLevel"];
+            /** Health Points */
+            health_points?: components["schemas"]["HealthPoint"][] | null;
             /** Height Cm */
             height_cm: number;
+            /** Injury Areas */
+            injury_areas?: components["schemas"]["BodyArea"][] | null;
             /**
              * Locale
              * @default en
              */
             locale?: string;
+            /** Meals Per Day */
+            meals_per_day?: number | null;
             /** Minutes Per Session */
             minutes_per_session: number;
             /**
@@ -3286,21 +3352,32 @@ export interface components {
          * @description The stored profile for the data export.
          */
         ProfileRecord: {
+            /** Allergies */
+            allergies?: components["schemas"]["Allergen"][] | null;
             /** Available Days Per Week */
             available_days_per_week: number;
             /** Birth Year */
             birth_year: number;
+            /** Cleared Points */
+            cleared_points?: components["schemas"]["HealthPoint"][] | null;
             /** @default friendly */
             coach_style?: components["schemas"]["CoachStyle"];
             daily_movement?: components["schemas"]["DailyMovement"] | null;
+            diet_type?: components["schemas"]["DietType"] | null;
             experience: components["schemas"]["ExperienceLevel"];
+            /** Health Points */
+            health_points?: components["schemas"]["HealthPoint"][] | null;
             /** Height Cm */
             height_cm: number;
+            /** Injury Areas */
+            injury_areas?: components["schemas"]["BodyArea"][] | null;
             /**
              * Locale
              * @default en
              */
             locale?: string;
+            /** Meals Per Day */
+            meals_per_day?: number | null;
             /** Minutes Per Session */
             minutes_per_session: number;
             /**
@@ -3332,20 +3409,32 @@ export interface components {
         /**
          * ProfileUpdate
          * @description Change fields of the profile; only the fields sent are changed. Null clears
-         *     ``daily_movement`` (not answered) and is refused for every other field.
+         *     ``daily_movement``, the health check and the food habits (not answered) and is refused for
+         *     every other field.
          */
         ProfileUpdate: {
+            /** Allergies */
+            allergies?: components["schemas"]["Allergen"][] | null;
             /** Available Days Per Week */
             available_days_per_week?: number | null;
             /** Birth Year */
             birth_year?: number | null;
+            /** Cleared Points */
+            cleared_points?: components["schemas"]["HealthPoint"][] | null;
             coach_style?: components["schemas"]["CoachStyle"] | null;
             daily_movement?: components["schemas"]["DailyMovement"] | null;
+            diet_type?: components["schemas"]["DietType"] | null;
             experience?: components["schemas"]["ExperienceLevel"] | null;
+            /** Health Points */
+            health_points?: components["schemas"]["HealthPoint"][] | null;
             /** Height Cm */
             height_cm?: number | null;
+            /** Injury Areas */
+            injury_areas?: components["schemas"]["BodyArea"][] | null;
             /** Locale */
             locale?: string | null;
+            /** Meals Per Day */
+            meals_per_day?: number | null;
             /** Minutes Per Session */
             minutes_per_session?: number | null;
             /** Setup Open */
@@ -3840,7 +3929,7 @@ export interface components {
          */
         TargetReason: {
             /** Code */
-            code: components["schemas"]["TrainingNote"] | components["schemas"]["MovementNote"] | components["schemas"]["TargetNote"];
+            code: components["schemas"]["TrainingNote"] | components["schemas"]["MovementNote"] | components["schemas"]["TargetNote"] | components["schemas"]["HealthNote"];
             /** Kcal */
             kcal?: number | null;
             /** Minutes */

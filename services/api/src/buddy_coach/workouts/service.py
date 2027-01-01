@@ -338,7 +338,13 @@ class WorkoutService:
         for workout in count_once(eligible, prefer_load=True):
             loads[workout.day] = loads.get(workout.day, 0.0) + workout.load
         experience = athlete.experience if athlete else ExperienceLevel.BEGINNER
-        summary = load_summary(loads, today, days, experience.value)
+        summary = load_summary(
+            loads,
+            today,
+            days,
+            experience.value,
+            safe_start=athlete is not None and athlete.safe_start,
+        )
         series = [
             DayLoadOut(
                 day=s.day,

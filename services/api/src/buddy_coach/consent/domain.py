@@ -17,7 +17,7 @@ class ConsentPurpose(StrEnum):
 
 
 CURRENT_VERSIONS: dict[ConsentPurpose, int] = {
-    ConsentPurpose.HEALTH_DATA: 2,  # 2: heart values, connected accounts (ADR-0026)
+    ConsentPurpose.HEALTH_DATA: 3,  # 3: health check, diet, allergies (ADR-0035)
     ConsentPurpose.AI_COACH: 2,  # 2: the conversation is stored and sent as context (ADR-0021)
     ConsentPurpose.FOOD_PHOTOS_AI: 1,
 }

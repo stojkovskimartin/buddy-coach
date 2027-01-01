@@ -244,6 +244,43 @@ async def test_a_new_version_of_the_health_data_purpose_asks_again(
     assert (await client.get(f"{API}/meals/entries", headers=headers)).status_code == 200
 
 
+async def test_health_answers_need_the_current_consent_and_are_exported_and_erased(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    headers = await _athlete(client)
+    async with app.state.db.engine.begin() as conn:  # agreed to the text before the health check
+        await conn.execute(text("UPDATE consent_records SET purpose_version = 2"))
+    answers = {
+        "health_points": ["injury"],
+        "injury_areas": ["knee"],
+        "cleared_points": ["injury"],
+        "diet_type": "halal",
+        "allergies": ["nuts"],
+        "meals_per_day": 3,
+    }
+    _refused(await client.patch(f"{API}/profile", json=answers, headers=headers))
+    old_text = await client.put(HEALTH, json={"granted": True, "version": 2}, headers=headers)
+    assert (old_text.status_code, old_text.json()["code"]) == (409, "consent_text_outdated")
+    _refused(await client.patch(f"{API}/profile", json=answers, headers=headers))
+
+    await client.put(HEALTH, json=agree("health_data"), headers=headers)
+    saved = await client.patch(f"{API}/profile", json=answers, headers=headers)
+    assert saved.status_code == 200, saved.text
+    await _withdraw(client, headers)
+    _refused(await client.get(f"{API}/profile", headers=headers))
+    _refused(await client.get(f"{API}/planning/week", headers=headers))
+    exported = (await client.get(f"{API}/privacy/export", headers=headers)).json()["profile"]
+    assert {name: exported[name] for name in answers} == answers
+
+    erased = await client.post(
+        f"{API}/account/delete", json={"password": DEFAULT_PASSWORD}, headers=headers
+    )
+    assert erased.status_code == 204
+    async with app.state.db.engine.connect() as conn:
+        left = await conn.scalar(text("SELECT count(*) FROM profile_profiles"))
+    assert left == 0
+
+
 async def test_consent_is_per_user(client: httpx.AsyncClient) -> None:
     a = await register_and_login(client, "a@example.com")
     b = await register_and_login(client, "b@example.com")

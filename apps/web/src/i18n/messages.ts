@@ -532,12 +532,15 @@ const en = {
   consentGate: {
     title: "Your consent is needed",
     agreedBefore:
-      "You agreed before. The text has changed since then, so we ask again: it now also names heart rate values " +
-      "and data from the devices and accounts you connect.",
+      "You agreed before. The text has changed since then, so we ask again: it now also names a health check " +
+      "(for example heart, pregnancy, injuries), how you eat and your allergies, and what the AI coach gets of them.",
     text:
       "Buddy Coach works with health data: your body measurements, food, training, sleep, heart rate values " +
-      "and wellbeing, typed in or from the devices and accounts you connect. " +
-      "It needs your explicit consent to process them; without it, nothing is shown, saved or synced and the " +
+      "and wellbeing, typed in or from the devices and accounts you connect, and, if you answer them, a health check, " +
+      "how you eat (which can say something about your beliefs) and your allergies. " +
+      "If you answer the health check or how you eat and allow the AI coach, it gets of these answers only: whether your plan is a " +
+      "safe start, that supplements need a professional's advice, your diet and your meals per day. " +
+      "Buddy Coach needs your explicit consent to process them; without it, nothing is shown, saved or synced and the " +
       "coach is paused.",
     kept:
       "Data already stored stays until you delete it. You can download it or delete your whole account in " +
@@ -569,7 +572,10 @@ const en = {
     accountDeleted: "Your account and all its data have been deleted.",
     consent:
       "I agree that Buddy Coach processes my health data (body measurements, food, training, sleep, heart " +
-      "rate values and wellbeing; typed in or from the devices and accounts I connect) to coach me.",
+      "rate values and wellbeing; typed in or from the devices and accounts I connect; if I answer them, a health check, " +
+      "how I eat, which can say something about my beliefs, and my allergies) to coach me. If I allow the AI coach, it gets " +
+      "of these answers only whether my plan is a safe start, that supplements need a professional's advice, my diet and " +
+      "my meals per day.",
     noticeLink: "Read the privacy notice",
   },
   verify: {
@@ -794,6 +800,9 @@ const en = {
         "experience, training time, coach style.",
       "Health data: body weight, daily check-ins (sleep, soreness, mood, pain, resting heart rate, heart " +
         "rate variability), sleep and heart rate values from devices if you switch them on, workouts, your food diary, and meal, progress and profile photos.",
+      "If you answer them, the health check (for example a heart condition, high blood pressure, pregnancy, an injury and " +
+        "where it is, and whether a doctor has cleared you), how you eat, which can say something about your beliefs, your " +
+        "allergies and your meals per day. Every question can be skipped, and you can delete the answers in your profile.",
       "Your conversation with the AI coach: what you write, the answers, when and in which language, and " +
         "when you told it to continue after a warning. What you write can contain health data.",
       "Your consents and when you gave or withdrew them.",
@@ -801,6 +810,8 @@ const en = {
     purposesTitle: "Purposes",
     purposes: [
       "Calculating your food targets, readiness and training load, and showing your progress.",
+      "Keeping your training plan easy while a point of the health check is open, planning no weight loss during a " +
+        "pregnancy or after a birth, and reminding you of your allergies where you add food. Foods are never checked for allergens.",
       "Answering your questions in the AI coach and remembering your conversation with it, only if you allow it.",
       "Recognising the food on a meal photo, only if you allow it and ask for it; you check every result " +
         "before anything is added to your diary.",
@@ -824,7 +835,10 @@ const en = {
       `go to: ${recipient}. The app adds no name, e-mail, identifiers or food names; what you type is ` +
       `sent as written. Sleep and heart rate values taken from a device are not sent, only the ` +
       `readiness calculated with them. Weights from a connected Withings account are not sent either. Your ` +
-      `answer about how much you move on an ordinary day is not sent, only the targets calculated with it.`,
+      `answer about how much you move on an ordinary day is not sent, only the targets calculated with it. Of the ` +
+      `health check it gets only whether your plan is a safe start and that supplements need a professional's advice, and it ` +
+      `gets your diet and your meals per day. Your health answers, your allergies and the words halal and kosher are ` +
+      `not sent (only that you have food rules of your own).`,
     aiRecipientUnknown: "the AI provider this server uses; the app names it before you allow the AI coach",
     photoRecipient: (recipient: string) =>
       `Food recognition: the meal photo you choose, made smaller and without location or camera data, goes ` +
@@ -1408,11 +1422,16 @@ const mk: Messages = {
     title: "Потребна е твоја согласност",
     agreedBefore:
       "Веќе се согласи порано. Оттогаш текстот е изменет, затоа прашуваме повторно: сега ги наведува и " +
-      "вредностите на пулсот и податоците од уредите и сметките што ќе ги поврзеш.",
+      "здравствената проверка (на пример срце, бременост, повреди), начинот на исхрана и алергиите, и што од нив " +
+      "добива AI-тренерот.",
     text:
       "Buddy Coach работи со здравствени податоци: мерења на телото, исхрана, тренинг, сон, вредности на " +
-      "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш. " +
-      "За да ги обработува, му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува " +
+      "пулсот и самочувство, внесени рачно или од уредите и сметките што ќе ги поврзеш, а ако одговориш, и здравствена " +
+      "проверка, начинот на исхрана (што може да каже нешто за твоите верувања) и алергиите. " +
+      "Ако ги пополниш здравствената проверка или начинот на исхрана и го дозволиш AI-тренерот, од овие одговори тој добива само: " +
+      "дали твојот план е безбеден почеток, дека за додатоците е потребен стручен совет, твојот начин на исхрана и " +
+      "бројот на оброци дневно. " +
+      "За да ги обработува, на Buddy Coach му треба твоја изречна согласност; без неа ништо не се прикажува, не се зачувува " +
       "и не се синхронизира, а тренерот е паузиран.",
     kept:
       "Податоците што се веќе зачувани остануваат додека не ги избришеш. Во Поставки во секое време можеш да " +
@@ -1445,7 +1464,9 @@ const mk: Messages = {
     consent:
       "Се согласувам Buddy Coach да ги обработува моите здравствени податоци (мерења на телото, исхрана, " +
       "тренинг, сон, вредности на пулсот и самочувство; внесени рачно или од уредите и сметките што ќе ги " +
-      "поврзам) за да ме тренира.",
+      "поврзам; ако одговорам, и здравствена проверка, начинот на исхрана, што може да каже нешто за моите верувања, и " +
+      "алергиите) за да ме тренира. Ако го дозволам AI-тренерот, од овие одговори тој добива само дали мојот план е безбеден " +
+      "почеток, дека за додатоците е потребен стручен совет, мојот начин на исхрана и бројот на оброци дневно.",
     noticeLink: "Прочитај ја политиката за приватност",
   },
   verify: {
@@ -1686,6 +1707,9 @@ const mk: Messages = {
       "Здравствени податоци: телесна тежина, дневни проверки (сон, мускулна болка, расположение, болка, " +
         "пулс во мирување, варијабилност на срцевиот ритам), сон и вредности на пулсот од уреди ако го " +
         "вклучиш тоа, тренинзи, дневникот за исхрана и фотографии од оброци, напредок и профил.",
+      "Ако одговориш, здравствената проверка (на пример срцева болест, висок крвен притисок, бременост, повреда и каде е, " +
+        "и дали лекар ти дозволил да тренираш), начинот на исхрана, што може да каже нешто за твоите верувања, алергиите и " +
+        "бројот на оброци дневно. Секое прашање може да се прескокне, а одговорите можеш да ги избришеш во профилот.",
       "Твојот разговор со AI-тренерот: што пишуваш, одговорите, кога и на кој јазик, и кога си му кажал(а) " +
         "да продолжи по предупредување. Тоа што го пишуваш може да содржи здравствени податоци.",
       "Твоите согласности и кога се дадени или повлечени.",
@@ -1693,6 +1717,8 @@ const mk: Messages = {
     purposesTitle: "Цели на обработката",
     purposes: [
       "Пресметување на целите за исхрана, подготвеноста и оптоварувањето од тренинзите и прикажување на напредокот.",
+      "Лесен план за тренинг додека некоја точка од здравствената проверка е отворена, без слабеење за време на бременост или " +
+        "по породување, и потсетување на твоите алергии таму каде што додаваш храна. Храната никогаш не се проверува за алергени.",
       "Одговори на твоите прашања од AI-тренерот и паметење на разговорот со него, само ако го дозволиш.",
       "Препознавање на храната на фотографија од оброк, само ако го дозволиш и побараш; секој резултат го " +
         "проверуваш пред нешто да се додаде во дневникот.",
@@ -1718,7 +1744,10 @@ const mk: Messages = {
       `име, е-пошта, идентификатори или имиња на храна; она што ќе го напишеш се испраќа онака како ` +
       `што е напишано. Вредностите за сонот и пулсот преземени од уред не се испраќаат, туку само ` +
       `подготвеноста пресметана со нив. Ни мерењата на тежина од поврзана сметка Withings не се испраќаат. ` +
-      `Твојот одговор колку се движиш во обичен ден не се испраќа, туку само целите пресметани со него.`,
+      `Твојот одговор колку се движиш во обичен ден не се испраќа, туку само целите пресметани со него. Од здравствената ` +
+      `проверка добива само дали твојот план е безбеден почеток и дека за додатоците е потребен стручен совет, а ги добива и ` +
+      `твојот начин на исхрана и бројот на оброци дневно. Твоите здравствени одговори, алергиите и зборовите халал и кошер ` +
+      `не се испраќаат (само дека имаш свои правила за исхрана).`,
     aiRecipientUnknown:
       "давателот на AI што го користи овој сервер; апликацијата го наведува пред да го дозволиш AI-тренерот",
     photoRecipient: (recipient) =>

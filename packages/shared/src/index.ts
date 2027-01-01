@@ -16,6 +16,7 @@ export * from "./connections";
 export * from "./conversation";
 export * from "./diary";
 export * from "./format";
+export * from "./health";
 export * from "./i18n";
 export * from "./refusals";
 export * from "./review";

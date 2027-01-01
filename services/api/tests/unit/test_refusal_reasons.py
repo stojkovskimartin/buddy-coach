@@ -16,9 +16,12 @@ from buddy_coach.profile.domain import (
     MAX_GOAL_HORIZON_DAYS,
     GoalSpec,
     GoalType,
+    HealthCheck,
+    HealthPoint,
     validate_adult,
     validate_date_change,
     validate_goal,
+    validate_weight_loss,
 )
 from buddy_coach.workouts.fit import workouts_from_fit
 from tests.support import FIT_RUN, fit_file
@@ -40,6 +43,12 @@ def _goal(days: int) -> None:
         (
             lambda: validate_date_change(GoalType.ENDURANCE_EVENT, TODAY, TODAY),
             "goal_date_reached",
+        ),
+        (
+            lambda: validate_weight_loss(
+                GoalType.LOSE_WEIGHT, HealthCheck(points=[HealthPoint.PREGNANCY_BIRTH])
+            ),
+            "no_weight_loss_now",
         ),
         (lambda: validate_day(TODAY + timedelta(days=1), TODAY), "checkin_in_future"),
         (

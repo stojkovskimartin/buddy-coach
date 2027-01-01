@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { FoodHabitsForm, HealthCheckForm } from "../components/HealthAndFood";
 import { MovementChoices } from "../components/MovementChoices";
 import { Button, Card, Choices, ErrorBanner, Field } from "../components/ui";
 import { useI18n } from "../i18n";
@@ -110,6 +111,7 @@ export function ProfileScreen({
   initial,
   atMovement,
   onSaved,
+  onAnswered,
   onCancel,
   onOpenSettings,
 }: {
@@ -117,6 +119,8 @@ export function ProfileScreen({
   /** Opens at the question about daily movement. */
   atMovement: boolean;
   onSaved: (profile: Profile) => void;
+  /** The health check or the food habits were saved; the screen stays. */
+  onAnswered: (profile: Profile) => void;
   onCancel: () => void;
   /** Leaves the form (unsaved changes are dropped) and opens Settings. */
   onOpenSettings: () => void;
@@ -152,6 +156,8 @@ export function ProfileScreen({
             )}
           </ProfileForm>
         </View>
+        <HealthCheckForm profile={initial} onSaved={(saved) => saved && onAnswered(saved)} />
+        <FoodHabitsForm profile={initial} onSaved={(saved) => saved && onAnswered(saved)} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

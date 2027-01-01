@@ -50,8 +50,8 @@ describe("ConsentScreen", () => {
   });
 
   it.each([
-    ["en", /^You agreed before\. .* heart rate values and data from the devices and accounts you connect\.$/],
-    ["mk", /^Веќе се согласи порано\. .*вредностите на пулсот и податоците од уредите и сметките/],
+    ["en", /^You agreed before\. .* health check .* your allergies, and what the AI coach gets of them\.$/],
+    ["mk", /^Веќе се согласи порано\. .*здравствената проверка .* алергиите, и што од нив добива AI-тренерот/],
   ])("tells who agreed to the earlier text what is new in it (%s)", async (languageCode, said) => {
     deviceLocales.mockImplementation(() => [{ languageTag: languageCode, languageCode }]);
     const health = { purpose: "health_data", granted: true, current: false, changed_at: "2026-11-24T09:00:00Z" };

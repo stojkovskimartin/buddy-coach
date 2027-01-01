@@ -1,4 +1,4 @@
-import type { ProfileIn } from "@buddy/api-client";
+import type { Profile, ProfileIn } from "@buddy/api-client";
 import {
   DAILY_MOVEMENTS,
   PROFILE_LIMITS as L,
@@ -8,12 +8,13 @@ import {
   touchedFields,
   unsureFields,
 } from "@buddy/shared";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { failure, useI18n, useMessage, type Locale, type TextPick } from "../i18n";
 import type { Messages } from "../i18n/messages";
 import { useSession } from "../lib/session";
+import { FoodHabitsForm, HealthCheckForm } from "./HealthAndFood";
 
 /** Form state keeps text, so body data starts empty instead of with made-up numbers. */
 interface FormState {
@@ -78,10 +79,18 @@ function toFields(form: FormState, numbers: Record<NumberField, number>): Omit<P
 }
 
 /** The profile of an athlete who has one. */
-export function OnboardingPage({ initial, children }: { initial: ProfileIn; children?: ReactNode }) {
-  const { t } = useI18n();
+export function OnboardingPage({ initial, children }: { initial: Profile; children?: ReactNode }) {
+  const { t, s } = useI18n();
   const navigate = useNavigate();
-  const { state } = useLocation(); // from the link under the targets: straight to its question
+  const { state } = useLocation(); // from the links under the targets and the plan: straight to the question
+  const at = state as { movement?: boolean; health?: boolean } | null;
+  const healthTitle = useRef<HTMLHeadingElement>(null);
+  const atHealth = at?.health === true;
+  useEffect(() => {
+    if (!atHealth) return;
+    healthTitle.current?.scrollIntoView?.();
+    healthTitle.current?.focus({ preventScroll: true });
+  }, [atHealth]);
   return (
     <main className="stack">
       <header className="page-header">
@@ -93,9 +102,21 @@ export function OnboardingPage({ initial, children }: { initial: ProfileIn; chil
       <section className="card">
         <ProfileForm
           initial={initial}
-          atMovement={(state as { movement?: boolean } | null)?.movement === true}
+          atMovement={at?.movement === true}
           onSaved={() => navigate("/")}
         />
+      </section>
+      <section className="card" aria-labelledby="health-title">
+        <h2 id="health-title" ref={healthTitle} tabIndex={-1}>
+          {s.health.title}
+        </h2>
+        <p className="muted">{s.health.text}</p>
+        <HealthCheckForm profile={initial} />
+      </section>
+      <section className="card" aria-labelledby="food-title">
+        <h2 id="food-title">{s.health.foodTitle}</h2>
+        <p className="muted">{s.health.foodText}</p>
+        <FoodHabitsForm profile={initial} />
       </section>
       {children}
     </main>

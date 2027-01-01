@@ -60,3 +60,13 @@ def test_get_planned_week_permissions_and_limits() -> None:
             s for s in registry.specs_for(CONTRACTS[name]) if not s.input_schema.get("properties")
         ]
         assert CONTRACTS[name].max_tool_calls >= len(no_arg)
+
+
+@pytest.mark.parametrize("contract", CONTRACTS.values())
+def test_every_agent_is_told_about_a_safe_start_and_that_allergies_are_unknown(
+    contract: AgentContract,
+) -> None:
+    usual = system_prompt(contract, None)
+    assert "You do not know the user's allergies" in usual
+    assert "safe start" not in usual
+    assert "nothing hard, no strength training" in system_prompt(contract, None, safe_start=True)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -59,6 +60,73 @@ class DailyMovement(StrEnum):
     PHYSICAL_WORK = "physical_work"
 
 
+class HealthPoint(StrEnum):
+    """Points of the health check that call for a doctor's word or for care before training
+    (ADR-0035). The topics follow the PAR-Q+, the wording of the apps is our own."""
+
+    HEART_CONDITION = "heart_condition"
+    CHEST_PAIN = "chest_pain"
+    HIGH_BLOOD_PRESSURE = "high_blood_pressure"
+    DIZZINESS_FAINTING = "dizziness_fainting"
+    INSULIN_DIABETES = "insulin_diabetes"
+    LONG_TERM_ILLNESS = "long_term_illness"
+    PREGNANCY_BIRTH = "pregnancy_birth"
+    BONE_JOINT = "bone_joint"
+    INJURY = "injury"
+    SUPERVISED_ONLY = "supervised_only"
+
+
+CLEARABLE_POINTS = frozenset(HealthPoint) - {HealthPoint.SUPERVISED_ONLY}
+"""Points a doctor can clear. "Only under supervision" is a doctor's word itself: it ends when the
+athlete takes the point back."""
+
+
+class BodyArea(StrEnum):
+    """Where a current injury is."""
+
+    NECK = "neck"
+    SHOULDER = "shoulder"
+    ARM_HAND = "arm_hand"
+    BACK = "back"
+    HIP = "hip"
+    KNEE = "knee"
+    LOWER_LEG_FOOT = "lower_leg_foot"
+    OTHER = "other"
+
+
+class DietType(StrEnum):
+    """What the athlete eats. Halal and kosher can show a belief, so the AI
+    provider never gets these names."""
+
+    EVERYTHING = "everything"
+    VEGETARIAN = "vegetarian"
+    VEGAN = "vegan"
+    PESCETARIAN = "pescetarian"
+    HALAL = "halal"
+    KOSHER = "kosher"
+
+
+class Allergen(StrEnum):
+    """The 14 allergens that the EU (Regulation 1169/2011, Annex II) and Switzerland (LIV, Annex 6)
+    have declared on food, and any other, without its name."""
+
+    GLUTEN = "gluten"
+    CRUSTACEANS = "crustaceans"
+    EGGS = "eggs"
+    FISH = "fish"
+    PEANUTS = "peanuts"
+    SOYA = "soya"
+    MILK = "milk"
+    NUTS = "nuts"
+    CELERY = "celery"
+    MUSTARD = "mustard"
+    SESAME = "sesame"
+    SULPHITES = "sulphites"
+    LUPIN = "lupin"
+    MOLLUSCS = "molluscs"
+    OTHER = "other"
+
+
 class GoalType(StrEnum):
     """What the user wants to achieve."""
 
@@ -107,6 +175,60 @@ class GoalStatus(StrEnum):
     ACTIVE = "active"
     ACHIEVED = "achieved"
     ABANDONED = "abandoned"
+
+
+def in_order[E: StrEnum](kind: type[E], values: Iterable[E]) -> list[E]:
+    """Each value once, in the order of its enum."""
+    chosen = set(values)
+    return [member for member in kind if member in chosen]
+
+
+@dataclass(frozen=True, slots=True)
+class HealthCheck:
+    """The answers of the health check. ``points`` None: not asked; empty: nothing applies."""
+
+    points: Collection[HealthPoint] | None = None
+    injury_areas: Collection[BodyArea] | None = None
+    cleared: Collection[HealthPoint] | None = None
+    """The points the athlete says a doctor has cleared for training."""
+
+    def consistent(self) -> HealthCheck:
+        """Without what belongs to a point that is not (any more) given: an injured area without an
+        injury, or a doctor's word about another point. So a point that comes back is open again."""
+        if self.points is None:
+            return HealthCheck()
+        injured = HealthPoint.INJURY in self.points
+        cleared = CLEARABLE_POINTS.intersection(self.points, self.cleared or ())
+        return HealthCheck(
+            points=in_order(HealthPoint, self.points),
+            injury_areas=in_order(BodyArea, self.injury_areas or ()) if injured else None,
+            cleared=in_order(HealthPoint, cleared) or None,
+        )
+
+    @property
+    def open_points(self) -> frozenset[HealthPoint]:
+        """The points no doctor has cleared."""
+        return frozenset(self.points or ()) - (CLEARABLE_POINTS & frozenset(self.cleared or ()))
+
+    @property
+    def safe_start(self) -> bool:
+        """The training plan stays easy and short while any point is open."""
+        return bool(self.open_points)
+
+    @property
+    def pregnancy_or_birth(self) -> bool:
+        """No weight loss then, whatever a doctor says about training."""
+        return HealthPoint.PREGNANCY_BIRTH in (self.points or ())
+
+
+def validate_weight_loss(goal_type: GoalType, health: HealthCheck) -> None:
+    """Refuse a goal to lose weight during a pregnancy and in the months after a birth."""
+    if goal_type is GoalType.LOSE_WEIGHT and health.pregnancy_or_birth:
+        raise ValidationFailedError(
+            "Buddy Coach sets no goal to lose weight during a pregnancy or in the months after a "
+            "birth. Your doctor or midwife can advise you.",
+            reason="no_weight_loss_now",
+        )
 
 
 def age_on(birth_year: int, today: date) -> int:
@@ -224,3 +346,5 @@ class AthleteSnapshot:
     minutes_per_session: int
     primary_goal: GoalType | None
     daily_movement: DailyMovement | None = None  # None: not answered yet
+    safe_start: bool = False
+    pregnancy_or_birth: bool = False

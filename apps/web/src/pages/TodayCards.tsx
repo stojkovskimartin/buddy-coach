@@ -294,6 +294,14 @@ export function PlannedSessionCard({
           <p className="muted small">
             {s.plannedWeekNote(week.phase, week.target_load, week.pain_reported, week.adapted_for_readiness)}
           </p>
+          {week.safe_start && (
+            <p className="caution">
+              {s.health.safeStart(week.spare_areas ?? [])}{" "}
+              <Link to="/onboarding" state={{ health: true }}>
+                {s.health.openCheck}
+              </Link>
+            </p>
+          )}
           {canLog && !open && (
             <div className="actions">
               <button type="button" className="secondary" onClick={openConfirm}>

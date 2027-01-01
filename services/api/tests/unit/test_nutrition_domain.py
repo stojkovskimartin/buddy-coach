@@ -11,6 +11,7 @@ import pytest
 from buddy_coach.core.clock import local_date
 from buddy_coach.nutrition.domain import (
     ACTIVITY_MET,
+    HealthNote,
     MovementNote,
     TargetReason,
     TodayTargets,
@@ -576,3 +577,27 @@ def test_a_usual_week_adds_nothing_to_the_measured_maintenance(
     today = [*usual, _session(minutes)]
     result = targets_for(athlete, TODAY, today, intakes=intakes, weights=weights)
     assert result.targets.maintenance_kcal == 2600
+
+
+def test_nothing_is_taken_off_for_weight_loss_during_a_pregnancy() -> None:
+    wants_loss = _athlete(GoalType.LOSE_WEIGHT, sex=Sex.FEMALE)
+    pregnant = replace(wants_loss, pregnancy_or_birth=True)
+    targets = targets_for(pregnant, TODAY)
+    assert targets.goal is EnergyGoal.MAINTAIN
+    assert targets.targets.kcal == targets.targets.maintenance_kcal
+    assert targets.reasons[-1] == TargetReason(HealthNote.NO_WEIGHT_LOSS)
+    assert targets_for(wants_loss, TODAY).goal is EnergyGoal.LOSE
+
+
+def test_maintenance_is_not_measured_from_the_weight_during_a_pregnancy() -> None:
+    """A growing weight looks like too much food: measured, it would lower the target."""
+    days = [TODAY - timedelta(days=n) for n in range(28, 0, -1)]
+    intakes = [DailyIntake(day=d, kcal=2300) for d in days]
+    weights = [WeightEntry(day=d, weight_kg=70 + n * 0.06) for n, d in enumerate(days)]
+    athlete = _athlete(GoalType.GENERAL_FITNESS, sex=Sex.FEMALE, weight_kg=70, height_cm=170)
+    measured = targets_for(athlete, TODAY, intakes=intakes, weights=weights)
+    pregnant = replace(athlete, pregnancy_or_birth=True)
+    formula = targets_for(pregnant, TODAY, intakes=intakes, weights=weights)
+    assert TargetReason(TargetNote.MEASURED_MAINTENANCE) in measured.reasons
+    assert TargetReason(TargetNote.MEASURED_MAINTENANCE) not in formula.reasons
+    assert formula.targets.kcal == targets_for(athlete, TODAY).targets.kcal > measured.targets.kcal

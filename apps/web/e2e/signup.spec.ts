@@ -36,7 +36,10 @@ test("signs up with the health-data consent, confirms the e-mail, sets up the pr
 
   // The rest of the guided start (start.spec.ts) can be skipped.
   await expect(page.getByRole("heading", { level: 1, name: "Your ordinary day" })).toBeVisible();
-  await page.getByRole("button", { name: "Skip this step" }).click();
+  for (const name of ["Your ordinary day", "Health check", "How you eat"]) {
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await page.getByRole("button", { name: "Skip this step" }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: "Your main goal" })).toBeVisible();
   await page.getByRole("button", { name: "Skip this step" }).click();
   await page.getByRole("button", { name: "Go to the overview" }).click();
@@ -93,6 +96,10 @@ test("signs up in Macedonian and the profile keeps the language", async ({ page 
   await expect(page.getByRole("heading", { level: 1, name: "Твојот обичен ден" })).toBeVisible();
   await page.getByRole("radio", { name: /^Физичка работа/ }).check();
   await page.getByRole("button", { name: "Зачувај и продолжи" }).click();
+  for (const name of ["Здравствена проверка", "Како се храниш"]) {
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await page.getByRole("button", { name: "Прескокни го чекорот" }).click();
+  }
   await expect(page.getByRole("heading", { level: 1, name: "Твојата главна цел" })).toBeVisible();
   await page.getByRole("button", { name: "Прескокни го чекорот" }).click();
   await page.getByRole("button", { name: "Оди на прегледот" }).click();

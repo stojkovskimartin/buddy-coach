@@ -341,3 +341,31 @@ describe("Today: the app comes back the next day", () => {
     });
   });
 });
+
+describe("Today: a safe start", () => {
+  const week = {
+    week_start: "2026-11-16",
+    today: "2026-11-19",
+    goal: "general_fitness" as const,
+    phase: "base" as const,
+    target_load: 300,
+    max_allowed_load: 315,
+    ramp_verdict: "ok" as const,
+    adapted_for_readiness: null,
+    pain_reported: false,
+    today_session: { day: "2026-11-19", kind: "easy" as const, duration_min: 30, target_rpe: 4, estimated_load: 120 },
+    sessions: [],
+  };
+
+  it("says under the plan why it is easy and what to spare", async () => {
+    const safe = { ...week, safe_start: true, spare_areas: ["knee" as const, "back" as const] };
+    await render(<App {...appProps(fakeApi({ getPlannedWeek: jest.fn().mockResolvedValue(safe) }), true)} />);
+    expect(await screen.findByText(/^Safe start because of your health check.*Go easy on: knee, back\.$/)).toBeTruthy();
+  });
+
+  it("says nothing without one, also with an older server", async () => {
+    await render(<App {...appProps(fakeApi({ getPlannedWeek: jest.fn().mockResolvedValue(week) }), true)} />);
+    await screen.findByText(/^Easy session/);
+    expect(screen.queryByText(/^Safe start/)).toBeNull();
+  });
+});

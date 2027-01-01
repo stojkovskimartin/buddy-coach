@@ -12,7 +12,7 @@ from buddy_coach.core.clock import local_date
 from buddy_coach.core.deps import Clock
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.planning.schemas import PlannedSessionOut, PlannedWeekOut
-from buddy_coach.profile.domain import GoalStatus
+from buddy_coach.profile.domain import BodyArea, GoalStatus, HealthCheck, HealthPoint
 from buddy_coach.science.planning import (
     EVENT_GOALS,
     PlanGoal,
@@ -37,6 +37,8 @@ class ProfileLike(Protocol):
     def minutes_per_session(self) -> int: ...
     @property
     def timezone(self) -> str: ...
+    @property
+    def health(self) -> HealthCheck: ...
 
 
 class GoalLike(Protocol):
@@ -97,6 +99,12 @@ def _race_days(goals: Sequence[GoalLike], timezone: str) -> frozenset[date]:
             or local_date(g.updated_at, timezone) >= g.target_date
         )
     )
+
+
+def _spare_areas(health: HealthCheck) -> list[BodyArea]:
+    """The injured areas, until the injury is over or a doctor has cleared it."""
+    injured = HealthPoint.INJURY in health.open_points
+    return list(health.injury_areas or ()) if injured else []
 
 
 class PlanningService:
@@ -177,6 +185,7 @@ class PlanningService:
                 goal_since=min(goal_since, today),
                 target_day=primary.target_date if primary else None,
                 races=races,
+                safe_start=profile.health.safe_start,
             ),
             week_start,
             week_load,
@@ -209,6 +218,8 @@ class PlanningService:
             ramp_verdict=adapted.ramp.verdict,
             adapted_for_readiness=readiness_level,
             pain_reported=pain_reported,
+            safe_start=profile.health.safe_start,
+            spare_areas=_spare_areas(profile.health),
             today_session=today_session,
             sessions=sessions,
         )
