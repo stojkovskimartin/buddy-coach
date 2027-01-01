@@ -79,6 +79,15 @@ export function toggled<T>(chosen: readonly T[] | null, value: T): T[] | null {
 export const clearable = (points: readonly HealthPoint[] | null) =>
   (points ?? []).filter((point) => point !== "supervised_only");
 
+/** Whether the form asks for a doctor's clearance: not while "only under supervision" holds, because the
+ * plan stays a safe start then. */
+export const asksClearance = (points: readonly HealthPoint[] | null) =>
+  clearable(points).length > 0 && !points?.includes("supervised_only");
+
+/** Whether the form says to see a doctor first: as long as the plan is a safe start. */
+export const needsDoctor = (form: HealthForm) =>
+  (form.points?.length ?? 0) > 0 && !(form.cleared && asksClearance(form.points));
+
 export function healthForm(stored: HealthAnswers | null): HealthForm {
   const points = stored?.health_points ?? null;
   const open = clearable(points);

@@ -430,6 +430,7 @@ async def test_get_planned_week_matches_http_endpoint(
     tool_plan = await _tool_result(
         client, llm_provider, headers, "get_planned_week", "Plan my intervals today"
     )
+    assert http_plan.pop("spare_areas") == []
     assert tool_plan == http_plan
     assert tool_plan["adapted_for_readiness"] is None
 
@@ -476,10 +477,8 @@ async def test_the_model_learns_of_the_safe_start_and_the_diet_but_no_health_ans
     assert "safe start" in (llm_provider.requests[-1].system or "")
     summary = told["get_profile_summary"]
     assert (summary["safe_start"], summary["diet"], summary["meals_per_day"]) == (True, "vegan", 5)
-    assert (told["get_planned_week"]["safe_start"], told["get_planned_week"]["spare_areas"]) == (
-        True,
-        [],
-    )
+    assert told["get_planned_week"]["safe_start"] is True
+    assert "spare_areas" not in told["get_planned_week"]  # an empty list would say "no injury"
     shown = (await client.get("/api/v1/planning/week", headers=headers)).json()
     assert shown["spare_areas"] == ["knee"]
     targets = (await client.get("/api/v1/nutrition/targets/today", headers=headers)).json()
@@ -487,6 +486,42 @@ async def test_the_model_learns_of_the_safe_start_and_the_diet_but_no_health_ans
     sent = json.dumps(told) + "".join(r.system or "" for r in llm_provider.requests)
     for secret in ("pregnan", "injur", "knee", "peanut", "lupin", "no_weight_loss_now"):
         assert secret not in sent
+
+
+@pytest.mark.parametrize("cleared", [None, ["pregnancy_birth"]])
+async def test_the_model_learns_of_no_weight_loss_goal_during_a_pregnancy(
+    client: httpx.AsyncClient, llm_provider: ScriptedLLMProvider, cleared: list[str] | None
+) -> None:
+    headers = await _athlete(client)
+    for goal in (await client.get("/api/v1/goals", headers=headers)).json():
+        await client.patch(
+            f"/api/v1/goals/{goal['id']}", json={"status": "abandoned"}, headers=headers
+        )
+    loss = {
+        "goal_type": "lose_weight", "title": "Lighter", "target_weight_kg": 70,
+        "priority": "primary",
+    }  # fmt: skip
+    created = await client.post("/api/v1/goals", json=loss, headers=headers)
+    assert created.status_code == 201, created.text
+
+    async def told() -> tuple[str, str, str]:
+        answers = [
+            await _tool_result(client, llm_provider, headers, tool, "Plan my intervals today")
+            for tool in ("list_goals", "get_profile_summary", "get_planned_week")
+        ]
+        return json.dumps(answers[0]), json.dumps(answers[1]), answers[2]["goal"]
+
+    goals, summary, planned = await told()
+    assert "lose_weight" in goals
+    assert "lose_weight" in summary
+    assert planned == "lose_weight"
+
+    health = {"health_points": ["pregnancy_birth"], "cleared_points": cleared}
+    saved = await client.patch("/api/v1/profile", json=health, headers=headers)
+    assert saved.status_code == 200, saved.text
+    goals, summary, planned = await told()
+    assert "lose_weight" not in goals + summary
+    assert planned == "general_fitness"
 
 
 @pytest.mark.parametrize("diet", ["halal", "kosher"])
