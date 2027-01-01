@@ -169,6 +169,7 @@ export function HomeScreen({
   useEffect(() => {
     if (numbersRun === 0) return;
     setGoals([]);
+    setWeighedOn(undefined);
     void load();
   }, [numbersRun, load]);
 

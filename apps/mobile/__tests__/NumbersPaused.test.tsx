@@ -96,6 +96,9 @@ describe("while the app hides food numbers", () => {
     expect(await screen.findByLabelText("Calories: 300 of 2,400 kcal")).toBeTruthy();
     expect(numbers().length).toBeGreaterThan(0);
 
+    await fireEvent.press(screen.getByRole("button", { name: "Type in a food instead" }));
+    await fireEvent.changeText(screen.getByLabelText("Calories (kcal)"), "999");
+
     for (const load of [api.getTodayTargets, api.getMealDay, api.listWeights, api.listGoals]) {
       load.mockRejectedValue(new Error("offline"));
     }
@@ -105,6 +108,7 @@ describe("while the app hides food numbers", () => {
     await waitFor(() => expect(numbers()).toHaveLength(0));
     await openTab("Food");
     expect((await screen.findAllByText("offline")).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("Calories (kcal)")).toBeNull();
     expect(numbers()).toHaveLength(0);
   });
 });

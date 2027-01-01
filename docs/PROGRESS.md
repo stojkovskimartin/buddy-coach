@@ -194,7 +194,7 @@ pull request numbers.
 | #153 | German texts in Swiss spelling (ss), on web and phone; the food and race searches find a word typed with ß too; a test that failed in January (Macedonian "јануари") | +6 frontend (web 6) |
 | #157 | Which watch, scale or app connects how, with terms and the text for the Garmin application ([providers.md](providers.md)); draft data protection impact assessment ([privacy-assessment.md](privacy-assessment.md)), not reviewed by a lawyer; the apps say that Garmin has to approve the app first | – |
 
-Totals: backend 3237 tests, frontend 1560 tests (shared 228, client 95, web 517, mobile 720), e2e 79; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3271 tests, frontend 1574 tests (shared 231, client 95, web 524, mobile 724), e2e 80; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 

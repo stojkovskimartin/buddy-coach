@@ -125,7 +125,7 @@ function LoggedIn() {
       </View>
       <View style={[styles.fill, tab !== "food" && styles.hidden]}>
         <ErrorBoundary>
-          <FoodScreen active={tab === "food"} start={mealAction} onHelp={openCoach} numbersRun={numbersRun} />
+          <FoodScreen key={numbersRun} active={tab === "food"} start={mealAction} onHelp={openCoach} numbersRun={numbersRun} />
         </ErrorBoundary>
       </View>
       <View style={[styles.fill, tab !== "progress" && styles.hidden]}>

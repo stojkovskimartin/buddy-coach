@@ -199,6 +199,8 @@ export function FoodScreen({
     setDay(null);
     setBefore(null);
     setTargets(null);
+    setToday(null);
+    setRecent([]);
     if (active) void latest.current(); // else when the tab is shown again
   }, [numbersRun]); // `active` alone reloads above
   useForeground(() => {
@@ -737,7 +739,7 @@ export function FoodScreen({
             }}
           >
             <AddFood
-              key={picked}
+              key={`${picked}-${numbersRun}`}
               day={current}
               quiet={quiet}
               title={isToday ? t.food.add : t.food.addOn(formatDate(picked, locale, "medium"))}
@@ -768,7 +770,7 @@ export function FoodScreen({
             />
           </View>
         )}
-        {!quiet && <MicronutrientsCard />}
+        {!quiet && shown !== null && <MicronutrientsCard />}
       </ScrollView>
       {showCalendar && today !== null && oldest !== null && (
         <CalendarModal

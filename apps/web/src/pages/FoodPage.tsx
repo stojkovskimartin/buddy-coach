@@ -905,7 +905,13 @@ function AddFood({
                   <span>
                     {f.name}{" "}
                     <span className="muted">
-                      · {f.barcode === null ? `${t.food.common} ` : f.brand ? `${f.brand} ` : ""}{!quiet && `· ${Math.round(f.per100g.kcal)} ${t.food.per100g}`}
+                      {[
+                        f.barcode === null ? t.food.common : f.brand,
+                        !quiet ? `${Math.round(f.per100g.kcal)} ${t.food.per100g}` : null,
+                      ]
+                        .filter(Boolean)
+                        .map((part) => `· ${part}`)
+                        .join(" ")}
                     </span>
                   </span>
                   <button
