@@ -67,7 +67,7 @@ dump_database() {
     echo "The database dump failed; nothing was changed." >&2
     exit 1
   fi
-  # Keep the five newest dumps.
+  # Keep the five newest dumps; maintenance.sh deletes them after 14 days.
   find "$dir" -name 'pre-deploy-*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +6 \
     | cut -d' ' -f2- | xargs -r rm --
 }
