@@ -41,7 +41,7 @@ the development recogniser's estimates, one item typed in; all added after chang
 entry corrected, eaten against the target, the totals on a 320 px screen in Macedonian), weight, training (log a workout,
 feedback, delete), the day's targets (a logged workout changes the number and its reason on the
 overview, the number on the food page and in the coach's answer; deleted, the estimate is back; two workouts typed in one after the
-other both count), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, a crisis that gets help instead of coaching (also with a symptom, released step by step, in sight on small phones), the numbers to call without the server and without the consent, deleting it, the development coach's
+other both count), progress charts and periods, the coach (AI consent, the conversation after a reload, a red flag over two messages, a crisis that gets help instead of coaching (also with a symptom, released step by step, in sight on small phones; every topic pauses until "I am safe now"), signs of an eating disorder (no food number on the overview, the food and the progress page, food logged without them, back after the release), the numbers to call without the server and without the consent, deleting it, the development coach's
 answer, consent withdrawn in Settings), connections (fake Withings, WHOOP and Polar: connect,
 callback, what to import, sync, sync history, disconnect; Garmin, Strava and Oura listed as not available), sleep and recovery (chosen for the fake WHOOP before connecting, in one sign-in; chosen after it, a second sign-in, the check-in filled in, one value changed, saved, the sources in the history), settings (language, theme, download my data (saved by the browser, its address works once), delete account), the health-data consent (withdrawn
 in Settings, the consent screen, given again), a page that cannot be drawn (the menu stays, Reload), an old tab after an update, the menu on a phone (bottom bar, More, a page starts at its top) and the public privacy notice. Food search and barcodes need Open Food Facts on the internet and are left out.
@@ -161,6 +161,8 @@ Light and dark, on an iPhone and an Android phone with an installed build (Setti
 - Coach with a red flag showing, on the smallest phone, in Macedonian with the largest text, keyboard open and closed:
   the numbers to call stay visible, the pause scrolls to its release button (and shows that it scrolls), and dragging the
   conversation closes the keyboard.
+- After a message with signs of an eating disorder: Today, Food and Progress show no food or weight number, also in
+  flight mode right after it, and "Help and contacts" opens the coach. After its release they are back.
 - In dark, in sunlight and at the lowest brightness: the numbers to call and an "Important" answer of the coach stand out at
   once; readiness green, amber and red differ; both lines of the fitness chart can be told apart.
 - Switches on, off and disabled; the barcode camera and a photo opened large.

@@ -21,8 +21,11 @@ The last exchanges of the conversation go with the message (ADR-0021): at most 6
    `tests/agents/`, and `red_flag_table.py` there holds every group of phrases in all five languages). Every flag a message raises counts and is released on its own; the most serious
    one picks the reply. The crisis reply names the emergency numbers first and asks to talk to
    someone near; the bar above the message field keeps the numbers in view.
+   While a crisis counts, every message gets its calm reply, whatever the topic.
    While an eating-disorder flag counts, answers with calories, body weight or most words about food
-   are replaced by the fixed reply.
+   are replaced by the fixed reply, the tools with food or body-weight numbers are unavailable
+   (`Tool.food_numbers`; the profile and the goals leave the weights out), and Overview/Today, Food
+   and Progress hide these numbers (ADR-0021).
 2. **Consent** – without the user's current `health_data` and `ai_coach` consents (checked in
    that order) the Head Coach raises `ConsentRequiredError` (403 `consent_required` with the
    missing `purpose`): no routing, no tool and no model call, for every provider including `dev`. It runs after the input guard, so red flags are always
@@ -101,7 +104,8 @@ Setting `BUDDY_COACH_SAFETY_CLASSIFIER=true` enables `LLMSafetyClassifier` (`coa
 ## Adding an agent or tool
 
 1. Implement the engine function (pure, tested) in `science/` if numbers are involved.
-2. Add a tool in `coach/builtin_tools.py` with Pydantic input and output models (no ids, no free text).
+2. Add a tool in `coach/builtin_tools.py` with Pydantic input and output models (no ids, no free text);
+   `food_numbers=True` when it answers numbers about food or body weight.
 3. Allow it in the right contract in `coach/contracts.py`.
 4. Add keywords in `coach/routing.py` if it is a new topic.
 5. Tests: engine unit tests, tool over HTTP in `tests/agents/`, routing and safety cases.

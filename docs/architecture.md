@@ -161,10 +161,14 @@ by a re-sync. Phone sync (ADR-0007), FIT upload and direct accounts (ADR-0008) b
 `coach_turns` (ADR-0021) holds one row per exchange, the texts sealed under a key derived from
 `BUDDY_MEDIA_KEY`. `CoachChat.send` (`coach/service.py`): consents → the answer, if the
 message already has one → the last day and the newest exchanges → Safety Guard on the message and
-the red flags in force (`follow_up.py`) → message limit → store the message → model (no transaction open) → output guard → consents again → store the answer
+the red flags in force (`follow_up.py`) → message limit → store the message → model (no transaction open) → output guard → the red flags once more → consents again → store the answer
 if there is none yet. `domain.context_turns` chooses what the model sees again (at most 6 answered
 exchanges, 7 days, 4,000 characters). Kept 90 days (`purge-coach`, nightly) and 500 exchanges per
 user.
+
+`ConversationService.food_numbers_paused` is the one place that says whether the app hides food and
+body-weight numbers. The nutrition service asks it for the targets, the goal, meal and weight
+endpoints through `FoodNumbersPausedDep` (`nutrition/deps.py`), the coach's tools through their context.
 
 ## Accounts and e-mail
 
