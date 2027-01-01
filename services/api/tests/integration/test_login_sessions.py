@@ -130,6 +130,10 @@ def _sid(access_token: str) -> str:
     return str(jwt.decode(access_token, options={"verify_signature": False})["sid"])
 
 
+def _sid_of(headers: dict[str, str]) -> uuid.UUID:
+    return uuid.UUID(_sid(headers["Authorization"].removeprefix("Bearer ")))
+
+
 async def _list(client: httpx.AsyncClient, access_token: str) -> list[dict[str, Any]]:
     response = await client.get(SESSIONS, headers=_bearer(access_token))
     assert response.status_code == 200, response.text
@@ -239,7 +243,7 @@ async def test_an_account_is_not_blocked_with_the_old_password_during_a_reset(
     code = await _reset_code(client)
 
     async def block(service: IdentityService) -> None:
-        await service.deactivate(user_id, DEFAULT_PASSWORD)
+        await service.deactivate(user_id, _sid_of(headers), DEFAULT_PASSWORD)
         await service._session.commit()
 
     reset = await InFlight(app, lambda s: s.reset_password(EMAIL, code, NEW_PASSWORD)).start()
@@ -261,7 +265,9 @@ async def test_a_login_while_two_step_login_is_turned_on_needs_the_second_factor
     )
     code = totp_code(started.json()["secret"])
 
-    turning_on = await InFlight(app, lambda s: s.confirm_totp(uuid.UUID(me["id"]), code)).start()
+    turning_on = await InFlight(
+        app, lambda s: s.confirm_totp(uuid.UUID(me["id"]), _sid_of(headers), code)
+    ).start()
     _, login = await _overtake(app, turning_on, _login(client))
 
     assert login.json()["status"] == "mfa_required"
@@ -274,7 +280,7 @@ async def test_a_login_during_account_deletion_gets_no_session(
     user_id = uuid.UUID((await client.get("/api/v1/users/me", headers=headers)).json()["id"])
 
     async def block(service: IdentityService) -> None:
-        await service.deactivate(user_id, DEFAULT_PASSWORD)
+        await service.deactivate(user_id, _sid_of(headers), DEFAULT_PASSWORD)
         await service._session.commit()  # the privacy module's part
 
     blocking = await InFlight(app, block).start()

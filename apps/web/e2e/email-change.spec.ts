@@ -21,18 +21,18 @@ test("changes the e-mail address, and the previous address undoes it", async ({ 
   await form.getByRole("button", { name: "Confirm" }).click();
 
   await expect(section.getByText(moved)).toBeVisible(); // still logged in here
-  await expect(section.getByText(/with the previous address brings that one back/)).toBeVisible();
+  await expect(section.getByText(/the code we sent to the previous address undoes it/)).toBeVisible();
   await expect.poll(() => mailsTo(email).at(-1)?.body ?? "").toContain("was changed from");
 
-  // The owner of the previous address did not do this: "Forgot password" brings it back.
-  const earlier = mailsTo(email).length;
+  // The owner of the previous address did not do this: the code in that notice brings it back.
+  const code = mailsTo(email).at(-1)?.body.match(/\b[a-z2-7]{5}-[a-z2-7]{5}\b/)?.[0] ?? "";
   await page.context().clearCookies();
   await page.goto("/login");
   await page.getByRole("form", { name: "Log in" }).getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Forgot password?" }).click();
-  await page.getByRole("form", { name: "Request a code" }).getByRole("button", { name: "Send code" }).click();
+  await page.getByRole("button", { name: "I already have a code" }).click();
   const reset = page.getByRole("form", { name: "Set a new password" });
-  await reset.getByLabel("Code from the e-mail").fill(await mailedCode(email, earlier));
+  await reset.getByLabel("Code from the e-mail").fill(code);
   await reset.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
   await reset.getByRole("button", { name: "Set new password" }).click();
   await expect(page.getByRole("status")).toContainText("Log in with the new password.");

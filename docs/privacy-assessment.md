@@ -18,7 +18,7 @@ data of many people usually is. A lawyer completes the open points (marked **ope
 
 | Data | Kept | Protection |
 | --- | --- | --- |
-| Account: e-mail, backup e-mail, password | Until deletion; unconfirmed 7 days; the previous e-mail 7 days after a change | Argon2id; codes and tokens hashed |
+| Account: e-mail, backup e-mail, password | Until deletion; unconfirmed 7 days; a new e-mail not yet confirmed about a day; the previous one 7 days after a change | Argon2id; codes and tokens hashed |
 | Logins: kind of device, times | Until ended and cleaned up | No IP address in the device list |
 | Profile, goals, check-ins, weights, workouts, food diary | Until deletion | Only behind login and consent |
 | Sleep, HRV, resting heart rate from devices | 30 days; what you confirm stays in the check-in | As above |

@@ -594,6 +594,8 @@ export const de: Messages = {
     newPassword: "Neues Passwort",
     save: "Neues Passwort speichern",
     resent: "Falls ein Konto existiert, ist ein neuer Code unterwegs.",
+    haveCode: "Ich habe bereits einen Code",
+    haveCodeText: (email) => `Gib den Code aus der E-Mail an ${email} zusammen mit deinem neuen Passwort ein.`,
     done: "Dein Passwort wurde geändert und jedes Gerät wurde abgemeldet. Melde dich mit dem neuen Passwort an.",
   },
   mfa: {
@@ -671,12 +673,13 @@ export const de: Messages = {
     emailChange: "E-Mail-Adresse ändern",
     emailPending: (address) => `${address}: wartet auf den gesendeten Bestätigungscode.`,
     emailUndo: (date) =>
-      `Vor Kurzem geändert. Bis zum ${date} bringt „Passwort vergessen“ mit der vorherigen Adresse diese ` +
-      "zurück; danach kannst du die Adresse wieder ändern.",
+      `Vor Kurzem geändert. Bis zum ${date} macht der an die vorherige Adresse gesendete Code das rückgängig; ` +
+      "danach kannst du die Adresse wieder ändern.",
     emailText:
       "Wir senden einen Code an die neue Adresse. Sobald du ihn eingegeben hast, meldest du dich mit dieser Adresse an, " +
-      "und deine anderen Geräte werden abgemeldet. Während 7 Tagen kann „Passwort vergessen“ mit der jetzigen Adresse " +
-      "die Änderung rückgängig machen.",
+      "und deine anderen Geräte werden abgemeldet. Während 7 Tagen kann ein an die jetzige Adresse " +
+      "gesendeter Code die Änderung rückgängig machen; das schaltet auch die zweistufige Anmeldung aus, falls sie " +
+      "weniger als 7 Tage vor der Änderung oder danach aktiviert wurde.",
     emailNew: "Neue E-Mail-Adresse",
     emailCodeText:
       "Gib den 6-stelligen Code ein, den wir an die neue Adresse gesendet haben. Falls die Adresse nicht verwendet " +
@@ -798,8 +801,9 @@ export const de: Messages = {
     what: [
       "Dein Konto: E-Mail-Adresse und dein Passwort nur als Hash. Mit zweistufiger Anmeldung auch der Schlüssel " +
         "deiner Authenticator-App (verschlüsselt) und deine Wiederherstellungscodes (nur als Hashes). Bei einer " +
-        "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Nach einer " +
-        "Änderung der E-Mail-Adresse während 7 Tagen auch die vorherige, damit du sie rückgängig machen kannst. Bei einer " +
+        "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Eine neue, " +
+        "noch nicht bestätigte E-Mail-Adresse etwa einen Tag; nach einer Änderung während 7 Tagen auch die vorherige, " +
+        "damit du sie rückgängig machen kannst. Bei einer " +
         "Anfrage zum Entfernen der zweistufigen Anmeldung nach Verlust des Smartphones die Daten dieser Anfrage.",
       "Dein Profil und deine Ziele: Geburtsjahr, Geschlecht, Grösse, Gewicht, wie viel du dich an einem normalen Tag " +
         "bewegst, Erfahrung, Trainingszeit, Coach-Stil.",

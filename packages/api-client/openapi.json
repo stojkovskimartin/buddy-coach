@@ -4368,8 +4368,8 @@
         "description": "Set a new password with the code from the reset e-mail.",
         "properties": {
           "code": {
-            "description": "The 6-digit code from the e-mail",
-            "pattern": "^\\s*[0-9]{6}\\s*$",
+            "description": "The 6-digit code from the e-mail, or the long one (like abcde-fghij) sent to the previous address after a change, which also undoes the change",
+            "pattern": "^\\s*([0-9]{6}|[A-Za-z2-7]{5}[\\s-]?[A-Za-z2-7]{5})\\s*$",
             "title": "Code",
             "type": "string"
           },
@@ -6201,7 +6201,7 @@
     },
     "/api/v1/auth/password/reset": {
       "post": {
-        "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed. With two-step login the answer\nis ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.",
+        "description": "Set a new password with the code from the e-mail; logs out every device (and clears this\nbrowser's session cookie). The address counts as confirmed. With two-step login the answer\nis ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``. The long code sent\nto the previous address after a change of the address also undoes that change.",
         "operationId": "reset_password_api_v1_auth_password_reset_post",
         "parameters": [
           {
@@ -10125,7 +10125,7 @@
     },
     "/api/v1/users/me/email/verify": {
       "post": {
-        "description": "Change the address with the code sent to the new one. Every other session ends; for 7 days\na password reset with the previous address brings it back.",
+        "description": "Change the address with the code sent to the new one, from a session that has not ended.\nEvery other session ends; for 7 days the code sent to the previous address undoes it.",
         "operationId": "confirm_email_change_api_v1_users_me_email_verify_post",
         "parameters": [
           {

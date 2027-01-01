@@ -117,8 +117,7 @@ async def _check_mfa_limit(
 ) -> str | None:
     """Second-factor attempts count per IP address and per account named in the token; returns
     that account for ``_count_failure``."""
-    subject = service.mfa_subject(mfa_token)
-    account = str(subject) if subject else None
+    account = await service.mfa_limit_account(mfa_token)
     await limiter.check(AttemptAction.MFA, ip, account)
     return account
 
@@ -262,8 +261,12 @@ async def reset_password(
 ) -> StatusOut | MfaRequiredOut:
     """Set a new password with the code from the e-mail; logs out every device (and clears this
     browser's session cookie). The address counts as confirmed. With two-step login the answer
-    is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``."""
-    await limiter.check(AttemptAction.RESET, ip, normalise_email(body.email))
+    is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``. The long code sent
+    to the previous address after a change of the address also undoes that change."""
+    # A long code counts per IP address only: a count per address would let a stranger use up the
+    # attempts of someone who is undoing a change of theirs.
+    account = None if service.is_undo_code(body.code) else normalise_email(body.email)
+    await limiter.check(AttemptAction.RESET, ip, account)
     challenge = await service.reset_password(
         body.email, body.code, body.new_password, mail_locale(None, accept_language)
     )
@@ -483,8 +486,8 @@ async def confirm_email_change(
     ip: ClientIpDep,
     accept_language: AcceptLanguage = None,
 ) -> None:
-    """Change the address with the code sent to the new one. Every other session ends; for 7 days
-    a password reset with the previous address brings it back."""
+    """Change the address with the code sent to the new one, from a session that has not ended.
+    Every other session ends; for 7 days the code sent to the previous address undoes it."""
     await limiter.check(AttemptAction.EMAIL_CHANGE, ip, str(current.id))
     await service.confirm_email_change(
         current.id, current.session_id, body.code, mail_locale(None, accept_language)
@@ -592,7 +595,7 @@ async def verify_backup_email(
 ) -> None:
     """Confirm the backup address with the code sent to it."""
     await limiter.check(AttemptAction.BACKUP_EMAIL, ip, str(current.id))
-    await service.verify_backup_email(current.id, body.code)
+    await service.verify_backup_email(current.id, current.session_id, body.code)
 
 
 @router.post(
@@ -655,7 +658,9 @@ async def confirm_totp(
     shown only this once. Every session of the account ends (refresh tokens revoked): clients
     log in again, now with the second factor."""
     await limiter.check(AttemptAction.MFA_MANAGE, ip, str(current.id))
-    codes = await service.confirm_totp(current.id, body.code, mail_locale(None, accept_language))
+    codes = await service.confirm_totp(
+        current.id, current.session_id, body.code, mail_locale(None, accept_language)
+    )
     return RecoveryCodesOut(recovery_codes=codes)
 
 

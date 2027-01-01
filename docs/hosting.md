@@ -558,7 +558,8 @@ They exist only to go back to the previous version ("When a deploy fails"). The 
   a fault is then fixed with a new version instead. So the newest dump goes as well.
 - Only while the clean-up's jobs fail (the API is down, or its database does not answer) does the
   newest dump stay, whatever its age: the running version may not work, and then it is the way
-  back. `journalctl -u buddy-maintenance.service` says "Kept ..." each night; once the version
+  back. That the jobs ran shows only that the API's container and the database work, not the website or
+  the certificate: open the site after each deploy, and do not leave a broken one for two weeks. `journalctl -u buddy-maintenance.service` says "Kept ..." each night; once the version
   works, the next night deletes it.
 - They are **not encrypted** (folder `700`, files `600`, never copied off the server). The server holds
   only the public `age` key, so an encrypted dump would need your private key from the password

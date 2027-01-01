@@ -129,6 +129,22 @@ class IdentityRepository:
         )
         return result.scalar_one_or_none() or named_id
 
+    async def session_active(
+        self, user_id: uuid.UUID, session_id: uuid.UUID, now: datetime
+    ) -> bool:
+        """Whether a session still has a usable refresh token."""
+        result = await self._session.execute(
+            select(
+                exists().where(
+                    RefreshToken.user_id == user_id,
+                    RefreshToken.session_id == session_id,
+                    RefreshToken.revoked_at.is_(None),
+                    RefreshToken.expires_at > now,
+                )
+            )
+        )
+        return bool(result.scalar_one())
+
     async def session_records(self, user_id: uuid.UUID, ttl: timedelta) -> Sequence[RowMapping]:
         """Every stored session of a user as ``SessionRecord`` fields, the one used last first."""
         issued = _issued_at(ttl)
@@ -332,67 +348,46 @@ class IdentityRepository:
         sessions_expired_before: datetime,
         changed_before: datetime,
     ) -> int:
-        """Delete unconfirmed authenticator secrets older than ``unconfirmed_totp_before`` (first,
-        matching the module lock order), expired codes and second-factor challenges, attempt
-        windows that ended, backup and new addresses never confirmed since before
-        ``unconfirmed_address_before``, changes of address done before ``changed_before`` (this
-        frees the old address), recoveries closed before ``closed_recoveries_before`` and
-        refresh tokens that expired before ``sessions_expired_before``; returns how many rows.
+        """Delete what no longer counts, each thing older than its moment: unconfirmed authenticator
+        secrets, changes of address (done ones free the previous address; unconfirmed ones like
+        unconfirmed backup addresses), codes and second-factor challenges, attempt windows,
+        closed recoveries and expired refresh tokens; returns how many rows.
+
+        Commits after each table, so it never holds one table's rows while it waits for
+        another's and cannot deadlock with a request, whatever the order there.
+
         Being revoked is no reason to delete a refresh token: only its row can tell that it was
         used again."""
-        # Lock order: identity_totp before challenges, backup addresses and recoveries.
-        pending_totp = await self._session.execute(
+        removed = 0
+        for statement in (
             delete(TotpFactor).where(
                 TotpFactor.confirmed_at.is_(None),
                 TotpFactor.created_at < unconfirmed_totp_before,
-            )
-        )
-        changes = await self._session.execute(
+            ),
             delete(EmailChange).where(
                 or_(
                     EmailChange.changed_at <= changed_before,
                     EmailChange.changed_at.is_(None)
                     & (EmailChange.requested_at < unconfirmed_address_before),
                 )
-            )
-        )
-        codes = await self._session.execute(
-            delete(EmailCode).where(EmailCode.expires_at < codes_before)
-        )
-        challenges = await self._session.execute(
-            delete(MfaChallenge).where(MfaChallenge.expires_at < codes_before)
-        )
-        windows = await self._session.execute(
-            delete(AttemptWindow).where(AttemptWindow.window_start < windows_before)
-        )
-        backups = await self._session.execute(
+            ),
+            delete(EmailCode).where(EmailCode.expires_at < codes_before),
+            delete(MfaChallenge).where(MfaChallenge.expires_at < codes_before),
+            delete(AttemptWindow).where(AttemptWindow.window_start < windows_before),
             delete(BackupEmail).where(
                 BackupEmail.verified_at.is_(None),
                 BackupEmail.created_at < unconfirmed_address_before,
-            )
-        )
-        recoveries = await self._session.execute(
+            ),
             delete(MfaRecovery).where(
                 func.coalesce(MfaRecovery.cancelled_at, MfaRecovery.completed_at)
                 < closed_recoveries_before
-            )
-        )
-        sessions = await self._session.execute(
-            delete(RefreshToken).where(RefreshToken.expires_at < sessions_expired_before)
-        )
-        return sum(
-            int(getattr(result, "rowcount", 0) or 0)
-            for result in (
-                pending_totp,
-                changes,
-                codes,
-                challenges,
-                windows,
-                backups,
-                recoveries,
-                sessions,
-            )
-        )
+            ),
+            delete(RefreshToken).where(RefreshToken.expires_at < sessions_expired_before),
+        ):
+            result = await self._session.execute(statement)
+            await self._session.commit()
+            removed += int(getattr(result, "rowcount", 0) or 0)
+        return removed
 
     async def get_totp(self, user_id: uuid.UUID) -> TotpFactor | None:
         """The user's authenticator secret (confirmed or waiting), locked for update."""
@@ -528,6 +523,13 @@ class IdentityRepository:
             .where(MfaChallenge.jti_hash == jti_hash)
             .with_for_update()
             .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def challenge_purpose(self, jti_hash: str) -> str | None:
+        """What a waiting challenge finishes; not locked."""
+        result = await self._session.execute(
+            select(MfaChallenge.purpose).where(MfaChallenge.jti_hash == jti_hash)
         )
         return result.scalar_one_or_none()
 

@@ -101,6 +101,12 @@ def normalise_recovery_code(code: str) -> str | None:
     return cleaned if _RECOVERY_SHAPE.match(cleaned) else None
 
 
+def recovery_shaped(raw: bytes) -> str:
+    """50 bits of ``raw`` (at least 7 bytes) written like a recovery code."""
+    chars = base64.b32encode(raw).decode().lower()[: _RECOVERY_GROUP * 2]
+    return f"{chars[:_RECOVERY_GROUP]}-{chars[_RECOVERY_GROUP:]}"
+
+
 def looks_like_totp(code: str) -> bool:
     """Six digits: a code from the app, not a recovery code."""
     return bool(_TOTP_SHAPE.match(code.strip()))

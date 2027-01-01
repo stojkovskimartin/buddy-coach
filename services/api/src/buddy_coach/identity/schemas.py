@@ -14,6 +14,7 @@ from buddy_coach.identity.domain import CODE_DIGITS, MfaMethod
 PASSWORD_MIN_LENGTH = 10
 PASSWORD_MAX_LENGTH = 128
 CODE_PATTERN = rf"^\s*[0-9]{{{CODE_DIGITS}}}\s*$"
+RESET_CODE_PATTERN = rf"^\s*([0-9]{{{CODE_DIGITS}}}|[A-Za-z2-7]{{5}}[\s-]?[A-Za-z2-7]{{5}})\s*$"
 
 MailLanguage = Literal["en", "de", "mk"]
 ClientKind = Literal["web", "mobile", "app"]
@@ -87,7 +88,11 @@ class ResetPasswordRequest(BaseModel):
     """Set a new password with the code from the reset e-mail."""
 
     email: EmailStr
-    code: str = Field(pattern=CODE_PATTERN, description="The 6-digit code from the e-mail")
+    code: str = Field(
+        pattern=RESET_CODE_PATTERN,
+        description="The 6-digit code from the e-mail, or the long one (like abcde-fghij) sent to "
+        "the previous address after a change, which also undoes the change",
+    )
     new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
 

@@ -79,6 +79,8 @@ export const de: Messages = {
     newPassword: "Neues Passwort",
     save: "Neues Passwort speichern",
     resent: "Falls ein Konto existiert, ist ein neuer Code unterwegs.",
+    haveCode: "Ich habe bereits einen Code",
+    haveCodeText: (email) => `Gib den Code aus der E-Mail an ${email} zusammen mit deinem neuen Passwort ein.`,
     done: "Dein Passwort wurde geändert und jedes Gerät wurde abgemeldet. Melde dich mit dem neuen Passwort an.",
   },
   mfa: {
@@ -154,12 +156,13 @@ export const de: Messages = {
     emailChange: "E-Mail-Adresse ändern",
     emailPending: (address) => `${address}: wartet auf den gesendeten Bestätigungscode.`,
     emailUndo: (date) =>
-      `Vor Kurzem geändert. Bis zum ${date} bringt „Passwort vergessen“ mit der vorherigen Adresse diese ` +
-      "zurück; danach kannst du die Adresse wieder ändern.",
+      `Vor Kurzem geändert. Bis zum ${date} macht der an die vorherige Adresse gesendete Code das rückgängig; ` +
+      "danach kannst du die Adresse wieder ändern.",
     emailText:
       "Wir senden einen Code an die neue Adresse. Sobald du ihn eingegeben hast, meldest du dich mit dieser Adresse an, " +
-      "und deine anderen Geräte werden abgemeldet. Während 7 Tagen kann „Passwort vergessen“ mit der jetzigen Adresse " +
-      "die Änderung rückgängig machen.",
+      "und deine anderen Geräte werden abgemeldet. Während 7 Tagen kann ein an die jetzige Adresse " +
+      "gesendeter Code die Änderung rückgängig machen; das schaltet auch die zweistufige Anmeldung aus, falls sie " +
+      "weniger als 7 Tage vor der Änderung oder danach aktiviert wurde.",
     emailNew: "Neue E-Mail-Adresse",
     emailCodeText:
       "Gib den 6-stelligen Code ein, den wir an die neue Adresse gesendet haben. Falls die Adresse nicht verwendet " +

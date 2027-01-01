@@ -51,8 +51,6 @@ class CodePurpose(StrEnum):
     # proved itself (the backup inbox never removes or recovers two-step login, ADR-0018).
     RESET_BACKUP = "reset_bk"
     EMAIL = "email"  # confirms a new address of the account; sent to that address
-    # A reset code sent to the address the account had before a change: using it undoes the change.
-    UNDO = "undo"
 
 
 class MfaPurpose(StrEnum):

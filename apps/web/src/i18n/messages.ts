@@ -599,6 +599,8 @@ const en = {
     newPassword: "New password",
     save: "Set new password",
     resent: "If the address has an account, a new code is on its way.",
+    haveCode: "I already have a code",
+    haveCodeText: (email: string) => `Enter the code from the e-mail to ${email} with your new password.`,
     done: "Your password is changed and every device was logged out. Log in with the new password.",
   },
   mfa: {
@@ -676,11 +678,12 @@ const en = {
     emailChange: "Change the e-mail address",
     emailPending: (address: string) => `${address}: waiting for the code we sent there.`,
     emailUndo: (date: string) =>
-      `Changed a short time ago. Until ${date}, "Forgot password" with the previous address brings that one ` +
-      "back; after that you can change the address again.",
+      `Changed a short time ago. Until ${date} the code we sent to the previous address undoes it; after that you ` +
+      "can change the address again.",
     emailText:
       "We send a code to the new address. Once you have entered it, you log in with that address and your other " +
-      "devices are logged out. For 7 days, \"Forgot password\" with the current address can undo the change.",
+      "devices are logged out. For 7 days a code sent to the current address can undo the change; that also turns " +
+      "off two-step login if it was turned on less than 7 days before the change, or after it.",
     emailNew: "New e-mail address",
     emailCodeText:
       "Enter the 6-digit code we sent to the new address. If the address cannot be used, the e-mail there says so.",
@@ -803,7 +806,7 @@ const en = {
       "Your account: email address, and your password stored only as a hash. With two-step login also " +
         "your authenticator app's key (encrypted) and your recovery codes (only as hashes). If you add a " +
         "backup e-mail address, that address too: it gets only security notices and password reset codes. " +
-        "After you change the e-mail address, the previous one for 7 days, so that you can undo it. " +
+        "A new e-mail address you have not confirmed for about a day; after a change, the previous one for 7 days, so that you can undo it. " +
         "If you ask to remove two-step login after losing your phone, the dates of that request.",
       "Your profile and goals: birth year, sex, height, weight, how much you move on an ordinary day, " +
         "experience, training time, coach style.",
@@ -1490,6 +1493,8 @@ const mk: Messages = {
     newPassword: "Нова лозинка",
     save: "Постави нова лозинка",
     resent: "Ако адресата има сметка, нов код е на пат.",
+    haveCode: "Веќе имам код",
+    haveCodeText: (email) => `Внеси го кодот од пораката до ${email} заедно со новата лозинка.`,
     done: "Лозинката е сменета и сите уреди се одјавени. Најави се со новата лозинка.",
   },
   mfa: {
@@ -1573,11 +1578,12 @@ const mk: Messages = {
     emailChange: "Смени ја е-поштата",
     emailPending: (address) => `${address}: го чека кодот што го испративме таму.`,
     emailUndo: (date) =>
-      `Сменета неодамна. До ${date}, „Заборавена лозинка“ со претходната адреса ја враќа таа адреса; ` +
+      `Сменета неодамна. До ${date} кодот испратен на претходната адреса ја поништува промената; ` +
       "потоа повторно можеш да ја смениш.",
     emailText:
       "Испраќаме код на новата адреса. Откако ќе го внесеш, се најавуваш со таа адреса, а другите уреди се " +
-      "одјавуваат. 7 дена „Заборавена лозинка“ со сегашната адреса може да ја поништи промената.",
+      "одјавуваат. 7 дена код испратен на сегашната адреса може да ја поништи промената; тоа ја исклучува и " +
+      "најавата во два чекора ако е вклучена помалку од 7 дена пред промената или по неа.",
     emailNew: "Нова е-пошта",
     emailCodeText:
       "Внеси го кодот од 6 цифри што го испративме на новата адреса. Ако адресата не може да се користи, тоа пишува " +
@@ -1710,7 +1716,7 @@ const mk: Messages = {
       "Твојата сметка: адреса за е-пошта и лозинката, зачувана само како хеш. Со најава во два чекора и " +
         "клучот на апликацијата за автентикација (шифриран) и кодовите за обнова (само како хеш). Ако " +
         "додадеш резервна е-пошта, и таа адреса: добива само безбедносни известувања и кодови за нова " +
-        "лозинка. Откако ќе ја смениш е-поштата, 7 дена и претходната, за да можеш да ја поништиш промената. " +
+        "лозинка. Нова е-пошта што не си ја потврдил(а) околу еден ден; по промена, 7 дена и претходната, за да можеш да ја поништиш. " +
         "Ако побараш отстранување на најавата во два чекора по изгубен телефон, датумите на тоа барање.",
       "Твојот профил и цели: година на раѓање, пол, висина, тежина, колку се движиш во обичен ден, " +
         "искуство, време за тренинг, стил на тренерот.",

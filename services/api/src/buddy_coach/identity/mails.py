@@ -147,9 +147,19 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "The e-mail address of your Buddy Coach account was changed from {old} to "
             "{new}. From now on you log in with the new address. Every other device was "
             "logged out.\n\n"
-            'If this was not you, choose "Forgot password" in the app before {when} and '
-            "enter the previous address ({old}). With the code sent there you get that "
-            "address back, set a new password and log out every device.\n",
+            'If this was not you, choose "Forgot password" in the app, then "I already '
+            'have a code", and enter this address and this code:\n\n'
+            "    {code}\n\n"
+            "It works until {when}. It brings this address back, sets a new password and "
+            "logs out every device. Do not give it to anyone.\n",
+        ),
+        "email_changed_backup": (
+            "Buddy Coach security notice",
+            "The e-mail address of your Buddy Coach account was changed from {old} to "
+            "{new}. From now on you log in with the new address. Every other device was "
+            "logged out.\n\n"
+            "If this was not you, look in the inbox of the previous address: we sent a "
+            "code there that undoes the change until {when}.\n",
         ),
         "email_undo": (
             "Your Buddy Coach password reset code",
@@ -157,7 +167,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "account. With this code you make it the account's address again and choose "
             "a new password:\n\n"
             "    {code}\n\n"
-            "The code is valid for {minutes} minutes. It logs you out on every device.\n\n"
+            "The code works until {when}. It logs you out on every device. Do not give "
+            "it to anyone.\n\n"
             "If you changed the address yourself and want to keep the new one, do not "
             'use this code: choose "Forgot password" with the new address.\n\n'
             "If you did not ask for this, ignore this e-mail; nothing changes.\n",
@@ -167,9 +178,10 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "The change of the e-mail address of your Buddy Coach account was undone "
             "with a code sent to the previous address. That address is the account's "
             "address again, and a new password was set. Every device was logged out, and "
-            "a backup e-mail address added since the change was removed.\n\n"
+            "a backup e-mail address added or confirmed in the 7 days before the change "
+            "or after it was removed.\n\n"
             "If this was not you, check that your e-mail accounts are safe, then choose "
-            '"Forgot password" in the app with the previous address.\n',
+            '"Forgot password" in the app with the previous address.{backup}\n',
         ),
         "email_reserved": (
             "Your Buddy Coach sign-up",
@@ -334,10 +346,20 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Die E-Mail-Adresse deines Buddy-Coach-Kontos wurde von {old} auf {new} "
             "geändert. Ab jetzt meldest du dich mit der neuen Adresse an. Alle anderen "
             "Geräte wurden abgemeldet.\n\n"
-            "Falls du das nicht warst, wähle vor {when} „Passwort vergessen“ in der App "
-            "und gib die bisherige Adresse ein ({old}). Mit dem dorthin gesendeten Code "
-            "erhältst du diese Adresse zurück, legst ein neues Passwort fest und meldest "
-            "alle Geräte ab.\n",
+            "Falls du das nicht warst, wähle in der App „Passwort vergessen“, dann „Ich "
+            "habe bereits einen Code“, und gib diese Adresse und diesen Code ein:\n\n"
+            "    {code}\n\n"
+            "Er gilt bis {when}. Damit erhältst du diese Adresse zurück, legst ein neues "
+            "Passwort fest und meldest alle Geräte ab. Gib ihn niemandem weiter.\n",
+        ),
+        "email_changed_backup": (
+            "Buddy-Coach-Sicherheitshinweis",
+            "Die E-Mail-Adresse deines Buddy-Coach-Kontos wurde von {old} auf {new} "
+            "geändert. Ab jetzt meldest du dich mit der neuen Adresse an. Alle anderen "
+            "Geräte wurden abgemeldet.\n\n"
+            "Falls du das nicht warst, sieh im Posteingang der vorherigen Adresse nach: "
+            "Dorthin haben wir einen Code gesendet, der die Änderung bis {when} "
+            "rückgängig macht.\n",
         ),
         "email_undo": (
             "Dein Code zum Zurücksetzen des Passworts",
@@ -345,8 +367,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Buddy-Coach-Kontos. Mit diesem Code machst du sie wieder zur Adresse des "
             "Kontos und legst ein neues Passwort fest:\n\n"
             "    {code}\n\n"
-            "Der Code ist {minutes} Minuten gültig. Damit wirst du auf allen Geräten "
-            "abgemeldet.\n\n"
+            "Der Code gilt bis {when}. Damit wirst du auf allen Geräten abgemeldet. Gib "
+            "ihn niemandem weiter.\n\n"
             "Falls du die Adresse selbst geändert hast und die neue behalten möchtest, "
             "verwende diesen Code nicht: Wähle „Passwort vergessen“ mit der neuen "
             "Adresse.\n\n"
@@ -358,10 +380,12 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Die Änderung der E-Mail-Adresse deines Buddy-Coach-Kontos wurde mit einem "
             "Code rückgängig gemacht, der an die vorherige Adresse gesendet wurde. Diese "
             "ist wieder die Adresse des Kontos, und ein neues Passwort wurde festgelegt. "
-            "Alle Geräte wurden abgemeldet, und eine seit der Änderung hinzugefügte "
-            "Backup-E-Mail-Adresse wurde entfernt.\n\n"
+            "Alle Geräte wurden abgemeldet, und eine Backup-E-Mail-Adresse, die in den 7 "
+            "Tagen vor der Änderung oder danach hinzugefügt oder bestätigt wurde, wurde "
+            "entfernt.\n\n"
             "Falls du das nicht warst, prüfe, ob deine E-Mail-Konten sicher sind, und "
-            "wähle dann „Passwort vergessen“ in der App mit der vorherigen Adresse.\n",
+            "wähle dann „Passwort vergessen“ in der App mit der vorherigen "
+            "Adresse.{backup}\n",
         ),
         "email_reserved": (
             "Deine Registrierung bei Buddy Coach",
@@ -513,28 +537,39 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Безбедносно известување од Buddy Coach",
             "Е-поштата на твојата сметка на Buddy Coach е сменета од {old} во {new}. "
             "Отсега се најавуваш со новата адреса. Сите други уреди се одјавени.\n\n"
-            "Ако тоа не беше ти, пред {when} избери „Заборавена лозинка“ во апликацијата "
-            "и внеси ја претходната адреса ({old}). Со кодот испратен таму ја враќаш таа "
-            "адреса, поставуваш нова лозинка и ги одјавуваш сите уреди.\n",
+            "Ако тоа не беше ти, избери „Заборавена лозинка“ во апликацијата, потоа "
+            "„Веќе имам код“, и внеси ја оваа адреса и овој код:\n\n"
+            "    {code}\n\n"
+            "Важи до {when}. Со него ја враќаш оваа адреса, поставуваш нова лозинка и ги "
+            "одјавуваш сите уреди. Не му го давај никому.\n",
+        ),
+        "email_changed_backup": (
+            "Безбедносно известување од Buddy Coach",
+            "Е-поштата на твојата сметка на Buddy Coach е сменета од {old} во {new}. "
+            "Отсега се најавуваш со новата адреса. Сите други уреди се одјавени.\n\n"
+            "Ако тоа не беше ти, погледни во сандачето на претходната адреса: таму "
+            "испративме код што ја поништува промената до {when}.\n",
         ),
         "email_undo": (
             "Код за нова лозинка за Buddy Coach",
             "До пред неколку дена ова беше е-поштата на твојата сметка на Buddy Coach. "
             "Со овој код повторно ја правиш адреса на сметката и избираш нова лозинка:\n\n"
             "    {code}\n\n"
-            "Кодот важи {minutes} минути. Со него се одјавуваш на сите уреди.\n\n"
-            "Ако ти ја смени адресата и сакаш да ја задржиш новата, не го "
-            "користи овој код: избери „Заборавена лозинка“ со новата адреса.\n\n"
+            "Кодот важи до {when}. Со него се одјавуваш на сите уреди. Не му го давај "
+            "никому.\n\n"
+            "Ако ти ја смени адресата и сакаш да ја задржиш новата, не го користи овој "
+            "код: избери „Заборавена лозинка“ со новата адреса.\n\n"
             "Ако не си го побарал(а) ова, игнорирај ја пораката; ништо не се менува.\n",
         ),
         "email_undone": (
             "Безбедносно известување од Buddy Coach",
             "Промената на е-поштата на твојата сметка на Buddy Coach е поништена со код "
             "испратен на претходната адреса. Таа повторно е адреса на сметката и е "
-            "поставена нова лозинка. Сите уреди се одјавени, а резервната е-пошта "
-            "додадена по промената е отстранета.\n\n"
+            "поставена нова лозинка. Сите уреди се одјавени, а резервна е-пошта додадена "
+            "или потврдена во 7-те дена пред промената или по неа е отстранета.\n\n"
             "Ако тоа не беше ти, провери дали твоите сметки за е-пошта се безбедни, а "
-            "потоа избери „Заборавена лозинка“ во апликацијата со претходната адреса.\n",
+            "потоа избери „Заборавена лозинка“ во апликацијата со претходната "
+            "адреса.{backup}\n",
         ),
         "email_reserved": (
             "Твојата регистрација на Buddy Coach",
@@ -689,20 +724,26 @@ def email_change_asked_mail(to: str, new: str, locale: MailLocale) -> MailMessag
 
 
 def email_changed_mail(
-    to: str, new: str, old: str, undo_until: datetime, locale: MailLocale
+    to: str, new: str, old: str, undo_until: datetime, code: str | None, locale: MailLocale
 ) -> MailMessage:
-    """The address was changed (both masked); says how and until when to undo it."""
-    return _mail("email_changed", to, locale, new=new, old=old, when=mail_time(undo_until))
+    """The address was changed (both masked); says how and until when to undo it. Only the previous
+    address gets the ``code`` for that; the backup address gets None."""
+    kind = "email_changed" if code else "email_changed_backup"
+    return _mail(kind, to, locale, code or "", new=new, old=old, when=mail_time(undo_until))
 
 
-def email_undo_mail(to: str, code: str, locale: MailLocale) -> MailMessage:
+def email_undo_mail(to: str, code: str, undo_until: datetime, locale: MailLocale) -> MailMessage:
     """The reset code for the previous address: it also undoes the change."""
-    return _mail("email_undo", to, locale, code)
+    return _mail("email_undo", to, locale, code, when=mail_time(undo_until))
 
 
-def email_undone_mail(to: str, locale: MailLocale) -> MailMessage:
-    """A change of the address was undone and a new password set."""
-    return _mail("email_undone", to, locale)
+def email_undone_mail(
+    to: str, backup: str | None, locale: MailLocale, *, replaced: bool = False
+) -> MailMessage:
+    """A change of the address was undone and a new password set; names the masked backup address
+    that is left. The address that was ``replaced`` learns nothing about that."""
+    line = "" if replaced else f"\n\n{_backup_line(locale, backup)}"
+    return _mail("email_undone", to, locale, backup=line)
 
 
 def email_reserved_mail(to: str, until: datetime, locale: MailLocale) -> MailMessage:

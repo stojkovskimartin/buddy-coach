@@ -21,7 +21,8 @@ failed=0  # every job runs even if one fails; the unit fails at the end
 
 # Dumps from before a deploy are unencrypted and only there to go back to the previous version.
 # The newest one may still be needed for that while the running version does not work, whatever its
-# age; that every job above ran shows that it does (docs/hosting.md, step 12).
+# age; that every job above ran shows that its API and database do, not the whole site
+# (docs/hosting.md, step 12).
 delete_old_dumps() {
   local newest old
   newest="$(find "$here/backups" -name 'pre-deploy-*.dump' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)"

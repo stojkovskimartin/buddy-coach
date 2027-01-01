@@ -225,10 +225,12 @@ Accounts v2 (ADR-0011) lives in `identity`:
   the second factor, turning it off or the owner cancels it. Both follow the TOTP row in the lock
   order. The service reads the time from `core.clock.utcnow` (frozen in tests).
 - Change of the address (ADR-0037): `identity_email_changes` (one row per account) holds the new address
-  while it waits for its `email` code, then the previous one for 7 days. `forgot_password` and
-  `reset_password` look there when no account has the address: an `undo` code (challenge purpose `undo` with
-  two-step login) sets the password and brings the address back. `register` treats it as reserved. All of it
-  under the account's lock; the clean-up takes only rows that no longer count.
+  while it waits for its `email` code, then the previous one for 7 days. `forgot_password` looks
+  there when no account has the address, `reset_password` when the code is long: the long undo code
+  (derived from the row, never stored; challenge purpose `undo` with two-step login) sets the password and
+  brings the address back. `register` treats it as reserved. All of it
+  under the account's lock; the clean-up takes only rows that no longer count, one table per transaction.
+  `_lock_with_live_session` refuses steps that need no password from a session that has ended.
 - Attempt limits (`identity/limits.py`, numbers in `identity/domain.py`): per IP address and per
   account (reset also per day), counted in `identity_rate_limits` (an HMAC of the action and key, a fixed window start,
   a count; upserted atomically, committed before the action runs so failures count). Over the

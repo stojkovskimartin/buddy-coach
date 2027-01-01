@@ -2197,6 +2197,25 @@ describe("web app", () => {
       expect(window.location.search).toBe(""); // nothing typed ends up in the address
     });
 
+    it("takes the long code of an earlier e-mail without asking for a new one", async () => {
+      const api = fakeApi();
+      await openForgot(api);
+      await userEvent.click(screen.getByRole("button", { name: "I already have a code" }));
+      const form = await screen.findByRole("form", { name: "Set a new password" });
+      expect(screen.getByText(/Enter the code from the e-mail to ana@example.com/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Send a new code" })).toBeEnabled();
+      const code = within(form).getByLabelText("Code from the e-mail");
+      await userEvent.type(code, "abcde-fghi");
+      expect(code).toBeInvalid();
+      await userEvent.type(code, "j");
+      expect(code).toBeValid();
+      await userEvent.type(within(form).getByLabelText("New password"), "new-long-password");
+      await userEvent.click(within(form).getByRole("button", { name: "Set new password" }));
+
+      expect(api.resetPassword).toHaveBeenCalledWith("ana@example.com", "abcde-fghij", "new-long-password");
+      expect(api.forgotPassword).not.toHaveBeenCalled();
+    });
+
     it("asks for the app's code when the account has two-step login", async () => {
       const api = fakeApi({ resetPassword: vi.fn(async () => MFA_REQUIRED) });
       await userEvent.click(within(await openForgot(api)).getByRole("button", { name: "Send code" }));
@@ -5617,7 +5636,7 @@ describe("web app", () => {
       expect(api.confirmEmailChange).toHaveBeenCalledWith("654321");
       expect(await card.findByText("new@example.org")).toBeInTheDocument();
       expect(card.getByRole("status")).toHaveTextContent("Your e-mail address was changed.");
-      expect(card.getByText(/with the previous address brings that one back/)).toBeInTheDocument();
+      expect(card.getByText(/the code we sent to the previous address undoes it/)).toBeInTheDocument();
       expect(card.queryByRole("button", { name: "Change the e-mail address" })).not.toBeInTheDocument();
     });
 

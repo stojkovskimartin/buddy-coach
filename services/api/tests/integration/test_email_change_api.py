@@ -6,6 +6,7 @@ happen in between, on connections of its own where the order matters."""
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -16,9 +17,14 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from buddy_coach.core import clock
-from buddy_coach.identity.service import InvalidCodeError
+from buddy_coach.core.errors import AuthenticationError
 from buddy_coach.maintenance import purge_attempts, purge_unverified_accounts
-from tests.integration.test_login_sessions import InFlight, _overtake, _until_waiting_or_done
+from tests.integration.test_login_sessions import (
+    InFlight,
+    _overtake,
+    _sid_of,
+    _until_waiting_or_done,
+)
 from tests.support import (
     DEFAULT_PASSWORD,
     enable_totp,
@@ -92,12 +98,38 @@ async def _refresh(client: httpx.AsyncClient, token: str) -> int:
     return answer.status_code
 
 
+async def _two_step(
+    client: httpx.AsyncClient, headers: dict[str, str]
+) -> tuple[dict[str, str], str, list[str]]:
+    """Turn two-step login on, which ends every session, and log in again with a recovery code;
+    returns the new headers, the secret and the unused codes."""
+    secret, codes = await enable_totp(client, headers)
+    email = (await _me(client, headers))["email"]
+    tokens = await client.post(
+        "/api/v1/auth/mfa",
+        json={
+            "mfa_token": (await _login(client, email)).json()["mfa_token"],
+            "method": "recovery_code",
+            "code": codes[0],
+        },
+    )
+    assert tokens.status_code == 200, tokens.text
+    return {"Authorization": f"Bearer {tokens.json()['access_token']}"}, secret, codes[1:]
+
+
+def _reset_code(client: httpx.AsyncClient, email: str) -> str:
+    """The code in the newest mail: six digits, or the long one that undoes a change."""
+    match = re.search(r"\b(\d{6}|[a-z2-7]{5}-[a-z2-7]{5})\b", _bodies(client, email)[-1])
+    assert match, "the newest mail has no code"
+    return match.group()
+
+
 async def _reset(client: httpx.AsyncClient, email: str, code: str | None = None) -> httpx.Response:
     """A password reset with the code mailed to ``email`` (asked for here unless given)."""
     if code is None:
         asked = await client.post("/api/v1/auth/password/forgot", json={"email": email})
         assert asked.status_code == 202
-        code = last_code(client, email)
+        code = _reset_code(client, email)
     return await client.post(
         "/api/v1/auth/password/reset",
         json={"email": email, "code": code, "new_password": NEW_PASSWORD},
@@ -188,7 +220,7 @@ async def test_asking_needs_a_session_the_password_and_with_2fa_a_code(
     assert stranger.status_code == 401
     wrong = await _ask(client, headers, password="not-the-password")
     assert (wrong.status_code, wrong.json()["code"]) == (403, "invalid_password")
-    secret, _ = await enable_totp(client, headers)
+    headers, secret, _ = await _two_step(client, headers)
 
     without = await _ask(client, headers)
     wrong_code = await _ask(client, headers, code="000000")
@@ -331,8 +363,11 @@ async def test_a_reset_stops_a_waiting_change(client: httpx.AsyncClient) -> None
 
     assert (await _reset(client, OLD)).status_code == 200
 
-    assert (await _confirm(client, headers, code)).status_code == 400
+    assert (await _confirm(client, headers, code)).status_code == 401  # the session ended
+    login = (await _login(client, OLD, NEW_PASSWORD)).json()
+    headers = {"Authorization": f"Bearer {login['access_token']}"}
     assert (await _me(client, headers))["email_change"] is None
+    assert (await _confirm(client, headers, code)).status_code == 400
 
 
 async def test_reset_codes_from_before_the_change_stop_working(client: httpx.AsyncClient) -> None:
@@ -355,7 +390,7 @@ async def test_a_waiting_reset_step_and_an_open_recovery_end(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     headers = await register_and_login(client)
-    secret, codes = await enable_totp(client, headers)
+    headers, secret, codes = await _two_step(client, headers)
     await _sql(app, "UPDATE identity_totp SET confirmed_at = now() - interval '9 days'")
     asked = await _ask(client, headers, code=totp_code(secret, 1))
     assert asked.status_code == 202
@@ -406,9 +441,16 @@ async def test_the_previous_address_takes_the_account_back(client: httpx.AsyncCl
     assert len(_bodies(client, NEW)) == sent
 
 
-async def test_a_backup_address_from_before_the_change_stays(client: httpx.AsyncClient) -> None:
+async def test_a_backup_address_from_long_before_the_change_stays(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
     headers = await register_and_login(client)
     await _confirmed_backup(client, headers)
+    await _sql(
+        app,
+        "UPDATE identity_backup_emails SET created_at = now() - interval '8 days', "
+        "verified_at = now() - interval '8 days'",
+    )
     await _change(client, headers)
     assert (await _reset(client, OLD)).status_code == 200
     assert (await _backup(client, headers))["verified"] is True
@@ -419,7 +461,7 @@ async def test_undoing_needs_the_second_factor_that_was_on_before_the_change(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     headers = await register_and_login(client)
-    secret, codes = await enable_totp(client, headers)
+    headers, secret, codes = await _two_step(client, headers)
     await _sql(app, "UPDATE identity_totp SET confirmed_at = now() - interval '9 days'")
     await _change(client, headers, code=totp_code(secret, 1))
 
@@ -445,7 +487,7 @@ async def test_two_step_login_turned_on_just_before_the_change_does_not_lock_the
 ) -> None:
     """Judged at the time of the change, not of the undo (then it is more than 7 days old)."""
     thief = await register_and_login(client)
-    secret, _ = await enable_totp(client, thief)
+    thief, secret, _ = await _two_step(client, thief)
     await _change(client, thief, code=totp_code(secret, 1))
     await _sql(
         app,
@@ -462,7 +504,7 @@ async def test_after_seven_days_the_previous_address_is_free(
     headers = await register_and_login(client)
     await _change(client, headers)
     await client.post("/api/v1/auth/password/forgot", json={"email": OLD})
-    early = last_code(client, OLD)
+    early = _reset_code(client, OLD)
     again = await _ask(client, headers, "third@example.org")
     assert (again.status_code, again.json()["code"]) == (409, "email_changed_recently")
     sent = len(_bodies(client, OLD))
@@ -482,7 +524,7 @@ async def test_after_seven_days_the_previous_address_is_free(
 
 async def test_the_undo_step_ends_with_the_window(app: FastAPI, client: httpx.AsyncClient) -> None:
     headers = await register_and_login(client)
-    secret, codes = await enable_totp(client, headers)
+    headers, secret, codes = await _two_step(client, headers)
     await _sql(app, "UPDATE identity_totp SET confirmed_at = now() - interval '30 days'")
     await _change(client, headers, code=totp_code(secret, 1))
     step = (await _reset(client, OLD)).json()["mfa_token"]
@@ -560,7 +602,7 @@ async def test_two_accounts_confirming_one_address_at_once(
     second_code = last_code(client, NEW)
 
     winning = await InFlight(
-        app, lambda s: s.confirm_email_change(first_id, None, first_code)
+        app, lambda s: s.confirm_email_change(first_id, _sid_of(first), first_code)
     ).start()
     _, lost = await _overtake(app, winning, _confirm(client, second, second_code))
 
@@ -590,7 +632,9 @@ async def test_one_code_entered_twice_at_once_changes_it_once(
     user_id = await _user_id(client, headers)
     await _ask(client, headers)
     code = last_code(client, NEW)
-    first = await InFlight(app, lambda s: s.confirm_email_change(user_id, None, code)).start()
+    first = await InFlight(
+        app, lambda s: s.confirm_email_change(user_id, _sid_of(headers), code)
+    ).start()
     _, second = await _overtake(app, first, _confirm(client, headers, code))
     assert second.status_code == 400
     assert (await _me(client, headers))["email"] == NEW
@@ -615,7 +659,7 @@ async def test_a_reset_in_flight_stops_the_change(app: FastAPI, client: httpx.As
     reset_code = last_code(client, OLD)
     reset = await InFlight(app, lambda s: s.reset_password(OLD, reset_code, NEW_PASSWORD)).start()
     _, late = await _overtake(app, reset, _confirm(client, headers, change_code))
-    assert late.status_code == 400
+    assert late.status_code == 401
     assert (await _login(client, OLD, NEW_PASSWORD)).status_code == 200
 
 
@@ -628,10 +672,12 @@ async def test_a_reset_code_asked_for_during_the_change_never_opens_the_new_addr
     user_id = await _user_id(client, headers)
     await _ask(client, headers)
     code = last_code(client, NEW)
-    change = await InFlight(app, lambda s: s.confirm_email_change(user_id, None, code)).start()
+    change = await InFlight(
+        app, lambda s: s.confirm_email_change(user_id, _sid_of(headers), code)
+    ).start()
     await _overtake(app, change, client.post("/api/v1/auth/password/forgot", json={"email": OLD}))
     assert "make it the account's address again" in _bodies(client, OLD)[-1]
-    sent = last_code(client, OLD)
+    sent = _reset_code(client, OLD)
     assert (await _reset(client, NEW, sent)).status_code == 400
     assert (await _reset(client, OLD, sent)).status_code == 200
 
@@ -643,7 +689,9 @@ async def test_a_sign_up_with_the_previous_address_during_the_change_makes_no_ac
     user_id = await _user_id(client, headers)
     await _ask(client, headers)
     code = last_code(client, NEW)
-    change = await InFlight(app, lambda s: s.confirm_email_change(user_id, None, code)).start()
+    change = await InFlight(
+        app, lambda s: s.confirm_email_change(user_id, _sid_of(headers), code)
+    ).start()
     await _overtake(app, change, register(client, OLD))
     await register(client, OLD)
     async with app.state.db.engine.connect() as conn:
@@ -658,14 +706,14 @@ async def test_a_change_during_deletion_is_refused(app: FastAPI, client: httpx.A
     code = last_code(client, NEW)
 
     async def block(service: Any) -> None:
-        await service.deactivate(user_id, DEFAULT_PASSWORD)
+        await service.deactivate(user_id, _sid_of(headers), DEFAULT_PASSWORD)
         await service._session.commit()  # the privacy module's part
 
     blocking = await InFlight(app, block).start()
     confirming = asyncio.create_task(
-        InFlight(app, lambda s: s.confirm_email_change(user_id, None, code)).run_now()
+        InFlight(app, lambda s: s.confirm_email_change(user_id, _sid_of(headers), code)).run_now()
     )
     await _until_waiting_or_done(app, confirming)
     await blocking.finish()
-    with pytest.raises(InvalidCodeError):
+    with pytest.raises(AuthenticationError):
         await asyncio.wait_for(confirming, 20)

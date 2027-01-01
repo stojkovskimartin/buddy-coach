@@ -68,6 +68,32 @@ export function CodeField({
   );
 }
 
+/** A reset code as typed: the 6 digits from the e-mail, or the long one (like `abcde-fghij`) sent to
+ * the previous address after a change. */
+export function isResetCode(typed: string): boolean {
+  return /^\s*([0-9]{6}|[a-z2-7]{5}[\s-]?[a-z2-7]{5})\s*$/i.test(typed);
+}
+
+/** The code of a password reset: six digits, or the long one that undoes a change of the address.
+ * Letters and digits for everybody, so the field tells nothing about the address; without a letter
+ * anything but digits is dropped while typing. */
+export function ResetCodeField({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <Field
+      label={t.verify.code}
+      keyboardType="numbers-and-punctuation"
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="one-time-code"
+      textContentType="oneTimeCode"
+      maxLength={16}
+      value={value}
+      onChangeText={(text) => onChange(/[a-z]/i.test(text) ? text : text.replace(/\D/g, ""))}
+    />
+  );
+}
+
 /** Asks for a new code; disabled while `wait` seconds remain. */
 export function ResendButton({ wait, onResend }: { wait: number; onResend: () => void }) {
   const { t } = useI18n();

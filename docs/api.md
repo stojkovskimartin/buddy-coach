@@ -52,16 +52,17 @@ committed snapshot of the contract, `packages/api-client/openapi.json`.
    with two-step login on, that code always answers `mfa_required`.
 8. Another e-mail address (ADR-0037): `PUT /users/me/email` `{email, password, code?}` → 202
    `{status: "check_email"}`, the same for an address in use (its inbox tells); then
-   `POST /users/me/email/verify` `{code}` → 204. Every other session ends. For 7 days step 7 with the
-   previous address also brings that address back (two-step login that was on for 7 days at the change
-   answers `mfa_required`), and the address cannot be changed again (409 `email_changed_recently`).
+   `POST /users/me/email/verify` `{code}` → 204. Every other session ends. For 7 days
+   `POST /auth/password/reset` with the previous address and the long code (`abcde-fghij`) from the notice sent
+   there also brings that address back (two-step login that was on for 7 days at the change answers
+   `mfa_required`); `POST /auth/password/forgot` with it sends the code again. Meanwhile the address cannot be changed again (409 `email_changed_recently`).
 
 Mails are plain text in English, German or Macedonian: the `locale` field (`en`, `de` or `mk`), else the
 request's `Accept-Language`, else English.
 
 **Attempt limits** (per IP address and per account, in fixed windows): login 30 / 10 per 15 min,
 register 10 / 5 per hour, verify 30 / 10 per 15 min, resend 10 / 5 per hour, forgot 10 / 5 per
-hour, reset 30 / 10 per 15 min and 20 per account per day, `POST /account/delete` 10 / 5 per 15 min,
+hour, reset 30 / 10 per 15 min and 20 per account per day (a long code counts per IP address only), `POST /account/delete` 10 / 5 per 15 min,
 second-factor codes (`/auth/mfa`, `/auth/web/mfa`, `/auth/password/reset/mfa`) 30 / 10 per 15 min
 and 20 wrong codes per account per day, managing two-step login (`POST /users/me/mfa/*`) 10 / 5 per 15 min,
 the backup address (`/users/me/backup-email*`) 10 / 5 per 15 min, the account's address (`/users/me/email*`) 10 / 5 per 15 min, starting a recovery 10 / 3 per hour,
@@ -130,7 +131,7 @@ such refusal so the apps can show their consent screen.
 | POST | `/auth/web/session/logout` | Web: revoke the session and clear the cookie |
 | GET | `/users/me` | The current account; `email_change` (`{new_address, undo_until}`, the address masked) while a change waits for its code (`undo_until` null) or can be undone |
 | PUT | `/users/me/email` | Ask for another address (`{email, password, code?}`, the code while two-step login is on; 202, a code goes to it; 409 `email_changed_recently`, 422 `email_same`) |
-| POST | `/users/me/email/verify` | Change it with the mailed code (`{code}`; 204); every other session ends |
+| POST | `/users/me/email/verify` | Change it with the mailed code (`{code}`; 204); every other session ends. 401 from a session that has ended |
 | GET | `/users/me/sessions` | The account's login sessions, newest first: `{id, client_kind, created_at, expires_at, is_current}`. `id` stays the same while the session's tokens rotate, so `is_current` also holds for a token issued before another tab's refresh; `created_at` is the last login or refresh; `client_kind` is `web`, `mobile`, or `app` for a login from before the kind was stored (not known) |
 | DELETE | `/users/me/sessions/{id}` | Log out one session (204; 404 when it is unknown, expired, ended or another account's) |
 | DELETE | `/users/me/sessions` | Log out every session but the caller's (204), one just being refreshed or logged in too; 409 for an access token without `sid` |

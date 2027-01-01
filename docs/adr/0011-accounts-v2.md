@@ -71,8 +71,10 @@ or account deletion. The public server therefore ran with `BUDDY_REGISTRATION_OP
   codes at most 20 a day.
 - Timing: every register, verify, resend, forgot and reset path hashes or verifies a password where
   a real account would, and reads a code row (a random id for an unknown address). What remains is
-  the difference between writing a code and only reading: about a millisecond of database work
-  against tens of milliseconds of Argon2 and network jitter, accepted.
+  the difference between writing a code (with its commit) and only reading: about 5 ms as measured in the
+  security review of #158, which many requests can tell apart. On "forgot" and "resend" nothing larger
+  hides it, as they hash no password; the limits (5 an hour per address, 10 per IP address) make that
+  slow. Accepted for now (backlog).
 - Whoever signed up last with an unverified address sets its password, so a stranger can make the
   owner's first code fail (the owner signs up again); the stranger never gets in without the inbox.
 - Sign-ups need a working mail provider; until the owner picks one, the public server keeps

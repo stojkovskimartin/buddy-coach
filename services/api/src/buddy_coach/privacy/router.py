@@ -221,7 +221,7 @@ async def delete_account(
     """Delete the account and all its data for good. Needs the current password (with attempt
     limits, so it cannot be guessed here). Clears the web session cookie."""
     await limiter.check(AttemptAction.DELETE_ACCOUNT, ip, str(current.id))
-    await service.delete_account(current.id, body.password)
+    await service.delete_account(current.id, current.session_id, body.password)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     clear_session_cookie(response, settings)
     return response

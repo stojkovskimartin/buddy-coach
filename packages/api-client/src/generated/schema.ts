@@ -144,7 +144,8 @@ export interface paths {
          * Reset Password
          * @description Set a new password with the code from the e-mail; logs out every device (and clears this
          *     browser's session cookie). The address counts as confirmed. With two-step login the answer
-         *     is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``.
+         *     is ``mfa_required`` and nothing changes until ``/auth/password/reset/mfa``. The long code sent
+         *     to the previous address after a change of the address also undoes that change.
          */
         post: operations["reset_password_api_v1_auth_password_reset_post"];
         delete?: never;
@@ -1492,8 +1493,8 @@ export interface paths {
         put?: never;
         /**
          * Confirm Email Change
-         * @description Change the address with the code sent to the new one. Every other session ends; for 7 days
-         *     a password reset with the previous address brings it back.
+         * @description Change the address with the code sent to the new one, from a session that has not ended.
+         *     Every other session ends; for 7 days the code sent to the previous address undoes it.
          */
         post: operations["confirm_email_change_api_v1_users_me_email_verify_post"];
         delete?: never;
@@ -3758,7 +3759,7 @@ export interface components {
         ResetPasswordRequest: {
             /**
              * Code
-             * @description The 6-digit code from the e-mail
+             * @description The 6-digit code from the e-mail, or the long one (like abcde-fghij) sent to the previous address after a change, which also undoes the change
              */
             code: string;
             /**
