@@ -65,12 +65,15 @@ Every agent also has a maximum of 6 steps, 800 output tokens per step and a 20,0
   chosen above.
 - Tools that read stored data use the user's local calendar day (injected clock + profile
   timezone), so the coach gives the same numbers as the app.
+- Of the health check the model learns only that the plan is a safe start (a rule in every agent's
+  instructions, `safe_start` in two tools) and that supplements go to a professional. It gets the diet
+  (halal and kosher only as "own food rules") and the meals per day, never allergies (ADR-0035).
 
 ## Tools
 
 | Tool | Engine | Returns |
 | --- | --- | --- |
-| `get_profile_summary` | profile service | body data, experience, primary goal; no weight while it comes from a Withings weigh-in (ADR-0026) |
+| `get_profile_summary` | profile service | body data, experience, primary goal, safe start, diet, meals per day; no weight while it comes from a Withings weigh-in (ADR-0026) |
 | `list_goals` | profile service | active goals with days to target |
 | `get_today_targets` | nutrition service | today's kcal, protein, carbs, fat and the reasons as codes with numbers, the same as the app's without the athlete's answer about daily movement (ADR-0027) |
 | `get_food_today` | meals service | today's calories and macros, per meal (no food names: they can be user-written text) |

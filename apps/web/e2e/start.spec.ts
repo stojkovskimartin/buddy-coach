@@ -16,22 +16,38 @@ async function fillProfile(page: Page): Promise<void> {
   await button(page, "Save and continue").click();
 }
 
+/** From the ordinary day to the main goal without an answer in between. */
+async function skipToGoal(page: Page): Promise<void> {
+  for (const name of ["Your ordinary day", "Health check", "How you eat"]) {
+    await expect(title(page, name)).toBeVisible();
+    await button(page, "Skip this step").click();
+  }
+  await expect(title(page, "Your main goal")).toBeVisible();
+}
+
 test("a new athlete goes through all steps with the keyboard on the headings, connects an account and checks in", async ({
   page,
 }) => {
   await logIn(page, await createAthlete("start", { profile: false }));
   await expect(title(page, "About you")).toBeVisible();
-  await expect(page.getByText("Step 1 of 4")).toBeVisible();
+  await expect(page.getByText("Step 1 of 6")).toBeVisible();
   await fillProfile(page);
 
   await expect(title(page, "Your ordinary day")).toBeFocused();
-  await expect(page.getByText("Step 2 of 4")).toBeVisible();
+  await expect(page.getByText("Step 2 of 6")).toBeVisible();
   // Keyboard only: Tab to the choices, arrow to the second, Enter saves.
   await page.keyboard.press("Tab");
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: /^On your feet part of the day/ })).toBeChecked();
   await page.keyboard.press("Enter");
+
+  await expect(title(page, "Health check")).toBeFocused();
+  await page.getByRole("checkbox", { name: "None of these" }).check();
+  await button(page, "Save and continue").click();
+  await expect(title(page, "How you eat")).toBeFocused();
+  await page.getByLabel("Meals per day").selectOption("4");
+  await button(page, "Save and continue").click();
 
   await expect(title(page, "Your main goal")).toBeFocused();
   await page.getByLabel("Type").selectOption("lose_weight");
@@ -64,6 +80,43 @@ test("a new athlete goes through all steps with the keyboard on the headings, co
   await expect(page.getByRole("heading", { name: "First: how are you today?" })).toHaveCount(0);
 });
 
+test("a point of the health check makes the plan a safe start until a doctor clears it", async ({ page }) => {
+  await logIn(page, await createAthlete("start-health", { profile: false }));
+  await fillProfile(page);
+  await button(page, "Skip this step").click();
+
+  await expect(title(page, "Health check")).toBeVisible();
+  await button(page, "Save and continue").click();
+  await expect(page.getByRole("alert")).toHaveText("Tick what applies, or “None of these”.");
+  await page.getByRole("checkbox", { name: /^An injury that has not healed/ }).check();
+  await page.getByRole("checkbox", { name: "Knee" }).check();
+  await expect(page.getByText(/^See a doctor before you start\./)).toBeVisible();
+  await button(page, "Save and continue").click();
+
+  await expect(title(page, "How you eat")).toBeVisible();
+  await expect(page.getByText(/It can never tell you that a food is free of them/)).toBeVisible();
+  await page.getByRole("radio", { name: /^Vegetarian/ }).check();
+  await page.getByRole("checkbox", { name: "Nuts", exact: true }).check();
+  await button(page, "Save and continue").click();
+  await expect(title(page, "Your main goal")).toBeVisible();
+  await button(page, "Skip this step").click();
+  await button(page, "Go to the overview").click();
+
+  await expect(page.getByText(/^Safe start because of your health check.*Go easy on: knee\./)).toBeVisible();
+  await page.goto("/food");
+  await expect(page.getByText(/^Your allergies and intolerances: nuts\./)).toBeVisible();
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open the health check" }).click();
+  await expect(page.getByRole("heading", { name: "Health check" })).toBeFocused();
+  await page.getByRole("checkbox", { name: "A doctor has cleared me for training" }).check();
+  await button(page, "Save the health check").click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Today's training plan" }).or(page.getByText(/week load/)).first()).toBeVisible();
+  await expect(page.getByText(/^Safe start/)).toHaveCount(0);
+});
+
 test("leaving and coming back goes on at the first open step, and going back keeps what was typed", async ({ page }) => {
   const email = await createAthlete("start-back", { profile: false });
   await logIn(page, email);
@@ -79,31 +132,39 @@ test("leaving and coming back goes on at the first open step, and going back kee
   await expect(title(page, "Your ordinary day")).toBeVisible();
   await page.getByRole("radio", { name: /^Mostly sitting/ }).check();
   await button(page, "Save and continue").click();
+  await page.getByRole("checkbox", { name: "None of these" }).check();
+  await button(page, "Save and continue").click();
+  await page.getByRole("checkbox", { name: "No allergies or intolerances" }).check();
+  await button(page, "Save and continue").click();
   await expect(title(page, "Your main goal")).toBeVisible();
   await page.getByLabel(/^Title/).fill("Stay fit");
 
   // The browser's Back is a step back too.
+  await page.goBack();
+  await expect(title(page, "How you eat")).toBeFocused();
+  await page.goBack();
+  await expect(title(page, "Health check")).toBeFocused();
   await page.goBack();
   await expect(title(page, "Your ordinary day")).toBeFocused();
   await expect(page.getByRole("radio", { name: /^Mostly sitting/ })).toBeChecked();
   await button(page, "Back").click();
   await expect(page.getByLabel("Weight (kg)")).toHaveValue("79");
   await button(page, "Save and continue").click();
-  await button(page, "Skip this step").click();
+  await skipToGoal(page);
   await expect(page.getByLabel(/^Title/)).toHaveValue("Stay fit");
 
   // The page's own Back leaves no entry behind: one browser Back leads to the step before.
   await button(page, "Back").click();
-  await expect(title(page, "Your ordinary day")).toBeVisible();
+  await expect(title(page, "How you eat")).toBeVisible();
   await page.goBack();
-  await expect(title(page, "About you")).toBeVisible();
+  await expect(title(page, "Health check")).toBeVisible();
   await page.goForward();
   await page.goForward();
   await expect(title(page, "Your main goal")).toBeVisible();
 
   // Nothing about the body or the day is kept in the browser.
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
-  expect(stored).not.toMatch(/sitting|weight|79|1998/);
+  expect(stored).not.toMatch(/sitting|weight|79|1998|health|allerg/);
 
   await page.goto("/");
   await expect(title(page, "Your main goal")).toBeVisible();
@@ -113,8 +174,7 @@ test("skipping leads to the overview, and the profile answers the day later", as
   await logIn(page, await createAthlete("start-skip", { profile: false }));
   await expect(button(page, "Skip this step")).toHaveCount(0); // the profile is needed
   await fillProfile(page);
-  await button(page, "Skip this step").click();
-  await expect(title(page, "Your main goal")).toBeVisible();
+  await skipToGoal(page);
   await button(page, "Skip this step").click();
   await button(page, "Go to the overview").click();
 
@@ -134,8 +194,7 @@ test("skipping leads to the overview, and the profile answers the day later", as
 test("connecting an account leads back to the last step, not to the ones skipped", async ({ page }) => {
   await logIn(page, await createAthlete("start-connect", { profile: false }));
   await fillProfile(page);
-  await button(page, "Skip this step").click();
-  await expect(title(page, "Your main goal")).toBeVisible();
+  await skipToGoal(page);
   await button(page, "Skip this step").click();
   await button(page, "Connect Withings").click();
   await expect(page.getByText(/^Withings is connected/)).toBeVisible();
@@ -162,7 +221,7 @@ for (const width of [320, 390, 1280]) {
       expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
         .toBe(0);
-    for (const name of ["Твојот обичен ден", "Твојата главна цел"]) {
+    for (const name of ["Твојот обичен ден", "Здравствена проверка", "Како се храниш", "Твојата главна цел"]) {
       await expect(title(page, name)).toBeVisible();
       await fits();
       await button(page, "Прескокни го чекорот").click();

@@ -22,6 +22,7 @@ from buddy_coach.science.training import (
     ReadinessLevel,
     check_weekly_ramp,
     srpe_load,
+    weekly_increase,
 )
 
 WEEK = timedelta(days=7)
@@ -44,6 +45,11 @@ CYCLE_ANCHOR = date(2024, 1, 15)
 would do; a fixed one gives a week the same phase whenever the plan is opened."""
 RACE_RECOVERY_DAYS = 7
 """Days after a race without hard sessions. Our own assumption, for the coach's review."""
+
+
+SAFE_START_MAX_MINUTES = 30
+"""Longest session during a safe start: five of them make the 150 minutes a week that the WHO (2020)
+recommends at least. The limit for one session is our own assumption, for expert review."""
 
 
 class PlanGoal(StrEnum):
@@ -99,6 +105,9 @@ class PlanInput:
     races: frozenset[date] = frozenset()
     """Every race day known, also of achieved and replaced goals."""
     restart_floor: float = DEFAULT_RESTART_FLOOR_SRPE
+    safe_start: bool = False
+    """A point of the health check is open: only easy and recovery sessions of at most
+    ``SAFE_START_MAX_MINUTES``, and ``SAFE_START_WEEKLY_INCREASE`` a week."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +302,12 @@ def _separate_hard_days(kinds: list[SessionKind]) -> list[SessionKind]:
     return result
 
 
+def _safe_start_kinds(kinds: Sequence[SessionKind]) -> list[SessionKind]:
+    """Nothing hard and no strength: the plan names no exercises, so it cannot spare one joint."""
+    quiet = (SessionKind.EASY, SessionKind.RECOVERY)
+    return [kind if kind in quiet else SessionKind.EASY for kind in kinds]
+
+
 def _rest_day(day: date) -> PlannedSession:
     return PlannedSession(
         day=day, kind=SessionKind.REST, duration_min=0, target_rpe=None, estimated_load=0.0
@@ -314,12 +329,10 @@ def _build_week_sessions(
     kinds: list[SessionKind],
     slots: tuple[int, ...],
     base_minutes: int,
-    ref_load: float,
     target_cap: float,
-    experience: str,
-    restart_floor: float,
+    ramp_check: Callable[[float], RampCheck],
 ) -> tuple[PlannedSession, ...]:
-    """Build 7 daily sessions scaled so total load never exceeds ``check_weekly_ramp``."""
+    """Build 7 daily sessions scaled so total load never exceeds ``ramp_check``."""
     by_slot: dict[int, PlannedSession] = {}
     for slot, kind in zip(slots, kinds, strict=True):
         rpe = _BASE_RPE[kind]
@@ -344,11 +357,7 @@ def _build_week_sessions(
             by_slot[slot] = _active_day(s.day, s.kind, new_dur, s.target_rpe or 1.0)
 
     # Trim minute-by-minute (or drop to REST) if rounding or restart-floor caps still exceed OK.
-    while (
-        by_slot
-        and check_weekly_ramp(ref_load, total(), experience, restart_floor=restart_floor).verdict
-        is RampVerdict.TOO_STEEP
-    ):
+    while by_slot and ramp_check(total()).verdict is RampVerdict.TOO_STEEP:
         candidates = sorted(
             by_slot.items(),
             key=lambda kv: (kv[1].kind is not SessionKind.RECOVERY, -kv[1].estimated_load),
@@ -384,7 +393,7 @@ def _build_week(inp: PlanInput, week_start: date, ref_load: float) -> PlannedWee
     after_recovery = _phase_on(inp, week_start - WEEK) is Phase.RECOVERY
     phase = phases[index]
     slots = _DAY_SLOTS[inp.available_days_per_week]
-    increase = MAX_WEEKLY_INCREASE[inp.experience]
+    increase = weekly_increase(inp.experience, safe_start=inp.safe_start)
     ramp_base = max(ref_load, inp.restart_floor)
     # Floor to 0.1 so round(max_allowed, 1) never pushes actual load above the unrounded cap.
     safe_cap = math.floor(ramp_base * (1 + increase) * 10) / 10
@@ -396,15 +405,27 @@ def _build_week(inp: PlanInput, week_start: date, ref_load: float) -> PlannedWee
         # Progressive week: aim modestly upward inside the safe cap.
         step = 1.05 if after_recovery else (1.0 + increase)
         target_cap = min(math.floor(ramp_base * step * 10) / 10, safe_cap)
+    kinds = _session_template(inp.goal_type, phase, inp.experience, len(slots))
+
+    def ramp_check(load: float) -> RampCheck:
+        return check_weekly_ramp(
+            ref_load,
+            load,
+            inp.experience,
+            restart_floor=inp.restart_floor,
+            safe_start=inp.safe_start,
+        )
+
     sessions = _build_week_sessions(
         week_start,
-        _session_template(inp.goal_type, phase, inp.experience, len(slots)),
+        _safe_start_kinds(kinds) if inp.safe_start else kinds,
         slots,
-        min(inp.minutes_per_session, MAX_SESSION_MINUTES),
-        ref_load,
+        min(
+            inp.minutes_per_session,
+            SAFE_START_MAX_MINUTES if inp.safe_start else MAX_SESSION_MINUTES,
+        ),
         target_cap,
-        inp.experience,
-        inp.restart_floor,
+        ramp_check,
     )
     week_load = round(sum(s.estimated_load for s in sessions), 1)
     week = PlannedWeek(
@@ -413,9 +434,7 @@ def _build_week(inp: PlanInput, week_start: date, ref_load: float) -> PlannedWee
         phase=phase,
         target_load=week_load,
         sessions=sessions,
-        ramp=check_weekly_ramp(
-            ref_load, week_load, inp.experience, restart_floor=inp.restart_floor
-        ),
+        ramp=ramp_check(week_load),
     )
     return quiet_around_races(week, inp.races)
 

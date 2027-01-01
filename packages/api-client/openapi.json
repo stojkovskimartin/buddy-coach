@@ -134,6 +134,28 @@
         "title": "AgentName",
         "type": "string"
       },
+      "Allergen": {
+        "description": "The 14 allergens that the EU (Regulation 1169/2011, Annex II) and Switzerland (LIV, Annex 6)\nhave declared on food, and any other, without its name.",
+        "enum": [
+          "gluten",
+          "crustaceans",
+          "eggs",
+          "fish",
+          "peanuts",
+          "soya",
+          "milk",
+          "nuts",
+          "celery",
+          "mustard",
+          "sesame",
+          "sulphites",
+          "lupin",
+          "molluscs",
+          "other"
+        ],
+        "title": "Allergen",
+        "type": "string"
+      },
       "AuthorizeOut": {
         "description": "Where to send the browser to sign in at the provider.",
         "properties": {
@@ -254,6 +276,21 @@
         ],
         "title": "BackupEmailStatus",
         "type": "object"
+      },
+      "BodyArea": {
+        "description": "Where a current injury is.",
+        "enum": [
+          "neck",
+          "shoulder",
+          "arm_hand",
+          "back",
+          "hip",
+          "knee",
+          "lower_leg_foot",
+          "other"
+        ],
+        "title": "BodyArea",
+        "type": "string"
       },
       "CallbackIn": {
         "description": "What the provider sent back to the web app's callback page.",
@@ -1413,6 +1450,19 @@
         "title": "DeviceValuesOut",
         "type": "object"
       },
+      "DietType": {
+        "description": "What the athlete eats. Halal and kosher can show a belief, so the AI\nprovider never gets these names.",
+        "enum": [
+          "everything",
+          "vegetarian",
+          "vegan",
+          "pescetarian",
+          "halal",
+          "kosher"
+        ],
+        "title": "DietType",
+        "type": "string"
+      },
       "EmailChangeIn": {
         "description": "Change the account's address: the password, and a code from the app or a recovery code\nwhile two-step login is on.",
         "properties": {
@@ -1947,6 +1997,31 @@
         },
         "title": "HTTPValidationError",
         "type": "object"
+      },
+      "HealthNote": {
+        "description": "What the health check changes in the targets. Never sent to the AI provider (ADR-0035).",
+        "enum": [
+          "no_weight_loss_now"
+        ],
+        "title": "HealthNote",
+        "type": "string"
+      },
+      "HealthPoint": {
+        "description": "Points of the health check that call for a doctor's word or for care before training\n(ADR-0035). The topics follow the PAR-Q+, the wording of the apps is our own.",
+        "enum": [
+          "heart_condition",
+          "chest_pain",
+          "high_blood_pressure",
+          "dizziness_fainting",
+          "insulin_diabetes",
+          "long_term_illness",
+          "pregnancy_birth",
+          "bone_joint",
+          "injury",
+          "supervised_only"
+        ],
+        "title": "HealthPoint",
+        "type": "string"
       },
       "HeartValue": {
         "description": "The heart values that are compared with a baseline.",
@@ -3274,11 +3349,24 @@
           "ramp_verdict": {
             "$ref": "#/components/schemas/RampVerdict"
           },
+          "safe_start": {
+            "default": false,
+            "title": "Safe Start",
+            "type": "boolean"
+          },
           "sessions": {
             "items": {
               "$ref": "#/components/schemas/PlannedSessionOut"
             },
             "title": "Sessions",
+            "type": "array"
+          },
+          "spare_areas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BodyArea"
+            },
+            "title": "Spare Areas",
             "type": "array"
           },
           "target_load": {
@@ -3316,8 +3404,23 @@
         "type": "object"
       },
       "ProfileIn": {
-        "description": "Create or replace the profile. ``daily_movement`` and ``setup_open`` keep what is stored\nwhen they are left out, because installed phone apps do not know them.",
+        "description": "Create or replace the profile. ``daily_movement``, ``setup_open``, the health check and the\nfood habits keep what is stored when they are left out, because installed phone apps do not\nknow them.",
         "properties": {
+          "allergies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Allergen"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies"
+          },
           "available_days_per_week": {
             "maximum": 7.0,
             "minimum": 1.0,
@@ -3329,6 +3432,21 @@
             "minimum": 1920.0,
             "title": "Birth Year",
             "type": "integer"
+          },
+          "cleared_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Points"
           },
           "coach_style": {
             "$ref": "#/components/schemas/CoachStyle",
@@ -3344,8 +3462,33 @@
               }
             ]
           },
+          "diet_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "experience": {
             "$ref": "#/components/schemas/ExperienceLevel"
+          },
+          "health_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Points"
           },
           "height_cm": {
             "maximum": 250.0,
@@ -3353,11 +3496,39 @@
             "title": "Height Cm",
             "type": "number"
           },
+          "injury_areas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyArea"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Injury Areas"
+          },
           "locale": {
             "default": "en",
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
             "title": "Locale",
             "type": "string"
+          },
+          "meals_per_day": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meals Per Day"
           },
           "minutes_per_session": {
             "maximum": 600.0,
@@ -3400,6 +3571,21 @@
       "ProfileOut": {
         "description": "The stored profile.",
         "properties": {
+          "allergies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Allergen"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies"
+          },
           "available_days_per_week": {
             "maximum": 7.0,
             "minimum": 1.0,
@@ -3411,6 +3597,21 @@
             "minimum": 1920.0,
             "title": "Birth Year",
             "type": "integer"
+          },
+          "cleared_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Points"
           },
           "coach_style": {
             "$ref": "#/components/schemas/CoachStyle",
@@ -3426,8 +3627,33 @@
               }
             ]
           },
+          "diet_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "experience": {
             "$ref": "#/components/schemas/ExperienceLevel"
+          },
+          "health_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Points"
           },
           "height_cm": {
             "maximum": 250.0,
@@ -3435,11 +3661,39 @@
             "title": "Height Cm",
             "type": "number"
           },
+          "injury_areas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyArea"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Injury Areas"
+          },
           "locale": {
             "default": "en",
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
             "title": "Locale",
             "type": "string"
+          },
+          "meals_per_day": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meals Per Day"
           },
           "minutes_per_session": {
             "maximum": 600.0,
@@ -3494,6 +3748,21 @@
       "ProfileRecord": {
         "description": "The stored profile for the data export.",
         "properties": {
+          "allergies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Allergen"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies"
+          },
           "available_days_per_week": {
             "maximum": 7.0,
             "minimum": 1.0,
@@ -3505,6 +3774,21 @@
             "minimum": 1920.0,
             "title": "Birth Year",
             "type": "integer"
+          },
+          "cleared_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Points"
           },
           "coach_style": {
             "$ref": "#/components/schemas/CoachStyle",
@@ -3520,8 +3804,33 @@
               }
             ]
           },
+          "diet_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "experience": {
             "$ref": "#/components/schemas/ExperienceLevel"
+          },
+          "health_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Points"
           },
           "height_cm": {
             "maximum": 250.0,
@@ -3529,11 +3838,39 @@
             "title": "Height Cm",
             "type": "number"
           },
+          "injury_areas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyArea"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Injury Areas"
+          },
           "locale": {
             "default": "en",
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
             "title": "Locale",
             "type": "string"
+          },
+          "meals_per_day": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meals Per Day"
           },
           "minutes_per_session": {
             "maximum": 600.0,
@@ -3598,8 +3935,23 @@
         "type": "object"
       },
       "ProfileUpdate": {
-        "description": "Change fields of the profile; only the fields sent are changed. Null clears\n``daily_movement`` (not answered) and is refused for every other field.",
+        "description": "Change fields of the profile; only the fields sent are changed. Null clears\n``daily_movement``, the health check and the food habits (not answered) and is refused for\nevery other field.",
         "properties": {
+          "allergies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Allergen"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergies"
+          },
           "available_days_per_week": {
             "anyOf": [
               {
@@ -3626,6 +3978,21 @@
             ],
             "title": "Birth Year"
           },
+          "cleared_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Points"
+          },
           "coach_style": {
             "anyOf": [
               {
@@ -3646,6 +4013,16 @@
               }
             ]
           },
+          "diet_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DietType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "experience": {
             "anyOf": [
               {
@@ -3655,6 +4032,21 @@
                 "type": "null"
               }
             ]
+          },
+          "health_points": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HealthPoint"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Points"
           },
           "height_cm": {
             "anyOf": [
@@ -3669,6 +4061,21 @@
             ],
             "title": "Height Cm"
           },
+          "injury_areas": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyArea"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Injury Areas"
+          },
           "locale": {
             "anyOf": [
               {
@@ -3680,6 +4087,19 @@
               }
             ],
             "title": "Locale"
+          },
+          "meals_per_day": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meals Per Day"
           },
           "minutes_per_session": {
             "anyOf": [
@@ -4708,6 +5128,9 @@
               },
               {
                 "$ref": "#/components/schemas/TargetNote"
+              },
+              {
+                "$ref": "#/components/schemas/HealthNote"
               }
             ],
             "title": "Code"

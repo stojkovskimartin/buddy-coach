@@ -182,7 +182,7 @@ describe("Daily movement in the profile", () => {
     const api = rememberingApi({});
     await openForm(api);
     expect(screen.getByLabelText("An ordinary day outside training")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Not answered yet", checked: true })).toBeTruthy();
+    expect(within(screen.getByLabelText("An ordinary day outside training")).getByRole("radio", { name: "Not answered yet", checked: true })).toBeTruthy();
     expect(screen.getByText(/unless you log it as training/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: /^Mostly sitting\. For example at a desk/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -194,7 +194,7 @@ describe("Daily movement in the profile", () => {
     const api = rememberingApi({ daily_movement: "physical_work" });
     await openForm(api);
     expect(screen.getByRole("radio", { name: /^Physical work/, checked: true })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("radio", { name: "Not answered yet" }));
+    await fireEvent.press(within(screen.getByLabelText("An ordinary day outside training")).getByRole("radio", { name: "Not answered yet" }));
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
     await screen.findByRole("button", { name: "Edit profile" });
     expect(api.updateProfile).toHaveBeenCalledWith({ daily_movement: null });
@@ -445,5 +445,62 @@ describe("Language switch and the profile", () => {
       expect(screen.queryByRole("header", { name: "Security" })).toBeNull();
       expect(api.mfaStatus).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("The health check and the food habits on the phone", () => {
+  const open = async (api: ReturnType<typeof rememberingApi>) => {
+    await render(<App {...appProps(api, true)} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit profile" }));
+    await screen.findByRole("header", { name: "Health check" });
+  };
+  const tick = (name: string | RegExp) => fireEvent.press(screen.getByRole("checkbox", { name }));
+  const CLEARED = /^A doctor has cleared me for training/;
+
+  it("names the injured area, and a doctor's word does not cover a point added later", async () => {
+    const api = rememberingApi({});
+    await open(api);
+    await tick(/^An injury/);
+    await tick("Knee");
+    await tick(CLEARED);
+    await fireEvent.press(screen.getByRole("button", { name: "Save the health check" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(api.updateProfile).toHaveBeenLastCalledWith({
+      health_points: ["injury"],
+      injury_areas: ["knee"],
+      cleared_points: ["injury"],
+    });
+    expect(screen.getByRole("header", { name: "Your profile" })).toBeTruthy(); // the screen stays
+
+    await tick(/^Pain or pressure in the chest/);
+    expect(screen.getByRole("checkbox", { name: CLEARED, checked: false })).toBeTruthy();
+    expect(screen.getByText(/call 144 in Switzerland or 112/)).toBeTruthy();
+  });
+
+  it("offers no doctor's word for training under supervision only", async () => {
+    await open(rememberingApi({ health_points: ["supervised_only"] }));
+    expect(screen.getByRole("checkbox", { name: /only under supervision/, checked: true })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: CLEARED })).toBeNull();
+  });
+
+  it("deletes the answers, and keeps them on the screen when saving fails", async () => {
+    const api = rememberingApi({ diet_type: "halal", allergies: ["milk"], meals_per_day: 3 });
+    await open(api);
+    api.updateProfile.mockRejectedValueOnce(new Error("Server unavailable"));
+    await fireEvent.press(screen.getByRole("button", { name: "Delete these answers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Server unavailable");
+    expect(screen.getByRole("radio", { name: "Halal", checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete these answers" }));
+    expect(await screen.findByText("Deleted.")).toBeTruthy();
+    expect(api.updateProfile).toHaveBeenLastCalledWith({ diet_type: null, allergies: null, meals_per_day: null });
+    expect(screen.getByRole("radio", { name: "Halal", checked: false })).toBeTruthy();
+  });
+
+  it("reminds of the allergies where food is added", async () => {
+    await render(<App {...appProps(rememberingApi({ allergies: ["nuts", "milk"] }), true)} />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "Food" }));
+    expect(
+      await screen.findByText(/^Your allergies and intolerances: nuts, milk and lactose\. Foods here are not checked/),
+    ).toBeTruthy();
   });
 });

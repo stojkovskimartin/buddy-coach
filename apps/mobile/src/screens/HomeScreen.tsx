@@ -280,6 +280,10 @@ export function HomeScreen({
         atMovement={editingProfile === "movement"}
         onCancel={() => setEditingProfile(false)}
         onOpenSettings={openSettings}
+        onAnswered={(saved) => {
+          setProfile(saved);
+          reload(); // the plan and the targets follow the health check
+        }}
         onSaved={(saved) => {
           setProfile(saved);
           setEditingProfile(false);

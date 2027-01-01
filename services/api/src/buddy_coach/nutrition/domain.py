@@ -114,6 +114,12 @@ class MovementNote(StrEnum):
     PHYSICAL_WORK = "movement_physical_work"
 
 
+class HealthNote(StrEnum):
+    """What the health check changes in the targets. Never sent to the AI provider (ADR-0035)."""
+
+    NO_WEIGHT_LOSS = "no_weight_loss_now"
+
+
 @dataclass(frozen=True, slots=True)
 class TargetReason:
     """One reason behind the targets as a code with its numbers; the apps hold the wording.
@@ -121,7 +127,7 @@ class TargetReason:
     ``kcal`` is the training energy the target includes, after the 75% and the daily maximum.
     ``minutes`` are the planned minutes a day on average, or the minutes logged today."""
 
-    code: TrainingNote | MovementNote | TargetNote
+    code: TrainingNote | MovementNote | TargetNote | HealthNote
     kcal: int | None = None
     minutes: int | None = None
 
@@ -272,8 +278,17 @@ def targets_for(
     never today's single workout), and of today's workouts only what goes beyond the usual
     training is added. Days below the safe minimum are no complete days. Otherwise training
     energy is the larger of the workouts logged today and the planned estimate, which is nothing
-    when the planned number of training days is already done (ADR-0023)."""
+    when the planned number of training days is already done (ADR-0023).
+
+    During a pregnancy and in the months after a birth nothing is taken off for weight loss, and
+    maintenance is not measured from the weight, whose change then says nothing about intake
+    (ADR-0035)."""
     goal = energy_goal(athlete.primary_goal)
+    health: tuple[TargetReason, ...] = ()
+    if athlete.pregnancy_or_birth:
+        goal = EnergyGoal.MAINTAIN if goal is EnergyGoal.LOSE else goal
+        health = (TargetReason(HealthNote.NO_WEIGHT_LOSS),)
+        intakes = ()
     body = BodyData(
         weight_kg=athlete.weight_kg,
         height_cm=athlete.height_cm,
@@ -325,5 +340,6 @@ def targets_for(
             *notes,
             TargetReason(movement),
             *(TargetReason(note) for note in targets.reasons),
+            *health,
         ),
     )

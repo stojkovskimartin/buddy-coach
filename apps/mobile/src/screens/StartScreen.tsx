@@ -1,9 +1,10 @@
 import type { Goal, Profile, ProfileUpdate } from "@buddy/api-client";
-import { START_STEPS, firstOpenStep, type DailyMovement, type StartStep } from "@buddy/shared";
+import { LAST_STEP, START_STEPS, firstOpenStep, type DailyMovement, type StartStep } from "@buddy/shared";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { Keyboard, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 
 import { GoalForm } from "../components/GoalForm";
+import { FoodHabitsForm, HealthCheckForm } from "../components/HealthAndFood";
 import { HealthSyncCard } from "../components/HealthSyncCard";
 import { MovementChoices } from "../components/MovementChoices";
 import { Button, Card, ErrorBanner } from "../components/ui";
@@ -16,7 +17,7 @@ import { ProfileForm } from "./ProfileScreen";
 
 /**
  * The guided start of a new athlete, the same steps and rules as on the web (ADR-0027): about you,
- * the ordinary day, the main goal, the phone's health app. Shown in place of Today while the
+ * the ordinary day, the health check, how you eat, the main goal, the phone's health app. Shown in place of Today while the
  * profile is missing or its `setup_open` is true; it begins at the first step whose answer is not
  * stored. `profile` and `goal` are what the server has; the callbacks report what was saved here.
  */
@@ -90,7 +91,7 @@ export function StartScreen({
     setAsked((step - 1) as StartStep);
   }
   useBackButton(!hidden && step > 1, active, () => {
-    if (!(busy && step === 4)) goBack(); // the last save ends the start: nothing to go back to
+    if (!(busy && step === LAST_STEP)) goBack(); // the last save ends the start: nothing to go back to
   });
 
   async function change(changes: ProfileUpdate): Promise<Profile | null> {
@@ -123,16 +124,25 @@ export function StartScreen({
 
   async function finish() {
     const saved = await change({ setup_open: false });
-    if (saved && here.current === 4) onFinished(saved);
+    if (saved && here.current === LAST_STEP) onFinished(saved);
   }
 
   const title = {
     1: t.profile.about,
     2: s.start.movementTitle,
-    3: s.start.goalTitle,
-    4: t.start.connectTitle,
+    3: s.health.title,
+    4: s.health.foodTitle,
+    5: s.start.goalTitle,
+    6: t.start.connectTitle,
   }[step];
-  const text = { 1: t.profile.intro, 2: s.start.movementText, 3: s.start.goalText, 4: t.start.connectText }[step];
+  const text = {
+    1: t.profile.intro,
+    2: s.start.movementText,
+    3: s.health.text,
+    4: s.health.foodText,
+    5: s.start.goalText,
+    6: t.start.connectText,
+  }[step];
   const progress = s.start.step(step, START_STEPS.length);
   const back = <Button variant="secondary" label={s.start.back} disabled={busy} onPress={goBack} />;
   const skip = (
@@ -185,11 +195,33 @@ export function StartScreen({
         </Card>
       </View>
 
-      <View style={only(3)}>
+      {([3, 4] as const).map((n) => {
+        const Form = n === 3 ? HealthCheckForm : FoodHabitsForm;
+        return (
+          <View key={n} style={only(n)}>
+            <Form
+              key={profile ? "stored" : "new"}
+              profile={profile}
+              guided={
+                <>
+                  {skip}
+                  {back}
+                </>
+              }
+              onSaved={(saved) => {
+                onProfile(saved);
+                if (saved) forward(n);
+              }}
+            />
+          </View>
+        );
+      })}
+
+      <View style={only(5)}>
         {goal ? (
           <Card>
             <Text style={styles.body}>{t.start.goalSaved(goal.title)}</Text>
-            <Button label={s.start.goOn} onPress={() => forward(3)} />
+            <Button label={s.start.goOn} onPress={() => forward(5)} />
             {back}
           </Card>
         ) : (
@@ -204,13 +236,13 @@ export function StartScreen({
             }
             onCreated={(created) => {
               onGoal(created);
-              forward(3);
+              forward(5);
             }}
           />
         )}
       </View>
 
-      {step === 4 && (
+      {step === LAST_STEP && (
         <>
           <HealthSyncCard onSynced={onSynced} onError={setError} />
           <ErrorBanner message={error} />

@@ -1,17 +1,24 @@
 /** The guided start of a new athlete (ADR-0027), the same on web and phone. */
 
-/** About you, the ordinary day, the main goal, a connection. */
-export const START_STEPS = [1, 2, 3, 4] as const;
+import { foodAnswered, healthAnswered, type FoodHabits, type HealthAnswers } from "./health";
+
+/** About you, the ordinary day, the health check, how you eat, the main goal, a connection. */
+export const START_STEPS = [1, 2, 3, 4, 5, 6] as const;
 export type StartStep = (typeof START_STEPS)[number];
+
+/** The step that ends the start. */
+export const LAST_STEP = 6 satisfies StartStep;
 
 /** Where the start goes on: the first step whose answer is not stored. */
 export function firstOpenStep(
-  profile: { daily_movement?: string | null } | null,
+  profile: ({ daily_movement?: string | null } & HealthAnswers & FoodHabits) | null,
   hasMainGoal: boolean,
 ): StartStep {
   if (!profile) return 1;
   if (!profile.daily_movement) return 2;
-  return hasMainGoal ? 4 : 3;
+  if (!healthAnswered(profile)) return 3;
+  if (!foodAnswered(profile)) return 4;
+  return hasMainGoal ? LAST_STEP : 5;
 }
 
 /** What a profile form changes: the fields of `profile` whose text differs from what the form

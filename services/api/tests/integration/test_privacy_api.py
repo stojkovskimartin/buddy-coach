@@ -473,7 +473,7 @@ async def test_the_export_has_every_section_and_no_secrets(
         "error_code",
     }
     assert [(c["purpose"], c["granted"], c["version"]) for c in data["consents"]] == [
-        ("health_data", True, 2),
+        ("health_data", True, 3),
         ("ai_coach", True, 2),
     ]
     assert set(data["consents"][0]) == {"purpose", "granted", "version", "changed_at"}

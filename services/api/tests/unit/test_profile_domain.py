@@ -6,12 +6,17 @@ import pytest
 
 from buddy_coach.core.errors import ValidationFailedError
 from buddy_coach.profile.domain import (
+    CLEARABLE_POINTS,
+    BodyArea,
     GoalSpec,
     GoalType,
+    HealthCheck,
+    HealthPoint,
     Sport,
     age_on,
     validate_adult,
     validate_goal,
+    validate_weight_loss,
 )
 
 TODAY = date(2026, 11, 18)
@@ -122,3 +127,43 @@ def test_an_edit_skips_the_direction_check_of_an_unchanged_weight_only() -> None
             75,
             check_weight_direction=False,
         )
+
+
+@pytest.mark.parametrize("points", [None, []])
+def test_without_a_point_there_is_no_safe_start(points: list[HealthPoint] | None) -> None:
+    assert not HealthCheck(points=points).safe_start
+
+
+@pytest.mark.parametrize("point", HealthPoint)
+def test_every_point_means_a_safe_start_until_a_doctor_clears_it(point: HealthPoint) -> None:
+    assert HealthCheck(points=[point]).safe_start
+    cleared = HealthCheck(points=[point], cleared=[point])
+    # "Only under supervision" ends by taking it back, not by a doctor's word about something else.
+    assert cleared.safe_start is (point not in CLEARABLE_POINTS)
+
+
+def test_one_cleared_point_does_not_clear_another() -> None:
+    both = [HealthPoint.INJURY, HealthPoint.CHEST_PAIN]
+    assert HealthCheck(points=both, cleared=[HealthPoint.INJURY]).safe_start
+
+
+def test_the_answers_are_kept_consistent() -> None:
+    sent = HealthCheck(
+        points=[HealthPoint.BONE_JOINT, HealthPoint.CHEST_PAIN, HealthPoint.BONE_JOINT],
+        injury_areas=[BodyArea.KNEE],
+        cleared=[HealthPoint.BONE_JOINT, HealthPoint.PREGNANCY_BIRTH],
+    )
+    assert sent.consistent() == HealthCheck(
+        points=[HealthPoint.CHEST_PAIN, HealthPoint.BONE_JOINT],
+        injury_areas=None,
+        cleared=[HealthPoint.BONE_JOINT],
+    )
+    assert HealthCheck(None, [BodyArea.KNEE], [HealthPoint.INJURY]).consistent() == HealthCheck()
+
+
+def test_no_weight_loss_goal_during_a_pregnancy_also_when_cleared_for_training() -> None:
+    pregnant = HealthCheck([HealthPoint.PREGNANCY_BIRTH], None, [HealthPoint.PREGNANCY_BIRTH])
+    with pytest.raises(ValidationFailedError, match="no goal to lose weight"):
+        validate_weight_loss(GoalType.LOSE_WEIGHT, pregnant)
+    validate_weight_loss(GoalType.GENERAL_FITNESS, pregnant)
+    validate_weight_loss(GoalType.LOSE_WEIGHT, HealthCheck([HealthPoint.HIGH_BLOOD_PRESSURE]))

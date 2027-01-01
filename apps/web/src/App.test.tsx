@@ -600,8 +600,9 @@ describe("web app", () => {
   });
 
   it.each([
-    ["en", /^You agreed before\. .* heart rate values and data from the devices and accounts you connect\.$/],
-    ["mk", /^Веќе се согласи порано\. .*вредностите на пулсот и податоците од уредите и сметките/],
+    ["en", /^You agreed before\. .* health check .* your allergies, and what the AI coach gets of them\.$/],
+    ["mk", /^Веќе се согласи порано\. .*здравствената проверка .* алергиите, и што од нив добива AI-тренерот/],
+    ["de", /^Du hast früher zugestimmt\. .*Gesundheits-Check .* deine Allergien und was der KI-Coach davon erhält/],
   ] as const)("tells who agreed to the earlier text what is new in it (%s)", async (locale, said) => {
     const earlier = { granted: true, current: false, changed_at: "2026-11-24T09:00:00Z" };
     const api = fakeApi({ getConsents: vi.fn(async () => consents(earlier)) });
@@ -811,23 +812,53 @@ describe("web app", () => {
       await press("Save and continue");
     }
 
+    /** From the ordinary day to the goal, without an answer in between. */
+    async function skipHealthAndFood() {
+      await title("Health check");
+      await press("Skip this step");
+      await title("How you eat");
+      await press("Skip this step");
+    }
+    /** The steps before the goal are answered. */
+    const ANSWERED = { daily_movement: "mostly_sitting", health_points: [], allergies: [] } satisfies Partial<Profile>;
+
     it("leads a new athlete through all steps to the check-in", async () => {
       const api = newAthlete();
       renderAt("/", api, true);
-      expect(await title("About you")).toHaveAccessibleDescription("Step 1 of 4");
+      expect(await title("About you")).toHaveAccessibleDescription("Step 1 of 6");
       // Daily movement has a step of its own.
       expect(screen.queryByLabelText("An ordinary day outside training")).not.toBeInTheDocument();
       await fillProfile();
 
       const day = await title("Your ordinary day");
       expect(day).toHaveFocus();
-      expect(day).toHaveAccessibleDescription("Step 2 of 4");
+      expect(day).toHaveAccessibleDescription("Step 2 of 6");
       expect(vi.mocked(api.saveProfile).mock.calls[0]?.[0]).toMatchObject({ setup_open: true });
       await userEvent.click(screen.getByRole("radio", { name: /^On your feet most of the day/ }));
       await press("Save and continue");
 
-      expect(await title("Your main goal")).toHaveFocus();
+      expect(await title("Health check")).toHaveFocus();
       expect(api.updateProfile).toHaveBeenLastCalledWith({ daily_movement: "mostly_on_feet" });
+      await userEvent.click(screen.getByRole("checkbox", { name: /^High blood pressure/ }));
+      expect(screen.getByText(/^See a doctor before you start\./)).toBeInTheDocument();
+      await press("Save and continue");
+
+      expect(await title("How you eat")).toHaveFocus();
+      expect(api.updateProfile).toHaveBeenLastCalledWith({
+        health_points: ["high_blood_pressure"],
+        injury_areas: null,
+        cleared_points: null,
+      });
+      await userEvent.click(screen.getByRole("radio", { name: /^Vegetarian/ }));
+      await userEvent.click(screen.getByRole("checkbox", { name: "Nuts" }));
+      await press("Save and continue");
+
+      expect(await title("Your main goal")).toHaveFocus();
+      expect(api.updateProfile).toHaveBeenLastCalledWith({
+        diet_type: "vegetarian",
+        allergies: ["nuts"],
+        meals_per_day: null,
+      });
       expect(screen.queryByRole("checkbox", { name: /main goal/ })).not.toBeInTheDocument();
       await userEvent.selectOptions(screen.getByLabelText("Type"), "strength");
       await press("Save and continue"); // the title may stay empty
@@ -855,6 +886,7 @@ describe("web app", () => {
       await fillProfile();
       await title("Your ordinary day");
       await press("Skip this step");
+      await skipHealthAndFood();
       await title("Your main goal");
       await press("Skip this step");
       await title("Connect a watch or your phone");
@@ -871,8 +903,13 @@ describe("web app", () => {
       await title("Your ordinary day");
       await userEvent.click(screen.getByRole("radio", { name: /^Physical work/ }));
       await press("Skip this step");
+      await skipHealthAndFood();
       await title("Your main goal");
       await userEvent.type(screen.getByLabelText("Title – optional"), "Get stronger");
+      await press("Back");
+      await title("How you eat");
+      await press("Back");
+      await title("Health check");
       await press("Back");
       expect(await title("Your ordinary day")).toHaveFocus();
       expect(screen.getByRole("radio", { name: /^Physical work/ })).toBeChecked();
@@ -882,12 +919,13 @@ describe("web app", () => {
       await press("Save and continue");
       await title("Your ordinary day");
       await press("Skip this step");
+      await skipHealthAndFood();
       await title("Your main goal");
       expect(screen.getByLabelText("Title – optional")).toHaveValue("Get stronger");
     });
 
     it("does not create a second goal after going back", async () => {
-      const api = newAthlete({ setup_open: true, daily_movement: "physical_work" });
+      const api = newAthlete({ ...ANSWERED, setup_open: true });
       renderAt("/", api, true);
       await title("Your main goal");
       await press("Save and continue");
@@ -903,8 +941,10 @@ describe("web app", () => {
 
     it.each([
       ["the ordinary day", {}, [], "Your ordinary day"],
-      ["the goal", { daily_movement: "mostly_sitting" as const }, [], "Your main goal"],
-      ["the connection", { daily_movement: "mostly_sitting" as const }, [GOAL], "Connect a watch or your phone"],
+      ["the health check", { daily_movement: "mostly_sitting" as const }, [GOAL], "Health check"],
+      ["how you eat", { daily_movement: "mostly_sitting" as const, health_points: [] }, [GOAL], "How you eat"],
+      ["the goal", ANSWERED, [], "Your main goal"],
+      ["the connection", ANSWERED, [GOAL], "Connect a watch or your phone"],
     ])("comes back at %s when that is the first open step", async (_, saved, goals, name) => {
       renderAt("/", newAthlete({ ...saved, setup_open: true }, goals), true);
       expect(await title(name)).toBeInTheDocument();
@@ -922,16 +962,16 @@ describe("web app", () => {
     it("only goes forward with a stored answer that was not changed", async () => {
       const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" });
       renderAt("/", api, true);
-      await title("Your main goal");
+      await title("Health check");
       await press("Back");
       await title("Your ordinary day");
       await press("Save and continue");
-      await title("Your main goal");
+      await title("Health check");
       expect(api.updateProfile).not.toHaveBeenCalled();
     });
 
     it("stays on the step and says so when saving fails", async () => {
-      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" }, [GOAL]);
+      const api = newAthlete({ ...ANSWERED, setup_open: true }, [GOAL]);
       renderAt("/", api, true);
       await title("Connect a watch or your phone");
       vi.mocked(api.updateProfile).mockRejectedValueOnce(new ApiError(500, "internal_error", "Something went wrong on our side."));
@@ -943,7 +983,7 @@ describe("web app", () => {
 
     it("shows one error at a time in the last step", async () => {
       const down = async () => Promise.reject(new NetworkError(null));
-      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" }, [GOAL], {
+      const api = newAthlete({ ...ANSWERED, setup_open: true }, [GOAL], {
         connectIntegration: vi.fn(down),
       });
       renderAt("/", api, true);
@@ -958,7 +998,7 @@ describe("web app", () => {
 
     it("goes on at the last step after connecting there, also when the steps before were skipped", async () => {
       sessionStorage.setItem("buddy.connecting", "withings");
-      sessionStorage.setItem("buddy.start-step", "4"); // as the sign-in of the last step leaves it
+      sessionStorage.setItem("buddy.start-step", "6"); // as the sign-in of the last step leaves it
       renderAt("/connections/callback?code=abc&state=xyz", newAthlete({ setup_open: true }), true);
       expect(await screen.findByText(/^Withings is connected/)).toBeInTheDocument();
       expect(window.location.href).toMatch(/\/connections$/);
@@ -971,7 +1011,7 @@ describe("web app", () => {
       const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" });
       const store = vi.mocked(api.updateProfile).getMockImplementation()!;
       renderAt("/", api, true);
-      await title("Your main goal");
+      await title("Health check");
       await press("Back");
       await title("Your ordinary day");
       vi.mocked(api.updateProfile).mockImplementationOnce(async (changes) => {
@@ -983,7 +1023,7 @@ describe("web app", () => {
       await screen.findByRole("alert");
       await userEvent.click(screen.getByRole("radio", { name: /^Mostly sitting/ }));
       await press("Save and continue");
-      await title("Your main goal");
+      await title("Health check");
       expect((await api.getProfile())?.daily_movement).toBe("mostly_sitting");
     });
 
@@ -1119,6 +1159,99 @@ describe("web app", () => {
       expect(await screen.findByText(/^Includes your ordinary day .*: on your feet part of the day\.$/)).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /ordinary day/ })).not.toBeInTheDocument();
       expect(api.updateProfile).toHaveBeenCalledWith({ daily_movement: "partly_on_feet" });
+    });
+
+    it("needs an answer to save the health check or how you eat, and takes no for one", async () => {
+      const api = newAthlete({ setup_open: true, daily_movement: "mostly_sitting" });
+      renderAt("/", api, true);
+      await title("Health check");
+      await press("Save and continue");
+      expect(screen.getByRole("alert")).toHaveTextContent("Tick what applies, or “None of these”.");
+      expect(api.updateProfile).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("checkbox", { name: /^Diabetes/ }));
+      await userEvent.click(screen.getByRole("checkbox", { name: "None of these" }));
+      expect(screen.getByRole("checkbox", { name: /^Diabetes/ })).not.toBeChecked();
+      await press("Save and continue");
+      await title("How you eat");
+      expect((await api.getProfile())?.health_points).toEqual([]);
+      await press("Save and continue");
+      expect(screen.getByRole("alert")).toHaveTextContent("Answer at least one question.");
+      await userEvent.click(screen.getByRole("checkbox", { name: "No allergies or intolerances" }));
+      await press("Save and continue");
+      await title("Your main goal");
+      expect((await api.getProfile())?.allergies).toEqual([]);
+    });
+  });
+
+  describe("the health check and the food habits in the profile", () => {
+    const form = async (name: string) => within(await screen.findByRole("form", { name }));
+    function withProfile(stored: Partial<Profile>, more: Partial<CoachApi> = {}) {
+      let profile: Profile = { ...PROFILE, ...stored };
+      return fakeApi({
+        getProfile: vi.fn(async () => profile),
+        updateProfile: vi.fn(async (changes: ProfileUpdate) => (profile = { ...profile, ...changes } as Profile)),
+        ...more,
+      });
+    }
+
+    it("names the injured area, and a doctor's word does not cover a point added later", async () => {
+      const api = withProfile({});
+      renderAt("/onboarding", api, true);
+      const check = await form("Health check");
+      await userEvent.click(check.getByRole("checkbox", { name: /^An injury/ }));
+      await userEvent.click(check.getByRole("checkbox", { name: "Knee" }));
+      await userEvent.click(check.getByRole("checkbox", { name: "A doctor has cleared me for training" }));
+      expect(check.queryByText(/^See a doctor before you start/)).not.toBeInTheDocument();
+      await userEvent.click(check.getByRole("button", { name: "Save the health check" }));
+      expect(await check.findByText("Saved.")).toBeInTheDocument();
+      expect(api.updateProfile).toHaveBeenLastCalledWith({
+        health_points: ["injury"],
+        injury_areas: ["knee"],
+        cleared_points: ["injury"],
+      });
+
+      await userEvent.click(check.getByRole("checkbox", { name: /^Pain or pressure in the chest/ }));
+      expect(check.getByRole("checkbox", { name: "A doctor has cleared me for training" })).not.toBeChecked();
+      expect(check.getByText(/call 144 in Switzerland or 112/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Your profile" })).toBeInTheDocument(); // stays here
+    });
+
+    it("offers no doctor's word for training under supervision only", async () => {
+      renderAt("/onboarding", withProfile({ health_points: ["supervised_only"] }), true);
+      const check = await form("Health check");
+      expect(check.getByRole("checkbox", { name: /only under supervision/ })).toBeChecked();
+      expect(check.queryByRole("checkbox", { name: /has cleared me/ })).not.toBeInTheDocument();
+    });
+
+    it("deletes the answers", async () => {
+      const api = withProfile({ diet_type: "halal", allergies: ["milk"], meals_per_day: 3 });
+      renderAt("/onboarding", api, true);
+      const food = await form("How you eat");
+      await userEvent.click(food.getByRole("button", { name: "Delete these answers" }));
+      expect(await food.findByText("Deleted.")).toBeInTheDocument();
+      expect(api.updateProfile).toHaveBeenLastCalledWith({ diet_type: null, allergies: null, meals_per_day: null });
+      expect(food.getByRole("radio", { name: "Halal" })).not.toBeChecked();
+      expect(food.queryByRole("button", { name: "Delete these answers" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the answers on the page when saving fails", async () => {
+      const api = withProfile({}, { updateProfile: vi.fn(async () => Promise.reject(new NetworkError(null))) });
+      renderAt("/onboarding", api, true);
+      const food = await form("How you eat");
+      await userEvent.click(food.getByRole("radio", { name: /^Vegan/ }));
+      expect(food.getByText(/vitamin B12/)).toBeInTheDocument();
+      await userEvent.click(food.getByRole("button", { name: "Save how you eat" }));
+      expect(await food.findByRole("alert")).toHaveTextContent(/cannot be reached/);
+      expect(food.getByRole("radio", { name: /^Vegan/ })).toBeChecked();
+    });
+
+    it("reminds of the allergies where food is added, and only then", async () => {
+      const { unmount } = renderAt("/food", withProfile({ allergies: ["nuts", "milk"] }), true);
+      expect(await screen.findByText(/^Your allergies and intolerances: nuts, milk and lactose\. Foods here are not checked/)).toBeInTheDocument();
+      unmount();
+      renderAt("/food", withProfile({ allergies: [] }), true);
+      await screen.findByRole("heading", { level: 1, name: "Food" });
+      expect(screen.queryByText(/^Your allergies/)).not.toBeInTheDocument();
     });
   });
 

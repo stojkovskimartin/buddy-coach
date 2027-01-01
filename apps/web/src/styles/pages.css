@@ -452,6 +452,22 @@ button.reveal[aria-pressed="true"] {
 .movement-help {
   margin: var(--space-2) 0;
 }
+.caution {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.caution a {
+  color: inherit;
+}
+.caution + .caution {
+  margin-top: var(--space-2);
+}
+.choice-chips legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
 .setup-open {
   max-width: var(--content);
   margin: 0 auto var(--space-4);

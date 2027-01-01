@@ -1,6 +1,7 @@
 import type { Goal, Profile, ProfileUpdate, ProviderStatus } from "@buddy/api-client";
 import {
   DAILY_MOVEMENTS,
+  LAST_STEP,
   SOURCE_NAME,
   START_STEPS,
   firstOpenStep,
@@ -17,10 +18,11 @@ import { Loading } from "../lib/Loading";
 import { useSession } from "../lib/session";
 import { PhoneApp, RecoveryChoice, signIn } from "./ConnectionsPage";
 import { GoalForm } from "./DashboardPage";
+import { FoodHabitsForm, HealthCheckForm } from "./HealthAndFood";
 import { ProfileForm } from "./OnboardingPage";
 
 /**
- * After sign-up: about you, the ordinary day, the main goal, a connection. Open (`setup_open` in
+ * After sign-up: about you, the ordinary day, the health check, how you eat, the main goal, a connection. Open (`setup_open` in
  * the profile) from the first saved step until the overview is reached; coming back starts at the
  * first step whose answer is not saved.
  */
@@ -139,17 +141,26 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
   }
 
   async function finish() {
-    if ((await change({ setup_open: false })) && here.current === 4)
+    if ((await change({ setup_open: false })) && here.current === LAST_STEP)
       void navigate("/", { state: { started: athleteDay() } });
   }
 
   const title = {
     1: t.profile.about,
     2: s.start.movementTitle,
-    3: s.start.goalTitle,
-    4: t.start.connectTitle,
+    3: s.health.title,
+    4: s.health.foodTitle,
+    5: s.start.goalTitle,
+    6: t.start.connectTitle,
   }[step];
-  const text = { 1: t.profile.intro, 2: s.start.movementText, 3: s.start.goalText, 4: t.start.connectText }[step];
+  const text = {
+    1: t.profile.intro,
+    2: s.start.movementText,
+    3: s.health.text,
+    4: s.health.foodText,
+    5: s.start.goalText,
+    6: t.start.connectText,
+  }[step];
   const back = (
     <button type="button" className="ghost" disabled={busy} onClick={goBack}>
       {s.start.back}
@@ -227,12 +238,30 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
         </form>
       </section>
 
-      <section className="card" hidden={step !== 3}>
+      {([3, 4] as const).map((n) => {
+        const Form = n === 3 ? HealthCheckForm : FoodHabitsForm;
+        return (
+          <section key={n} className="card" hidden={step !== n}>
+            <Form
+              profile={profile}
+              guided={
+                <>
+                  {skip}
+                  {back}
+                </>
+              }
+              onSaved={(saved) => (saved ? forward(n) : setHasProfile(false))}
+            />
+          </section>
+        );
+      })}
+
+      <section className="card" hidden={step !== 5}>
         {goal ? (
           <>
             <p>{t.start.goalSaved(goal.title)}</p>
             <div className="actions">
-              <button type="button" onClick={() => forward(3)}>
+              <button type="button" onClick={() => forward(5)}>
                 {s.start.goOn}
               </button>
               {back}
@@ -249,13 +278,13 @@ function Steps({ profile, goal: savedGoal }: { profile: Profile | null; goal: Go
             }
             onSaved={(created) => {
               if (created) setGoal(created);
-              forward(3);
+              forward(5);
             }}
           />
         )}
       </section>
 
-      {step === 4 && (
+      {step === LAST_STEP && (
         <>
           <Accounts onError={setError} />
           <section className="card" aria-labelledby="start-phone">
@@ -303,7 +332,7 @@ function Accounts({ onError }: { onError: (error: TextPick | null) => void }) {
     setBusy(true);
     onError(null);
     try {
-      await signIn(api, provider, recovery[provider] ?? false, 4); // the browser leaves for the provider
+      await signIn(api, provider, recovery[provider] ?? false, LAST_STEP); // the browser leaves for the provider
     } catch (e) {
       onError(failure(e));
       setBusy(false);

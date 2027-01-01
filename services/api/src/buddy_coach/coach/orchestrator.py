@@ -195,11 +195,12 @@ class HeadCoach:
         contract = CONTRACTS[agent_name]
         profile = await ctx.profiles.find_profile(ctx.user_id)
         style = profile.coach_style.value if profile else None
+        safe_start = profile is not None and profile.health.safe_start
         try:
             result = await Agent(contract, self._llm, self._registry).run(
                 message,
                 ctx,
-                system_prompt(contract, style),
+                system_prompt(contract, style, safe_start=safe_start),
                 _as_messages(context),
                 language=language,
             )

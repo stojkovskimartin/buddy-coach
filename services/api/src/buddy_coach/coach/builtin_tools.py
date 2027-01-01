@@ -12,10 +12,10 @@ from buddy_coach.coach.tools import Tool, ToolContext, ToolRegistry
 from buddy_coach.core.errors import NotFoundError
 from buddy_coach.meals.domain import MealSlot
 from buddy_coach.meals.schemas import DailyTotalsOut, NutrientTotals
-from buddy_coach.nutrition.domain import MovementNote
+from buddy_coach.nutrition.domain import HealthNote, MovementNote
 from buddy_coach.nutrition.schemas import TargetsOut
 from buddy_coach.planning.schemas import PlannedWeekOut
-from buddy_coach.profile.domain import GoalPriority, GoalStatus, age_on
+from buddy_coach.profile.domain import DietType, GoalPriority, GoalStatus, age_on
 from buddy_coach.science.micronutrients import (
     FOOD_SOURCES,
     SUPPLEMENT_ONLY_LIMITS,
@@ -87,6 +87,9 @@ class ProfileSummary(BaseModel):
     available_days_per_week: int | None = None
     minutes_per_session: int | None = None
     primary_goal: GoalSummary | None = None
+    safe_start: bool = False
+    diet: str | None = None
+    meals_per_day: int | None = None
 
 
 class GoalList(BaseModel):
@@ -111,8 +114,22 @@ async def _active_goals(ctx: ToolContext) -> list[GoalSummary]:
     ]
 
 
+OWN_FOOD_RULES = (
+    "own food rules that are not available to you: suggest vegetarian dishes and do not ask for "
+    "the reason"
+)
+"""In place of halal and kosher, which can show a belief (ADR-0035)."""
+
+
+def _diet(diet: DietType | None) -> str | None:
+    if diet in (DietType.HALAL, DietType.KOSHER):
+        return OWN_FOOD_RULES
+    return diet.value if diet else None
+
+
 async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummary:
-    """Profile and primary goal."""
+    """Profile and primary goal. Of the health check and the food habits only whether the plan is on
+    a safe start, the diet and the meals per day (ADR-0035)."""
     profile = await ctx.profiles.find_profile(ctx.user_id)
     if profile is None:
         return ProfileSummary(onboarding_complete=False)
@@ -131,6 +148,9 @@ async def get_profile_summary(ctx: ToolContext, _: NoArguments) -> ProfileSummar
         available_days_per_week=profile.available_days_per_week,
         minutes_per_session=profile.minutes_per_session,
         primary_goal=primary,
+        safe_start=profile.health.safe_start,
+        diet=_diet(profile.diet_type),
+        meals_per_day=profile.meals_per_day,
     )
 
 
@@ -139,16 +159,17 @@ async def list_goals(ctx: ToolContext, _: NoArguments) -> GoalList:
     return GoalList(goals=await _active_goals(ctx))
 
 
-MOVEMENT_ANSWERS = frozenset(MovementNote) - {MovementNote.ASSUMED}
-"""The athlete's answer about their ordinary day: never sent to the AI provider (ADR-0027)."""
+WITHHELD_REASONS = frozenset({*MovementNote, *HealthNote}) - {MovementNote.ASSUMED}
+"""The athlete's answers about their ordinary day (ADR-0027) and the health check (ADR-0035): never
+sent to the AI provider."""
 
 
 async def get_today_targets(ctx: ToolContext, _: NoArguments) -> TargetsOut:
-    """Today's targets with the numbers the app shows (nutrition module), without the reason that
-    holds the athlete's daily movement and without Withings weights. May use measured_maintenance
-    when enough completed days of meals and weights are logged."""
+    """Today's targets with the numbers the app shows (nutrition module), without the reasons that
+    hold the athlete's daily movement or health and without Withings weights. May use
+    measured_maintenance when enough completed days of meals and weights are logged."""
     targets = await ctx.targets.targets_today(ctx.user_id, without=WITHHELD_WEIGHT_SOURCES)
-    kept = [reason for reason in targets.reasons if reason.code not in MOVEMENT_ANSWERS]
+    kept = [reason for reason in targets.reasons if reason.code not in WITHHELD_REASONS]
     return targets.model_copy(update={"reasons": kept})
 
 
@@ -212,8 +233,12 @@ class RampOutput(BaseModel):
 async def check_weekly_ramp_tool(ctx: ToolContext, args: RampInput) -> RampOutput:
     """Weekly load ramp check by experience level."""
     profile = await ctx.profiles.find_profile(ctx.user_id)
-    experience = profile.experience.value if profile else "beginner"
-    result = check_weekly_ramp(args.last_week_load, args.planned_week_load, experience)
+    result = check_weekly_ramp(
+        args.last_week_load,
+        args.planned_week_load,
+        profile.experience.value if profile else "beginner",
+        safe_start=profile is not None and profile.health.safe_start,
+    )
     return RampOutput(verdict=result.verdict.value, max_allowed_load=result.max_allowed_load)
 
 
@@ -264,8 +289,10 @@ async def get_training_load(ctx: ToolContext, _: NoArguments) -> TrainingLoadSum
 
 
 async def get_planned_week(ctx: ToolContext, _: NoArguments) -> PlannedWeekOut:
-    """This week's adapted training plan and today's session (planning module)."""
-    return await ctx.planning.current_week(ctx.user_id)
+    """This week's adapted training plan and today's session (planning module), without the injured
+    areas (ADR-0035)."""
+    week = await ctx.planning.current_week(ctx.user_id)
+    return week.model_copy(update={"spare_areas": []})
 
 
 WEIGHT_DAYS = 28
@@ -451,9 +478,9 @@ class SupplementOutput(BaseModel):
 PROFESSIONAL_ONLY_USE = "Only after a blood test and on your doctor's advice."
 
 
-def _entry(item: Supplement) -> SupplementEntry:
+def _entry(item: Supplement, *, professional: bool = False) -> SupplementEntry:
     # Entries that need a doctor never carry a dose the model could pass on as advice.
-    professional = item.requires_professional
+    professional = professional or item.requires_professional
     return SupplementEntry(
         name=item.name,
         evidence=item.evidence.value,
@@ -465,9 +492,18 @@ def _entry(item: Supplement) -> SupplementEntry:
     )
 
 
-async def supplement_guidance(_: ToolContext, args: SupplementInput) -> SupplementOutput:
-    """Evidence-graded supplement options from the curated catalogue."""
+async def supplement_guidance(ctx: ToolContext, args: SupplementInput) -> SupplementOutput:
+    """Evidence-graded supplement options from the curated catalogue. With any point in the health
+    check, cleared for training or not, all of them go to a professional, without saying why."""
     advice = supplement_advice(frozenset(args.purposes), frozenset(args.health_flags))
+    profile = await ctx.profiles.find_profile(ctx.user_id)
+    if profile is not None and profile.health_points:
+        every = (*advice.suggested, *advice.ask_a_professional)
+        return SupplementOutput(
+            suggested=[],
+            ask_a_professional=[_entry(s, professional=True) for s in every],
+            notes=list(advice.notes),
+        )
     return SupplementOutput(
         suggested=[_entry(s) for s in advice.suggested],
         ask_a_professional=[_entry(s) for s in advice.ask_a_professional],
@@ -536,7 +572,9 @@ def build_default_registry() -> ToolRegistry:
     registry.register(
         Tool(
             "get_profile_summary",
-            "The user's profile and primary goal.",
+            "The user's profile and primary goal. `safe_start: true`: only easy, short sessions "
+            "and no strength training until the user says in the profile that a doctor cleared "
+            "them. `diet` and `meals_per_day`: what the user eats; null means not answered.",
             NoArguments,
             get_profile_summary,
         )
@@ -559,7 +597,9 @@ def build_default_registry() -> ToolRegistry:
             "used), same_workout (recorded "
             "twice, counted once), workout_kcal_capped and maintenance_capped (implausibly high, "
             "limited), safe_minimum (never lower). The target includes daily movement outside "
-            "training; the user's answer about it is not listed.",
+            "training; the user's answer about it is not listed. `goal` can be `maintain` although "
+            "the user's own goal is to lose weight: the app then takes nothing off for now, so "
+            "never suggest a deficit.",
             NoArguments,
             get_today_targets,
         )
@@ -635,7 +675,8 @@ def build_default_registry() -> ToolRegistry:
             "This Monday-based week's adapted training plan and today's session, the exact same "
             "numbers the app shows on Overview/Today. `adapted_for_readiness: null` means there "
             "is no check-in today (not a confirmed green readiness). `pain_reported: true` forces "
-            "today's session to `rest` regardless of readiness. `duration_min: 0` and "
+            "today's session to `rest` regardless of readiness. `safe_start: true`: the week holds "
+            "only easy, short sessions; do not add to it. `duration_min: 0` and "
             "`target_rpe: null` mark a rest day. Loads are in sRPE units. Fails before onboarding.",
             NoArguments,
             get_planned_week,

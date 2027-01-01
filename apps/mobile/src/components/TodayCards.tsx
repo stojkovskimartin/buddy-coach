@@ -20,6 +20,7 @@ import { saveAndShareFile } from "../lib/exportFile";
 import { errorMessage, useSession } from "../lib/session";
 import { font, radius, space, themed, useColors } from "../theme";
 import { LEVEL_COLORS } from "./CheckinCard";
+import { Caution } from "./HealthAndFood";
 import { Button, Card, Choices, ErrorBanner, Field, InfoBanner } from "./ui";
 
 /** What the Food tab opens with from a quick action. */
@@ -298,6 +299,7 @@ export function PlannedSessionCard({
           <Text style={styles.muted}>
             {s.plannedWeekNote(week.phase, week.target_load, week.pain_reported, week.adapted_for_readiness)}
           </Text>
+          {week.safe_start && <Caution text={s.health.safeStart(week.spare_areas ?? [])} />}
           {canLog && !open && (
             <Button variant="secondary" label={s.doneAsPlanned} onPress={openConfirm} />
           )}

@@ -26,10 +26,10 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
    Navigation (`lib/Navigation.tsx`): a sidebar on wide screens; up to 860 px a small header and a bar
    at the bottom with Overview, Food, Progress, Coach (the phone app's tabs) and More, which opens the
    other sections. A route change sets the title, scrolls to the top and focuses the content.
-   New athletes start in four steps on `/onboarding` (`pages/GuidedStart.tsx`, ADR-0027): the step is
+   New athletes start in six steps on `/onboarding` (`pages/GuidedStart.tsx`, ADR-0027, ADR-0035): the step is
    derived from what is stored, `setup_open` in the profile says whether the start is finished, and the
    browser stores nothing about it. Everyone else gets the profile form there. The phone shows the same steps in
-   place of Today (`screens/StartScreen.tsx`); their order and words are in `@buddy/shared` (`start.ts`).
+   place of Today (`screens/StartScreen.tsx`); their order and words are in `@buddy/shared` (`start.ts`; health check and food habits with the rules of their forms: `health.ts`).
    Languages: English and Macedonian. Shared wording lives in `@buddy/shared` (`SHARED_TEXT`), each app's
    own texts in its catalog (`apps/web/src/i18n/messages.ts`); the Macedonian catalog must have every
    English key (typecheck). Server errors are translated by their `code`; English shows the server's text.
@@ -263,6 +263,9 @@ and a consent counts only for the current version, so raising one asks everyone 
 - Sign-up (`POST /auth/register`, served by the consent router so `identity` never imports
   `consent`) needs `health_data_consent: true` and stores that consent in a new account's
   transaction (a sign-up with a taken address stores nothing). It can be withdrawn in Settings.
+- The health check and the food habits (ADR-0035) are columns of the profile. `profile/domain.py`
+  (`HealthCheck`) decides whether the plan is a safe start; `planning`, `workouts`, `nutrition` and the
+  coach ask it and never read the points, apart from the injured areas that the plan names.
 - Every router that processes health data (profile, check-in, nutrition, workouts, body, meals,
   media, recognition, recovery, integrations) gets `require_health_data_consent` in the app factory: 403
   `consent_required` with `purpose: "health_data"` without the current consent. Identity,

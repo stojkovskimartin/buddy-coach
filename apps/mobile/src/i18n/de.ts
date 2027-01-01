@@ -34,16 +34,23 @@ export const de: Messages = {
     newAccount: "Konto erstellen",
     consent:
       "Ich willige ein, dass Buddy Coach meine Gesundheitsdaten (Körpermasse, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
-      "und Wohlbefinden; selbst eingetragen oder von verbundenen Geräten und Konten) verarbeitet, um mich zu coachen. Die Datenschutzerklärung findest du in der Web-App.",
+      "und Wohlbefinden; selbst eingetragen oder von verbundenen Geräten und Konten; wenn ich antworte, auch ein Gesundheits-Check, wie " +
+      "ich esse, was etwas über meinen Glauben verraten kann, und meine Allergien) verarbeitet, um mich zu coachen. Wenn ich den KI-Coach " +
+      "erlaube, erhält er aus diesen Antworten nur, ob mein Plan ein sicherer Einstieg ist, dass Supplemente fachlichen Rat brauchen, " +
+      "meine Ernährungsweise und meine Mahlzeiten pro Tag. Die Datenschutzerklärung findest du in der Web-App.",
   },
   consentScreen: {
     title: "Deine Einwilligung wird benötigt",
     agreedBefore:
-      "Du hast früher zugestimmt. Der Text hat sich seitdem geändert, daher fragen wir erneut: Er nennt jetzt auch Herzfrequenzwerte " +
-      "und Daten aus den Geräten und Konten, die du verbindest.",
+      "Du hast früher zugestimmt. Der Text hat sich seitdem geändert, daher fragen wir erneut: Er nennt jetzt auch einen " +
+      "Gesundheits-Check (zum Beispiel Herz, Schwangerschaft, Verletzungen), wie du isst und deine Allergien und was der KI-Coach davon erhält.",
     text:
       "Buddy Coach verarbeitet Gesundheitsdaten: deine Körpermasse, Ernährung, Training, Schlaf, Herzfrequenzwerte " +
-      "und Wohlbefinden, selbst eingetragen oder von den Geräten und Konten, die du verbindest. " +
+      "und Wohlbefinden, selbst eingetragen oder von den Geräten und Konten, die du verbindest, und, wenn du antwortest, einen " +
+      "Gesundheits-Check, wie du isst (was etwas über deinen Glauben verraten kann) und deine Allergien. " +
+      "Wenn du den Gesundheits-Check oder deine Essgewohnheiten ausfüllst und den KI-Coach erlaubst, erhält er daraus nur: " +
+      "ob dein Plan ein sicherer Einstieg ist, dass Supplemente fachlichen Rat brauchen, deine Ernährungsweise und " +
+      "deine Mahlzeiten pro Tag. " +
       "Dafür braucht die App deine ausdrückliche Einwilligung; ohne sie wird nichts angezeigt, gespeichert oder synchronisiert " +
       "und der Coach pausiert.",
     kept:

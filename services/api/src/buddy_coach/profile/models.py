@@ -10,17 +10,34 @@ import uuid
 from datetime import date
 from enum import Enum as PyEnum
 
-from sqlalchemy import Boolean, Date, Enum, Float, Index, Integer, String, Uuid, false, text
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    Date,
+    Enum,
+    Float,
+    Index,
+    Integer,
+    String,
+    Uuid,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from buddy_coach.core.db import Base, TimestampMixin
 from buddy_coach.profile.domain import (
+    Allergen,
+    BodyArea,
     CoachStyle,
     DailyMovement,
+    DietType,
     ExperienceLevel,
     GoalPriority,
     GoalStatus,
     GoalType,
+    HealthCheck,
+    HealthPoint,
     Sex,
     Sport,
 )
@@ -61,6 +78,24 @@ class Profile(TimestampMixin, Base):
         _enum(DailyMovement, "daily_movement"), nullable=True
     )
     setup_open: Mapped[bool] = mapped_column(Boolean, server_default=false(), nullable=False)
+    # Health check and food habits (ADR-0035). None: not asked; an empty list: nothing applies.
+    health_points: Mapped[list[HealthPoint] | None] = mapped_column(
+        ARRAY(_enum(HealthPoint, "health_point"))
+    )
+    injury_areas: Mapped[list[BodyArea] | None] = mapped_column(
+        ARRAY(_enum(BodyArea, "injury_area"))
+    )
+    cleared_points: Mapped[list[HealthPoint] | None] = mapped_column(
+        ARRAY(_enum(HealthPoint, "cleared_point"))
+    )
+    diet_type: Mapped[DietType | None] = mapped_column(_enum(DietType, "diet_type"))
+    allergies: Mapped[list[Allergen] | None] = mapped_column(ARRAY(_enum(Allergen, "allergen")))
+    meals_per_day: Mapped[int | None] = mapped_column(Integer)
+
+    @property
+    def health(self) -> HealthCheck:
+        """The answers of the health check."""
+        return HealthCheck(self.health_points, self.injury_areas, self.cleared_points)
 
 
 class Goal(TimestampMixin, Base):

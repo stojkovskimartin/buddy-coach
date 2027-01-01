@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -263,3 +264,35 @@ async def test_export_week_ics_and_day_zwo(app: FastAPI, client: httpx.AsyncClie
         assert refused.json()["reason"] == "strength_session"
     finally:
         app.dependency_overrides.pop(get_clock, None)
+
+
+async def test_an_open_health_point_makes_the_week_a_safe_start_until_it_is_cleared(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    monday = datetime(2026, 11, 16, 12, 0, tzinfo=UTC)
+    app.dependency_overrides[get_clock] = lambda: lambda: monday
+    headers = await _athlete(client, "safe-start@example.com")
+
+    async def week(**answers: object) -> dict[str, Any]:
+        saved = await client.patch("/api/v1/profile", json=answers, headers=headers)
+        assert saved.status_code == 200, saved.text
+        result: dict[str, Any] = (await client.get(URL, headers=headers)).json()
+        return result
+
+    usual = await week(health_points=[])
+    assert (usual["safe_start"], usual["spare_areas"]) == (False, [])
+    assert "strength" in {s["kind"] for s in usual["sessions"]}
+
+    safe = await week(health_points=["injury"], injury_areas=["knee"])
+    assert (safe["safe_start"], safe["spare_areas"]) == (True, ["knee"])
+    assert {s["kind"] for s in safe["sessions"]} <= {"easy", "recovery", "rest"}
+    assert max(s["duration_min"] for s in safe["sessions"]) <= 30
+    assert safe["max_allowed_load"] < usual["max_allowed_load"]
+    calendar = (await client.get(f"{URL}/export.ics", headers=headers)).text.lower()
+    assert "knee" not in calendar
+    assert "safe" not in calendar
+
+    cleared = await week(cleared_points=["injury"])
+    assert cleared == usual
+    assert (await week(health_points=["supervised_only"]))["safe_start"] is True
+    assert await week(health_points=None) == usual

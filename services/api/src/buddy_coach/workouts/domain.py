@@ -348,7 +348,12 @@ class LoadSummary:
 
 
 def load_summary(
-    daily_loads: dict[date, float], today: date, days: int, experience: str
+    daily_loads: dict[date, float],
+    today: date,
+    days: int,
+    experience: str,
+    *,
+    safe_start: bool = False,
 ) -> LoadSummary:
     """Summary of the last ``days`` days, with enough history before them for fitness."""
     start = today - timedelta(days=days - 1)
@@ -361,5 +366,5 @@ def load_summary(
         acute_chronic_ratio=acute_chronic_ratio(series[-1]),
         last_week_load=round(last_week, 1),
         this_week_load=round(this_week, 1),
-        ramp=check_weekly_ramp(last_week, this_week, experience),
+        ramp=check_weekly_ramp(last_week, this_week, experience, safe_start=safe_start),
     )

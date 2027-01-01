@@ -19,6 +19,7 @@ coach before launch**. Each module names the source family of its values.
 | Fat | at least 25% of energy and 0.6 g per kg reference weight |
 | Reference weight | actual weight, capped at the weight for BMI 25 |
 | Adaptive maintenance | intake minus weight trend × 7,700; needs 14 days, 80% logged, within ±25% of the formula. A day below the floor above counts as not logged (own rule, **for expert review**). Below the formula only with weigh-ins on 14 days, at most 7 days apart, over at least 21 days (own rule, **for expert review**), and the target at most the energy of 1% a week below the formula. Of today's training only what exceeds a usual training day of the measured days is added ([ADR-0023](adr/0023-training-energy-in-targets.md)) |
+| Pregnancy, birth in the last 6 months | never a deficit, maintenance not measured from the weight; the extra energy is not added ([ADR-0035](adr/0035-health-check-and-food-habits.md)), **for expert review** |
 | In-session carbs | < 60 min: 0; 60–150 min: 45 g/h; longer: 75 g/h |
 
 ## Training (`training.py`)
@@ -43,6 +44,14 @@ The plan is derived on every read, nothing is stored. The phase depends on the c
 | Around a race | race day is rest; nothing hard the day before and 7 days after; the week after is a recovery week. The 7 days are our own assumption, **for expert review** |
 | Load compared | the calendar week before, without a race; after a recovery or first taper week the week before that one, multiplied by the share of the lighter week that was trained. The weekly ramp cap applies to it |
 | Lighter weeks | recovery 75%; taper 60%, or 75% then 55% |
+| Safe start | while a point of the health check is open: only easy (effort 4 of 10) and recovery sessions of at most 30 minutes, no strength training, at most +5% a week ([ADR-0035](adr/0035-health-check-and-food-habits.md)). Five sessions make the WHO's 150 minutes a week; the limit for one session and the 5% are our own assumptions, **for expert review** |
+
+## Health check
+
+The points follow the topics of the PAR-Q+ (2025), in our own words; a doctor has to review the
+points, the texts and the periods (dizziness in the last 12 months, a birth in the last 6 months, both
+**for expert review**). Any open point means a safe start. See
+[ADR-0035](adr/0035-health-check-and-food-habits.md).
 
 ## Recovery nutrition (`recovery.py`, `micronutrients.py`, `supplements.py`)
 
