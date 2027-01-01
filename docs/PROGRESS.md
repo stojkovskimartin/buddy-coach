@@ -1,7 +1,7 @@
 # Progress
 
 Living status of the project. Updated with every merge to `main`.
-Last update: 2027-01-01, 20:15
+Last update: 2027-01-01, 21:35
 
 ## How to run it
 
@@ -196,7 +196,7 @@ pull request numbers.
 | #157 | Which watch, scale or app connects how, with terms and the text for the Garmin application ([providers.md](providers.md)); draft data protection impact assessment ([privacy-assessment.md](privacy-assessment.md)), not reviewed by a lawyer; the apps say that Garmin has to approve the app first | – |
 | #158 | The account's e-mail address can be changed (right to correction, ADR-0037) on the web and the phone: password and second factor, a code to the new address, notices to the current and the backup address in three languages; an address in use gets the same answer and only its inbox tells; every other session, reset codes, waiting steps and an open recovery end. For 7 days a long code in the notice to the previous address undoes it (nobody can block it with junk attempts), with any backup address of the last 7 days, and that address stays reserved. Confirming it or a backup address, turning two-step login on and deleting the account need a session that has not ended. Migration `0029`. The nightly clean-up deletes the database dumps made before deploys after 14 days, the newest one too unless a clean-up job fails (then the running version may not work and the dump is the way back); they stay unencrypted, as explained in hosting.md. |
 
-Totals: backend 3462 tests, frontend 1605 tests (shared 242, client 95, web 535, mobile 733), e2e 81; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
+Totals: backend 3465 tests, frontend 1606 tests (shared 243, client 95, web 535, mobile 733), e2e 81; CI green (lint, strict types, tests, no API contract drift, browser end-to-end, deploy setup).
 
 ## In progress
 
