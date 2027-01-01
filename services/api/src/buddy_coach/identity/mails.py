@@ -147,8 +147,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "The e-mail address of your Buddy Coach account was changed from {old} to "
             "{new}. From now on you log in with the new address. Every other device was "
             "logged out.\n\n"
-            'If this was not you, choose "Forgot password" in the app, then "I already '
-            'have a code", and enter this address and this code:\n\n'
+            'If this was not you, choose "Forgot password" in the app or on the website, '
+            'then "I already have a code", and enter this address and this code:\n\n'
             "    {code}\n\n"
             "It works until {when}. It brings this address back, sets a new password and "
             "logs out every device. Do not give it to anyone.\n",
@@ -167,8 +167,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "account. With this code you make it the account's address again and choose "
             "a new password:\n\n"
             "    {code}\n\n"
-            "The code works until {when}. It logs you out on every device. Do not give "
-            "it to anyone.\n\n"
+            "Enter it in the app or on the website. It works until {when} and logs you "
+            "out on every device. Do not give it to anyone.\n\n"
             "If you changed the address yourself and want to keep the new one, do not "
             'use this code: choose "Forgot password" with the new address.\n\n'
             "If you did not ask for this, ignore this e-mail; nothing changes.\n",
@@ -346,8 +346,9 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Die E-Mail-Adresse deines Buddy-Coach-Kontos wurde von {old} auf {new} "
             "geändert. Ab jetzt meldest du dich mit der neuen Adresse an. Alle anderen "
             "Geräte wurden abgemeldet.\n\n"
-            "Falls du das nicht warst, wähle in der App „Passwort vergessen“, dann „Ich "
-            "habe bereits einen Code“, und gib diese Adresse und diesen Code ein:\n\n"
+            "Falls du das nicht warst, wähle in der App oder auf der Website „Passwort "
+            "vergessen“, dann „Ich habe bereits einen Code“, und gib diese Adresse und "
+            "diesen Code ein:\n\n"
             "    {code}\n\n"
             "Er gilt bis {when}. Damit erhältst du diese Adresse zurück, legst ein neues "
             "Passwort fest und meldest alle Geräte ab. Gib ihn niemandem weiter.\n",
@@ -367,8 +368,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Buddy-Coach-Kontos. Mit diesem Code machst du sie wieder zur Adresse des "
             "Kontos und legst ein neues Passwort fest:\n\n"
             "    {code}\n\n"
-            "Der Code gilt bis {when}. Damit wirst du auf allen Geräten abgemeldet. Gib "
-            "ihn niemandem weiter.\n\n"
+            "Gib ihn in der App oder auf der Website ein. Er gilt bis {when} und meldet "
+            "dich auf allen Geräten ab. Gib ihn niemandem weiter.\n\n"
             "Falls du die Adresse selbst geändert hast und die neue behalten möchtest, "
             "verwende diesen Code nicht: Wähle „Passwort vergessen“ mit der neuen "
             "Adresse.\n\n"
@@ -537,8 +538,9 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "Безбедносно известување од Buddy Coach",
             "Е-поштата на твојата сметка на Buddy Coach е сменета од {old} во {new}. "
             "Отсега се најавуваш со новата адреса. Сите други уреди се одјавени.\n\n"
-            "Ако тоа не беше ти, избери „Заборавена лозинка“ во апликацијата, потоа "
-            "„Веќе имам код“, и внеси ја оваа адреса и овој код:\n\n"
+            "Ако тоа не беше ти, избери „Заборавена лозинка“ во апликацијата или "
+            "на веб-страницата, потоа „Веќе имам код“, и внеси ја оваа адреса и овој "
+            "код:\n\n"
             "    {code}\n\n"
             "Важи до {when}. Со него ја враќаш оваа адреса, поставуваш нова лозинка и ги "
             "одјавуваш сите уреди. Не му го давај никому.\n",
@@ -555,8 +557,8 @@ _TEXTS: dict[MailLocale, dict[str, tuple[str, str]]] = {
             "До пред неколку дена ова беше е-поштата на твојата сметка на Buddy Coach. "
             "Со овој код повторно ја правиш адреса на сметката и избираш нова лозинка:\n\n"
             "    {code}\n\n"
-            "Кодот важи до {when}. Со него се одјавуваш на сите уреди. Не му го давај "
-            "никому.\n\n"
+            "Внеси го во апликацијата или на веб-страницата. Важи до {when} и те одјавува "
+            "на сите уреди. Не му го давај никому.\n\n"
             "Ако ти ја смени адресата и сакаш да ја задржиш новата, не го користи овој "
             "код: избери „Заборавена лозинка“ со новата адреса.\n\n"
             "Ако не си го побарал(а) ова, игнорирај ја пораката; ништо не се менува.\n",

@@ -197,7 +197,7 @@ export function SecurityCard() {
         </View>
       )}
 
-      {step.kind === "idle" && <ActiveSessions />}
+      {step.kind === "idle" && <ActiveSessions onLogout={load} />}
 
       {(address || step.kind === "backupRemove") && (
         <>
@@ -425,7 +425,7 @@ function sessionLabel(kind: ClientKind, s: ReturnType<typeof useI18n>["t"]["secu
 }
 
 /** Logged-in devices (active refresh tokens), with remote logout. */
-function ActiveSessions() {
+function ActiveSessions({ onLogout }: { onLogout: () => Promise<void> }) {
   const styles = useStyles();
   const { api } = useSession();
   const { t, locale } = useI18n();
@@ -460,6 +460,7 @@ function ActiveSessions() {
     setInfo(null);
     try {
       await task();
+      await onLogout(); // it can also end a waiting change of the address
       setSessions((prev) => (prev ? optimistic(prev) : prev));
       if (await load()) setInfo(doneText);
     } catch (e) {

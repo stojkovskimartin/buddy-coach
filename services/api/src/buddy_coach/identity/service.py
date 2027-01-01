@@ -382,7 +382,8 @@ class IdentityService:
         user = await self._repo.get_user_by_email(normalise_email(email), lock=True)
         if user is None:
             change = await self._change_from(normalise_email(email))
-            if change is not None:
+            owner = await self._repo.get_user(change.user_id) if change is not None else None
+            if change is not None and owner is not None and owner.is_active:
                 self._send(
                     email_undo_mail(
                         normalise_email(email),

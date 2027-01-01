@@ -699,6 +699,16 @@ async def test_a_sign_up_with_the_previous_address_during_the_change_makes_no_ac
     assert emails == [NEW]
 
 
+async def test_a_blocked_account_gets_no_undo_mail(app: FastAPI, client: httpx.AsyncClient) -> None:
+    headers = await register_and_login(client)
+    await _change(client, headers)
+    await _sql(app, "UPDATE identity_users SET is_active = false")
+    before = len(_bodies(client, OLD))
+    asked = await client.post("/api/v1/auth/password/forgot", json={"email": OLD})
+    assert asked.status_code == 202
+    assert len(_bodies(client, OLD)) == before
+
+
 async def test_a_change_during_deletion_is_refused(app: FastAPI, client: httpx.AsyncClient) -> None:
     headers = await register_and_login(client)
     user_id = await _user_id(client, headers)

@@ -198,7 +198,7 @@ export function SecurityCard() {
           onRemove={() => go({ kind: "backupRemove" })}
         />
       )}
-      {step.kind === "idle" && <ActiveSessions />}
+      {step.kind === "idle" && <ActiveSessions onLogout={load} />}
       {step.kind === "backup" && (
         <AddressStep
           title={t.security.backupTitle}
@@ -684,8 +684,9 @@ function sessionLabel(kind: ClientKind, t: ReturnType<typeof useI18n>["t"]): str
   return t.security.sessionApp;
 }
 
-/** Logged-in devices (active refresh tokens), with remote logout. */
-function ActiveSessions() {
+/** Logged-in devices (active refresh tokens), with remote logout. A logout can also end a
+ * waiting change of the address, so the account is read again (`onLogout`). */
+function ActiveSessions({ onLogout }: { onLogout: () => Promise<void> }) {
   const { api } = useSession();
   const { t, locale } = useI18n();
   const [sessions, setSessions] = useState<Session[] | null>(null);
@@ -713,6 +714,7 @@ function ActiveSessions() {
     setNotice(null);
     try {
       await api.revokeSession(id);
+      await onLogout();
       setSessions((prev) => (prev ? prev.filter((item) => item.id !== id) : prev));
       if (await load()) setNotice(({ t: texts }) => texts.security.sessionRevoked);
     } catch (e) {
@@ -728,6 +730,7 @@ function ActiveSessions() {
     setNotice(null);
     try {
       await api.revokeOtherSessions();
+      await onLogout();
       setSessions((prev) => (prev ? prev.filter((item) => item.is_current) : prev));
       if (await load()) setNotice(({ t: texts }) => texts.security.sessionsOthersRevoked);
     } catch (e) {

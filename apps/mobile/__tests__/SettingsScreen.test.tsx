@@ -575,4 +575,23 @@ describe("Settings: security", () => {
     expect(await screen.findByText("All other devices were logged out.")).toBeTruthy();
     expect(screen.queryByText("Web browser")).toBeNull();
   });
+
+  it("no longer asks for the code of an address change that a logout ended", async () => {
+    const session = (id: string, is_current: boolean) => ({
+      id,
+      client_kind: "mobile" as const,
+      created_at: "2099-12-14T09:30:00Z",
+      expires_at: "2100-01-13T09:30:00Z",
+      is_current,
+    });
+    const account = await fakeApi().me();
+    const me = jest.fn().mockResolvedValue({ ...account, email_change: { new_address: "n***@example.org" } });
+    const api = fakeApi({ me, listSessions: jest.fn(async () => [session("a", true), session("b", false)]) });
+    await openSettings(api);
+    const waiting = "n***@example.org: waiting for the code we sent there.";
+    expect(await screen.findByText(waiting)).toBeTruthy();
+    me.mockResolvedValue(account);
+    await fireEvent.press(screen.getByRole("button", { name: "Log out other devices" }));
+    await waitFor(() => expect(screen.queryByText(waiting)).toBeNull());
+  });
 });
