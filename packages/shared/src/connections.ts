@@ -93,8 +93,8 @@ export const CONNECTION_STATUS_LABEL: Record<ConnectionStatus, string> = {
 
 export const UNAVAILABLE_REASON: Record<UnavailableSource, string> = {
   garmin:
-    "Garmin opens its account access only to approved business partners. Use the phone health app or " +
-    "upload watch files (.fit).",
+    "Garmin has to approve this app before accounts can be connected. Until then use the phone health " +
+    "app or upload watch files (.fit).",
   strava:
     "Strava's API terms forbid using its data with AI, which includes your coach. Strava workouts " +
     "come in through the phone health app or watch files.",

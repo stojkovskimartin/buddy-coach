@@ -9,7 +9,7 @@ The full product and architecture spec lives in the shared doc "Personal Buddy C
 - Onboarding: body data, sport history, injuries and health screening, availability, food habits, device connection, coach style.
 - Daily loop: morning check-in → readiness and today's plan → meal logging (photo, text, barcode, grams) → workout import + feedback (RPE, feeling, pain) → evening summary.
 - Weekly and monthly reviews; adaptive calorie/macro targets; adaptive training plans; motivation (streaks, milestones, nudges).
-- Devices: Apple HealthKit and Android Health Connect first, FIT upload, aggregator for Garmin and others later.
+- Devices: Apple HealthKit and Android Health Connect first, file upload; direct accounts where they are free ([providers.md](providers.md)).
 - Clients: iOS, Android and web (no desktop app, ADR-0006).
 - Safety: hard limits on deficits, weight-change rate and training ramp; red flags escalate to professionals; adults only at launch.
 - Non-functional: secure (health data), reliable, observable, horizontally scalable API, every feature tested.
@@ -123,6 +123,10 @@ The phone syncs when the app opens or comes back and, once switched on, while it
 `health/waking.ts` lets the system wake the app, `health/background.ts` checks the switch, the phone's
 lock or permission, the session and the consent, and then runs the same `HealthSync`. Both share one turn
 and one token store, so there is never a second sync or a second refresh of the same token.
+
+Reminders (the morning check-in, the evening wrap-up) are scheduled by the phone alone (ADR-0036,
+`lib/reminders.ts` in the phone app): no server, no push token. The choices, their times and the day of the
+last check-in stay on the phone and are deleted with the session.
 
 Smart scales take the same phone path to `POST /body/weights/import`, or come straight from a
 connected Withings account (`integrations`, ADR-0008); the newest weight becomes the profile's

@@ -612,6 +612,27 @@ const en = {
       "Deleting the account did not finish because of a server error, so you were logged out. Log in to " +
       "check: if the account is still there, delete it again in Settings.",
   },
+  reminders: {
+    title: "Reminders",
+    text:
+      "Buddy Coach can remind you on this phone. The phone does it by itself: nothing is sent to us or anyone " +
+      "else. The time may shift by a few minutes. If you don't open the app for 7 days, the reminders pause " +
+      "until you do.",
+    labels: { checkin: "Morning check-in", evening: "Evening wrap-up" },
+    earlier: (label: string) => `${label}: 15 minutes earlier`,
+    later: (label: string) => `${label}: 15 minutes later`,
+    missing: "Reminders need the newest version of the installed app. Everything else works as before.",
+    refused:
+      "Your phone does not let Buddy Coach show notifications. You can allow them in the phone's settings, " +
+      "under Buddy Coach and Notifications.",
+    openSettings: "Open the phone's settings",
+    failed: "The reminder could not be set. Please try again.",
+    /** On the lock screen, where anybody can read it: nothing about health, food, sport or goals. */
+    notification: {
+      checkin: { title: "Good morning", body: "Your check-in is ready whenever you are." },
+      evening: { title: "Good evening", body: "Your day is summed up in the app if you'd like a look." },
+    },
+  },
   progress: {
     title: "Progress",
     period: "Period",
@@ -1377,6 +1398,26 @@ const mk: Messages = {
     deleteFailed:
       "Бришењето на сметката не заврши поради грешка на серверот, па те одјавивме. Најави се за да " +
       "провериш: ако сметката сè уште постои, избриши ја повторно во Поставки.",
+  },
+  reminders: {
+    title: "Потсетници",
+    text:
+      "Buddy Coach може да те потсетува на овој телефон. Тоа го прави самиот телефон: ништо не се испраќа ни до " +
+      "нас ни до други. Времето може да се помести за неколку минути. Ако 7 дена не ја отвориш апликацијата, " +
+      "потсетниците паузираат додека не ја отвориш.",
+    labels: { checkin: "Утринска проверка", evening: "Вечерен преглед" },
+    earlier: (label) => `${label}: 15 минути порано`,
+    later: (label) => `${label}: 15 минути подоцна`,
+    missing: "За потсетници е потребна најновата верзија на инсталираната апликација. Сè друго работи како и досега.",
+    refused:
+      "Телефонот не му дозволува на Buddy Coach да прикажува известувања. Можеш да ги дозволиш во поставките на " +
+      "телефонот, под Buddy Coach и Известувања.",
+    openSettings: "Отвори ги поставките на телефонот",
+    failed: "Потсетникот не можеше да се постави. Обиди се повторно.",
+    notification: {
+      checkin: { title: "Добро утро", body: "Твојата проверка те чека кога ќе сакаш." },
+      evening: { title: "Добра вечер", body: "Прегледот на денот е во апликацијата, ако сакаш да погледнеш." },
+    },
   },
   progress: {
     title: "Напредок",

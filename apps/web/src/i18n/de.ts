@@ -40,7 +40,7 @@ export const de: Messages = {
     checking: "Wird geprüft…",
   },
   delete: "Löschen",
-  close: "Schließen",
+  close: "Schliessen",
   cancel: "Abbrechen",
   units: { kg: "kg", g: "g", kcal: "kcal" },
   shell: {
@@ -174,7 +174,7 @@ export const de: Messages = {
     date: "Datum",
     time: "Uhrzeit",
     more: "Gefühl und Schmerzen",
-    feeling: { question: "Wie hat es sich angefühlt?", low: "Sehr schlecht", high: "Großartig" },
+    feeling: { question: "Wie hat es sich angefühlt?", low: "Sehr schlecht", high: "Grossartig" },
     pain: "Schmerzen während oder danach (kein normaler Muskelkater)",
     save: "Training speichern",
     saving: "Wird gespeichert…",
@@ -283,18 +283,18 @@ export const de: Messages = {
     portion: "Portion",
     gramsEaten: "Gegessene Gramm",
     preview: (kcal, protein, carbs, fat) =>
-      `${formatNumber(kcal, "de")} kcal · Eiweiß ${formatNumber(rounded(protein), "de")} g · Kohlenhydrate ${formatNumber(rounded(carbs), "de")} g · Fett ${formatNumber(rounded(fat), "de")} g`,
+      `${formatNumber(kcal, "de")} kcal · Eiweiss ${formatNumber(rounded(protein), "de")} g · Kohlenhydrate ${formatNumber(rounded(carbs), "de")} g · Fett ${formatNumber(rounded(fat), "de")} g`,
     addTo: (meal) => `Zu ${meal} hinzufügen`,
     typeInstead: "Stattdessen selbst eingeben",
     barcodeError: "Ein Barcode hat 6 bis 32 Ziffern.",
     noBarcode: "Kein Lebensmittel mit diesem Barcode bei Open Food Facts. Suche nach dem Namen oder gib es selbst ein.",
     gramsError: "Gib die gegessenen Gramm ein (1–5000).",
     manualForm: "Lebensmittel eingeben",
-    manualError: "Gib einen Namen, die Gramm (1–5000) und die Kalorien ein; Eiweiß, Kohlenhydrate und Fett sind optional.",
+    manualError: "Gib einen Namen, die Gramm (1–5000) und die Kalorien ein; Eiweiss, Kohlenhydrate und Fett sind optional.",
     foodName: "Lebensmittel",
     forPortion: "Für die gegessene Portion:",
     kcalField: "Kalorien (kcal)",
-    proteinField: "Eiweiß (g)",
+    proteinField: "Eiweiss (g)",
     carbsField: "Kohlenhydrate (g)",
     fatField: "Fett (g)",
     back: "Zurück zur Suche",
@@ -347,7 +347,7 @@ export const de: Messages = {
     loadingState: "wird geladen",
     failedState: "konnte nicht geladen werden",
     wrongType: "Wähle ein JPEG-, PNG- oder WebP-Foto.",
-    tooBig: "Ein Foto darf höchstens 10 MB groß sein.",
+    tooBig: "Ein Foto darf höchstens 10 MB gross sein.",
     open: (title, day) => `${title} vom ${day} öffnen`,
     alt: (title, day) => `${title} vom ${day}`,
     delete: "Foto löschen",
@@ -416,7 +416,7 @@ export const de: Messages = {
     importing: "Wird importiert…",
     upload: "Eine .fit-, .gpx- oder .tcx-Datei hochladen",
     notFit: "Wähle eine .fit-, .gpx- oder .tcx-Datei von deiner Uhr.",
-    fitTooBig: "Eine Uhr-Datei darf höchstens 10 MB groß sein.",
+    fitTooBig: "Eine Uhr-Datei darf höchstens 10 MB gross sein.",
     manualTitle: "Manuell eingetragen",
     accountsTitle: "Konten",
     accountsText:
@@ -508,7 +508,7 @@ export const de: Messages = {
     consentTitle: "KI-Coach erlauben?",
     consentText: (recipient) =>
       `Um zu antworten, sendet dein Coach deine Nachricht, die letzten Nachrichten deines Gesprächs und die dafür ` +
-      `nötigen Daten wie Alter, Geschlecht, Größe, Gewicht, Erfahrung, Trainingszeit, Ziele, heutigen Check-in ` +
+      `nötigen Daten wie Alter, Geschlecht, Grösse, Gewicht, Erfahrung, Trainingszeit, Ziele, heutigen Check-in ` +
       `und Bereitschaft, Ernährungsziele, Trainingsbelastung, Ernährungssummen, Gewichtstrend und Gesundheitshinweise ` +
       `für Supplement-Beratung (z. B. Schwangerschaft, Medikamente) an: ${recipient}. Die App fügt keinen Namen, ` +
       `keine E-Mail und keine Lebensmittelnamen hinzu; was du schreibst, wird so gesendet. Das Gespräch wird höchstens ` +
@@ -577,7 +577,7 @@ export const de: Messages = {
   verify: {
     title: "Prüfe dein Postfach",
     sent: (email) =>
-      `Wir haben eine E-Mail an ${email} gesendet. Gib den 6-stelligen Code daraus ein, um abzuschließen. ` +
+      `Wir haben eine E-Mail an ${email} gesendet. Gib den 6-stelligen Code daraus ein, um abzuschliessen. ` +
       "Falls du bereits ein Konto hast, steht es in der E-Mail: geh zurück und melde dich an.",
     unverified: "Deine E-Mail-Adresse ist noch nicht bestätigt. Gib den gesendeten Code ein oder fordere einen neuen an.",
     form: "E-Mail bestätigen",
@@ -711,7 +711,7 @@ export const de: Messages = {
     exportText:
       "Eine ZIP-Datei mit Konto, Profil, Zielen, Check-ins, Schlaf- und Erholungswerten von deinen Geräten, " +
       "Trainings, Gewichten, Ernährungstagebuch, Coach-Gespräch, verbundenen Konten und Einwilligungen (data.json) sowie allen " +
-      "Fotos in voller Größe. Du kannst sie 3-mal pro Stunde herunterladen.",
+      "Fotos in voller Grösse. Du kannst sie 3-mal pro Stunde herunterladen.",
     exportButton: "Meine Daten herunterladen",
     exporting: "Wird vorbereitet…",
     exportStarted: "Der Download wurde gestartet. Dein Browser zeigt an, sobald er fertig ist.",
@@ -771,7 +771,7 @@ export const de: Messages = {
     choose: "Auswählen…",
     male: "Männlich",
     female: "Weiblich",
-    height: "Größe (cm)",
+    height: "Grösse (cm)",
     weight: "Gewicht (kg)",
     experience: "Erfahrung",
     levels: { beginner: "Anfänger", intermediate: "Fortgeschritten", advanced: "Sehr erfahren", elite: "Spitzenniveau" },
@@ -791,7 +791,7 @@ export const de: Messages = {
         "deiner Authenticator-App (verschlüsselt) und deine Wiederherstellungscodes (nur als Hashes). Bei einer " +
         "Backup-E-Mail-Adresse auch diese: Sie erhält nur Sicherheitshinweise und Passwort-Reset-Codes. Bei einer " +
         "Anfrage zum Entfernen der zweistufigen Anmeldung nach Verlust des Smartphones die Daten dieser Anfrage.",
-      "Dein Profil und deine Ziele: Geburtsjahr, Geschlecht, Größe, Gewicht, wie viel du dich an einem normalen Tag " +
+      "Dein Profil und deine Ziele: Geburtsjahr, Geschlecht, Grösse, Gewicht, wie viel du dich an einem normalen Tag " +
         "bewegst, Erfahrung, Trainingszeit, Coach-Stil.",
       "Gesundheitsdaten: Körpergewicht, tägliche Check-ins (Schlaf, Muskelkater, Stimmung, Schmerzen, Ruhepuls, " +
         "Herzfrequenzvariabilität), Schlaf- und Pulswerte von Geräten falls eingeschaltet, Trainings, Ernährungstagebuch " +
@@ -825,7 +825,7 @@ export const de: Messages = {
     recipientsTitle: "Empfänger",
     aiRecipient: (recipient) =>
       `KI-Coach: deine Nachricht, die letzten Nachrichten deines Gesprächs (höchstens 6 Fragen mit Antworten aus den letzten 7 Tagen) ` +
-      `und die für die Aufgabe nötigen Daten wie Alter, Geschlecht, Größe, Gewicht, Erfahrung, Trainingszeit, Ziele, heutiger Check-in ` +
+      `und die für die Aufgabe nötigen Daten wie Alter, Geschlecht, Grösse, Gewicht, Erfahrung, Trainingszeit, Ziele, heutiger Check-in ` +
       `und Bereitschaft, Ernährungsziele, Trainingsbelastung, Ernährungssummen, Gewichtstrend und Gesundheitshinweise für Supplement-Beratung ` +
       `(z. B. Schwangerschaft, Medikamente) gehen an: ${recipient}. Die App fügt keinen Namen, keine E-Mail, keine Kennungen und keine ` +
       `Lebensmittelnamen hinzu. Schlaf- und Pulswerte von Geräten werden nicht gesendet, nur die daraus berechnete Bereitschaft. Gewichte ` +

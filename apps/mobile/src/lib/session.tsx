@@ -81,6 +81,7 @@ import { endBackground, forgetConnection } from "../health/sync";
 import { LocalizedError, currentLocale, type Locale } from "../i18n";
 import { MESSAGES, type Messages } from "../i18n/messages";
 import { cleanupStaleExports } from "./exportFile";
+import { forgetReminders } from "./reminders";
 import { phoneTokenStore, restoreSession } from "./tokenStore";
 
 /** The API calls the screens use (a subset of BuddyClient, easy to fake in tests). */
@@ -292,11 +293,14 @@ export function SessionProvider({
     if (status === "loggedOut") {
       setAthleteZone(null);
       void forgetConnection().catch(() => undefined);
+      void forgetReminders().catch(() => undefined);
       void cleanupStaleExports().catch(() => undefined);
     }
   }, [status]);
   useEffect(() => {
-    if (healthConsent === false) void endBackground().catch(() => undefined);
+    if (healthConsent !== false) return;
+    void endBackground().catch(() => undefined);
+    void forgetReminders().catch(() => undefined); // there is nothing to check in to
   }, [healthConsent]);
   const healthConsentChanged = useCallback(
     (granted: boolean) => {

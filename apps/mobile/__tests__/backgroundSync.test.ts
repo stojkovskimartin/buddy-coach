@@ -1,4 +1,5 @@
 import { BuddyClient, memoryTokenStore, type TokenPair, type TokenStore } from "@buddy/api-client";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import { AppState } from "react-native";
@@ -6,6 +7,7 @@ import { AppState } from "react-native";
 import { setUpBackgroundSync, syncInBackground } from "../src/health/background";
 import { HealthSync, forgetConnection, resumeBackground, type SyncState } from "../src/health/sync";
 import type { HealthSource, ReadResult } from "../src/health/types";
+import { REMINDERS_KEY } from "../src/lib/reminders";
 import { consents, fakeApi } from "../test/fakeApi";
 
 const NAME = (name: string) => `buddy-coach.health.health_connect.${name}`;
@@ -127,7 +129,9 @@ describe("syncInBackground", () => {
   it("is off without a session", async () => {
     const { api, data, nothingRead, run, tokens, source } = phone();
     await tokens.set(null);
+    await AsyncStorage.setItem(REMINDERS_KEY, JSON.stringify({ checkin: { on: true, minutes: 450 } }));
     await run();
+    expect(await AsyncStorage.getItem(REMINDERS_KEY)).toBeNull();
     nothingRead();
     expect(api.getConsents).not.toHaveBeenCalled();
     expect(data.size).toBe(0);
@@ -136,11 +140,13 @@ describe("syncInBackground", () => {
 
   it("is off once the server ended the session", async () => {
     const it_ = phone();
+    await AsyncStorage.setItem(REMINDERS_KEY, JSON.stringify({ checkin: { on: true, minutes: 450 } }));
     jest.mocked(it_.api.getConsents).mockImplementation(async () => {
       it_.expire();
       throw new Error("401");
     });
     await it_.run();
+    expect(await AsyncStorage.getItem(REMINDERS_KEY)).toBeNull(); // the reminders end with the session
     it_.nothingRead();
     expect(it_.data.size).toBe(0);
     expect(it_.source.unwatch).toHaveBeenCalled();
@@ -152,7 +158,9 @@ describe("syncInBackground", () => {
       const { data, nothingRead, run, source } = phone(ON, {
         getConsents: jest.fn().mockResolvedValue(withoutHealthConsent(change)),
       });
+      await AsyncStorage.setItem(REMINDERS_KEY, JSON.stringify({ checkin: { on: true, minutes: 450 } }));
       await run();
+      expect(await AsyncStorage.getItem(REMINDERS_KEY)).toBeNull();
       nothingRead();
       expect(data.has(NAME("background"))).toBe(false);
       expect(data.get(NAME("connected"))).toBe("true"); // the open app goes on once it is given again
