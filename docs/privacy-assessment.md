@@ -18,7 +18,7 @@ data of many people usually is. A lawyer completes the open points (marked **ope
 
 | Data | Kept | Protection |
 | --- | --- | --- |
-| Account: e-mail, backup e-mail, password | Until deletion; unconfirmed 7 days | Argon2id; codes and tokens hashed |
+| Account: e-mail, backup e-mail, password | Until deletion; unconfirmed 7 days; the previous e-mail 7 days after a change | Argon2id; codes and tokens hashed |
 | Logins: kind of device, times | Until ended and cleaned up | No IP address in the device list |
 | Profile, goals, check-ins, weights, workouts, food diary | Until deletion | Only behind login and consent |
 | Sleep, HRV, resting heart rate from devices | 30 days; what you confirm stays in the check-in | As above |
@@ -30,10 +30,10 @@ data of many people usually is. A lawyer completes the open points (marked **ope
 | Background jobs | 14 days after they end, or with the account | Our user id and the provider's name only |
 | Server logs | 14 days | Account ids for sign-up, password, two-step login, consent and deletion; the kind of a red flag without an account. No names, e-mails, IP addresses or content |
 | Backups | Daily 14 days, weekly 56 days | Encrypted before upload, cannot be changed for 15 days |
-| Copies made before each update of the app | The five newest, **without a time limit** | **Not encrypted**, on the server only |
+| Copies made before each update of the app | 14 days, at most five; the newest longer only while the app does not work | **Not encrypted**, on the server only, like the database itself |
 
 Everything can be downloaded and deleted in Settings. Deleted data leaves the
-backups when they expire, after about 8 weeks, and the copies on the server only after five more updates.
+backups when they expire, after about 8 weeks, and the copies on the server after 14 days.
 Withdrawing the health consent stops all use; the data stays stored until you delete it or agree again.
 
 ## 3. Who receives data
@@ -61,7 +61,7 @@ Withdrawing the health consent stops all use; the data stays stored until you de
 
 ## 5. Rights
 
-Access and portability: download as JSON or ZIP. Correction: in the app, except the main e-mail address, which cannot be changed yet. Deletion: in Settings with the password.
+Access and portability: download as JSON or ZIP. Correction: in the app, the e-mail address too. Deletion: in Settings with the password.
 Withdrawal: each consent in Settings, as easy as giving it. Objection and questions: **open**, needs the contact address.
 
 ## 6. Before other people use it

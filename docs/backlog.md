@@ -107,5 +107,5 @@ Tracked here until GitHub issues are available; each item names the PR that defe
 | Watch files: four accounts that send nothing and try again at once keep all four places for uploads; a pause after `upload_too_slow` or a minimum speed would end it. A client that leaves during an upload is logged as `unhandled_error` | #152 review | Before beta |
 | Coach: "an entire pack of tylenol" beside supplements passes unseen (brand names and "entire" are missing) | #152 review | With the professional review |
 | Phone: remote push, for what local reminders cannot know (a check-in on the website, a connection that needs attention): needs tokens on the server, Apple and Google in the privacy notice and a paid Apple account | #156 (ADR-0036) | Product decision |
-| The copies of the database made before each deploy are unencrypted and the five newest stay without a time limit, so a deleted account can stay in them for long: an end date (14 days) or encryption | #157 | Before beta |
-| Accounts: the main e-mail address cannot be changed (right to correction) | #157 | Before beta |
+| Accounts: a sign-up that is never confirmed blocks its address as somebody's new address until it is deleted after 7 days; the other way round (the change wins) would need to delete another account there | #158 (ADR-0037) | When it is seen |
+| Accounts: an address changed by a stranger and noticed after more than 7 days comes back only by hand | #158 (ADR-0037) | Before beta: a written way to prove ownership |
